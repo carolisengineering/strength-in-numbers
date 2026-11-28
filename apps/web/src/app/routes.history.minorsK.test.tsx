@@ -35,6 +35,11 @@ const finished = (n: number, title: string) =>
 const OLDER = finished(2, "Older pull");
 const NEWER = finished(5, "Newer push");
 
+/** Minor 730, #385: each wait gets the suite's usual 5 s on a slow CI runner under coverage. */
+const WAIT_MS = 5000;
+/** #385: a case makes five such waits (four in deleteFrom, one after Back), so its own limit covers all five plus a margin. */
+const SLOW_RUNNER_LIMIT_MS = 5 * WAIT_MS + 5000;
+
 async function deleteFrom(path: string, wide: boolean) {
   if (wide) setDesktop(true);
   const fake = createWorkoutFake({ finished: [OLDER, NEWER], active: null });
@@ -45,10 +50,12 @@ async function deleteFrom(path: string, wide: boolean) {
   // At desktop widths the list row also says "Newer push", so wait for the summary's own menu, not the text.
   // Minor 730: this file's first test pays for the app's first render; on a slow CI runner under coverage the
   // menu's items arrived after Testing Library's default 1 s, so both waits get the suite's usual 5 s.
-  await app.user.click(await screen.findByRole("button", { name: "Workout menu" }, { timeout: 5000 }));
-  await app.user.click(await screen.findByRole("button", { name: "Delete workout" }, { timeout: 5000 }));
-  await app.user.click(within(screen.getByRole("dialog", { name: "Delete this workout?" })).getByRole("button", { name: "Delete" }));
-  await waitFor(() => expect(app.router.state.location.pathname).toBe("/app/history"));
+  await app.user.click(await screen.findByRole("button", { name: "Workout menu" }, { timeout: WAIT_MS }));
+  await app.user.click(await screen.findByRole("button", { name: "Delete workout" }, { timeout: WAIT_MS }));
+  // #385: wait for the dialog too; a synchronous read fails at once if it hasn't opened yet.
+  const dialog = await screen.findByRole("dialog", { name: "Delete this workout?" }, { timeout: WAIT_MS });
+  await app.user.click(within(dialog).getByRole("button", { name: "Delete" }));
+  await waitFor(() => expect(app.router.state.location.pathname).toBe("/app/history"), { timeout: WAIT_MS });
   return app;
 }
 
@@ -56,10 +63,14 @@ describe("minor 654 — a delete from /app/history/:id replaces its entry, so Ba
   it.each([
     ["at desktop widths", true],
     ["on a phone", false],
-  ])("%s", async (_label, wide) => {
-    const { router } = await deleteFrom(`/app/history/${NEWER.id}`, wide);
-    expect(router.state.historyAction).toBe("REPLACE");
-    await router.navigate(-1);
-    await waitFor(() => expect(router.state.location.pathname).not.toBe(`/app/history/${NEWER.id}`));
-  });
+  ])(
+    "%s",
+    async (_label, wide) => {
+      const { router } = await deleteFrom(`/app/history/${NEWER.id}`, wide);
+      expect(router.state.historyAction).toBe("REPLACE");
+      await router.navigate(-1);
+      await waitFor(() => expect(router.state.location.pathname).not.toBe(`/app/history/${NEWER.id}`), { timeout: WAIT_MS });
+    },
+    SLOW_RUNNER_LIMIT_MS,
+  );
 });
