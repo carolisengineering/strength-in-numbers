@@ -6,6 +6,18 @@ export interface WorkoutsNotices {
   readonly setNotice: Dispatch<SetStateAction<string | null>>;
   readonly goneId: string | null;
   readonly setGoneId: Dispatch<SetStateAction<string | null>>;
+  /**
+   * BL-35: a workout a write reported gone whose check couldn't be made (offline, a failed or canceled read). The first
+   * `/active` read that lands after `since` (a `dataUpdatedAt`) settles it: still live, it is forgotten; gone, it takes
+   * the gone path then.
+   */
+  readonly suspect: GoneSuspect | null;
+  readonly setSuspect: Dispatch<SetStateAction<GoneSuspect | null>>;
+}
+
+export interface GoneSuspect {
+  readonly id: string;
+  readonly since: number;
 }
 
 /**
@@ -20,7 +32,8 @@ export const WorkoutsNoticesContext = createContext<WorkoutsNotices | null>(null
 export function useWorkoutsNoticesStore(): WorkoutsNotices {
   const [notice, setNotice] = useState<string | null>(null);
   const [goneId, setGoneId] = useState<string | null>(null);
-  return useMemo(() => ({ notice, setNotice, goneId, setGoneId }), [notice, goneId]);
+  const [suspect, setSuspect] = useState<GoneSuspect | null>(null);
+  return useMemo(() => ({ notice, setNotice, goneId, setGoneId, suspect, setSuspect }), [notice, goneId, suspect]);
 }
 
 /** The layout's notices when it shares them, else this screen's own (seeded from `initialNotice`). */
@@ -28,5 +41,6 @@ export function useWorkoutsNotices(initialNotice: () => string | null): Workouts
   const shared = useContext(WorkoutsNoticesContext);
   const [notice, setNotice] = useState<string | null>(initialNotice);
   const [goneId, setGoneId] = useState<string | null>(null);
-  return shared ?? { notice, setNotice, goneId, setGoneId };
+  const [suspect, setSuspect] = useState<GoneSuspect | null>(null);
+  return shared ?? { notice, setNotice, goneId, setGoneId, suspect, setSuspect };
 }

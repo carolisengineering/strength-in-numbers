@@ -26,11 +26,13 @@ export function classify(
   error: unknown,
   context: { finishWaiting?: boolean; exerciseRemoved?: boolean } = {},
 ): Verdict {
+  // BL-35: the lifter removed this op's exercise here while it was sending. Its write has nowhere to land, so any final
+  // answer (the removal's 404, or a refusal) is done, never a failure to show; a retryable one tries again, and the next
+  // answer settles it.
+  if (context.exerciseRemoved && kind !== "finish") return classify(kind, error) === "retry" ? "retry" : "done";
   if (!(error instanceof ApiError)) return "fail";
   if (error.isNetworkError) return "retry";
   const { status } = error;
-  // BL-35: the lifter removed this op's exercise here while it was sending; its 404 is the removal, not a lost write.
-  if (status === 404 && context.exerciseRemoved && kind !== "finish") return "done";
   if (kind === "finish") {
     // Minor 617: a lost session (a double 401, or no token at all) is about to sign the lifter out; the forced sign-out
     // keeps the file (AC9), so the finish waits for the same lifter instead of failing in memory.

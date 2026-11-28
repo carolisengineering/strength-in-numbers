@@ -19,6 +19,9 @@ import { WaitingFinishCard } from "./WaitingFinishCard";
 import { useWaitingFinish } from "./useWaitingFinish";
 import { useFinishTap } from "./finishTap";
 import { useWorkoutsNotices } from "./workoutsNotices";
+import { useDraftStores } from "./drafts/DraftStoreContext";
+import { useRestStores } from "./useRestTimer";
+import { track } from "../../observability/track";
 
 export const GONE_NOTICE = "That workout was already finished or removed.";
 export const REFRESH_FAILED_NOTICE = "Couldn't refresh your workout — showing the last copy we have.";
@@ -70,7 +73,9 @@ export function WorkoutsScreen() {
   const location = useLocation();
   const navigate = useNavigate();
   // At desktop widths the routines layout shares these across the screen's moves between panes (code review #1).
-  const { notice, setNotice, goneId, setGoneId } = useWorkoutsNotices(() => noticeFromLocation(location.state));
+  const { notice, setNotice, goneId, setGoneId, suspect, setSuspect } = useWorkoutsNotices(() => noticeFromLocation(location.state));
+  const drafts = useDraftStores();
+  const restStores = useRestStores();
   // Spec 17.12 AC26: beside a routine this screen stays mounted across navigation, so a notice handed over later (the
   // preview's "gone") arrives on a new location rather than at mount. Only a location that holds one
   // sets it; any other navigation leaves the line as it is.
@@ -90,18 +95,40 @@ export function WorkoutsScreen() {
   // finds, not decided up front: the API answers 404 for a set or exercise that vanished while the
   // workout itself is fine, and "already finished or removed" would then be false.
   const markGone = useCallback(
-    (workoutId: string, refetched = false) => {
+    (workoutId: string, options: { refetched?: boolean; unconfirmed?: boolean } = {}) => {
+      if (options.unconfirmed) {
+        // BL-35: the session couldn't check. Say nothing now; the next read that lands decides (the effect below).
+        // A paused read (offline) runs on reconnect.
+        setSuspect({ id: workoutId, since: queryClient.getQueryState(WORKOUT_KEYS.active)?.dataUpdatedAt ?? 0 });
+        void queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
+        return;
+      }
+      setSuspect(null);
       setGoneId(workoutId);
-      if (!refetched) void queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
+      if (!options.refetched) void queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
     },
-    [queryClient, setGoneId],
+    [queryClient, setGoneId, setSuspect],
   );
+
+  // BL-35: an unconfirmed gone is settled by the first `/active` read that lands after it. The same workout still live:
+  // forget it. No workout, or another one: the gone path the session would have run (drafts and rest cleared, the
+  // "already finished or removed" notice).
+  useEffect(() => {
+    if (suspect === null || active.status !== "success" || active.dataUpdatedAt <= suspect.since) return;
+    setSuspect(null);
+    if (active.data?.id === suspect.id) return;
+    drafts?.clearWorkout(suspect.id);
+    restStores?.clearWorkout(suspect.id);
+    track("workout_conflict", { kind: "gone" });
+    setGoneId(suspect.id);
+  }, [suspect, active.status, active.dataUpdatedAt, active.data, drafts, restStores, setSuspect, setGoneId]);
 
   // Clears the state the notice is derived from, so a banner clearing later cannot bring it back.
   const dismissNotice = useCallback(() => {
     setNotice(null);
     setGoneId(null);
-  }, [setNotice, setGoneId]);
+    setSuspect(null);
+  }, [setNotice, setGoneId, setSuspect]);
 
   const goneNotice =
     goneId === null ? null : active.data?.id === goneId ? STALE_NOTICE : GONE_NOTICE;
@@ -169,6 +196,7 @@ export function WorkoutsScreen() {
           // instance; at desktop widths these notices are the routines layout's, so it reads "resumed" there. Minor
           // 666: nothing navigates, so a lifter who left before a slow start landed stays where they went.
           setGoneId(null);
+          setSuspect(null);
           setNotice(resumed ? RESUMED_NOTICE : null);
         }}
       >
@@ -184,7 +212,7 @@ export function WorkoutsScreen() {
       notice={active.isError ? REFRESH_FAILED_NOTICE : shownNotice}
       // The refresh-failed line reflects live state and clears itself when a refetch succeeds.
       {...(active.isError ? {} : { onDismissNotice: dismissNotice })}
-      onGone={(options) => markGone(workoutId, options?.refetched)}
+      onGone={(options) => markGone(workoutId, options)}
     />
   );
 }

@@ -92,9 +92,10 @@ export interface ActiveSessionProps {
   onDismissNotice?: () => void;
   /**
    * The workout is gone or finished elsewhere: hand back to the Workouts screen (§5.8 gone path).
-   * `refetched` says `/active` was already re-read, so the caller need not read it again.
+   * `refetched` says `/active` was already re-read, so the caller need not read it again. `unconfirmed` (BL-35): the
+   * check couldn't be made, so nothing was cleared; the caller settles it on the next read that lands.
    */
-  onGone: (options?: { refetched?: boolean }) => void;
+  onGone: (options?: { refetched?: boolean; unconfirmed?: boolean }) => void;
 }
 
 interface Banner {
@@ -415,9 +416,10 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   /**
    * The §5.8 gone path. A `404` on a set, note, section or time write also means "that row is gone" while the workout
    * is fine (an exercise removed a moment ago), so unless the caller has already re-read, `/active` is read first, and
-   * the screen hands back only when the server no longer has this workout live (BL-35). Still live, or a read that
-   * didn't land (offline): stay, keep the drafts and the rest timer, and say nothing; the re-read has already dropped
-   * the vanished row. `finished` is a server answer about the workout itself, so it leaves at once.
+   * the screen hands back only when the server no longer has this workout live (BL-35). Still live: stay, keep the
+   * drafts and the rest timer, and say nothing; the re-read has already dropped the vanished row. A read that didn't
+   * land (offline, a failed or canceled read): stay the same way, and hand the doubt to the Workouts screen, whose next
+   * landed read settles it. `finished` is a server answer about the workout itself, so it leaves at once.
    */
   const gone = (reason: "gone" | "finished", options?: { refetched?: boolean }): void => {
     void (async () => {
@@ -425,8 +427,13 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
       let refetched = options?.refetched ?? false;
       if (reason === "gone" && !refetched) {
         const landed = await rereadFresh(queryClient, WORKOUT_KEYS.active);
-        const now = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
-        if (!landed || now?.id === workout.id) {
+        if (leftWorkout.current === workout.id) return; // another failure's gone left while this one read
+        if (!landed) {
+          track("workout_conflict", { kind: "unchecked" });
+          onGone({ unconfirmed: true });
+          return;
+        }
+        if (queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active)?.id === workout.id) {
           track("workout_conflict", { kind: "stale-target" });
           return;
         }

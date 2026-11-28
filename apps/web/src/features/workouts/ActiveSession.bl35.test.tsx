@@ -162,7 +162,7 @@ describe("BL-35 (06.1 AC24, AC25, AC29; 06.2 AC17, §6.1) — removing an exerci
     expect(screen.getByRole("button", { name: "End workout early" })).toBeEnabled();
   });
 
-  it("offline at the check keeps the screen; a later read of no workout brings Start", async () => {
+  it("offline at the check keeps the screen; a later read of no workout brings Start with the gone notice and clears drafts and rest", async () => {
     const app = await setup();
     const { fake, queryClient, user } = app;
     await draftAndRest(app);
@@ -172,14 +172,42 @@ describe("BL-35 (06.1 AC24, AC25, AC29; 06.2 AC17, §6.1) — removing an exerci
 
     await changeTook(user);
 
-    await waitFor(() => expect(conflictKinds()).toEqual([{ kind: "stale-target" }]));
+    // Unchecked, not verified live: telemetry tells the two apart (BL-35 is still open).
+    await waitFor(() => expect(conflictKinds()).toEqual([{ kind: "unchecked" }]));
     expect(stored()).toEqual(before);
     expect(screen.getByRole("heading", { name: "Workout" })).toBeInTheDocument();
+    expect(screen.queryByText(/out of date|already finished/)).toBeNull();
 
+    // The workout really was gone: the next read that lands says so, as the gone path would have.
     act(() => onlineManager.setOnline(true));
     fake.state.active = null;
     await act(() => queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active }));
     expect(await screen.findByRole("button", { name: "Start empty workout" })).toBeInTheDocument();
+    expect(await screen.findByText("That workout was already finished or removed.")).toBeInTheDocument();
+    const { active: live } = app;
+    await waitFor(() => {
+      for (const value of stored()) expect(value ?? "").not.toContain(live.id);
+    });
+    expect(conflictKinds()).toEqual([{ kind: "unchecked" }, { kind: "gone" }]);
+  });
+
+  it("offline at the check, then a read that shows the same workout live, says nothing and keeps everything", async () => {
+    const app = await setup();
+    const { fake, queryClient, user } = app;
+    await draftAndRest(app);
+    const before = stored();
+    fake.failNext({ method: "PATCH", path: /^\/v1\/workouts\// }, () => problemResponse(404, "not-found"));
+    act(() => onlineManager.setOnline(false));
+    await changeTook(user);
+    await waitFor(() => expect(conflictKinds()).toEqual([{ kind: "unchecked" }]));
+
+    act(() => onlineManager.setOnline(true));
+    await act(() => queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active }));
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    expect(screen.getByRole("heading", { name: "Workout" })).toBeInTheDocument();
+    expect(screen.queryByText(/out of date|already finished/)).toBeNull();
+    expect(stored()).toEqual(before);
+    expect(conflictKinds()).toEqual([{ kind: "unchecked" }]);
   });
 
   it("a 404'd create for an exercise another device removed is discarded once the re-read lacks it", async () => {
