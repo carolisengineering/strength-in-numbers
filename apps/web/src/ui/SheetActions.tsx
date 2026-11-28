@@ -67,9 +67,11 @@ function portal(slots: SheetSlots, slot: keyof SheetSlots, content: ReactNode) {
 }
 
 /**
- * Minor 558: what the error region shows. A value other than the one shown renders empty first; an effect, which runs
- * after that empty commit is painted, then shows it, so a screen reader hears the same words again. The same value on a
- * re-render changes nothing. Exported for its test.
+ * Minor 558: what the error region shows. A value other than the one shown renders empty first; an effect then shows it
+ * in a later commit, so a screen reader hears the same words again. Nothing promises a paint in between (minor 570):
+ * after a tap or key React runs that effect before the browser paints, and the fill renders in a later task that can
+ * land before the next frame. If VoiceOver misses a repeat, delay the fill with a short timer cleared on change or
+ * unmount. The same value on a re-render changes nothing. Exported for its test.
  */
 export function useShownFailure(error: SheetError | null | undefined): SheetError | null {
   const value = error ? error : null;
