@@ -214,6 +214,34 @@ describe("BL-35 — removing an exercise mid-workout keeps the workout", () => {
     expect(localStorageAdapter().get(outboxKey(USER_ID)) ?? "").toContain(rowId);
   });
 
+  it("while a finish waits, a 404'd set of an exercise the re-read lacks stays failed and shown (06.7 AC6)", async () => {
+    const { fake, queryClient, rowId, user } = await setup();
+    type StoredOp = { kind: string; status: string; workoutExerciseId?: string };
+    const ops = () => (JSON.parse(localStorageAdapter().get(outboxKey(USER_ID)) ?? '{"ops":[]}') as { ops: StoredOp[] }).ops;
+    await makeCurrent(user, "Row");
+    online = false;
+    fake.setOffline(true);
+    window.dispatchEvent(new Event("offline"));
+    await user.click(logButton("Row"));
+    await waitFor(() => expect(ops().some((o) => o.kind === "create")).toBe(true));
+    await user.click(screen.getByRole("button", { name: "Workout menu" }));
+    await user.click(screen.getByRole("button", { name: "End workout early" }));
+    await user.click(within(screen.getByRole("dialog", { name: "End workout early?" })).getByRole("button", { name: "End workout" }));
+    await waitFor(() => expect(ops().some((o) => o.kind === "finish")).toBe(true));
+
+    // Row was removed on another device: the server and the provider's 404 re-read both lack it.
+    fake.state.active = without(fake.state.active!, rowId);
+    // The tap moved to the summary, so no screen observes /active: put the re-read's answer in the cache directly.
+    queryClient.setQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active, fake.state.active);
+    online = true;
+    fake.setOffline(false);
+    window.dispatchEvent(new Event("online"));
+
+    await waitFor(() => expect(ops().find((o) => o.kind === "finish")?.status).toBe("failed"));
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(ops().find((o) => o.kind === "create")).toMatchObject({ status: "failed", workoutExerciseId: rowId });
+  });
+
   it("a workout that really is gone still hands back", async () => {
     const app = await setup();
     const { fake, active, user } = app;

@@ -156,11 +156,13 @@ export function WorkoutClientProvider({ userId, storage, children }: WorkoutClie
           // BL-35: a 404 for an exercise removed where this tab didn't see it (another device, a reload mid-send). Once the
           // re-read shows the workout without that exercise, the write has nothing left to land on: discard it, unless a
           // finish waits on the workout (Spec 06.7 AC6: then the lifter must see what didn't save).
-          if (notFound && "workoutExerciseId" in op) {
+          // Read before returning: right after this callback the outbox marks a waiting finish failed, blocked by this op.
+          const finishWaits =
+            notFound && outbox.getState().ops.some((o) => isFinishOp(o) && o.workoutId === op.workoutId && o.status !== "failed");
+          if (notFound && !finishWaits && "workoutExerciseId" in op) {
             void reread.then(() => {
-              const finishQueued = outbox.getState().ops.some((o) => isFinishOp(o) && o.workoutId === op.workoutId && o.status !== "failed");
               const active = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
-              if (finishQueued || active?.id !== op.workoutId) return;
+              if (active?.id !== op.workoutId) return;
               if (!active.exercises.some((e) => e.id === op.workoutExerciseId)) outbox.discard(op.id);
             });
           }
