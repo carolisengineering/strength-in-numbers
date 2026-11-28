@@ -14,8 +14,9 @@ export interface ClearOnEdit<K extends string> {
  * field; the next Done or Save checks every field again (minors 313, 326, 521). The edited set belongs to one errors
  * object: a new object (the next Done or Save, or a server 422) starts with nothing hidden. So never pass a fresh
  * object on every render (`errors.timer ?? {}`): keep the stored object, or a module-level constant for "none".
- * A fresh object resets the set in every render, so the sheet re-renders until React throws "Too many re-renders"
- * (minor 595).
+ * Built in the hook's own component, a fresh object resets the set in every render, so the sheet re-renders until React
+ * throws "Too many re-renders" (minor 595); passed down fresh from a parent, it quietly brings every message back on
+ * each parent render.
  * Every change of object starts clean, a return to an earlier one included (A → B → A, minor 536): the stored set is
  * reset during the render that sees the change, so it never outlives the object it was made for.
  */
