@@ -1,0 +1,178 @@
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { onlineManager } from "@tanstack/react-query";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const auth = vi.hoisted(() => ({
+  state: {
+    isLoading: false,
+    isAuthenticated: true,
+    error: undefined as Error | undefined,
+    loginWithRedirect: vi.fn(),
+    logout: vi.fn(),
+    getAccessTokenSilently: vi.fn(),
+  },
+}));
+vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
+const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
+vi.mock("../../observability/track", () => ({ track: observability.track }));
+vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
+
+import type { WorkoutDetail } from "@sin/core";
+import { localStorageAdapter } from "../../storage/storage";
+import { USER_ID } from "../../test/catalogHarness";
+import { pinTimeZone } from "../../test/timeZone";
+import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
+import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
+import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { card, changeTimeButton, finishButton, logButton, makeCurrent, optionsButton } from "../../test/sessionHelpers";
+import { DRAFTS_KEY } from "./drafts/draftStore";
+import { outboxKey } from "./outbox/outbox";
+import { WORKOUT_KEYS } from "./queries";
+import { REST_KEY } from "./restStore";
+
+/**
+ * BL-35 (owner report 2026-10-27): removing an exercise mid-workout once took the lifter out of the workout. Two paths
+ * are fixed here: a `404` on a write while the workout is still active cleared the drafts and the rest timer, and a
+ * removed exercise's queued set was sent after the remove, failed, and locked Finish.
+ */
+
+pinTimeZone("Europe/London");
+let online = true;
+vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+  vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true, now: new Date("2026-10-18T10:00:00Z") });
+});
+afterEach(() => {
+  online = true;
+  onlineManager.setOnline(true);
+  vi.useRealTimers();
+  observability.track.mockReset();
+  cleanupApp();
+});
+
+// A rest starts only while a planned set is left (restAfterLog, D8).
+const planned = (n: number) => Array.from({ length: n }, () => ({ setType: "working" as const, repsLow: 5, repsHigh: 5, weight: 60, weightUnit: "kg" as const }));
+const x = (): ExerciseSpec => ({ modality: "weight_reps", name: "Squat", restSeconds: 90, plannedSets: planned(4), sets: [makeSet({ setNumber: 1, weight: 60, reps: 5 })] });
+const y = (): ExerciseSpec => ({ modality: "weight_reps", name: "Row", sets: [makeSet({ setNumber: 1, weight: 40, reps: 8 })] });
+
+type App = Awaited<ReturnType<typeof setup>>;
+
+async function setup() {
+  const active = makeWorkoutDetail({ startedAt: "2026-10-18T09:05:00.000Z", localDate: "2026-10-18", tzOffsetMinutes: 60, exercises: [x(), y()] });
+  const fake = createWorkoutFake({ active });
+  prepareApp({ auth, fake });
+  const app = renderApp("/app/workouts");
+  await screen.findByRole("heading", { name: "Workout" });
+  const rowId = active.exercises.find((e) => e.exerciseNameSnapshot === "Row")!.id;
+  return { fake, active, rowId, ...app };
+}
+
+/** A logged Squat set (the rest timer runs) and a typed Squat draft: the two things the gone path clears. */
+async function draftAndRest({ user }: App) {
+  await makeCurrent(user, "Squat");
+  await user.click(logButton("Squat"));
+  await waitFor(() => expect(localStorageAdapter().get(REST_KEY)).not.toBeNull());
+  const reps = within(card("Squat")).getByLabelText("Reps");
+  await user.clear(reps);
+  await user.type(reps, "7");
+  await waitFor(() => expect(localStorageAdapter().get(DRAFTS_KEY)).not.toBeNull());
+}
+
+const stored = () => [DRAFTS_KEY, REST_KEY].map((k) => localStorageAdapter().get(k));
+const conflictKinds = () =>
+  observability.track.mock.calls.filter(([name]) => name === "workout_conflict").map(([, props]) => props as unknown);
+const without = (workout: WorkoutDetail, id: string): WorkoutDetail => ({ ...workout, exercises: workout.exercises.filter((e) => e.id !== id) });
+
+const sheet = () => within(screen.getByRole("dialog", { name: "Change time" }));
+async function changeTook(user: App["user"]) {
+  await user.click(changeTimeButton());
+  fireEvent.change(sheet().getByLabelText("Minutes"), { target: { value: "30" } });
+  await user.click(sheet().getByRole("button", { name: "Save time" }));
+}
+
+describe("BL-35 — removing an exercise mid-workout keeps the workout", () => {
+  it("a set write on an exercise the cache no longer has keeps the drafts, the rest timer and the screen, and says nothing", async () => {
+    const app = await setup();
+    const { fake, queryClient, rowId, user } = app;
+    await draftAndRest(app);
+    await makeCurrent(user, "Row");
+    const log = logButton("Row");
+    const before = stored();
+
+    // The remove's re-read has dropped Row from the cache, and Row's Log is tapped before the screen re-renders: the
+    // queued client sends it straight to REST, and the server answers 404 (the row is gone).
+    fake.state.active = without(fake.state.active!, rowId);
+    act(() => {
+      queryClient.setQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active, (d) => (d ? without(d, rowId) : d));
+      fireEvent.click(log);
+    });
+
+    await waitFor(() => expect(conflictKinds()).not.toEqual([]));
+    await waitFor(() => expect(screen.queryByRole("article", { name: "Row" })).not.toBeInTheDocument());
+    expect(fake.requests.some((r) => r.method === "POST" && r.path === `/v1/workout-exercises/${rowId}/sets`)).toBe(true);
+    expect(stored()).toEqual(before);
+    expect(screen.queryByText(/out of date|already finished/)).toBeNull();
+    expect(screen.getByRole("heading", { name: "Workout" })).toBeInTheDocument();
+    expect(conflictKinds()).toEqual([{ kind: "stale-target" }]);
+  });
+
+  it("Change Time's 404 while the workout is still active keeps the drafts and the rest timer", async () => {
+    const app = await setup();
+    const { fake, user } = app;
+    await draftAndRest(app);
+    const before = stored();
+    fake.failNext({ method: "PATCH", path: /^\/v1\/workouts\// }, () => problemResponse(404, "not-found"));
+
+    await changeTook(user);
+
+    await waitFor(() => expect(conflictKinds()).not.toEqual([]));
+    expect(stored()).toEqual(before);
+    expect(screen.queryByText(/out of date|already finished/)).toBeNull();
+    expect(screen.getByRole("heading", { name: "Workout" })).toBeInTheDocument();
+    expect(conflictKinds()).toEqual([{ kind: "stale-target" }]);
+  });
+
+  it("a removed exercise's unsent set never fails and never locks Finish", async () => {
+    const { fake, rowId, user } = await setup();
+    const rowPosts = () => fake.requests.filter((r) => r.method === "POST" && r.path === `/v1/workout-exercises/${rowId}/sets`);
+    await makeCurrent(user, "Row");
+    // Gym wifi: the set's first send fails and backs off (at least 800 ms), so it is still queued when Row is removed.
+    fake.failNext({ method: "POST", path: /\/sets$/ }, () => problemResponse(503, "about:blank"));
+    await user.click(logButton("Row"));
+    await waitFor(() => expect(rowPosts()).toHaveLength(1));
+
+    await user.click(optionsButton("Row"));
+    await user.click(within(card("Row")).getByRole("button", { name: "Remove exercise" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Remove Row?" })).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(screen.queryByRole("article", { name: "Row" })).not.toBeInTheDocument());
+    expect(rowPosts()).toHaveLength(1); // no retry slipped in before the remove
+    const removedAt = fake.requests.findIndex((r) => r.method === "DELETE" && r.path === `/v1/workout-exercises/${rowId}`);
+    expect(removedAt).toBeGreaterThan(-1);
+
+    // Today the queued set is still there: Retry now sends it and the server answers 404.
+    const retry = screen.queryByRole("button", { name: "Retry now" });
+    if (retry !== null) await user.click(retry);
+
+    await waitFor(() => expect(localStorageAdapter().get(outboxKey(USER_ID)) ?? "").not.toContain(rowId));
+    expect(fake.requests.slice(removedAt).filter((r) => r.method === "POST" && r.path.endsWith("/sets"))).toEqual([]);
+    expect(screen.queryByText(/couldn't be saved/i)).toBeNull();
+    expect(finishButton()).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("a workout that really is gone still hands back", async () => {
+    const app = await setup();
+    const { fake, active, user } = app;
+    await draftAndRest(app);
+    fake.failNext({ method: "PATCH", path: /^\/v1\/workouts\// }, () => {
+      fake.state.active = null;
+      return problemResponse(404, "not-found");
+    });
+
+    await changeTook(user);
+
+    expect(await screen.findByRole("button", { name: "Start empty workout" })).toBeInTheDocument();
+    for (const value of stored()) expect(value ?? "").not.toContain(active.id);
+    expect(conflictKinds()).toEqual([{ kind: "gone" }]);
+  });
+});
