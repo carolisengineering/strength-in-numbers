@@ -47,19 +47,28 @@ async function deleteFrom(path: string, wide: boolean) {
   // menu's items arrived after Testing Library's default 1 s, so both waits get the suite's usual 5 s.
   await app.user.click(await screen.findByRole("button", { name: "Workout menu" }, { timeout: 5000 }));
   await app.user.click(await screen.findByRole("button", { name: "Delete workout" }, { timeout: 5000 }));
-  await app.user.click(within(screen.getByRole("dialog", { name: "Delete this workout?" })).getByRole("button", { name: "Delete" }));
-  await waitFor(() => expect(app.router.state.location.pathname).toBe("/app/history"));
+  // #385: wait for the dialog too; a synchronous read fails at once if it hasn't opened yet.
+  const dialog = await screen.findByRole("dialog", { name: "Delete this workout?" }, { timeout: 5000 });
+  await app.user.click(within(dialog).getByRole("button", { name: "Delete" }));
+  await waitFor(() => expect(app.router.state.location.pathname).toBe("/app/history"), { timeout: 5000 });
   return app;
 }
+
+/** #385: the waits above can take 5 s each on a slow runner, so the case's own limit must cover them together. */
+const SLOW_RUNNER_LIMIT_MS = 15_000;
 
 describe("minor 654 — a delete from /app/history/:id replaces its entry, so Back never lands on the deleted workout", () => {
   it.each([
     ["at desktop widths", true],
     ["on a phone", false],
-  ])("%s", async (_label, wide) => {
-    const { router } = await deleteFrom(`/app/history/${NEWER.id}`, wide);
-    expect(router.state.historyAction).toBe("REPLACE");
-    await router.navigate(-1);
-    await waitFor(() => expect(router.state.location.pathname).not.toBe(`/app/history/${NEWER.id}`));
-  });
+  ])(
+    "%s",
+    async (_label, wide) => {
+      const { router } = await deleteFrom(`/app/history/${NEWER.id}`, wide);
+      expect(router.state.historyAction).toBe("REPLACE");
+      await router.navigate(-1);
+      await waitFor(() => expect(router.state.location.pathname).not.toBe(`/app/history/${NEWER.id}`), { timeout: 5000 });
+    },
+    SLOW_RUNNER_LIMIT_MS,
+  );
 });
