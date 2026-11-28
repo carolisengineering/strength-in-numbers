@@ -16,7 +16,7 @@ import { createRestStores } from "./restStore";
 import { RestStoresContext } from "./useRestTimer";
 import { createOutbox, type Outbox } from "./outbox/outbox";
 import { OutboxContext } from "./outbox/OutboxContext";
-import type { NoteOp, OutboxOp, SectionOp } from "./outbox/ops";
+import { isFinishOp, type NoteOp, type OutboxOp, type SectionOp } from "./outbox/ops";
 import { project } from "./outbox/project";
 import { createQueuedWorkoutClient } from "./outbox/queuedWorkoutClient";
 import { EditWorkoutClientContext, WORKOUT_KEYS, WorkoutClientContext } from "./queries";
@@ -150,8 +150,20 @@ export function WorkoutClientProvider({ userId, storage, children }: WorkoutClie
         reportUnexpected(REPORT_OP[op.kind], error);
         // A delete's optimistic removal took the row out of the cache, and only a read brings it back to be marked
         // under the failed op (Spec 17.5 AC6). A rejected create fails the delete queued behind it without naming it here.
-        if (op.kind === "delete" || op.kind === "create" || (error instanceof ApiError && error.status === 404)) {
-          void queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
+        const notFound = error instanceof ApiError && error.status === 404;
+        if (op.kind === "delete" || op.kind === "create" || notFound) {
+          const reread = queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
+          // BL-35: a 404 for an exercise removed where this tab didn't see it (another device, a reload mid-send). Once the
+          // re-read shows the workout without that exercise, the write has nothing left to land on: discard it, unless a
+          // finish waits on the workout (Spec 06.7 AC6: then the lifter must see what didn't save).
+          if (notFound && "workoutExerciseId" in op) {
+            void reread.then(() => {
+              const finishQueued = outbox.getState().ops.some((o) => isFinishOp(o) && o.workoutId === op.workoutId && o.status !== "failed");
+              const active = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
+              if (finishQueued || active?.id !== op.workoutId) return;
+              if (!active.exercises.some((e) => e.id === op.workoutExerciseId)) outbox.discard(op.id);
+            });
+          }
         }
       },
       onDiscarded: (ops) => applyDiscarded(queryClient, ops),

@@ -24,7 +24,7 @@ import { pinTimeZone } from "../../test/timeZone";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
-import { card, changeTimeButton, finishButton, logButton, makeCurrent, optionsButton } from "../../test/sessionHelpers";
+import { card, changeTimeButton, logButton, makeCurrent, optionsButton } from "../../test/sessionHelpers";
 import { DRAFTS_KEY } from "./drafts/draftStore";
 import { outboxKey } from "./outbox/outbox";
 import { WORKOUT_KEYS } from "./queries";
@@ -157,7 +157,9 @@ describe("BL-35 — removing an exercise mid-workout keeps the workout", () => {
     await waitFor(() => expect(localStorageAdapter().get(outboxKey(USER_ID)) ?? "").not.toContain(rowId));
     expect(fake.requests.slice(removedAt).filter((r) => r.method === "POST" && r.path.endsWith("/sets"))).toEqual([]);
     expect(screen.queryByText(/couldn't be saved/i)).toBeNull();
-    expect(finishButton()).not.toHaveAttribute("aria-disabled", "true");
+    // Squat still has planned sets, so Finish is the Workout menu's End workout early; a refused row would lock it.
+    await user.click(screen.getByRole("button", { name: "Workout menu" }));
+    expect(screen.getByRole("button", { name: "End workout early" })).toBeEnabled();
   });
 
   it("offline at the check keeps the screen; a later read of no workout brings Start", async () => {
@@ -178,6 +180,38 @@ describe("BL-35 — removing an exercise mid-workout keeps the workout", () => {
     fake.state.active = null;
     await act(() => queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active }));
     expect(await screen.findByRole("button", { name: "Start empty workout" })).toBeInTheDocument();
+  });
+
+  it("a 404'd create for an exercise another device removed is discarded once the re-read lacks it", async () => {
+    const { fake, rowId, user } = await setup();
+    await makeCurrent(user, "Row");
+    fake.state.active = without(fake.state.active!, rowId); // removed on another device; this tab's cache still has Row
+
+    await user.click(logButton("Row"));
+
+    await waitFor(() => expect(screen.queryByRole("article", { name: "Row" })).not.toBeInTheDocument());
+    await waitFor(() => expect(localStorageAdapter().get(outboxKey(USER_ID)) ?? "").not.toContain(rowId));
+    expect(screen.queryByText(/couldn't be saved/i)).toBeNull();
+    expect(screen.getByRole("heading", { name: "Workout" })).toBeInTheDocument();
+  });
+
+  it("…kept failed when the exercise is still there (06.4 AC10)", async () => {
+    const { fake, rowId, user } = await setup();
+    const row = within(card("Row"));
+    await user.click(row.getByRole("button", { name: /40 kg × 8/ }));
+    const sheet = screen.getByRole("dialog", { name: /Set 1/ });
+    await user.type(within(sheet).getByLabelText("Reps"), "{Control>}a{/Control}9");
+    fake.failNext({ method: "PATCH", path: /\/v1\/sets\// }, () => problemResponse(404, "not-found"));
+    const reads = () => fake.requests.filter((r) => r.method === "GET" && r.path === "/v1/workouts/active").length;
+    const before = reads();
+
+    await user.click(within(sheet).getByRole("button", { name: "Save" }));
+
+    expect(await row.findByText("Couldn't save")).toBeInTheDocument();
+    await waitFor(() => expect(reads() - before).toBe(1));
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    expect(row.getByText("Couldn't save")).toBeInTheDocument();
+    expect(localStorageAdapter().get(outboxKey(USER_ID)) ?? "").toContain(rowId);
   });
 
   it("a workout that really is gone still hands back", async () => {

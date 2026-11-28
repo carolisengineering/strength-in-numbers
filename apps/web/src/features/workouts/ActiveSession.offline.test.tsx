@@ -222,6 +222,9 @@ describe("06.2 AC15 — the status line", () => {
   it("a failed set off screen (its exercise is gone) is counted and discardable", async () => {
     const { fake, user } = await setup();
     fake.state.active = { ...fake.state.active!, exercises: [] }; // removed elsewhere; the refetch shows it
+    // BL-35: a 404 here is discarded on its own once the re-read lacks the exercise (ActiveSession.bl35.test.tsx), so the
+    // refusal that stays failed off screen is one the server gave for another reason.
+    fake.failNext({ method: "POST", path: /\/sets$/ }, () => problemResponse(422, "validation-error"));
     await logSet(user, "5");
     expect(await screen.findByText("1 set couldn't be saved")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("article", { name: "X" })).not.toBeInTheDocument());

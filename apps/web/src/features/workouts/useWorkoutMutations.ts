@@ -214,11 +214,14 @@ export function useUpdateWorkoutExercise(override?: WorkoutClient): UseMutationR
 export function useRemoveExercise(): UseMutationResult<void, Error, { id: string; setCount: number }> {
   const client = useWorkoutClient();
   const queryClient = useQueryClient();
+  const outbox = useOutbox();
   return useMutation({
     networkMode: "always",
     mutationFn: ({ id }) => ignoreNotFound(() => client.removeExercise(id)),
-    onSuccess: (_void, { setCount }) => {
+    onSuccess: (_void, { id, setCount }) => {
       track("exercise_removed", { setCount });
+      // BL-35: the lifter confirmed those sets go; an unsent one would only come back as "couldn't be saved" and lock Finish.
+      outbox?.dropExercise(id);
       // Minor 539: a set write's guard can cancel one re-read, so ask until it lands, as Add exercise does (minor 323).
       return rereadUntilLanded(queryClient, WORKOUT_KEYS.active);
     },

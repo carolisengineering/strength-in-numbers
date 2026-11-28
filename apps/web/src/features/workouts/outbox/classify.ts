@@ -21,10 +21,16 @@ export function isFutureEndedAt(error: unknown): boolean {
  * Spec 06.2 AC5: what to do with an op after the server (or the network) answered with `error`. `finishWaiting`
  * (Spec 06.7 AC6): the op's workout has a finish op in the queue, so a `404` on a note or timer entry is shown, not dropped.
  */
-export function classify(kind: OutboxOp["kind"], error: unknown, context: { finishWaiting?: boolean } = {}): Verdict {
+export function classify(
+  kind: OutboxOp["kind"],
+  error: unknown,
+  context: { finishWaiting?: boolean; exerciseRemoved?: boolean } = {},
+): Verdict {
   if (!(error instanceof ApiError)) return "fail";
   if (error.isNetworkError) return "retry";
   const { status } = error;
+  // BL-35: the lifter removed this op's exercise here while it was sending; its 404 is the removal, not a lost write.
+  if (status === 404 && context.exerciseRemoved && kind !== "finish") return "done";
   if (kind === "finish") {
     // Minor 617: a lost session (a double 401, or no token at all) is about to sign the lifter out; the forced sign-out
     // keeps the file (AC9), so the finish waits for the same lifter instead of failing in memory.

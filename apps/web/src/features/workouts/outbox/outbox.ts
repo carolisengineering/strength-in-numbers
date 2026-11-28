@@ -152,6 +152,12 @@ export interface Outbox {
   settle(activeWorkoutId: string | null): void;
   /** Remove every op and id-map entry of one workout (an own delete or discard). No callback. */
   dropWorkout(workoutId: string): void;
+  /**
+   * BL-35: the lifter removed this exercise and the server confirmed it. Every queued or failed op of it (creates,
+   * updates, deletes, its note) is removed and reported once through `onDiscarded`; one that is sending is remembered
+   * for the page load, so its `404` is done rather than failed. The id map is left alone (`settle` prunes it).
+   */
+  dropExercise(workoutExerciseId: string): void;
   retryNow(): void;
   /** Attach the online / visibility / cross-tab listeners and drain. Returns `stop`. */
   start(): () => void;
@@ -197,6 +203,8 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
   /** Set when the flag was spent: the drain loop's next attempt is forced, even offline, as Retry now's is. */
   let retryForced = false;
   let stopped = true;
+  /** BL-35: exercises removed here while one of their ops was sending (page load only; after a reload the provider's 404 check covers it). */
+  const removedExercises = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   const reportStorage = (error: unknown) => {
@@ -585,7 +593,8 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
         fail(op, { status: 0, type: "unresolved", requestId: null }, error);
         return;
       }
-      const verdict = classify(op.kind, error, { finishWaiting: hasFinish(op.workoutId) });
+      const exerciseRemoved = "workoutExerciseId" in op && removedExercises.has(op.workoutExerciseId);
+      const verdict = classify(op.kind, error, { finishWaiting: hasFinish(op.workoutId), exerciseRemoved });
       if (verdict === "done") succeed(op, null, true);
       else if (verdict === "retry") retryLater(op, attempts, error);
       else fail(op, failureOf(error), error);
@@ -759,6 +768,12 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
       if (ops.length !== state.ops.length || Object.keys(idMap).length !== Object.keys(state.idMap).length) {
         set({ ops, idMap });
       }
+    },
+    dropExercise: (workoutExerciseId) => {
+      const ofIt = (o: OutboxOp) => "workoutExerciseId" in o && o.workoutExerciseId === workoutExerciseId;
+      if (state.ops.some((o) => ofIt(o) && o.status === "sending")) removedExercises.add(workoutExerciseId);
+      const removed = remove((o) => ofIt(o) && o.status !== "sending");
+      if (removed.length > 0) deps.onDiscarded?.(removed);
     },
     retryNow: () => {
       if (draining) retryRequested = true;

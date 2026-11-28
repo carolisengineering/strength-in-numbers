@@ -58,3 +58,15 @@ describe("18.0 AC26 — workout-finished handling is rollback-only", () => {
     expect(classify(kind, error)).toBe(verdict);
   });
 });
+
+describe("BL-35 — a removed exercise's op", () => {
+  it.each(["create", "update", "note"] as const)("404 with exerciseRemoved is done, even while a finish waits (%s)", (kind) => {
+    expect(classify(kind, api(404), { exerciseRemoved: true, finishWaiting: true })).toBe("done");
+    expect(classify(kind, api(404), { exerciseRemoved: true })).toBe("done");
+  });
+
+  it("another status with exerciseRemoved keeps its usual verdict", () => {
+    expect(classify("create", api(503), { exerciseRemoved: true })).toBe("retry");
+    expect(classify("create", api(422, "https://x/problems/validation-error"), { exerciseRemoved: true })).toBe("fail");
+  });
+});
