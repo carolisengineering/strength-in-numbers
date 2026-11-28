@@ -805,18 +805,18 @@ groups keep their numbers, a failure leaves a consistent list).
 
 **At 200% text the steppers squeeze their number field.**
 
-**Status: Open.** Found by Spec 17.13 AC19's zoom pass on 2026-11-13 (`mobile-200pct/z1-workout`, `z3-edit-sheet`).
+**Status: Open.** Found by Spec 17.13 AC19's zoom pass on 2026-11-13 (`mobile-200pct/z1-workout`, `z3-edit-sheet`); Spec 06.7's refused finish (`z12-refused`) reopens z1's screen and carries the same rows.
 
 **What is wrong:** the stepper row is − input + with 56 px buttons whose step text ("−2.5") grows with the font, and
 the current-set panel keeps the rest readout beside the label. At 390 × 844 with the root font at 200%, the workout
 panel's Weight and Reps inputs are 18 px wide (the value can't be read or tapped), the label column wraps the
-exercise name and set line into a narrow strip, and the edit sheet's Weight field clips "24".
+exercise name and set line into a narrow strip, and the edit sheet's Weight and Distance fields clip "24" and "40" (a carry, 24 kg · 40 m).
 
 **Why deferred:** no single rule fixes it. The panel needs a large-text layout (the readout under the label, the
 buttons above or beside a full-width field, or the step text dropped to "−" / "+"), which is a design decision.
 
 **Done looks like:** at 200% text every stepper's input is at least 44 px wide and shows its whole value, on the
-panel and in the sheets; the zoom pass finds nothing on `z1-workout` / `z3-edit-sheet`, and the `ZOOM_KNOWN` rows for
+panel and in the sheets; the zoom pass has no BL-37 finding on `z1-workout`, `z3-edit-sheet` or `z12-refused`, and the `ZOOM_KNOWN` rows for
 BL-37 are removed.
 
 ## BL-38
