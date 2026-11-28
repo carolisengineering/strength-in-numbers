@@ -160,6 +160,26 @@ describe("BL-35 — removing an exercise mid-workout keeps the workout", () => {
     expect(finishButton()).not.toHaveAttribute("aria-disabled", "true");
   });
 
+  it("offline at the check keeps the screen; a later read of no workout brings Start", async () => {
+    const app = await setup();
+    const { fake, queryClient, user } = app;
+    await draftAndRest(app);
+    const before = stored();
+    fake.failNext({ method: "PATCH", path: /^\/v1\/workouts\// }, () => problemResponse(404, "not-found"));
+    act(() => onlineManager.setOnline(false));
+
+    await changeTook(user);
+
+    await waitFor(() => expect(conflictKinds()).toEqual([{ kind: "stale-target" }]));
+    expect(stored()).toEqual(before);
+    expect(screen.getByRole("heading", { name: "Workout" })).toBeInTheDocument();
+
+    act(() => onlineManager.setOnline(true));
+    fake.state.active = null;
+    await act(() => queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active }));
+    expect(await screen.findByRole("button", { name: "Start empty workout" })).toBeInTheDocument();
+  });
+
   it("a workout that really is gone still hands back", async () => {
     const app = await setup();
     const { fake, active, user } = app;

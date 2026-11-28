@@ -410,11 +410,35 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
 
   const refetchActive = () => queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
 
-  const gone = (reason: "gone" | "finished", options?: { refetched?: boolean }) => {
-    drafts?.clearWorkout(workout.id);
-    restStores?.clearWorkout(workout.id);
-    track("workout_conflict", { kind: reason });
-    onGone(options);
+  // BL-35: the workout this screen has already handed back, so a second failure landing with the first leaves once.
+  const leftWorkout = useRef<string | null>(null);
+  /**
+   * The §5.8 gone path. A `404` on a set, note, section or time write also means "that row is gone" while the workout
+   * is fine (an exercise removed a moment ago), so unless the caller has already re-read, `/active` is read first, and
+   * the screen hands back only when the server no longer has this workout live (BL-35). Still live, or a read that
+   * didn't land (offline): stay, keep the drafts and the rest timer, and say nothing; the re-read has already dropped
+   * the vanished row. `finished` is a server answer about the workout itself, so it leaves at once.
+   */
+  const gone = (reason: "gone" | "finished", options?: { refetched?: boolean }): void => {
+    void (async () => {
+      if (leftWorkout.current === workout.id) return;
+      let refetched = options?.refetched ?? false;
+      if (reason === "gone" && !refetched) {
+        const landed = await rereadFresh(queryClient, WORKOUT_KEYS.active);
+        const now = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
+        if (!landed || now?.id === workout.id) {
+          track("workout_conflict", { kind: "stale-target" });
+          return;
+        }
+        refetched = true;
+      }
+      if (leftWorkout.current === workout.id) return;
+      leftWorkout.current = workout.id;
+      drafts?.clearWorkout(workout.id);
+      restStores?.clearWorkout(workout.id);
+      track("workout_conflict", { kind: reason });
+      onGone(refetched ? { refetched: true } : options);
+    })();
   };
 
   // Spec 10.7 AC22: a timed section's grouping, through this screen's regroup, banner and lock.
