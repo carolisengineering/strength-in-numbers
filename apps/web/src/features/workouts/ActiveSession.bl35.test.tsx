@@ -91,7 +91,7 @@ async function changeTook(user: App["user"]) {
   await user.click(sheet().getByRole("button", { name: "Save time" }));
 }
 
-describe("BL-35 — removing an exercise mid-workout keeps the workout", () => {
+describe("BL-35 (06.1 AC24, AC25, AC29; 06.2 AC17, §6.1) — removing an exercise mid-workout keeps the workout", () => {
   it("a set write on an exercise the cache no longer has keeps the drafts, the rest timer and the screen, and says nothing", async () => {
     const app = await setup();
     const { fake, queryClient, rowId, user } = app;
