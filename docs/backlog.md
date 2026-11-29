@@ -763,6 +763,11 @@ re-run.
 The workout was started from a routine and was mostly logged. Removing one exercise closed the
 live workout screen and went back to Workouts.
 
+**2026-11-28 (BL-35 PR):** two paths are fixed, but neither explains the report, so this stays open.
+- **Fixed:** a `404` on a write while the workout was still active cleared the drafts and the rest timer and showed "out of date". The gone path now re-reads first and stays quietly.
+- **Fixed:** a removed exercise's queued sets were sent after the remove, failed as "couldn't be saved" and locked Finish. Remove now drops them.
+- **Still unexplained:** the owner saw no message on screen (asked 2026-11-28). Both fixed paths showed one, and so does the Start screen after a real gone ("That workout was already finished or removed."). A Start screen with no message needs `/active` to answer no workout without a write failing first. Reading the code doesn't show how a remove could do that. If it happens again, note the time and whether the workout is still in History.
+
 **What can close the screen:** the remove itself can't. `remove-exercise` treats a `404` as
 success (`sessionErrors.ts`). But `create-set`, `update-set` and `update-note` map a `404` to
 `{ type: "gone" }`, and `EntryRow` / `SetEditSheet` / `ActiveSession` then call `gone("gone")`,

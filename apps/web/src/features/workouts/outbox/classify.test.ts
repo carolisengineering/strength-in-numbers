@@ -58,3 +58,19 @@ describe("18.0 AC26 — workout-finished handling is rollback-only", () => {
     expect(classify(kind, error)).toBe(verdict);
   });
 });
+
+describe("BL-35 — a removed exercise's op", () => {
+  it.each(["create", "update", "note"] as const)("404 with exerciseRemoved is done, even while a finish waits (%s)", (kind) => {
+    expect(classify(kind, api(404), { exerciseRemoved: true, finishWaiting: true })).toBe("done");
+    expect(classify(kind, api(404), { exerciseRemoved: true })).toBe("done");
+  });
+
+  it("a retryable answer still retries (the next answer settles it); any final refusal is done, not failed", () => {
+    expect(classify("create", api(503), { exerciseRemoved: true })).toBe("retry");
+    expect(classify("create", network, { exerciseRemoved: true })).toBe("retry");
+    // The lifter removed the exercise: a 422 for its set is not something they can fix, and must not lock Finish.
+    expect(classify("create", api(422, "https://x/problems/validation-error"), { exerciseRemoved: true })).toBe("done");
+    expect(classify("update", api(409, "https://x/problems/workout-finished"), { exerciseRemoved: true })).toBe("done");
+    expect(classify("note", new Error("not an ApiError"), { exerciseRemoved: true })).toBe("done");
+  });
+});

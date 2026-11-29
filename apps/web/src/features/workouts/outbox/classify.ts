@@ -21,7 +21,15 @@ export function isFutureEndedAt(error: unknown): boolean {
  * Spec 06.2 AC5: what to do with an op after the server (or the network) answered with `error`. `finishWaiting`
  * (Spec 06.7 AC6): the op's workout has a finish op in the queue, so a `404` on a note or timer entry is shown, not dropped.
  */
-export function classify(kind: OutboxOp["kind"], error: unknown, context: { finishWaiting?: boolean } = {}): Verdict {
+export function classify(
+  kind: OutboxOp["kind"],
+  error: unknown,
+  context: { finishWaiting?: boolean; exerciseRemoved?: boolean } = {},
+): Verdict {
+  // BL-35: the lifter removed this op's exercise here while it was sending. Its write has nowhere to land, so any final
+  // answer (the removal's 404, or a refusal) is done, never a failure to show; a retryable one tries again, and the next
+  // answer settles it.
+  if (context.exerciseRemoved && kind !== "finish") return classify(kind, error) === "retry" ? "retry" : "done";
   if (!(error instanceof ApiError)) return "fail";
   if (error.isNetworkError) return "retry";
   const { status } = error;

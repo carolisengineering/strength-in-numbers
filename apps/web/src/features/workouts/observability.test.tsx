@@ -63,7 +63,7 @@ const ENUMS: Record<string, readonly string[]> = {
   direction: ["up", "down"],
   phase: ["active", "finished", "unsent"],
   reason: ["offline", "slow"],
-  kind: ["gone", "finished", "retired", "unavailable", "stale-position", "clock"],
+  kind: ["gone", "finished", "retired", "unavailable", "stale-position", "clock", "stale-target", "unchecked"],
   where: ["live", "edit"],
   changed: ["start", "duration", "both"],
 };
