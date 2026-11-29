@@ -97,6 +97,15 @@ describe("17.14 AC1 — the root size keeps the iPhone's proportions and never s
     expect(rootPercentFor(px)).toBe(percent);
   });
 
+  it.each([
+    [33, 194.12],
+    [34, 200],
+    [40, 200],
+    [53, 200],
+  ])("code review: an accessibility size of %d px stops at the top checked size (%d%%)", (px, percent) => {
+    expect(rootPercentFor(px)).toBe(percent);
+  });
+
   it.each([Number.NaN, 0, -3, Number.POSITIVE_INFINITY])("a reading of %d counts as 100%%", (px) => {
     expect(rootPercentFor(px)).toBe(100);
   });

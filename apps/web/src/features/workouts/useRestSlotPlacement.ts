@@ -21,8 +21,9 @@ export function useRestSlotPlacement(head: RefObject<HTMLElement | null>, name: 
       const headStyle = getComputedStyle(headEl);
       const slotStyle = getComputedStyle(slotEl);
       const headWidth = headEl.getBoundingClientRect().width - px(headStyle.paddingLeft || "0") - px(headStyle.paddingRight || "0");
-      // The slot's own width when its readout is wider than the reserve; the same wherever it sits (`flex: none`).
-      const slotMin = Math.max(px(slotStyle.minWidth), slotEl.getBoundingClientRect().width);
+      // The reserve only, never the readout's drawn width: a rest starting or ending never moves the slot (AC7,
+      // Spec 17.8 AC10). A readout wider than the reserve grows the slot where it sits, as it always has.
+      const slotMin = px(slotStyle.minWidth);
       setPlacement(restSlotPlacement({ headWidth, nameMin: px(getComputedStyle(nameEl).flexBasis), slotMin, gap: px(headStyle.columnGap) }));
     };
     measure();

@@ -269,6 +269,8 @@ describe("17.8 AC10 — the rest slot is always there", () => {
 describe("17.14 AC7 — one rest slot, beside the name or on the first measure's label line", () => {
   /** The head's width the fake layout reports, px; 23 px is the root at the iPhone's top step (144% in the harness). */
   let headWidth = 252;
+  /** The slot's drawn width, px; its reserve is 149.5 (6.5rem at 23 px). */
+  let slotWidth = 149.5;
   const callbacks: (() => void)[] = [];
   class FakeResizeObserver {
     constructor(callback: () => void) {
@@ -298,7 +300,7 @@ describe("17.14 AC7 — one rest slot, beside the name or on the first measure's
     const realRect = HTMLElement.prototype.getBoundingClientRect;
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
       if (this.matches("[data-panel-head]")) return { width: headWidth, height: 30, top: 0, left: 0, right: headWidth, bottom: 30, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
-      if (this.matches("[data-rest-slot]")) return { width: 149.5, height: 30, top: 0, left: 0, right: 149.5, bottom: 30, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      if (this.matches("[data-rest-slot]")) return { width: slotWidth, height: 30, top: 0, left: 0, right: slotWidth, bottom: 30, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
       return realRect.call(this);
     });
   }
@@ -308,6 +310,7 @@ describe("17.14 AC7 — one rest slot, beside the name or on the first measure's
     vi.restoreAllMocks();
     callbacks.length = 0;
     headWidth = 252;
+    slotWidth = 149.5;
   });
 
   const head = () => card("X").querySelector("[data-panel-head]") as HTMLElement;
@@ -380,6 +383,17 @@ describe("17.14 AC7 — one rest slot, beside the name or on the first measure's
     expect(slots()).toHaveLength(1);
     expect(time.contains(slot)).toBe(true);
     expect(within(slot.parentElement as HTMLElement).getByText("Time")).toBeInTheDocument();
+  });
+
+  it("code review: a readout drawn wider than the reserve doesn't move the slot (the place follows the reserve only)", async () => {
+    fakeLayout();
+    headWidth = 320; // the name's 149.5 + the gap's 17.25 + the reserve's 149.5 = 316.25 fit
+    await setup([X()]);
+    fire();
+    expect(head().querySelector("[data-rest-slot]")).not.toBeNull();
+    slotWidth = 200; // a long rest's readout, past the reserve
+    fire();
+    expect(head().querySelector("[data-rest-slot]")).not.toBeNull();
   });
 });
 

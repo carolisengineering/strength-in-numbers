@@ -6,7 +6,8 @@
  * measured 2026-11-27/28 on the simulator's Safari (14 / 15 / 17 default / 19 / 21 / 23 px, live,
  * a `ResizeObserver` on the probe firing on each change, `resize` not firing) and on the owner's
  * iPhone in the Home Screen app (17 → 23 px). So a hidden probe is read, and `<html>` gets
- * `max(1, px / 17) × 100%`: today's 16 px at the default step, about 21.6 px at the top.
+ * `max(1, px / 17) × 100%`: today's 16 px at the default step, about 21.6 px at the top. The accessibility sizes
+ * stop at 200% (`MAX_ROOT_PERCENT`).
  *
  * Never below 16 px: iPhone Safari zooms the page when a text field under 16 px takes focus, and
  * that zoom turns off `trackKeyboardFrame` (it acts only at scale 1).
@@ -22,10 +23,16 @@
 /** `-apple-system-body` at the slider's default step, in px. */
 export const SYSTEM_DEFAULT_PX = 17;
 
-/** The root size for a probe reading, as a percentage: `max(1, px / 17) × 100`, two decimals. */
+/**
+ * The top root size, as a percentage: the largest size the harness checks (its 200% zoom pass). The accessibility
+ * sizes reach about 53 px (312%), which no layout was checked at, so they stop here (§6.1).
+ */
+export const MAX_ROOT_PERCENT = 200;
+
+/** The root size for a probe reading, as a percentage: `min(2, max(1, px / 17)) × 100`, two decimals. */
 export function rootPercentFor(systemPx: number): number {
   if (!Number.isFinite(systemPx) || systemPx <= 0) return 100;
-  const percent = Math.max(1, systemPx / SYSTEM_DEFAULT_PX) * 100;
+  const percent = Math.min(MAX_ROOT_PERCENT, Math.max(1, systemPx / SYSTEM_DEFAULT_PX) * 100);
   return Math.round(percent * 100) / 100;
 }
 
