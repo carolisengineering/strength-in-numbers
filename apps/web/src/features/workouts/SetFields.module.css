@@ -2,6 +2,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  /* Spec 17.14 AC8: the panel's width decides whether Warm-up and More share a row. */
+  container: panel / inline-size;
 }
 
 /* The measures share equal columns (weight | reps), wrapping to one column when a column would be too narrow. */
@@ -101,6 +103,15 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
+}
+
+/* Spec 17.14 AC8: below 13rem they are full-width rows, one above the other, so "Warm-up" never breaks as "Warm-/up".
+   At a 16 px base a 320 px panel is 14rem, whose two 6.75rem columns hold "Warm-up" and its check icon (AC6); at 144%
+   text on a 390 px phone the panel is about 10.96rem. */
+@container panel (width < 13rem) {
+  .panelActions {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* "More" (Spec 17.7 AC15): Set type and the units, revealed inline and scrolled clear of the bar (AC16). */

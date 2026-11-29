@@ -266,6 +266,103 @@ describe("17.8 AC10 — the rest slot is always there", () => {
   });
 });
 
+describe("17.14 AC7 — one rest slot, beside the name or on the first measure's label line", () => {
+  /** The head's width the fake layout reports, px; 23 px is the root at the iPhone's top step (144% in the harness). */
+  let headWidth = 252;
+  const callbacks: (() => void)[] = [];
+  class FakeResizeObserver {
+    constructor(callback: () => void) {
+      callbacks.push(callback);
+    }
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  }
+  const fire = () => act(() => callbacks.forEach((callback) => callback()));
+
+  /** jsdom draws nothing, so the head, the name and the slot report the sizes a 23 px root gives them. */
+  function fakeLayout() {
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+    const realStyle = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      const real = realStyle(element, pseudo);
+      const overrides: Record<string, string> = element.matches("[data-panel-head]")
+        ? { columnGap: "17.25px", paddingLeft: "0px", paddingRight: "0px" }
+        : element.matches("[data-panel-name]")
+          ? { flexBasis: "149.5px" }
+          : element.matches("[data-rest-slot]")
+            ? { minWidth: "149.5px" }
+            : {};
+      return new Proxy(real, { get: (target, key) => (typeof key === "string" && key in overrides ? overrides[key] : Reflect.get(target, key, target)) });
+    });
+    const realRect = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.matches("[data-panel-head]")) return { width: headWidth, height: 30, top: 0, left: 0, right: headWidth, bottom: 30, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      if (this.matches("[data-rest-slot]")) return { width: 149.5, height: 30, top: 0, left: 0, right: 149.5, bottom: 30, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      return realRect.call(this);
+    });
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    callbacks.length = 0;
+    headWidth = 252;
+  });
+
+  const head = () => card("X").querySelector("[data-panel-head]") as HTMLElement;
+  const slots = () => card("X").querySelectorAll("[data-rest-slot]");
+  const working: PlannedSet = { setType: "working", repsLow: 5, repsHigh: 5, weight: 185, weightUnit: "lb" };
+
+  it("without a ResizeObserver (jsdom) there is one slot, in the head beside the name", async () => {
+    await setup([X()]);
+    expect(slots()).toHaveLength(1);
+    expect(head().contains(slots()[0]!)).toBe(true);
+    expect(slots()[0]!.parentElement).toBe(head());
+  });
+
+  it("when the name and the slot can't share a line, the one slot is on the Weight label line, and a rest shows one timer", async () => {
+    fakeLayout();
+    const { user } = await setup([X({ restSeconds: 120, plannedSets: [working, working, working] })]);
+    fire();
+    expect(slots()).toHaveLength(1);
+    expect(head().querySelector("[data-rest-slot]")).toBeNull();
+    const weight = panel().getByRole("group", { name: "Weight · lb" });
+    const slot = slots()[0] as HTMLElement;
+    expect(weight.contains(slot)).toBe(true);
+    expect(within(slot.parentElement as HTMLElement).getByText("Weight", { selector: "label" })).toBeInTheDocument();
+    await user.click(logButton("X"));
+    await within(card("X")).findByRole("timer");
+    expect(within(card("X")).getAllByRole("timer")).toHaveLength(1);
+    expect(within(slots()[0] as HTMLElement).getByRole("timer")).toBeInTheDocument();
+  });
+
+  it("Review Focus 1: a resize back across the threshold puts the slot in the head and keeps the typed weight", async () => {
+    fakeLayout();
+    const { user } = await setup([X()]);
+    fire();
+    expect(head().querySelector("[data-rest-slot]")).toBeNull();
+    await user.clear(panel().getByLabelText("Weight"));
+    await user.type(panel().getByLabelText("Weight"), "50");
+    headWidth = 400;
+    fire();
+    expect(slots()).toHaveLength(1);
+    expect(head().querySelector("[data-rest-slot]")).not.toBeNull();
+    expect(panel().getByLabelText("Weight")).toHaveValue("50");
+  });
+
+  it("a duration exercise's slot sits beside Time", async () => {
+    fakeLayout();
+    await setup([X({ modality: "duration" })]);
+    fire();
+    const time = panel().getByRole("group", { name: "Time" });
+    const slot = slots()[0] as HTMLElement;
+    expect(slots()).toHaveLength(1);
+    expect(time.contains(slot)).toBe(true);
+    expect(within(slot.parentElement as HTMLElement).getByText("Time")).toBeInTheDocument();
+  });
+});
+
 describe("17.7 AC9 — a unit change converts nothing", () => {
   it("lb profile, 100 typed, kg chosen: the weight still reads 100 and Log names kg", async () => {
     const { user } = await setup([X()], "lb");

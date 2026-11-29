@@ -1142,6 +1142,41 @@ async function layoutChecks(page, { base16 }) {
   );
 }
 
+/**
+ * Spec 17.14 AC7, on the live panel at large text: (a) no blank band under the exercise name (the head is no taller than
+ * the name, so the rest slot has left it), and (b) a rest starting doesn't move the steppers (the first stepper row's
+ * offset in the form is the same with a running rest, seeded in storage and reloaded). Returns findings.
+ */
+async function panelChecks(page, fontSize) {
+  const out = [];
+  const measure = () =>
+    page.evaluate(() => {
+      const form = document.querySelector('form[aria-label^="Log a set of"]');
+      const head = form?.querySelector("[data-panel-head]");
+      const name = form?.querySelector("[data-panel-name]");
+      const row = form?.querySelector("[data-stepper-row]");
+      if (!form || !head || !name || !row) return null;
+      return {
+        head: head.getBoundingClientRect().height,
+        name: name.getBoundingClientRect().height,
+        rowOffset: row.getBoundingClientRect().top - form.getBoundingClientRect().top,
+        timer: Boolean(form.querySelector('[role="timer"]')),
+      };
+    });
+  const before = await measure();
+  if (!before) return ["no current panel to measure"];
+  if (before.head > before.name + 1) out.push(`a band under the name: the head is ${Math.round(before.head)} px, the name ${Math.round(before.name)} px`);
+  await page.evaluate(({ userId, workoutId }) => window.localStorage.setItem("sin:workout:rest", JSON.stringify({ v: 1, userId, workoutId, startedAt: Date.now(), durationS: 180 })), { userId: D.me.id, workoutId: D.active.id });
+  await page.reload();
+  await page.evaluate((f) => { document.documentElement.style.fontSize = f; }, fontSize);
+  await settle(page);
+  const after = await measure();
+  if (!after?.timer) out.push("no rest shows in the panel after seeding one");
+  else if (Math.abs(after.rowOffset - before.rowOffset) > 1) out.push(`a running rest moved the steppers (${Math.round(before.rowOffset)} → ${Math.round(after.rowOffset)} px into the form)`);
+  await page.evaluate(() => { try { window.localStorage.removeItem("sin:workout:rest"); } catch { /* storage blocked */ } });
+  return out;
+}
+
 /** Spec 17.14 AC6: the 16 px layout checks on an ordinary shot, into `layout` (fails the run). */
 async function layoutAt16(page, shot) {
   const violations = await layoutChecks(page, { base16: true });
@@ -1270,6 +1305,8 @@ async function zoomPass(browser) {
             found.push(`the primary action is outside the viewport (${box ? `${Math.round(box.x)},${Math.round(box.y)} ${Math.round(box.width)}×${Math.round(box.height)}` : "no box"})`);
           }
         }
+        // Spec 17.14 AC7: the panel at large text, last, since it reloads the page with a rest running.
+        if (s.name === "z1-workout" && fontSize) for (const v of await panelChecks(page, fontSize)) found.push(`panel: ${v}`);
         const known = ZOOM_KNOWN.filter((k) => k.shot === shot);
         const violations = found.filter((item) => !known.some((k) => k.item === item));
         // Minor 546: a known row allows one control; a second identical one is a new finding. Hits are tallied, so a row

@@ -4,6 +4,16 @@
   gap: var(--space-1);
 }
 
+/* Spec 17.14 AC7: a label with something at its line's right end (the panel's rest slot at large text). It wraps under
+   the label where the two can't share the line (200% text), as the panel's head does, rather than pushing past it. */
+.labelLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
 .label {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-label);

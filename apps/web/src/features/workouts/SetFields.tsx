@@ -51,6 +51,11 @@ export type SetFieldsProps = SetFieldsBase & {
   variant?: "sheet" | "entry";
   /** Minor 449 (entry only): the row's successful logs so far. More stays open until the lifter closes it or this changes. */
   logCount?: number;
+  /**
+   * Spec 17.14 AC7 (entry only): the panel's rest slot, when large text moves it off the name's line; drawn at the right
+   * end of the first measure's label line ("Weight", "Reps", "Distance", "Time").
+   */
+  restSlot?: ReactNode;
 };
 
 const WEIGHT_UNITS = ["kg", "lb"] as const;
@@ -133,7 +138,7 @@ function SheetFields(props: Common) {
  * is under More, so its stepper has no unit line. `below` is a weight's or distance's unit strip (the sheet's), drawn in
  * the unit line's place.
  */
-function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, nameCarryUnit, below }: Common & { nameCarryUnit: boolean; below?: (measure: MeasureName) => ReactNode }) {
+function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, nameCarryUnit, below, restSlot }: Common & { nameCarryUnit: boolean; below?: (measure: MeasureName) => ReactNode; restSlot?: ReactNode }) {
   // Spec 17.8 AC3–AC4: the button shows the bare step ("+5"); its name carries the unit ("+5 lb, increase weight for X").
   const weightStep = WEIGHT_STEP[draft.weightUnit];
   const weightStepNamed = `${weightStep} ${draft.weightUnit}`;
@@ -141,6 +146,9 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
   const distanceStepNamed = `${distanceStep} ${draft.distanceUnit}`;
   const carryLabel = nameCarryUnit && modality === "weight_distance";
   const figure = `${styles.input} ${styles.figureInput}`;
+  // Spec 17.14 AC7: only the first visible measure carries the rest slot.
+  const first = visibleMeasures(modality)[0];
+  const asideOf = (measure: MeasureName): ReactNode => (measure === first ? restSlot : undefined);
   const control = (measure: MeasureName): ReactNode => {
     switch (measure) {
       case "weight":
@@ -150,6 +158,7 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
             label={modality === "weighted_bodyweight" ? "Added weight" : "Weight"}
             unit={draft.weightUnit}
             below={below?.("weight")}
+            labelAside={asideOf("weight")}
             value={draft.weight}
             inputMode="decimal"
             error={errors.weight}
@@ -169,6 +178,7 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
           <NumberStepper
             id={id("reps")}
             label="Reps"
+            labelAside={asideOf("reps")}
             value={draft.reps}
             inputMode="numeric"
             error={errors.reps}
@@ -190,6 +200,7 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
             label={carryLabel ? `Distance (${draft.distanceUnit})` : "Distance"}
             unit={carryLabel ? undefined : draft.distanceUnit}
             below={below?.("distance")}
+            labelAside={asideOf("distance")}
             value={draft.distance}
             inputMode="decimal"
             error={errors.distance}
@@ -210,6 +221,7 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
             id={id("calories")}
             label="Calories"
             unit="cal"
+            labelAside={asideOf("calories")}
             value={draft.calories}
             inputMode="numeric"
             error={errors.calories}
@@ -239,9 +251,19 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
           // field labels, "Minutes" and "Seconds" were wider than the 44 px each field gets there), which keeps the
           // panel above the bar. The inputs keep "Minutes" and "Seconds" as their names.
           <div role="group" aria-labelledby={id("duration-label")} className={`${fieldStyles.field} ${styles.duration}`} data-duration="">
-            <span className={fieldStyles.label} id={id("duration-label")}>
-              Time
-            </span>
+            {asideOf("durationS") ? (
+              // Spec 17.14 AC7: the rest slot at the right end of "Time"'s line, as a stepper's Field draws it.
+              <div className={fieldStyles.labelLine}>
+                <span className={fieldStyles.label} id={id("duration-label")}>
+                  Time
+                </span>
+                {asideOf("durationS")}
+              </div>
+            ) : (
+              <span className={fieldStyles.label} id={id("duration-label")}>
+                Time
+              </span>
+            )}
             <StepperFrame
               decreaseText={stepText("down", durationStep)}
               increaseText={stepText("up", durationStep)}
@@ -297,7 +319,7 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
  * Spec 17.1 §6.4–§6.5, Spec 17.8 Phase B: a stepper for every measure (`StepperMeasures`).
  * Spec 17.7 Phase B: a Warm-up toggle and More in one row; More reveals set type and the units, scrolled clear of the bar.
  */
-function EntryFields(props: Common & { exerciseName: string; logCount?: number | undefined }) {
+function EntryFields(props: Common & { exerciseName: string; logCount?: number | undefined; restSlot?: ReactNode }) {
   const { modality, draft, onChange, id, exerciseName, logCount = 0 } = props;
   // More is open for one log: a successful log closes it, so the next set's panel starts compact and 17.4's post-log
   // reveal can fit it above the bar (at 320 × 568 an open block could not). Minor 449: nothing else closes it (an Undo
