@@ -75,7 +75,10 @@ export function startTextSize(win: Window | undefined = typeof window === "undef
   probe.setAttribute("aria-hidden", "true");
   probe.dataset.textSizeProbe = "";
   probe.textContent = "A";
+  // Pinned to the top left: at its static place, after #root's 100dvh, its line box would add scroll to every page.
   probe.style.position = "absolute";
+  probe.style.top = "0";
+  probe.style.left = "0";
   probe.style.visibility = "hidden";
   probe.style.pointerEvents = "none";
   probe.style.font = "-apple-system-body";

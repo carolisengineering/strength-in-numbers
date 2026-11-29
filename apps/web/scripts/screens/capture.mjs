@@ -1075,24 +1075,27 @@ const ZOOM_SHOT = /(^|\/)(mobile-(320-reflow|144pct|200pct)|desktop-1280-200pct)
 // Spec 17.14 AC5, AC6, AC8, AC9: the large-text containers and their thresholds in rem (pinned in src by
 // ui/breakpoints.test.ts's CONTAINER_THRESHOLDS; change both together).
 const CONTAINER_REM = { stepper: 13.5, panel: 13, "editor-card": 14 };
-// Spec 17.14 AC6: the layout checks at a 16 px base on the ordinary shots (01, 08, d12, d5); any finding fails the run.
+// Spec 17.14 AC6: the layout checks at a 16 px base on the ordinary shots (01, 08, 94, d12, d5); any finding fails the run.
 const layout = [];
 
 /**
  * Spec 17.14: each container (a stepper's group, the panel's `.fields`, a routine editor card) must show its stacked
  * layout exactly when its content box is below its threshold. With `base16` (a 16 px root), a container below its
- * threshold is itself a finding (AC6: nothing changes at a 16 px base from 320 to 1440 px). Returns findings.
+ * threshold is itself a finding (AC6: nothing changes at a 16 px base from 320 to 1440 px). Final review: a container
+ * drawn with no width (`container-type: inline-size` drops an element's content width) is a finding, not skipped, and
+ * `needs` names the kinds the shot must hold ("stepper", "panel", "card"), so a lost hook can't pass by checking
+ * nothing. Returns findings.
  */
-async function layoutChecks(page, { base16 }) {
+async function layoutChecks(page, { base16, needs = [] }) {
   return page.evaluate(
-    ({ T, base16 }) => {
+    ({ T, base16, needs }) => {
       const out = [];
+      const counts = { stepper: 0, panel: 0, card: 0 };
       const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize);
       const box = (el) => el.getBoundingClientRect();
-      const shown = (el) => {
-        const r = box(el);
-        return r.width > 0 && r.height > 0;
-      };
+      // Drawn: it has a height (a closed sheet or a hidden block has none). Its width is judged, so a collapsed
+      // container is a finding rather than skipped.
+      const shown = (el) => box(el).height > 0;
       const contentRem = (el) => {
         const cs = getComputedStyle(el);
         const px = box(el).width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth);
@@ -1103,6 +1106,10 @@ async function layoutChecks(page, { base16 }) {
       const judge = (what, el, threshold, stacked, unstacked) => {
         const w = contentRem(el);
         const label = `${what} ${w.toFixed(2)}rem`;
+        if (!(w > 0.01)) {
+          out.push(`${what} is drawn with no width (a collapsed container)`);
+          return;
+        }
         if (base16 && w < threshold) out.push(`${label} is below its ${threshold}rem threshold at a 16 px base`);
         if (Math.abs(w - threshold) < 0.01) return;
         if (w < threshold && !stacked) out.push(`${label} not stacked`);
@@ -1112,9 +1119,13 @@ async function layoutChecks(page, { base16 }) {
         if (!shown(row)) continue;
         const group = row.closest('[role="group"]');
         const [minus, center, plus] = row.children;
-        if (!group || !minus || !center || !plus) continue;
-        const labelledBy = group.getAttribute("aria-labelledby");
-        const name = group.getAttribute("aria-label") || (labelledBy && document.getElementById(labelledBy)?.textContent) || center.querySelector?.("input")?.labels?.[0]?.textContent || center.labels?.[0]?.textContent || "?";
+        if (!group || !minus || !center || !plus) {
+          out.push("a stepper row without its group or its − center + children");
+          continue;
+        }
+        counts.stepper += 1;
+        const labeledBy = group.getAttribute("aria-labelledby");
+        const name = group.getAttribute("aria-label") || (labeledBy && document.getElementById(labeledBy)?.textContent) || center.querySelector?.("input")?.labels?.[0]?.textContent || center.labels?.[0]?.textContent || "?";
         const where = row.closest("dialog[open]") ? "sheet " : "";
         const buttonsShare = sameTop(minus, plus);
         const stacked = buttonsShare && box(center).bottom <= Math.min(box(minus).top, box(plus).top) + 1;
@@ -1125,20 +1136,29 @@ async function layoutChecks(page, { base16 }) {
       for (const actions of document.querySelectorAll("[data-panel-actions]")) {
         if (!shown(actions)) continue;
         const [first, second] = actions.children;
-        if (!first || !second) continue;
+        if (!first || !second) {
+          out.push("panel actions without Warm-up and More");
+          continue;
+        }
+        counts.panel += 1;
         judge("panel actions", actions.parentElement, T.panel, box(second).top >= box(first).bottom - 1, sameTop(first, second));
       }
       for (const card of document.querySelectorAll("[data-editor-card]")) {
         if (!shown(card)) continue;
         const summary = card.querySelector(":scope > button:not([aria-expanded])");
         const options = card.querySelector(":scope > button[aria-expanded]");
-        if (!summary || !options) continue;
+        if (!summary || !options) {
+          out.push("an editor card without its summary and Options");
+          continue;
+        }
+        counts.card += 1;
         const name = (summary.getAttribute("aria-label") ?? "").split(",")[0];
         judge(`editor card "${name}"`, card, T["editor-card"], box(options).top >= box(summary).bottom - 1, sameTop(summary, options));
       }
+      for (const kind of needs) if (counts[kind] === 0) out.push(`no ${kind} to check on this shot`);
       return out;
     },
-    { T: CONTAINER_REM, base16 },
+    { T: CONTAINER_REM, base16, needs },
   );
 }
 
@@ -1178,8 +1198,8 @@ async function panelChecks(page, fontSize) {
 }
 
 /** Spec 17.14 AC6: the 16 px layout checks on an ordinary shot, into `layout` (fails the run). */
-async function layoutAt16(page, shot) {
-  const violations = await layoutChecks(page, { base16: true });
+async function layoutAt16(page, shot, needs) {
+  const violations = await layoutChecks(page, { base16: true, needs });
   layout.push({ shot, violations });
   for (const v of violations) console.error(`  LAYOUT ${shot}: ${v}`);
 }
@@ -1195,7 +1215,7 @@ async function zoomPass(browser) {
   ];
   const sheetButton = (p, name) => p.locator("dialog[open] [data-sheet-actions]").getByRole("button", { name, exact: true });
   const SCREENS = [
-    { name: "z1-workout", path: "/app/workouts", primary: (p) => p.locator("[data-session-bar] > button") },
+    { name: "z1-workout", path: "/app/workouts", primary: (p) => p.locator("[data-session-bar] > button"), needs: ["stepper", "panel"] },
     {
       name: "z2-picker",
       path: "/app/workouts",
@@ -1213,6 +1233,7 @@ async function zoomPass(browser) {
         await p.waitForSelector("dialog[open] [data-sheet-actions]", { timeout: 4000 });
       },
       primary: (p) => sheetButton(p, "Save"),
+      needs: ["stepper"],
     },
     {
       name: "z4-routine-item-sheet",
@@ -1226,12 +1247,12 @@ async function zoomPass(browser) {
     { name: "z5-history", path: "/app/history" },
     { name: "z6-exercise-page", path: `/app/exercises/${D.ids.bench}` },
     { name: "z7-summary", path: `/app/history/${D.ids.latestPush}` },
-    { name: "z8-routine-editor", path: `/app/workouts/routines/${D.ids.PUSH_ID}/edit`, primary: (p) => p.locator("[data-action-bar]").getByRole("button", { name: "Save", exact: true }) },
+    { name: "z8-routine-editor", path: `/app/workouts/routines/${D.ids.PUSH_ID}/edit`, primary: (p) => p.locator("[data-action-bar]").getByRole("button", { name: "Save", exact: true }), needs: ["card"] },
     { name: "z9-profile", path: "/app/profile", primary: (p) => p.getByRole("button", { name: "Save", exact: true }) },
     // Spec 06.7 (Phase B2): the offline finish's three screens, seeded through storage (`outbox`), finish PATCH held.
     { name: "z10-waiting-card", path: "/app/workouts", outbox: "queued" },
     { name: "z11-summary-saved", path: `/app/workouts/${D.active.id}`, outbox: "queued" },
-    { name: "z12-refused", path: "/app/workouts", outbox: "failed" },
+    { name: "z12-refused", path: "/app/workouts", outbox: "failed", needs: ["stepper", "panel"] },
     // Spec 17.14 AC10: a heavy lb-sized weight in the panel's field (typed, not a fixture), and a duration exercise
     // (the Plank's Time frame shares the stepper container).
     {
@@ -1243,6 +1264,7 @@ async function zoomPass(browser) {
         await weight.blur();
       },
       primary: (p) => p.locator("[data-session-bar] > button"),
+      needs: ["stepper", "panel"],
     },
     {
       name: "z14-plank",
@@ -1252,6 +1274,7 @@ async function zoomPass(browser) {
         await p.waitForSelector('form[aria-label="Log a set of Plank"]', { timeout: 4000 });
       },
       primary: (p) => p.locator("[data-session-bar] > button"),
+      needs: ["stepper", "panel"],
     },
   ];
   THEME = "light";
@@ -1295,7 +1318,7 @@ async function zoomPass(browser) {
         for (const it of dump.items.filter((x) => x.clipped && !x.disabled)) found.push(`clipped input: ${it.tag} "${it.text}"`);
         for (const r of sheetRows.filter((x) => x.shot === shot)) for (const v of r.violations) found.push(`sheet row: ${v}`);
         // Spec 17.14 AC5, AC6, AC8, AC9: the containers stack exactly below their thresholds (and, at 16 px, never).
-        for (const v of await layoutChecks(page, { base16: !fontSize })) found.push(`layout: ${v}`);
+        for (const v of await layoutChecks(page, { base16: !fontSize, needs: s.needs })) found.push(`layout: ${v}`);
         if (s.primary) {
           const action = s.primary(page);
           await action.scrollIntoViewIfNeeded({ timeout: 3000 });
@@ -1446,7 +1469,8 @@ async function desktopPass(browser) {
           await shoot(page, device, s.name, `Spec 17.12 AC11: ${s.name.slice(3)} at ${viewport.width} × ${viewport.height}${fontSize ? `, ${fontSize} text` : ""}`);
           const entry = await checkShell(page, `${theme}/${device}/${s.name}`, config);
           // Spec 17.14 AC6: the live panel and the routine editor at a 16 px base, at every desktop width.
-          if (s.name === "d12-workouts-live" || s.name === "d5-routine-editor") await layoutAt16(page, entry.shot);
+          if (s.name === "d12-workouts-live") await layoutAt16(page, entry.shot, ["stepper", "panel"]);
+          if (s.name === "d5-routine-editor") await layoutAt16(page, entry.shot, ["card"]);
           for (const v of skipLink) console.error(`  DESKTOP ${entry.shot}: ${v}`);
           entry.violations.push(...skipLink);
           // Spec 17.12 AC13–AC18, AC31: the two-pane screens, at the desktop sizes (not the tablet, not 200% text).
@@ -1761,7 +1785,7 @@ try {
     // Active workout and its overlays.
     await go("/app/workouts");
     await shoot(page, device, "01-workout-active", "Workouts tab with the active Push Day session (sections, superset, planned sets)");
-    await layoutAt16(page, `${theme}/${device}/01-workout-active`);
+    await layoutAt16(page, `${theme}/${device}/01-workout-active`, ["stepper", "panel"]);
     await tryStep("exercise picker", async () => {
       await page.getByRole("button", { name: "Add exercise", exact: true }).click();
       await page.waitForSelector("dialog[open]", { timeout: 4000 });
@@ -2624,7 +2648,7 @@ try {
       await amrap.getByLabel("Round 1", { exact: true }).pressSequentially("410");
       await shoot(page, device, "94-log-result-amrap", "Log result, AMRAP: Rounds and Reps steppers, the optional round ends with their hint and Add round time (Spec 10.7 AC29)");
       // Spec 17.14 AC6, Review Focus 4: the result sheet's steppers share the stepper container; one row each at 16 px.
-      await layoutAt16(page, `${theme}/${device}/94-log-result-amrap`);
+      await layoutAt16(page, `${theme}/${device}/94-log-result-amrap`, ["stepper"]);
       await page.keyboard.press("Escape");
     });
     await tryStep("log result time cap", async () => {
@@ -2684,7 +2708,7 @@ try {
 
     await go(`/app/workouts/routines/${D.ids.PUSH_ID}/edit`);
     await shoot(page, device, "08-routine-editor", "Routine editor, edit mode, Push Day");
-    await layoutAt16(page, `${theme}/${device}/08-routine-editor`);
+    await layoutAt16(page, `${theme}/${device}/08-routine-editor`, ["card"]);
     await tryStep("routine item sheet", async () => {
       const openBench = async (p) => {
         await p.locator('ul[aria-label^="Exercises"] li button[aria-label]').first().click({ timeout: 4000 });

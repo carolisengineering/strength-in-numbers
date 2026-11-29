@@ -867,7 +867,8 @@ own Text Size says. Everything in 17.14 was measured on iPhones.
 
 **Why deferred:** an iPad lays out like a desktop, and media-query `rem` doesn't follow the root size, so at about 135%
 text an iPad would keep the tablet and two-pane layouts with larger text inside them. The harness never checks those
-layouts at large text.
+layouts at large text. The same holds for an iPhone in landscape at 48rem or wider (a 932 px Pro Max gets the tablet
+layout, since media-query `rem` stays at 16 px), which does get the larger text.
 
 **Done looks like:** the guard admits an iPad (a reliable test for iPadOS Safari, still failing closed on a Mac), the
 harness's desktop pass gains a config at 135% text on the tablet and pane widths with no findings, and the iPad is

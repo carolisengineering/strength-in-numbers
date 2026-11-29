@@ -167,6 +167,13 @@ describe("17.14 AC2 — only an iPhone with the opt-in follows the slider", () =
     expect(probe?.style.position).toBe("absolute");
     expect(probe?.style.pointerEvents).toBe("none");
   });
+
+  it("final review: the probe is pinned to the top left, so its line box never adds scroll after #root (100dvh)", () => {
+    stop = startTextSize(fakeWindow({ probePx: () => 17 }));
+    const [probe] = probes() as NodeListOf<HTMLElement>;
+    expect(probe?.style.top).toBe("0px");
+    expect(probe?.style.left).toBe("0px");
+  });
 });
 
 describe("17.14 AC3 — a slider change applies live, once per change", () => {

@@ -351,6 +351,26 @@ describe("17.14 AC7 — one rest slot, beside the name or on the first measure's
     expect(panel().getByLabelText("Weight")).toHaveValue("50");
   });
 
+  it("Review Focus 1 (final review): the focused Weight field is the same node, still focused, after the slot moves either way", async () => {
+    fakeLayout();
+    headWidth = 400;
+    const { user } = await setup([X()]);
+    fire();
+    const input = panel().getByLabelText("Weight");
+    await user.click(input);
+    expect(input).toHaveFocus();
+    headWidth = 252;
+    fire();
+    expect(head().querySelector("[data-rest-slot]")).toBeNull();
+    expect(panel().getByLabelText("Weight")).toBe(input);
+    expect(input).toHaveFocus();
+    headWidth = 400;
+    fire();
+    expect(head().querySelector("[data-rest-slot]")).not.toBeNull();
+    expect(panel().getByLabelText("Weight")).toBe(input);
+    expect(input).toHaveFocus();
+  });
+
   it("a duration exercise's slot sits beside Time", async () => {
     fakeLayout();
     await setup([X({ modality: "duration" })]);

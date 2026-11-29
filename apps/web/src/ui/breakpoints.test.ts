@@ -63,7 +63,7 @@ function conditionsIn(path: string, text: string): Condition[] {
 }
 
 /** A media condition must name a site breakpoint; a container condition its container's own threshold (Spec 17.14 AC11). */
-function offence({ condition, width, container }: Condition): string | null {
+function offense({ condition, width, container }: Condition): string | null {
   if (container === undefined) return ALLOWED.includes(width) ? null : condition;
   if (container === null) return `unnamed @container ${condition}`;
   const threshold = CONTAINER_THRESHOLDS[container];
@@ -92,7 +92,7 @@ describe("17.12 AC1 — breakpoints are tokens, and every media condition uses o
     for (const { path, text } of sources) {
       for (const found of conditionsIn(path, text)) {
         conditions += 1;
-        const offender = offence(found);
+        const offender = offense(found);
         if (offender) offenders.push(`${path}: ${offender}`);
       }
     }
@@ -123,29 +123,29 @@ describe("17.12 AC1 — breakpoints are tokens, and every media condition uses o
 });
 
 describe("17.14 AC11 — a container query names its container and that container's threshold", () => {
-  const offences = (css: string) => conditionsIn("x.module.css", css).map(offence);
+  const offenses = (css: string) => conditionsIn("x.module.css", css).map(offense);
 
   it("a named container at its own threshold is fine", () => {
-    expect(offences("@container stepper (width < 13.5rem) {")).toEqual([null]);
-    expect(offences("@container panel (width < 13rem) {")).toEqual([null]);
-    expect(offences("@container editor-card (width < 14rem) {")).toEqual([null]);
+    expect(offenses("@container stepper (width < 13.5rem) {")).toEqual([null]);
+    expect(offenses("@container panel (width < 13rem) {")).toEqual([null]);
+    expect(offenses("@container editor-card (width < 14rem) {")).toEqual([null]);
   });
 
   it("a named container at another width is an offender", () => {
-    expect(offences("@container stepper (width < 14rem) {")).toEqual(["stepper (width < 14rem) (its threshold is 13.5rem)"]);
+    expect(offenses("@container stepper (width < 14rem) {")).toEqual(["stepper (width < 14rem) (its threshold is 13.5rem)"]);
   });
 
   it("an unnamed @container is an offender", () => {
-    expect(offences("@container (width < 13.5rem) {")).toEqual(["unnamed @container (width < 13.5rem)"]);
+    expect(offenses("@container (width < 13.5rem) {")).toEqual(["unnamed @container (width < 13.5rem)"]);
   });
 
   it("an unknown container is an offender", () => {
-    expect(offences("@container pane (min-width: 30rem) {")).toEqual(["unknown container pane (min-width: 30rem)"]);
+    expect(offenses("@container pane (min-width: 30rem) {")).toEqual(["unknown container pane (min-width: 30rem)"]);
   });
 
   it("a media condition still names a site breakpoint", () => {
-    expect(offences("@media (min-width: 64rem) {")).toEqual([null]);
-    expect(offences("@media (min-width: 13.5rem) {")).toEqual(["(min-width: 13.5rem)"]);
+    expect(offenses("@media (min-width: 64rem) {")).toEqual([null]);
+    expect(offenses("@media (min-width: 13.5rem) {")).toEqual(["(min-width: 13.5rem)"]);
   });
 
   it.each(Object.keys(CONTAINER_THRESHOLDS))("the %s container is declared and queried in src", (name) => {
