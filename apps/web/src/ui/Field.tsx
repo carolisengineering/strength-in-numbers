@@ -32,6 +32,11 @@ export interface FieldProps {
    *   </Field>
    */
   children: (control: FieldControlProps) => ReactNode;
+  /**
+   * Spec 17.14 AC7: drawn at the right end of the label's line (the entry panel's rest slot at large text). Only when
+   * given does the label sit in a line wrapper; every other field's markup is unchanged.
+   */
+  aside?: ReactNode;
 }
 
 /**
@@ -40,16 +45,26 @@ export interface FieldProps {
  * target on a phone), and the error is announced by screen readers via
  * `role="alert"` and reachable from the control via `aria-describedby`.
  */
-export function Field({ id, label, hint, error, children }: FieldProps) {
+export function Field({ id, label, hint, error, children, aside }: FieldProps) {
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
+  const labelElement = (
+    <label className={styles.label} htmlFor={id}>
+      {label}
+    </label>
+  );
 
   return (
     <div className={styles.field}>
-      <label className={styles.label} htmlFor={id}>
-        {label}
-      </label>
+      {aside ? (
+        <div className={styles.labelLine}>
+          {labelElement}
+          {aside}
+        </div>
+      ) : (
+        labelElement
+      )}
       {children({
         id,
         "aria-describedby": describedBy,

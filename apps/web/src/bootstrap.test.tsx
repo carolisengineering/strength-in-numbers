@@ -112,3 +112,16 @@ describe("17.0 AC23 — the stored theme is applied before React mounts", () => 
     expect(firstStatement?.trim()).toBe("applyStoredTheme();");
   });
 });
+
+describe("17.14 AC4 — the text size starts right after the theme", () => {
+  it("is the statement after applyStoredTheme(); in bootstrap()", () => {
+    const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "bootstrap.tsx"), "utf8");
+    const body = source.slice(source.indexOf("export function bootstrap"));
+    const statements = body
+      .split("\n")
+      .slice(1)
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith("//"));
+    expect(statements.slice(0, 2)).toEqual(["applyStoredTheme();", "startTextSize();"]);
+  });
+});

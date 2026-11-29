@@ -12,6 +12,7 @@ import { SetFields, type DraftEditField } from "./SetFields";
 import { createDraftReducer, draftFieldForPath, parseDraft, seedDraft, setValuesKey, unitDefaultsFor, type DraftField } from "./setDraft";
 import { setListed } from "./undoOffer";
 import { useCreateSet } from "./useWorkoutMutations";
+import { useRestSlotPlacement } from "./useRestSlotPlacement";
 import styles from "./EntryRow.module.css";
 
 const reduceDraft = createDraftReducer(() => crypto.randomUUID());
@@ -238,25 +239,35 @@ export function EntryRow({ exercise, unitPreference, onGone, onLogged, logExtra,
   useLayoutEffect(() => {
     restoreDone.current = onRestoreDone;
   });
+  const headRef = useRef<HTMLDivElement>(null);
+  const nameRef = useRef<HTMLParagraphElement>(null);
+  const slotRef = useRef<HTMLDivElement>(null);
+  const slotPlacement = useRestSlotPlacement(headRef, nameRef, slotRef);
   useLayoutEffect(() => {
     if (restoredToken === null) return;
     lastLoggedAt.current = Number.NEGATIVE_INFINITY;
     restoreDone.current?.(restoredToken);
   }, [restoredToken]);
 
+  // Spec 17.8 AC10: always mounted at the figure's size, so a rest starting or ending never moves the steppers. Spec 17.14
+  // AC7: one instance, beside the name while they share a line, else at the right end of the first measure's label
+  // line, so large text leaves no blank band under the name.
+  const restSlot = (
+    <div className={styles.restSlot} data-rest-slot ref={slotRef}>
+      <RestReadout workoutId={exercise.workoutId} />
+    </div>
+  );
+
   return (
     <form className={styles.row} data-set-type={draft.setType} onSubmit={(event) => event.preventDefault()} onKeyDown={onKeyDown} noValidate aria-label={`Log a set of ${exercise.exerciseNameSnapshot}`}>
       {/* Spec 17.8 AC5 (D8): the card's heading scrolls away, so the panel names its exercise; the form's aria-label
           already does for a screen reader. Then the set and, when planned, its target. */}
       <div className={styles.labelRow}>
-        <div className={styles.labelHead}>
-          <p className={styles.exerciseName} aria-hidden="true">
+        <div className={styles.labelHead} ref={headRef} data-panel-head="">
+          <p className={styles.exerciseName} aria-hidden="true" ref={nameRef} data-panel-name="">
             {exercise.exerciseNameSnapshot}
           </p>
-          {/* Spec 17.8 AC10: always mounted at the figure's size, so a rest starting or ending never moves the steppers. */}
-          <div className={styles.restSlot} data-rest-slot>
-            <RestReadout workoutId={exercise.workoutId} />
-          </div>
+          {slotPlacement === "head" ? restSlot : null}
         </div>
         <p className={styles.setLine}>
           <span>{setLabel(plannedSets, count, draft.setType)}</span>
@@ -272,6 +283,7 @@ export function EntryRow({ exercise, unitPreference, onGone, onLogged, logExtra,
         onChange={onChange}
         idPrefix={idPrefix}
         logCount={logCount}
+        restSlot={slotPlacement === "measure" ? restSlot : undefined}
       />
       {formError ? (
         <p className={styles.formError} role="alert">

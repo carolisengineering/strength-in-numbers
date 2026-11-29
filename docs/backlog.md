@@ -810,7 +810,7 @@ groups keep their numbers, a failure leaves a consistent list).
 
 **At 200% text the steppers squeeze their number field.**
 
-**Status: Open.** Found by Spec 17.13 AC19's zoom pass on 2026-11-13 (`mobile-200pct/z1-workout`, `z3-edit-sheet`); Spec 06.7's refused finish (`z12-refused`) reopens z1's screen and carries the same rows.
+**Status: Fixed (Spec 17.14, 2026-11-29).** Found by Spec 17.13 AC19's zoom pass on 2026-11-13 (`mobile-200pct/z1-workout`, `z3-edit-sheet`); Spec 06.7's refused finish (`z12-refused`) reopens z1's screen and carries the same rows. Below 13.5rem a stepper puts its number on top at full width with − and + under it, and the panel's rest slot moves to the first measure's label line; the zoom pass (now also at 144%) has no stepper finding and its BL-37 rows are removed.
 
 **What is wrong:** the stepper row is − input + with 56 px buttons whose step text ("−2.5") grows with the font, and
 the current-set panel keeps the rest readout beside the label. At 390 × 844 with the root font at 200%, the workout
@@ -828,7 +828,7 @@ BL-37 are removed.
 
 **At 200% text the routine editor's item rows collapse to a 27 px column.**
 
-**Status: Open.** Found by Spec 17.13 AC19's zoom pass on 2026-11-13 (`mobile-200pct/z8-routine-editor`).
+**Status: Fixed (Spec 17.14, 2026-11-29).** Found by Spec 17.13 AC19's zoom pass on 2026-11-13 (`mobile-200pct/z8-routine-editor`). Below 14rem an item's summary takes the card's width and Options goes under it; the zoom pass has no `z8-routine-editor` finding and its BL-38 rows are removed.
 
 **What is wrong:** each item's summary button shares its row with the item's other controls, which keep their
 size as the text grows, so at 390 × 844 with 200% text the button is 27 px wide and over 1,000 px tall: a word per
@@ -854,3 +854,22 @@ to the body) belongs with Spec 17.10's row and changes every sheet.
 
 **Done looks like:** at 200% text no row button is clipped (the harness's sheet-row check passes on
 `z3-edit-sheet`), and the `ZOOM_KNOWN` rows for BL-39 are removed.
+
+## BL-40
+
+**iPad large text.**
+
+**Status: Open.** Left out of Spec 17.14 on 2026-11-28 (design call, approved with the design).
+
+**What is wrong:** the app follows the iPhone's Text Size slider (`ui/textSize.ts`), but only on an iPhone: the guard
+needs the user agent's `iPhone` token, and iPadOS Safari reports a Mac user agent, so an iPad keeps 16 px whatever its
+own Text Size says. Everything in 17.14 was measured on iPhones.
+
+**Why deferred:** an iPad lays out like a desktop, and media-query `rem` doesn't follow the root size, so at about 135%
+text an iPad would keep the tablet and two-pane layouts with larger text inside them. The harness never checks those
+layouts at large text. The same holds for an iPhone in landscape at 48rem or wider (a 932 px Pro Max gets the tablet
+layout, since media-query `rem` stays at 16 px), which does get the larger text.
+
+**Done looks like:** the guard admits an iPad (a reliable test for iPadOS Safari, still failing closed on a Mac), the
+harness's desktop pass gains a config at 135% text on the tablet and pane widths with no findings, and the iPad is
+checked by hand at the slider's top step.

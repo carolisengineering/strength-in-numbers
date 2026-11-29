@@ -1060,44 +1060,162 @@ const doubledTitles = [];
 // Spec 17.13 AC18: 01k's frame with the keypad up (the header steps aside, <main> fills to the frame's bottom and
 // scrolls). A violation, or a mobile run that never reported it, fails the run.
 const keyboardFrame = [];
-// Spec 17.13 AC19: the zoom pass (320 × 568 reflow, and 390 × 844 with 200% text). A finding that isn't fixed is
-// logged in docs/backlog.md and listed here as { shot, item, bl }, matched exactly; anything else fails the run.
-const ZOOM_KNOWN = [
-  { shot: "light/mobile-200pct/z1-workout", item: "small target: input[text] \"47.5\"", bl: "BL-37" },
-  { shot: "light/mobile-200pct/z1-workout", item: "small target: input[text] \"6\"", bl: "BL-37" },
-  { shot: "light/mobile-200pct/z1-workout", item: "clipped input: input[text] \"47.5\"", bl: "BL-37" },
-  { shot: "light/mobile-200pct/z1-workout", item: "clipped input: input[text] \"6\"", bl: "BL-37" },
-  // Spec 06.7: the refused finish reopens the live workout screen (z1's), so its entry panel carries the same BL-37 rows.
-  { shot: "light/mobile-200pct/z12-refused", item: "small target: input[text] \"47.5\"", bl: "BL-37" },
-  { shot: "light/mobile-200pct/z12-refused", item: "small target: input[text] \"6\"", bl: "BL-37" },
-  { shot: "light/mobile-200pct/z12-refused", item: "clipped input: input[text] \"47.5\"", bl: "BL-37" },
-  { shot: "light/mobile-200pct/z12-refused", item: "clipped input: input[text] \"6\"", bl: "BL-37" },
-  { shot: "light/mobile-200pct/z3-edit-sheet", item: "clipped input: input[text] \"24\"", bl: "BL-37" },
-  { shot: "light/mobile-200pct/z3-edit-sheet", item: "clipped input: input[text] \"40\"", bl: "BL-37" },
-  { shot: "light/mobile-200pct/z8-routine-editor", item: "small target: button \"Bench Press, 5 × 5–8 @ 40–82.5 kg · 3:00\"", bl: "BL-38" },
-  { shot: "light/mobile-200pct/z8-routine-editor", item: "small target: button \"Overhead Press, 4 × 5–8 @ 30–47.5 kg · 2:30\"", bl: "BL-38" },
-  { shot: "light/mobile-200pct/z8-routine-editor", item: "small target: button \"Incline Dumbbell Press, superset 1, 3 × 8–12 @ 26 kg · 1:30\"", bl: "BL-38" },
-  { shot: "light/mobile-200pct/z8-routine-editor", item: "small target: button \"Dumbbell Lateral Raise, superset 1, 3 × 12–15 @ 10 kg · 1:30\"", bl: "BL-38" },
-  { shot: "light/mobile-200pct/z8-routine-editor", item: "small target: button \"Triceps Pushdown, superset 2, 3 × 10–12 @ 32.5 kg\"", bl: "BL-38" },
-  { shot: "light/mobile-200pct/z8-routine-editor", item: "small target: button \"Weighted Dip, superset 2, 3 × 6–10 @ 10 kg\"", bl: "BL-38" },
-];
+// Spec 17.13 AC19: the zoom pass (320 × 568 reflow, and 390 × 844 with 144% and 200% text). A finding that isn't fixed
+// is logged in docs/backlog.md and listed here as { shot, item, bl }, matched exactly; anything else fails the run.
+// Spec 17.14 AC10: empty since BL-37 and BL-38 were fixed; the mechanism and minor 546's stale-row check stay.
+const ZOOM_KNOWN = [];
 const zoom = [];
 /** Minor 546: matches per ZOOM_KNOWN row (by index), and the zoom shots that actually ran. */
 const zoomKnownHits = new Map();
 const zoomShotsRun = new Set();
 // The zoom pass's shots: their small targets, clipped inputs and sheet-row problems are zoom findings (so ZOOM_KNOWN can
 // hold them), and the run-wide checks skip them.
-const ZOOM_SHOT = /(^|\/)(mobile-(320-reflow|200pct)|desktop-1280-200pct)\//;
+const ZOOM_SHOT = /(^|\/)(mobile-(320-reflow|144pct|200pct)|desktop-1280-200pct)\//;
+
+// Spec 17.14 AC5, AC6, AC8, AC9: the large-text containers and their thresholds in rem (pinned in src by
+// ui/breakpoints.test.ts's CONTAINER_THRESHOLDS; change both together).
+const CONTAINER_REM = { stepper: 13.5, panel: 13, "editor-card": 14 };
+// Spec 17.14 AC6: the layout checks at a 16 px base on the ordinary shots (01, 08, 94, d12, d5); any finding fails the run.
+const layout = [];
+
+/**
+ * Spec 17.14: each container (a stepper's group, the panel's `.fields`, a routine editor card) must show its stacked
+ * layout exactly when its content box is below its threshold. With `base16` (a 16 px root), a container below its
+ * threshold is itself a finding (AC6: nothing changes at a 16 px base from 320 to 1440 px). Final review: a container
+ * drawn with no width (`container-type: inline-size` drops an element's content width) is a finding, not skipped, and
+ * `needs` names the kinds the shot must hold ("stepper", "panel", "card"), so a lost hook can't pass by checking
+ * nothing. Returns findings.
+ */
+async function layoutChecks(page, { base16, needs = [] }) {
+  return page.evaluate(
+    ({ T, base16, needs }) => {
+      const out = [];
+      const counts = { stepper: 0, panel: 0, card: 0 };
+      const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const box = (el) => el.getBoundingClientRect();
+      // Drawn: it has a height (a closed sheet or a hidden block has none). Its width is judged, so a collapsed
+      // container is a finding rather than skipped.
+      const shown = (el) => box(el).height > 0;
+      const contentRem = (el) => {
+        const cs = getComputedStyle(el);
+        const px = box(el).width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth);
+        return px / rootPx;
+      };
+      const sameTop = (a, b) => Math.abs(box(a).top - box(b).top) <= 1;
+      // A width within 0.01rem of the threshold could round either way; only the base16 rule applies there.
+      const judge = (what, el, threshold, stacked, unstacked) => {
+        const w = contentRem(el);
+        const label = `${what} ${w.toFixed(2)}rem`;
+        if (!(w > 0.01)) {
+          out.push(`${what} is drawn with no width (a collapsed container)`);
+          return;
+        }
+        if (base16 && w < threshold) out.push(`${label} is below its ${threshold}rem threshold at a 16 px base`);
+        if (Math.abs(w - threshold) < 0.01) return;
+        if (w < threshold && !stacked) out.push(`${label} not stacked`);
+        if (w >= threshold && !unstacked) out.push(`${label} stacked`);
+      };
+      for (const row of document.querySelectorAll("[data-stepper-row]")) {
+        if (!shown(row)) continue;
+        const group = row.closest('[role="group"]');
+        const [minus, center, plus] = row.children;
+        if (!group || !minus || !center || !plus) {
+          out.push("a stepper row without its group or its − center + children");
+          continue;
+        }
+        counts.stepper += 1;
+        const labeledBy = group.getAttribute("aria-labelledby");
+        const name = group.getAttribute("aria-label") || (labeledBy && document.getElementById(labeledBy)?.textContent) || center.querySelector?.("input")?.labels?.[0]?.textContent || center.labels?.[0]?.textContent || "?";
+        const where = row.closest("dialog[open]") ? "sheet " : "";
+        const buttonsShare = sameTop(minus, plus);
+        const stacked = buttonsShare && box(center).bottom <= Math.min(box(minus).top, box(plus).top) + 1;
+        const overlaps = (a, b) => box(a).top < box(b).bottom && box(b).top < box(a).bottom;
+        const unstacked = buttonsShare && overlaps(center, minus) && overlaps(center, plus) && box(minus).right <= box(center).left + 1 && box(center).right <= box(plus).left + 1;
+        judge(`${where}stepper "${name.trim()}"`, group, T.stepper, stacked, unstacked);
+      }
+      for (const actions of document.querySelectorAll("[data-panel-actions]")) {
+        if (!shown(actions)) continue;
+        const [first, second] = actions.children;
+        if (!first || !second) {
+          out.push("panel actions without Warm-up and More");
+          continue;
+        }
+        counts.panel += 1;
+        judge("panel actions", actions.parentElement, T.panel, box(second).top >= box(first).bottom - 1, sameTop(first, second));
+      }
+      for (const card of document.querySelectorAll("[data-editor-card]")) {
+        if (!shown(card)) continue;
+        const summary = card.querySelector(":scope > button:not([aria-expanded])");
+        const options = card.querySelector(":scope > button[aria-expanded]");
+        if (!summary || !options) {
+          out.push("an editor card without its summary and Options");
+          continue;
+        }
+        counts.card += 1;
+        const name = (summary.getAttribute("aria-label") ?? "").split(",")[0];
+        judge(`editor card "${name}"`, card, T["editor-card"], box(options).top >= box(summary).bottom - 1, sameTop(summary, options));
+      }
+      for (const kind of needs) if (counts[kind] === 0) out.push(`no ${kind} to check on this shot`);
+      return out;
+    },
+    { T: CONTAINER_REM, base16, needs },
+  );
+}
+
+/**
+ * Spec 17.14 AC7, on the live panel at large text: (a) no blank band under the exercise name (the head is no taller than
+ * the name, so the rest slot has left it), and (b) a rest starting doesn't move the steppers (the first stepper row's
+ * offset in the form is the same with a running rest, seeded in storage and reloaded). Returns findings.
+ */
+async function panelChecks(page, fontSize) {
+  const out = [];
+  const measure = () =>
+    page.evaluate(() => {
+      const form = document.querySelector('form[aria-label^="Log a set of"]');
+      const head = form?.querySelector("[data-panel-head]");
+      const name = form?.querySelector("[data-panel-name]");
+      const row = form?.querySelector("[data-stepper-row]");
+      if (!form || !head || !name || !row) return null;
+      return {
+        head: head.getBoundingClientRect().height,
+        name: name.getBoundingClientRect().height,
+        rowOffset: row.getBoundingClientRect().top - form.getBoundingClientRect().top,
+        timer: Boolean(form.querySelector('[role="timer"]')),
+      };
+    });
+  const before = await measure();
+  if (!before) return ["no current panel to measure"];
+  if (before.head > before.name + 1) out.push(`a band under the name: the head is ${Math.round(before.head)} px, the name ${Math.round(before.name)} px`);
+  await page.evaluate(({ userId, workoutId }) => window.localStorage.setItem("sin:workout:rest", JSON.stringify({ v: 1, userId, workoutId, startedAt: Date.now(), durationS: 180 })), { userId: D.me.id, workoutId: D.active.id });
+  await page.reload();
+  await page.evaluate((f) => { document.documentElement.style.fontSize = f; }, fontSize);
+  await settle(page);
+  const after = await measure();
+  if (!after?.timer) out.push("no rest shows in the panel after seeding one");
+  else if (Math.abs(after.rowOffset - before.rowOffset) > 1) out.push(`a running rest moved the steppers (${Math.round(before.rowOffset)} → ${Math.round(after.rowOffset)} px into the form)`);
+  await page.evaluate(() => { try { window.localStorage.removeItem("sin:workout:rest"); } catch { /* storage blocked */ } });
+  return out;
+}
+
+/** Spec 17.14 AC6: the 16 px layout checks on an ordinary shot, into `layout` (fails the run). */
+async function layoutAt16(page, shot, needs) {
+  const violations = await layoutChecks(page, { base16: true, needs });
+  layout.push({ shot, violations });
+  for (const v of violations) console.error(`  LAYOUT ${shot}: ${v}`);
+}
 
 /** Spec 17.13 AC19: nine screens at 320 × 568 and at 200% text; fails on sideways scroll, an overlap, or a primary off screen. */
 async function zoomPass(browser) {
   const CONFIGS = [
     { device: "mobile-320-reflow", viewport: { width: 320, height: 568 }, fontSize: null },
+    // Spec 17.14 AC10: the top of the iPhone's normal Text Size slider (23 px over 16, a little stricter than the 135%
+    // the app maps it to).
+    { device: "mobile-144pct", viewport: { width: 390, height: 844 }, fontSize: "144%" },
     { device: "mobile-200pct", viewport: { width: 390, height: 844 }, fontSize: "200%" },
   ];
   const sheetButton = (p, name) => p.locator("dialog[open] [data-sheet-actions]").getByRole("button", { name, exact: true });
   const SCREENS = [
-    { name: "z1-workout", path: "/app/workouts", primary: (p) => p.locator("[data-session-bar] > button") },
+    { name: "z1-workout", path: "/app/workouts", primary: (p) => p.locator("[data-session-bar] > button"), needs: ["stepper", "panel"] },
     {
       name: "z2-picker",
       path: "/app/workouts",
@@ -1115,6 +1233,7 @@ async function zoomPass(browser) {
         await p.waitForSelector("dialog[open] [data-sheet-actions]", { timeout: 4000 });
       },
       primary: (p) => sheetButton(p, "Save"),
+      needs: ["stepper"],
     },
     {
       name: "z4-routine-item-sheet",
@@ -1128,12 +1247,35 @@ async function zoomPass(browser) {
     { name: "z5-history", path: "/app/history" },
     { name: "z6-exercise-page", path: `/app/exercises/${D.ids.bench}` },
     { name: "z7-summary", path: `/app/history/${D.ids.latestPush}` },
-    { name: "z8-routine-editor", path: `/app/workouts/routines/${D.ids.PUSH_ID}/edit`, primary: (p) => p.locator("[data-action-bar]").getByRole("button", { name: "Save", exact: true }) },
+    { name: "z8-routine-editor", path: `/app/workouts/routines/${D.ids.PUSH_ID}/edit`, primary: (p) => p.locator("[data-action-bar]").getByRole("button", { name: "Save", exact: true }), needs: ["card"] },
     { name: "z9-profile", path: "/app/profile", primary: (p) => p.getByRole("button", { name: "Save", exact: true }) },
     // Spec 06.7 (Phase B2): the offline finish's three screens, seeded through storage (`outbox`), finish PATCH held.
     { name: "z10-waiting-card", path: "/app/workouts", outbox: "queued" },
     { name: "z11-summary-saved", path: `/app/workouts/${D.active.id}`, outbox: "queued" },
-    { name: "z12-refused", path: "/app/workouts", outbox: "failed" },
+    { name: "z12-refused", path: "/app/workouts", outbox: "failed", needs: ["stepper", "panel"] },
+    // Spec 17.14 AC10: a heavy lb-sized weight in the panel's field (typed, not a fixture), and a duration exercise
+    // (the Plank's Time frame shares the stepper container).
+    {
+      name: "z13-heavy-weight",
+      path: "/app/workouts",
+      open: async (p) => {
+        const weight = p.locator('form[aria-label^="Log a set of"]').getByLabel("Weight", { exact: true });
+        await weight.fill("187.5");
+        await weight.blur();
+      },
+      primary: (p) => p.locator("[data-session-bar] > button"),
+      needs: ["stepper", "panel"],
+    },
+    {
+      name: "z14-plank",
+      path: "/app/workouts",
+      open: async (p) => {
+        await p.getByRole("article", { name: "Plank" }).getByRole("heading", { level: 2 }).getByRole("button").click();
+        await p.waitForSelector('form[aria-label="Log a set of Plank"]', { timeout: 4000 });
+      },
+      primary: (p) => p.locator("[data-session-bar] > button"),
+      needs: ["stepper", "panel"],
+    },
   ];
   THEME = "light";
   for (const { device, viewport, fontSize } of CONFIGS) {
@@ -1175,6 +1317,8 @@ async function zoomPass(browser) {
         for (const it of dump.items.filter((x) => x.smallTarget && !x.disabled)) found.push(`small target: ${it.tag} "${it.text}"`);
         for (const it of dump.items.filter((x) => x.clipped && !x.disabled)) found.push(`clipped input: ${it.tag} "${it.text}"`);
         for (const r of sheetRows.filter((x) => x.shot === shot)) for (const v of r.violations) found.push(`sheet row: ${v}`);
+        // Spec 17.14 AC5, AC6, AC8, AC9: the containers stack exactly below their thresholds (and, at 16 px, never).
+        for (const v of await layoutChecks(page, { base16: !fontSize, needs: s.needs })) found.push(`layout: ${v}`);
         if (s.primary) {
           const action = s.primary(page);
           await action.scrollIntoViewIfNeeded({ timeout: 3000 });
@@ -1184,6 +1328,8 @@ async function zoomPass(browser) {
             found.push(`the primary action is outside the viewport (${box ? `${Math.round(box.x)},${Math.round(box.y)} ${Math.round(box.width)}×${Math.round(box.height)}` : "no box"})`);
           }
         }
+        // Spec 17.14 AC7: the panel at large text, last, since it reloads the page with a rest running.
+        if (s.name === "z1-workout" && fontSize) for (const v of await panelChecks(page, fontSize)) found.push(`panel: ${v}`);
         const known = ZOOM_KNOWN.filter((k) => k.shot === shot);
         const violations = found.filter((item) => !known.some((k) => k.item === item));
         // Minor 546: a known row allows one control; a second identical one is a new finding. Hits are tallied, so a row
@@ -1322,6 +1468,9 @@ async function desktopPass(browser) {
               : null;
           await shoot(page, device, s.name, `Spec 17.12 AC11: ${s.name.slice(3)} at ${viewport.width} × ${viewport.height}${fontSize ? `, ${fontSize} text` : ""}`);
           const entry = await checkShell(page, `${theme}/${device}/${s.name}`, config);
+          // Spec 17.14 AC6: the live panel and the routine editor at a 16 px base, at every desktop width.
+          if (s.name === "d12-workouts-live") await layoutAt16(page, entry.shot, ["stepper", "panel"]);
+          if (s.name === "d5-routine-editor") await layoutAt16(page, entry.shot, ["card"]);
           for (const v of skipLink) console.error(`  DESKTOP ${entry.shot}: ${v}`);
           entry.violations.push(...skipLink);
           // Spec 17.12 AC13–AC18, AC31: the two-pane screens, at the desktop sizes (not the tablet, not 200% text).
@@ -1636,6 +1785,7 @@ try {
     // Active workout and its overlays.
     await go("/app/workouts");
     await shoot(page, device, "01-workout-active", "Workouts tab with the active Push Day session (sections, superset, planned sets)");
+    await layoutAt16(page, `${theme}/${device}/01-workout-active`, ["stepper", "panel"]);
     await tryStep("exercise picker", async () => {
       await page.getByRole("button", { name: "Add exercise", exact: true }).click();
       await page.waitForSelector("dialog[open]", { timeout: 4000 });
@@ -2497,6 +2647,8 @@ try {
       await amrap.getByRole("button", { name: "Add round time" }).click();
       await amrap.getByLabel("Round 1", { exact: true }).pressSequentially("410");
       await shoot(page, device, "94-log-result-amrap", "Log result, AMRAP: Rounds and Reps steppers, the optional round ends with their hint and Add round time (Spec 10.7 AC29)");
+      // Spec 17.14 AC6, Review Focus 4: the result sheet's steppers share the stepper container; one row each at 16 px.
+      await layoutAt16(page, `${theme}/${device}/94-log-result-amrap`, ["stepper"]);
       await page.keyboard.press("Escape");
     });
     await tryStep("log result time cap", async () => {
@@ -2556,6 +2708,7 @@ try {
 
     await go(`/app/workouts/routines/${D.ids.PUSH_ID}/edit`);
     await shoot(page, device, "08-routine-editor", "Routine editor, edit mode, Push Day");
+    await layoutAt16(page, `${theme}/${device}/08-routine-editor`, ["card"]);
     await tryStep("routine item sheet", async () => {
       const openBench = async (p) => {
         await p.locator('ul[aria-label^="Exercises"] li button[aria-label]').first().click({ timeout: 4000 });
@@ -4066,6 +4219,12 @@ if (DEVICE_FILTER.includes("mobile") && (zoom.length === 0 || report.some((r) =>
   console.error("  ZOOM: the zoom pass did not run on every screen");
   process.exitCode = 1;
 }
+// Spec 17.14 AC6: the 16 px layout checks fail the run on a finding, or when a run never reported them.
+if (layout.some((l) => l.violations.length)) process.exitCode = 1;
+if (layout.length === 0) {
+  console.error("  LAYOUT: the 16 px layout checks did not run");
+  process.exitCode = 1;
+}
 if (DEVICE_FILTER.includes("mobile") && (keyboardFrame.length === 0 || report.some((r) => r.note?.startsWith("SKIPPED keyboard up")))) {
   console.error("  KEYBOARD FRAME: the 01k check did not run");
   process.exitCode = 1;
@@ -4083,7 +4242,7 @@ for (const r of report) {
   console.error(`  SKIPPED STEP: ${r.note}`);
   process.exitCode = 1;
 }
-fs.writeFileSync(path.join(OUT, "_report.json"), JSON.stringify({ base: BASE, doubledTitles, historyOffsets, keyboardFrame, zoom, desktop, report, frontDoor, exercisePage, planRows, offCenter, loggingLoop, segments, cardDeclutter, entryPanel, recordLedger, summaryFirstScreen, sheetRows, localeChecks, unmatched: [...unmatched], consoleErrors }, null, 1));
+fs.writeFileSync(path.join(OUT, "_report.json"), JSON.stringify({ base: BASE, doubledTitles, historyOffsets, keyboardFrame, zoom, layout, desktop, report, frontDoor, exercisePage, planRows, offCenter, loggingLoop, segments, cardDeclutter, entryPanel, recordLedger, summaryFirstScreen, sheetRows, localeChecks, unmatched: [...unmatched], consoleErrors }, null, 1));
 console.log(`\nunmatched API requests: ${unmatched.size ? [...unmatched].join(", ") : "none"}`);
 console.log(`console errors: ${consoleErrors.length}`);
 for (const e of consoleErrors.slice(0, 20)) console.log("  " + e);

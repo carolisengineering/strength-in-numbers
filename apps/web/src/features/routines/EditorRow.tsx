@@ -34,7 +34,7 @@ export function EditorRow(props: EditorRowProps) {
   const shownError = props.error !== null && !(props.unavailable && props.error === UNAVAILABLE) ? props.error : null;
   return (
     <div className={styles.row}>
-      <div className={styles.card}>
+      <div className={styles.card} data-editor-card="">
         <button
           type="button"
           ref={props.registerMain}

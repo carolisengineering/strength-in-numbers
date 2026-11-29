@@ -45,6 +45,12 @@
   gap: var(--space-3);
 }
 
+/* Spec 17.14: a stepper is a size container, so its own content no longer sizes it; one per line, full width, as the
+   steppers' content made them before. */
+.steppers > * {
+  flex: 1 1 100%;
+}
+
 .group {
   display: flex;
   flex-direction: column;

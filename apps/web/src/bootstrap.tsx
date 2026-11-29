@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
+import { startTextSize } from "./ui/textSize";
 import { applyStoredTheme } from "./ui/theme";
 
 // Global stylesheets (Spec 04.1 §6.2): tokens first so `reset.css` can read
@@ -28,6 +29,8 @@ export function bootstrap(rootElement: HTMLElement): void {
   // First, before the config parse and React: the stored Light / Dark choice, so nothing paints in the
   // wrong theme (Spec 17.0 §6.1, AC23). The CSP forbids the usual inline <head> script.
   applyStoredTheme();
+  // Then the iPhone's Text Size (Spec 17.14 AC4), still before the config parse and React, so the first paint has it.
+  startTextSize();
   try {
     getConfig();
   } catch (error) {

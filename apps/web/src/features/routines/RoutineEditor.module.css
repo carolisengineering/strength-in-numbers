@@ -38,6 +38,8 @@
   padding: var(--card-pad-block) var(--card-pad-inline);
   border-radius: var(--radius-md);
   background: var(--color-surface);
+  /* Spec 17.14 AC9: the card's width decides whether Options sits beside the summary or under it. */
+  container: editor-card / inline-size;
 }
 
 .card > * {
@@ -52,6 +54,22 @@
 .card > .optionsToggle {
   grid-column: 2;
   grid-row: 1;
+}
+
+/* Spec 17.14 AC9 (D2): below 14rem the summary takes the card's width and Options goes on its own line under it, at its
+   own width, left-aligned; the DOM order puts the error line between them and the open menu after (summary, error,
+   Options, menu). A card is about 15.3rem inside at 320 px and a 16 px base, so nothing moves there (AC6); at 144% text
+   on a 390 px phone it is 12.2rem, where the summary was a 128 px column. */
+@container editor-card (width < 14rem) {
+  .card > .main,
+  .card > .optionsToggle {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+
+  .card > .optionsToggle {
+    justify-self: start;
+  }
 }
 
 .main {

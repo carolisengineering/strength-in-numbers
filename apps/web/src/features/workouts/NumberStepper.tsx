@@ -15,6 +15,8 @@ export interface NumberStepperProps {
    * error still goes under the value and its unit together (#203).
    */
   below?: ReactNode;
+  /** Spec 17.14 AC7: drawn at the right end of the label's line (the entry panel's rest slot at large text). */
+  labelAside?: ReactNode;
   value: string;
   inputMode: "decimal" | "numeric";
   error?: string | undefined;
@@ -69,12 +71,12 @@ export function StepperFrame({ decreaseText, increaseText, decreaseLabel, increa
  * Spec 17.8 AC1–AC3: the label sits above one grid row that holds the buttons and the input, so the buttons are
  * centered on the number by structure (D2), and each button shows its step as text, not an icon (D1).
  */
-export function NumberStepper({ id, label, unit, below, value, inputMode, error, decreaseText, increaseText, decreaseLabel, increaseLabel, canDecrease, canIncrease, onChange, onDecrease, onIncrease }: NumberStepperProps) {
+export function NumberStepper({ id, label, unit, below, labelAside, value, inputMode, error, decreaseText, increaseText, decreaseLabel, increaseLabel, canDecrease, canIncrease, onChange, onDecrease, onIncrease }: NumberStepperProps) {
   return (
     // Named only when it carries a unit ("Weight · lb"): a unitless group named like its input ("Reps") would give
     // two controls the same name. The ± buttons are named on their own either way.
     <div role="group" {...(unit ? { "aria-label": `${label} · ${unit}` } : {})} className={styles.stepper}>
-      <Field id={id} label={label} error={error}>
+      <Field id={id} label={label} error={error} aside={labelAside}>
         {(control) => (
           <>
             <StepperFrame {...{ decreaseText, increaseText, decreaseLabel, increaseLabel, canDecrease, canIncrease, onDecrease, onIncrease }}>
