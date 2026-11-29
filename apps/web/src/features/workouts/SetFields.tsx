@@ -314,7 +314,7 @@ function EntryFields(props: Common & { exerciseName: string; logCount?: number |
   return (
     <div className={styles.fields}>
       <StepperMeasures {...props} nameCarryUnit />
-      <div className={styles.panelActions}>
+      <div className={styles.panelActions} data-panel-actions="">
         <WarmupToggle exerciseName={exerciseName} pressed={draft.setType === "warmup"} onToggle={() => onChange("setType", draft.setType === "warmup" ? "working" : "warmup")} />
         <Button variant="secondary" aria-expanded={optionsOpen} aria-label={`More set options for ${exerciseName}`} onClick={() => setOpenFor(optionsOpen ? null : logCount)}>
           More

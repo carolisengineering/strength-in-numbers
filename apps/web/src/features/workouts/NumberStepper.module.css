@@ -6,6 +6,7 @@
  */
 .stepper {
   min-width: 0;
+  container: stepper / inline-size;
 }
 
 .row {
@@ -31,6 +32,41 @@
   font-size: var(--font-size-figure);
   font-weight: var(--font-weight-figure);
   font-stretch: var(--font-stretch-figure);
+}
+
+/*
+ * Spec 17.14 AC5 (D1): below 13.5rem the number takes the full width on top and − / + share the row under it, half
+ * width each, with their step text. Only the grid placement moves: the DOM order stays − number +, so reading and tab
+ * order don't change. The threshold: at a 16 px base the panel's stepper is at least 14rem wide at 320 px (the
+ * viewport less 6rem), so nothing stacks there (AC6); in one row, two 3.5rem buttons and two 0.5rem gaps leave 5.5rem
+ * for "187.5" at figure size, and less than that clips it. The container is the stepper's group (`.stepper`) or a
+ * duration's (`SetFields`' `.duration`); `rem` here is the root's size, which the components' text follows, so the
+ * threshold grows with the text (§6.2). Pinned by ui/breakpoints.test.ts.
+ */
+@container stepper (width < 13.5rem) {
+  .row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .row > :nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .row > :first-child {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .row > :last-child {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  /* Half the row each, which at 200% text is under --stepper-size; a 44 px target still. */
+  .row .step {
+    min-width: var(--tap-target-min);
+  }
 }
 
 .unit {

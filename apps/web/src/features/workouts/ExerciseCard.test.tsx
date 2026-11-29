@@ -27,6 +27,7 @@ vi.mock("../../observability/reportError", () => ({ reportError: observability.r
 import { API_BASE_URL } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
+import { withoutHarnessHooks } from "../../test/markup";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
 import { card, logButton, makeCurrent, openSetOptions, restBetweenSets } from "../../test/sessionHelpers";
@@ -454,8 +455,9 @@ describe("AC24 (06.2 AC14, 06.2 AC15) — Log set failures surface on the row", 
   });
 });
 
-// `data-variant` is Button's test hook (minor 249), added after this baseline was recorded.
-const normalizeIds = (html: string) => html.replace(/(«|:|_)r_?[0-9a-z]+(»|:|_)/g, "ID").replace(/ data-variant="[a-z]+"/g, "");
+// `data-variant` is Button's test hook (minor 249), added after this baseline was recorded; so are Spec 17.14's
+// screens-harness hooks.
+const normalizeIds = (html: string) => withoutHarnessHooks(html.replace(/(«|:|_)r_?[0-9a-z]+(»|:|_)/g, "ID").replace(/ data-variant="[a-z]+"/g, ""));
 
 describe("10.1 AC16 — an exercise with no targets or notes renders exactly today's markup", () => {
   it("snapshot of the pre-10.1 card", async () => {

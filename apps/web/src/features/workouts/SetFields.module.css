@@ -34,6 +34,8 @@
    down to 320 px. */
 .duration {
   min-width: 0;
+  /* Spec 17.14 AC5: the same container as NumberStepper's, so its stacked rule moves this frame too. */
+  container: stepper / inline-size;
 }
 
 .durationLine {
@@ -44,6 +46,17 @@
 
 .durationLine > * {
   grid-column: 2;
+}
+
+/* Spec 17.14 AC5: stacked, the pair is full width on top, so its units and errors are one full-width column under it. */
+@container stepper (width < 13.5rem) {
+  .durationLine {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .durationLine > * {
+    grid-column: 1;
+  }
 }
 
 .durationPair {
