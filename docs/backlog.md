@@ -392,8 +392,11 @@ workout → draft mapping and a decision on what to carry.
 
 **Duplicate a routine.**
 
-**Status: Open.** A [Spec 10.0](specs/10.0-routines-ui.md) non-goal; today a copy means
-building the routine again by hand.
+**Status: Fixed (Spec 10.10, 2026-11-30).** Duplicate on a routine's page opens the routine
+editor as a new routine pre-filled from it, named "{name} (copy)"
+([Spec 10.10](specs/10.10-duplicate-routine.md)). It was a
+[Spec 10.0](specs/10.0-routines-ui.md) non-goal; before it, a copy meant building the routine
+again by hand.
 
 ## BL-15
 
