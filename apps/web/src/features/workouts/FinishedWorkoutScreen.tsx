@@ -21,6 +21,7 @@ import { finishStatsFor } from "./finishStats";
 import { FinishStats } from "./FinishStatsList";
 import { WORKOUT_KEYS, useWorkoutDetail } from "./queries";
 import { reportUnexpected } from "./reportUnexpected";
+import { SAVE_AS_ROUTINE, SAVE_AS_ROUTINE_STATE, saveAsRoutinePath } from "./saveAsRoutine";
 import { resolveFailure } from "./sessionErrors";
 import { sectionSegments } from "./sectionSegments";
 import { SessionSection } from "./SessionSectionHeading";
@@ -167,6 +168,12 @@ function Summary({ workout, endedAt, section }: { workout: WorkoutDetail; endedA
                   Edit workout
                 </Button>
               ) : null}
+              {/* Spec 10.9 AC1: navigation only; the editor opens pre-filled and nothing is saved until its Save. */}
+              {open ? (
+                <Button variant="secondary" onClick={() => void navigate(saveAsRoutinePath(workout.id), { state: SAVE_AS_ROUTINE_STATE })}>
+                  {SAVE_AS_ROUTINE}
+                </Button>
+              ) : null}
               <DeleteWorkoutControl workoutId={workout.id} setCount={setCount} afterDelete={home.to} showButton={open} />
             </>
           )}
@@ -224,7 +231,7 @@ function Summary({ workout, endedAt, section }: { workout: WorkoutDetail; endedA
 
 /**
  * #107: the way back and the rare actions lead the screen, so a long workout needs no scroll to leave it. Back on
- * the left, the Workout menu on the right; its items (Edit workout, then Delete workout, Spec 17.6 AC22) revealed below, full width, as on the live
+ * the left, the Workout menu on the right; its items (Edit workout, Save as routine, then Delete workout; Spec 17.6 AC22, Spec 10.9) revealed below, full width, as on the live
  * session's menu (Spec 17.1 D13: an inline disclosure, no popover). Only the item follows `open`: the control's
  * dialog, notice and in-flight lock stay mounted, so closing the menu never drops a failure or a pending delete.
  */

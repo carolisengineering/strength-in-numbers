@@ -1,10 +1,8 @@
 /**
  * Spec 10.9 — the copy that is new with "Save as routine". Fixed text; the notice names only exercises already on
- * the lifter's screen (the workout's own). Every other line is Spec 10.4's (`importNoticeText`) or the editor's.
+ * the lifter's screen (the workout's own). Every other line is Spec 10.4's (`importNoticeText`) or the editor's. The menu item's
+ * label is in `workouts/saveAsRoutine.ts`, beside the button.
  */
-
-/** The item in a finished workout's Workout menu. */
-export const SAVE_AS_ROUTINE = "Save as routine";
 
 /** Above the pre-filled editor: the counterpart of the import's "Read from your text…". */
 export const FROM_WORKOUT_NOTICE = "Copied from your workout. Check the sets and notes, then tap Save.";
