@@ -19,6 +19,7 @@ import { http, HttpResponse } from "msw";
 import { ApiError } from "../api";
 import { classifyHevyResponse, HevyError } from "../features/hevy/client/hevyErrors";
 import { API_BASE_URL } from "./accountHarness";
+import { PROBLEM_BASE } from "./problemBase";
 import { makeSet, makeWorkoutDetail } from "./workoutFixtures";
 
 /**
@@ -67,7 +68,7 @@ export const hevyFingerprintOf = (detail: WorkoutDetail) => `v1:${createHash("sh
 // ---- the link server ----
 
 const problem = (status: number, slug: string) =>
-  new ApiError({ status, type: `https://api.strengthinnumbers.app/problems/${slug}`, title: slug, requestId: "fake" });
+  new ApiError({ status, type: `${PROBLEM_BASE}${slug}`, title: slug, requestId: "fake" });
 export const networkError = () => new ApiError({ status: 0, type: "about:blank", title: "Network error", requestId: "", isNetworkError: true });
 
 export interface LinkRow {
@@ -325,7 +326,7 @@ const HEVY = "https://api.hevyapp.com";
 function asProblemResponse(err: unknown): Response {
   if (err instanceof ApiError && err.isNetworkError) return HttpResponse.error();
   if (err instanceof ApiError) {
-    return new HttpResponse(JSON.stringify({ type: `https://api.strengthinnumbers.app/problems/${err.type}`, title: err.title, status: err.status }), {
+    return new HttpResponse(JSON.stringify({ type: err.type, title: err.title, status: err.status }), {
       status: err.status,
       headers: { "content-type": "application/problem+json" },
     });

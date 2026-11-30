@@ -69,6 +69,7 @@ import {
   type SectionTimerInput,
 } from "@sin/core";
 import { API_BASE_URL, USER_ID } from "./catalogHarness";
+import { PROBLEM_BASE } from "./problemBase";
 
 /**
  * A stateful, in-memory stand-in for the Spec 05.0 / 05.1 workout API, just rich enough to be a real
@@ -84,7 +85,6 @@ import { API_BASE_URL, USER_ID } from "./catalogHarness";
  */
 
 const BASE = `${API_BASE_URL}/v1`;
-const PROBLEM_BASE = "https://strengthinnumbers.app/problems/";
 
 export interface RecordedRequest {
   method: string;

@@ -17,7 +17,7 @@ const ENDED = "2026-11-08T10:15:00.000Z";
 const META: FinishMeta = { startedAt: "2026-11-08T09:00:00.000Z", exerciseCount: 1, setCount: 1, endedEarly: false, unloggedPlannedSets: 0, hadPlannedDuration: false };
 const KEY = "30000000-0000-4000-8000-000000000001";
 const apiError = (status: number, slug = "") =>
-  new ApiError({ status, type: slug ? `https://api.strengthinnumbers.app/problems/${slug}` : "about:blank", title: "t", requestId: `req-${status}` });
+  new ApiError({ status, type: slug ? `https://strengthinnumbers.app/problems/${slug}` : "about:blank", title: "t", requestId: `req-${status}` });
 
 beforeEach(() => vi.useFakeTimers({ now: Date.parse("2026-11-08T10:15:00Z") }));
 afterEach(() => {

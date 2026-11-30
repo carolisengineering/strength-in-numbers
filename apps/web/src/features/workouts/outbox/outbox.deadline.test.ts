@@ -289,7 +289,7 @@ describe("minor 618 — Retry now during a hung send", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(h.createSet).toHaveBeenCalledTimes(1);
     if (tapRetry) outbox.retryNow();
-    h.pending[0]!.reject(new ApiError({ status: 422, type: "https://api.strengthinnumbers.app/problems/validation-error", title: "t", requestId: "r" }));
+    h.pending[0]!.reject(new ApiError({ status: 422, type: "https://strengthinnumbers.app/problems/validation-error", title: "t", requestId: "r" }));
     await expect(first).rejects.toThrow("listener");
     online = true;
     outbox.enqueueCreate({ workoutId: "w", workoutExerciseId: "we", body: { ...body(), clientGeneratedId: "30000000-0000-4000-8000-000000000002" } });

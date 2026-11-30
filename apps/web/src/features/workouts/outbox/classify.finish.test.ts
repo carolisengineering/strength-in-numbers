@@ -3,7 +3,7 @@ import { RETIME_MESSAGES } from "@sin/core";
 import { ApiError } from "../../../api";
 import { classify, isFutureEndedAt } from "./classify";
 
-const PROBLEMS = "https://api.strengthinnumbers.app/problems/";
+const PROBLEMS = "https://strengthinnumbers.app/problems/";
 const api = (status: number, slug = "", errors: { path: string; message: string }[] = []) =>
   new ApiError({ status, type: slug ? `${PROBLEMS}${slug}` : "about:blank", title: "t", requestId: "req-1", errors });
 const network = ApiError.network("req-2", new TypeError("Failed to fetch"));
