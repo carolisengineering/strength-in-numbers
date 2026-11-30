@@ -63,6 +63,7 @@ import { finishEndedAt } from "./timestamps";
 import { beginFinishTap, currentFinishTap, endFinishTap } from "./finishTap";
 import { useCurrentExercise } from "./useCurrentExercise";
 import { useRegroup } from "./useRegroup";
+import { useKeepMoveFocus, useStructureLock } from "./useStructureLock";
 import { rereadFresh } from "./readGuard";
 import { RetryingLine } from "./RetryingLine";
 import { useTimedGrouping } from "./sections/useTimedGrouping";
@@ -180,7 +181,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   const [rereadFor, setRereadFor] = useState<string | null>(null);
   const [banner, setBanner] = useState<Banner | null>(null);
   // Synchronous guards: React state would not have updated before a second tap lands.
-  const structureLock = useRef(false);
+  const structureLock = useStructureLock(regroup.isSaving);
   const finishLock = useRef(false);
   const discardLock = useRef(false);
   const mounted = useRef(true);
@@ -329,7 +330,10 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   // Spec 18.0 AC38: with a plan, both dialogs say where the workout ends.
   const endsAt = workout.plannedDurationSeconds === null ? undefined : finishEndedAt(workout.startedAt, workout.plannedDurationSeconds, openedAt);
   const sectionMutations = useSectionMutations(workout.id);
-  const structureBusy = add.isPending || regroup.saving || remove.isPending || pending !== null || retime.isPending || sectionMutations.pending;
+  // Spec 10.8 AC8: Move and Superset wait only for the screen's own structure writes; everything else also waits for a regroup that is saving.
+  const moveBusy = add.isPending || remove.isPending || pending !== null || retime.isPending || sectionMutations.pending;
+  const structureBusy = moveBusy || regroup.saving;
+  const rememberMoveFocus = useKeepMoveFocus(workout.exercises);
 
   // A flag lasts only while the set is still incomplete: fixing or deleting it clears the marker.
   const flagged = useMemo(() => {
@@ -580,29 +584,31 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
    * failed plan offers none (D7).
    */
   async function runRegroup(request: RegroupRequest, resend?: SessionPatch) {
-    if (structureLock.current) return;
+    // Spec 10.8: only the screen's own writes (add, remove, a section action) turn a tap away; a regroup that is
+    // saving doesn't, and this never takes the lock (`run` resolves when the whole queue stops).
+    if (structureLock.own) return;
     const anchor = request.type === "move" ? request.id : request.upperId;
     const context = plannerRef.current.get(anchor);
     if (!context) return;
     const op: SessionOp =
       request.type === "move" ? request : { type: "toggleLink", index: context.slots.findIndex((s) => s.id === request.upperId) };
-    structureLock.current = true;
     setBanner(null);
-    try {
-      const outcome = resend ? await regroup.resend(resend, op) : await regroup.run(context.slots, op, { positionOffset: context.start });
-      if (outcome.status === "refused") {
-        setBanner({ tone: "warning", text: outcome.message });
-      } else if (outcome.status === "failed") {
-        const { retry } = outcome;
-        if (retry !== null) {
-          await handleFailure("move-exercise", outcome.error, () => void runRegroup(request, retry), { refetched: true });
-        } else {
-          await handleFailure("regroup", outcome.error, undefined, { refetched: true });
-        }
+    if (request.type === "move") rememberMoveFocus();
+    const outcome = resend ? await regroup.resend(resend, op) : await regroup.run(context.slots, op, { positionOffset: context.start });
+    if (outcome.status === "refused") {
+      setBanner({ tone: "warning", text: outcome.message });
+    } else if (outcome.status === "offline") {
+      // AC6: nothing was redrawn or sent.
+      setBanner({ tone: "error", text: OFFLINE_MESSAGE, requestId: null });
+    } else if (outcome.status === "failed") {
+      const { retry } = outcome;
+      if (retry !== null) {
+        await handleFailure("move-exercise", outcome.error, () => void runRegroup(request, retry), { refetched: true });
+      } else {
+        await handleFailure("regroup", outcome.error, undefined, { refetched: true });
       }
-    } finally {
-      structureLock.current = false;
     }
+    // "dropped": queued behind a change that failed; that change's outcome raised the banner.
   }
 
   async function removeExercise(exercise: WorkoutExerciseDetail) {
@@ -738,7 +744,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     // Spec 17.7 AC19 (D5): the current card's joints, inside its Options; the joints between cards keep only the bracket.
     const linkAt = (joint: number): Pick<CardLink, "refusal" | "disabled"> => {
       const refusal = canLinkRule(segment.rows.map((r): SessionSlot => ({ id: r.exercise.id, group: r.exercise.supersetGroup })), joint);
-      return { refusal: refusal.ok ? null : refusal.reason, disabled: structureBusy };
+      return { refusal: refusal.ok ? null : refusal.reason, disabled: moveBusy };
     };
     const linkAbove: CardLink | undefined =
       isCurrent && above
@@ -761,6 +767,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
               isFirst={k === 0}
               isLast={k === segment.rows.length - 1}
               structureBusy={structureBusy}
+              moveBusy={moveBusy}
               flaggedIds={flagged}
               firstFlaggedId={firstFlaggedId}
               firstFlaggedRef={setFirstFlaggedRef}

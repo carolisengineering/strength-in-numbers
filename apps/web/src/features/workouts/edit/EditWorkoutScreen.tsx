@@ -37,6 +37,7 @@ import { useSectionActions } from "../sections/useSectionActions";
 import { supersetRows, type SupersetRow } from "../supersetRows";
 import type { SectionSegment } from "../sectionSegments";
 import { useRegroup } from "../useRegroup";
+import { useKeepMoveFocus, useStructureLock } from "../useStructureLock";
 import { rereadFresh } from "../readGuard";
 import { RetryingLine } from "../RetryingLine";
 import { useTimedGrouping } from "../sections/useTimedGrouping";
@@ -262,7 +263,7 @@ function EditBody({
     [queryClient],
   );
   const regroup = useRegroup({ refresh: WORKOUT_KEYS.detail(workoutId), client: editClient, onDone: onRegrouped });
-  const structureLock = useRef(false);
+  const structureLock = useStructureLock(regroup.isSaving);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pending, setPending] = useState<{ name: string } | null>(null);
   const [removing, setRemoving] = useState<WorkoutExerciseDetail | null>(null);
@@ -272,7 +273,10 @@ function EditBody({
   const retime = useChangeTime({ where: "edit", client: editClient, cacheKey: WORKOUT_KEYS.detail(workoutId) });
   const [changeTime, setChangeTime] = useState<{ session: number; open: boolean } | null>(null);
   const sectionMutations = useEditSectionMutations(workoutId);
-  const structureBusy = add.isPending || remove.isPending || regroup.saving || pending !== null || sectionMutations.pending;
+  // Spec 10.8 AC8: Move and Superset wait only for the screen's own structure writes.
+  const moveBusy = add.isPending || remove.isPending || pending !== null || sectionMutations.pending;
+  const structureBusy = moveBusy || regroup.saving;
+  const rememberMoveFocus = useKeepMoveFocus(workout.exercises);
 
   // A tap plans from the segment last committed to the screen (as on the live screen).
   const plannerRef = useRef(new Map<string, { slots: SessionSlot[]; start: number }>());
@@ -425,25 +429,24 @@ function EditBody({
 
   /** Move / link (AC11): one plan at a time; a failed plain move offers Try again with the same absolute position. */
   async function runRegroup(request: RegroupRequest, resend?: SessionPatch) {
-    if (structureLock.current) return;
+    // Spec 10.8: only the screen's own writes turn a tap away; a regroup that is saving queues the next one.
+    if (structureLock.own) return;
     const anchor = request.type === "move" ? request.id : request.upperId;
     const context = plannerRef.current.get(anchor);
     if (!context) return;
     const op: SessionOp =
       request.type === "move" ? request : { type: "toggleLink", index: context.slots.findIndex((s) => s.id === request.upperId) };
-    structureLock.current = true;
     setBanner(null);
-    try {
-      const outcome = resend ? await regroup.resend(resend, op) : await regroup.run(context.slots, op, { positionOffset: context.start });
-      if (outcome.status === "refused") {
-        setBanner({ text: outcome.message, tone: "warning" });
-      } else if (outcome.status === "failed") {
-        const { retry } = outcome;
-        if (retry !== null) await handleFailure("move-exercise", outcome.error, () => void runRegroup(request, retry), { refetched: true });
-        else await handleFailure("regroup", outcome.error, undefined, { refetched: true });
-      }
-    } finally {
-      structureLock.current = false;
+    if (request.type === "move") rememberMoveFocus();
+    const outcome = resend ? await regroup.resend(resend, op) : await regroup.run(context.slots, op, { positionOffset: context.start });
+    if (outcome.status === "refused") {
+      setBanner({ text: outcome.message, tone: "warning" });
+    } else if (outcome.status === "offline") {
+      setBanner({ text: EDIT_COPY.offline, tone: "error" });
+    } else if (outcome.status === "failed") {
+      const { retry } = outcome;
+      if (retry !== null) await handleFailure("move-exercise", outcome.error, () => void runRegroup(request, retry), { refetched: true });
+      else await handleFailure("regroup", outcome.error, undefined, { refetched: true });
     }
   }
 
@@ -478,6 +481,7 @@ function EditBody({
             isFirst={k === 0}
             isLast={k === segment.rows.length - 1}
             structureBusy={structureBusy}
+            moveBusy={moveBusy}
             onMove={(direction) => void runRegroup({ type: "move", id: exercise.id, direction })}
             moveReasons={moveReasonsAt(segment, k, workout.exercises.length)}
             onRemove={() => (exercise.sets.length === 0 ? void removeExercise(exercise) : setRemoving(exercise))}
@@ -500,7 +504,7 @@ function EditBody({
               below={below.exerciseNameSnapshot}
               linked={linkedBelow}
               refusal={refusal.ok ? null : refusal.reason}
-              disabled={structureBusy}
+              disabled={moveBusy}
               onToggle={() => void runRegroup({ type: "toggleLink", upperId: exercise.id })}
             />
           </div>

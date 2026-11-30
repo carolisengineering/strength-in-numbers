@@ -25,6 +25,8 @@ export interface ExerciseCardProps {
   isLast: boolean;
   /** An exercise-structure write (or its refetch) is in flight: every structure control waits. */
   structureBusy: boolean;
+  /** Spec 10.8 AC8: Move up / Move down wait only for the screen's own structure writes, not for a regroup that is saving. Defaults to `structureBusy`. */
+  moveBusy?: boolean;
   onMove: (direction: "up" | "down") => void;
   onRemove: () => void;
   /** Working sets the server refused to finish over (§5.6): marked with visible "Needs data" text. */
@@ -131,6 +133,7 @@ export function ExerciseCard({
   isFirst,
   isLast,
   structureBusy,
+  moveBusy = structureBusy,
   onMove,
   onRemove,
   flaggedIds,
@@ -216,11 +219,11 @@ export function ExerciseCard({
 
       {optionsOpen ? (
         <div className={styles.options}>
-          <Button variant="secondary" disabled={isFirst || structureBusy} {...(isFirst && moveReasons.up ? { "aria-describedby": `${reasonId}-up` } : {})} onClick={() => onMove("up")}>
+          <Button variant="secondary" disabled={isFirst || moveBusy} {...(isFirst && moveReasons.up ? { "aria-describedby": `${reasonId}-up` } : {})} onClick={() => onMove("up")}>
             Move up
           </Button>
           {isFirst && moveReasons.up ? <p id={`${reasonId}-up`} className={styles.reason}>{moveReasons.up}</p> : null}
-          <Button variant="secondary" disabled={isLast || structureBusy} {...(isLast && moveReasons.down ? { "aria-describedby": `${reasonId}-down` } : {})} onClick={() => onMove("down")}>
+          <Button variant="secondary" disabled={isLast || moveBusy} {...(isLast && moveReasons.down ? { "aria-describedby": `${reasonId}-down` } : {})} onClick={() => onMove("down")}>
             Move down
           </Button>
           {isLast && moveReasons.down ? <p id={`${reasonId}-down`} className={styles.reason}>{moveReasons.down}</p> : null}

@@ -64,7 +64,7 @@ const card = (name: string) => cardByName(label(name));
 const names = () => screen.getAllByRole("article").map((a) => a.getAttribute("aria-label") ?? within(a).getByRole("heading", { level: 2 }).textContent);
 const brackets = () => Array.from(document.querySelectorAll("[data-bracket]")).map((e) => e.getAttribute("data-bracket"));
 /** `name` is the card's exact accessible name, so a superset member passes its label ("C, superset 1"). */
-const openOptions = async (user: ReturnType<typeof renderApp>["user"], name: string) => {
+const openOptions = async (user: ReturnType<typeof renderApp>["user"], name: string | RegExp) => {
   await makeCurrent(user, name);
   await user.click(optionsButton(name));
 };
@@ -177,7 +177,8 @@ describe("10.1 AC21 — block-aware Move up / Move down", () => {
 });
 
 describe("10.1 AC22 — one regroup at a time", () => {
-  it("every toggle, Move and Finish is disabled while a regroup is in flight; re-enabled after the refetch", async () => {
+  // Amended by Spec 10.8 (AC8): a regroup that is saving no longer disables Move or the toggles (a tap queues); Finish still waits.
+  it("Move and the toggles stay enabled while a regroup is saving; Finish is disabled until it has stopped", async () => {
     const { user } = await setup([ex("A", null, { sets: [makeSet({ setNumber: 1 })] }), ex("B"), ex("C")]);
     const gate = deferred<void>();
     server.use(
@@ -189,17 +190,17 @@ describe("10.1 AC22 — one regroup at a time", () => {
     // A (an unplanned exercise with a logged set) stays current, so only A–B shows until C is made current.
     await clickToggle(user, "A", "B");
 
-    expect(toggle("A", "B")).toBeDisabled();
-    expect(finishButton()).toBeDisabled();
+    await waitFor(() => expect(finishButton()).toBeDisabled());
+    expect(toggle("A", "B")).toBeEnabled();
     expect(toggle("A", "B").closest("[aria-busy='true']")).not.toBeNull();
-    await openOptions(user, "C"); // Spec 17.1 AC9, AC16: Move controls and the B–C toggle show only beside the current card
-    expect(toggle("B", "C")).toBeDisabled();
-    expect(within(card("C")).getByRole("button", { name: "Move up" })).toBeDisabled();
+    await openOptions(user, /^C/); // Spec 17.1 AC9, AC16: Move controls and the B–C toggle show only beside the current card
+    expect(toggle("B", "C")).toBeEnabled();
+    expect(within(card("C")).getByRole("button", { name: "Move up" })).toBeEnabled();
 
     gate.resolve();
     await screen.findByRole("alert");
-    await waitFor(() => expect(toggle("B", "C")).toBeEnabled());
-    expect(within(card("C")).getByRole("button", { name: "Move up" })).toBeEnabled();
+    await waitFor(() => expect(finishButton()).toBeEnabled());
+    expect(toggle("B", "C")).toBeEnabled();
   });
 });
 
