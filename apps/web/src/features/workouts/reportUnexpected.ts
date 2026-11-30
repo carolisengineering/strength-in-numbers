@@ -11,9 +11,25 @@ export type ReportOp = Operation | "update-details" | "change-time" | "start-wor
  * 4xx cases in §5.8, a 5xx — are not reported (06.0 AC19's precedent).
  *
  * The context is two static strings, never the error's detail, never an id (AC35): Spec 13 owns the
- * real seam and the payload sanitising.
+ * real seam and the payload sanitising. The source is the feature that owns the operation (`SOURCE_OF`, minor 823).
  */
 export function reportUnexpected(op: ReportOp, error: unknown): void {
   if (classifyWorkoutError(error, { op }).kind !== "unknown") return;
-  reportError(error, { source: "workouts", op });
+  reportError(error, { source: SOURCE_OF[op] ?? "workouts", op });
 }
+
+/** The feature a report names as its source. */
+export type ReportSource = "workouts" | "history" | "records" | "progress" | "exercises";
+
+/** The operations other features own; every other one is the workouts feature's own. */
+export const SOURCE_OF: Readonly<Partial<Record<ReportOp, ReportSource>>> = {
+  "load-history": "history",
+  "load-records": "records",
+  "load-progress-list": "progress",
+  "load-progress-series": "progress",
+  "load-exercise-usage": "exercises",
+  "update-exercise": "exercises",
+  "fork-exercise": "exercises",
+  "delete-exercise": "exercises",
+  "load-exercise-routines": "exercises",
+};

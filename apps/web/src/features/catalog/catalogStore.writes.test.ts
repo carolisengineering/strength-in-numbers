@@ -35,7 +35,7 @@ function setup(rows: Exercise[] = [mine, bench, other], recents: string[] = [exe
   return { store, request, post, patch, del, storage, stored };
 }
 
-const failure = new ApiError({ status: 409, type: "https://api.strengthinnumbers.app/problems/exercise-type-locked", title: "x", requestId: "req" });
+const failure = new ApiError({ status: 409, type: "https://strengthinnumbers.app/problems/exercise-type-locked", title: "x", requestId: "req" });
 
 beforeEach(() => {
   observability.track.mockReset();
@@ -93,7 +93,7 @@ describe("18.2 AC32 — store writes", () => {
 
   it("deferred minor 124 — a delete answered 404 is already gone: it resolves and drops the row at once", async () => {
     const { store, del, request, stored } = setup();
-    del.mockRejectedValue(new ApiError({ status: 404, type: "https://api.strengthinnumbers.app/problems/not-found", title: "x", requestId: "req" }));
+    del.mockRejectedValue(new ApiError({ status: 404, type: "https://strengthinnumbers.app/problems/not-found", title: "x", requestId: "req" }));
     await expect(store.deleteCustom(mine.id)).resolves.toBeUndefined();
     expect(store.getState().rows.some((r) => r.id === mine.id)).toBe(false);
     expect(stored().some((r) => r.id === mine.id)).toBe(false);

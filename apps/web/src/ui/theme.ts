@@ -36,8 +36,16 @@ function syncThemeColor(pref: ThemePreference): void {
   for (const meta of metas) meta.content = forced ?? meta.dataset.osContent!;
 }
 
-/** The stored choice; anything unreadable or unknown means System. Never throws. */
+/**
+ * A choice the device's storage refused (private mode, a full quota): it holds for this page view, so Profile shows
+ * the theme the page shows. `null` once a write succeeds, and at boot. Only for the device's own storage, not a passed
+ * adapter (as `hevyAutoPush.ts`).
+ */
+let unsaved: ThemePreference | null = null;
+
+/** The stored choice (or a held one, above); anything unreadable or unknown means System. Never throws. */
 export function readThemePreference(storage?: StorageAdapter): ThemePreference {
+  if (storage === undefined && unsaved !== null) return unsaved;
   try {
     const value = (storage ?? localStorageAdapter()).get(THEME_KEY);
     return isForced(value) ? value : "system";
@@ -51,14 +59,23 @@ export function applyStoredTheme(storage?: StorageAdapter): void {
   apply(readThemePreference(storage));
 }
 
-/** Store and apply a choice; System removes the key. A failed write still applies for this page view. */
+/**
+ * Store and apply a choice; System removes the key. A failed write still applies, and `readThemePreference()` returns
+ * the held choice, for this page view: a reload goes back to what is stored.
+ */
 export function setThemePreference(pref: ThemePreference, storage?: StorageAdapter): void {
   apply(pref);
   try {
     const store = storage ?? localStorageAdapter();
     if (isForced(pref)) store.set(THEME_KEY, pref);
     else store.remove(THEME_KEY);
+    if (storage === undefined) unsaved = null;
   } catch {
-    // Storage is unavailable: the choice holds until the page reloads.
+    if (storage === undefined) unsaved = pref;
   }
+}
+
+/** Forget a held choice, so one test file's refused write never reaches the next (called from the web test setup). */
+export function resetThemeForTests(): void {
+  unsaved = null;
 }

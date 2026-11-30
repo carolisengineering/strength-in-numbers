@@ -28,8 +28,8 @@ afterEach(() => {
 });
 
 const ALLOWED = [
-  { source: "workouts", op: "load-history" },
-  { source: "workouts", op: "load-records" },
+  { source: "history", op: "load-history" },
+  { source: "records", op: "load-records" },
   { source: "history", op: "stale-cursor" },
 ];
 

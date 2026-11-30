@@ -7,6 +7,7 @@ import { API_BASE_URL } from "./accountHarness";
 import { setInstantPacing, USER_ID, VALID_KEY } from "./hevyHarness";
 import { fakeHevyLink, fakeHevyWrites, hevyApiHandlers, hevyLinkHandlers, sendFixture, WORKOUT_ID } from "./hevySendFakes";
 import { server } from "./msw/server";
+import { PROBLEM_BASE } from "./problemBase";
 import { createWorkoutFake } from "./workoutFake";
 import { cleanupApp, prepareApp } from "./workoutHarness";
 
@@ -51,7 +52,7 @@ export function setupSendScreen(
       patches.push(body);
       const status = patchFailures.shift();
       if (status !== undefined) {
-        return new HttpResponse(JSON.stringify({ type: "https://api.strengthinnumbers.app/problems/rate-limited", title: "Too many", status }), {
+        return new HttpResponse(JSON.stringify({ type: `${PROBLEM_BASE}rate-limited`, title: "Too many", status }), {
           status,
           headers: { "content-type": "application/problem+json", "retry-after": "30" },
         });

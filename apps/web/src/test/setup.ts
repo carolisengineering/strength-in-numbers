@@ -4,6 +4,8 @@ import { cleanup } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll } from "vitest";
 
 import { resetUserDataWritesForTests } from "../storage/storage";
+import { resetKeepAwakeForTests } from "../ui/keepAwake";
+import { resetThemeForTests } from "../ui/theme";
 import { applyLocale } from "./locale";
 import { server } from "./msw/server";
 
@@ -17,6 +19,9 @@ afterEach(() => {
   cleanup();
   // `logoutAndClear` trips a process-wide write block (Spec 06.1 AC13); don't let it leak across tests.
   resetUserDataWritesForTests();
+  // A device preference the browser refused to store is held in memory; don't let it leak across tests.
+  resetKeepAwakeForTests();
+  resetThemeForTests();
 });
 
 // Shared MSW lifecycle (Spec 04.0 §10). `error` on an unhandled request keeps a

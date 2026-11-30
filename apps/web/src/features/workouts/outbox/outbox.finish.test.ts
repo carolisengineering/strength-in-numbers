@@ -22,7 +22,7 @@ const counter = () => {
   return () => `op-${++i}`;
 };
 const apiError = (status: number, slug = "") =>
-  new ApiError({ status, type: slug ? `https://api.strengthinnumbers.app/problems/${slug}` : "about:blank", title: "t", requestId: `req-${status}` });
+  new ApiError({ status, type: slug ? `https://strengthinnumbers.app/problems/${slug}` : "about:blank", title: "t", requestId: `req-${status}` });
 const network = () => ApiError.network("req-net", new TypeError("Failed to fetch"));
 
 /** A REST fake whose calls wait until the test settles them, in call order. */

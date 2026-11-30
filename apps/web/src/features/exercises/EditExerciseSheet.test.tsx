@@ -350,7 +350,7 @@ describe("18.2 AC42 — other errors on screen", () => {
     const sheet = await rename(user);
     expect(await within(sheet).findByText(EXERCISES_COPY.couldntSave)).toBeInTheDocument();
     await waitFor(() => expect(observability.reportError).toHaveBeenCalledTimes(1));
-    expect(observability.reportError).toHaveBeenCalledWith(expect.anything(), { source: "workouts", op: "update-exercise" });
+    expect(observability.reportError).toHaveBeenCalledWith(expect.anything(), { source: "exercises", op: "update-exercise" });
   });
 });
 

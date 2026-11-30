@@ -8,6 +8,7 @@ import { HevyRoutinePageSchema, RoutineWriteSchema, translateHevyRoutine, type H
 import { ApiError } from "../../../api";
 import { exerciseId } from "../../../test/catalogFixtures";
 import { hevyFixtures } from "../../../test/hevyFixtures";
+import { PROBLEM_BASE } from "../../../test/problemBase";
 import { ROUTINE_GAP_MS } from "./constants";
 import { createRoutines, type RoutineOutcome } from "./createRoutines";
 import { importSession, initialImportState, type ImportState } from "./importSession";
@@ -26,7 +27,7 @@ const pairs = new Map<string, HevyPair>(
 const exercises = new Map([[exerciseId(1), { name: "Bench Press", modality: "weight_reps" as const, active: true, rootId: exerciseId(1) }]]);
 const translate = (r: HevyRoutine): HevyRoutineTranslation => translateHevyRoutine(r, { pairs, exercises, unit: "kg" });
 
-const problem = (status: number, slug: string) => new ApiError({ status, type: `https://api.strengthinnumbers.app/problems/${slug}`, title: slug, requestId: "r" });
+const problem = (status: number, slug: string) => new ApiError({ status, type: `${PROBLEM_BASE}${slug}`, title: slug, requestId: "r" });
 const network = () => new ApiError({ status: 0, type: "about:blank", title: "Network", requestId: "r", isNetworkError: true });
 
 function harness(fail: (name: string, n: number) => Error | null = () => null, over: Partial<{ translate: typeof translate }> = {}) {

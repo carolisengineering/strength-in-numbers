@@ -14,6 +14,7 @@ import { http, HttpResponse } from "msw";
 
 import { createApiClient } from "../api/client";
 import { API_BASE_URL } from "./accountHarness";
+import { PROBLEM_BASE } from "./problemBase";
 
 /**
  * Test-only (Spec 20.1): a fake Hevy for the import's reads, as MSW handlers on Hevy's origin (the real client goes
@@ -281,7 +282,7 @@ export function fakeImportApi(options: FakeImportOptions = {}) {
     if (next === undefined) return null;
     if (next === "network") return HttpResponse.error();
     const status = typeof next === "number" ? next : next.status;
-    const problem: Record<string, unknown> = { type: "https://api.strengthinnumbers.app/problems/fake", title: "Fake", status };
+    const problem: Record<string, unknown> = { type: `${PROBLEM_BASE}fake`, title: "Fake", status };
     if (typeof next === "object") problem["errors"] = [{ path: next.path, message: "Invalid input" }];
     return new HttpResponse(JSON.stringify(problem), { status, headers: { "content-type": "application/problem+json" } });
   }
@@ -344,7 +345,7 @@ export function fakeImportApi(options: FakeImportOptions = {}) {
     if (typeof kind === "number") {
       const headers: Record<string, string> = { "content-type": "application/problem+json" };
       if (kind === 429) headers["retry-after"] = "2";
-      return new HttpResponse(JSON.stringify({ type: "https://api.strengthinnumbers.app/problems/fake", title: "Fake", status: kind }), { status: kind, headers });
+      return new HttpResponse(JSON.stringify({ type: `${PROBLEM_BASE}fake`, title: "Fake", status: kind }), { status: kind, headers });
     }
     return null;
   }

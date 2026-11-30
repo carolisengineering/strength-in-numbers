@@ -5,7 +5,7 @@ import { EXERCISE_LIMIT_MESSAGE } from "../catalog/fieldErrors";
 import { classifyExerciseError, exerciseErrorMessage, type ExerciseErrorKind } from "./exerciseErrors";
 
 const problem = (status: number, slug: string, detail = "Test problem") =>
-  new ApiError({ status, type: `https://api.strengthinnumbers.app/problems/${slug}`, title: slug, detail, requestId: "req" });
+  new ApiError({ status, type: `https://strengthinnumbers.app/problems/${slug}`, title: slug, detail, requestId: "req" });
 const network = new ApiError({ status: 0, type: "about:blank", title: "Network error", requestId: "req", isNetworkError: true });
 
 describe("18.2 AC42 — classifyExerciseError", () => {
