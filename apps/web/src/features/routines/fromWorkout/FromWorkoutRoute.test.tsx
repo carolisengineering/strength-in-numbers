@@ -196,6 +196,30 @@ describe("10.9 AC5 — a cut shows as a warning above the form", () => {
   });
 });
 
+describe("10.9 AC4 — a time exercise saves with its set count and no time", () => {
+  it("three logged holds become three rows of type only, and the server takes them", async () => {
+    const plank = makeExercise({ id: exerciseId(5), name: "Plank", modality: "duration" });
+    const hold = (setNumber: number) => makeSet({ setNumber, reps: null, weight: null, weightUnit: null, weightKg: null, durationS: 60 });
+    const workout = finished({
+      sections: [],
+      exercises: [{ modality: "duration", name: "Plank", exerciseId: exerciseId(5), sets: [hold(1), hold(2), hold(3)] }],
+    });
+    const { fake, writes } = start({ workout, rows: [...catalog, plank] });
+    const { user, router } = open(workout.id);
+    await editor();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/app\/workouts\/routines\/[0-9a-f-]{36}$/));
+    const body = writes()[0]!.body as { items: { sets?: Record<string, unknown>[] }[] };
+    expect(body.items[0]!.sets).toHaveLength(3);
+    for (const row of body.items[0]!.sets!) {
+      expect(row).not.toHaveProperty("durationS");
+      expect(row["weight"] ?? null).toBeNull();
+      expect(row["repsLow"] ?? null).toBeNull();
+    }
+    expect([...fake.state.routines.values()][0]!.items[0]!.sets).toHaveLength(3);
+  });
+});
+
 describe("10.9 AC7 — the routine's name", () => {
   it("with no title it is Workout and the workout's date", async () => {
     const workout = finished({ title: null, localDate: `${new Date().getFullYear()}-10-02` });
