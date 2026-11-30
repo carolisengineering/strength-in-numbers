@@ -223,6 +223,19 @@ describe("10.10 AC5 — the copy is unsaved until Save", () => {
     expect(first.name).toBe("Push A (copy)");
   });
 
+  it("the copy stays, with its edits, when the original is deleted elsewhere", async () => {
+    const { fake } = start();
+    const { user, queryClient } = await duplicateFromPreview();
+    await user.clear(nameField());
+    await user.type(nameField(), "Push A light");
+    fake.state.routines.delete(full.id);
+    await queryClient.refetchQueries({ queryKey: ["routines", "list"] });
+    await waitFor(() => expect(fake.requests.some((r) => r.method === "GET" && r.path === `/v1/routines/${full.id}`)).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText("That routine no longer exists")).toBeNull();
+    expect(nameField()).toHaveValue("Push A light");
+  });
+
   it("a routine that no longer exists shows the editor route's gone screen", async () => {
     start([]);
     renderApp(routineDuplicatePath(full.id));
