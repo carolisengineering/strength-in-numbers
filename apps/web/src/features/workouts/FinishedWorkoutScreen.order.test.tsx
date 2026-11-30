@@ -29,7 +29,9 @@ import { makePersonalRecord, makeSet, makeWorkoutDetail } from "../../test/worko
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { HEVY_KEYS } from "../hevy/keys";
+import { cameFromBack, routineFromWorkoutPath } from "../routines/paths";
 import { WORKOUT_KEYS } from "./queries";
+import { SAVE_AS_ROUTINE, SAVE_AS_ROUTINE_STATE, saveAsRoutinePath } from "./saveAsRoutine";
 
 afterEach(() => {
   cleanup();
@@ -169,6 +171,42 @@ describe("17.6 AC22 — Edit workout is in the Workout menu", () => {
     await screen.findByText("Couldn't load this workout.");
     expect(screen.queryByRole("button", { name: "Workout menu" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Edit workout" })).toBeNull();
+  });
+});
+
+describe("10.9 AC1 — Save as routine is in the Workout menu", () => {
+  it.each(SECTIONS)("on /app/%s/:id: between Edit workout and Delete workout; it opens the editor's route with no request", async (section) => {
+    const { fake, workout, user, router } = setup((id) => `/app/${section}/${id}`);
+    await screen.findByRole("heading", { name: "Workout summary" });
+    const main = screen.getByRole("main");
+    expect(within(main).queryByRole("button", { name: "Save as routine" })).toBeNull();
+
+    await user.click(menuButton());
+    const save = within(main).getByRole("button", { name: "Save as routine" });
+    expect(save).toHaveAttribute("data-variant", "secondary");
+    expectInOrder([within(main).getByRole("button", { name: "Edit workout" }), save, within(main).getByRole("button", { name: "Delete workout" })]);
+
+    const seen = fake.requests.length;
+    await user.click(save);
+    await waitFor(() => expect(router.state.location.pathname).toBe(routineFromWorkoutPath(workout.id)));
+    // Cancel in the editor goes Back to this summary (the editor's `back` branch).
+    expect(cameFromBack(router.state.location.state)).toBe(true);
+    expect(router.state.historyAction).toBe("PUSH");
+    expect(fake.requests.slice(seen).filter((r) => r.method !== "GET")).toEqual([]);
+  });
+
+  it("its path and router state are the ones routines/ reads", () => {
+    expect(SAVE_AS_ROUTINE).toBe("Save as routine");
+    expect(saveAsRoutinePath("a b")).toBe(routineFromWorkoutPath("a b"));
+    expect(cameFromBack(SAVE_AS_ROUTINE_STATE)).toBe(true);
+  });
+
+  it("the menu closed again hides it", async () => {
+    const { user } = setup((id) => `/app/history/${id}`);
+    await screen.findByRole("heading", { name: "Workout summary" });
+    await user.click(menuButton());
+    await user.click(menuButton());
+    expect(screen.queryByRole("button", { name: "Save as routine" })).toBeNull();
   });
 });
 

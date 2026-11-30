@@ -382,9 +382,11 @@ to matter.
 
 **"Save as routine" from a past workout.**
 
-**Status: Open.** Out of scope for [Spec 10.0](specs/10.0-routines-ui.md) (D6): a second
-entry into the editor that needs a workout → draft mapping and a decision on what to
-carry (targets from the logged sets?).
+**Status: Fixed (Spec 10.9, 2026-11-30).** Save as routine in a finished workout's Workout
+menu opens the routine editor pre-filled from that workout, with one planned row per logged
+set ([Spec 10.9](specs/10.9-save-workout-as-routine.md)). It was out of scope for
+[Spec 10.0](specs/10.0-routines-ui.md) (D6): a second entry into the editor that needs a
+workout → draft mapping and a decision on what to carry.
 
 ## BL-14
 

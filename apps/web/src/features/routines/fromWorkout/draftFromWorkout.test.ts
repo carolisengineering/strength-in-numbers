@@ -1,0 +1,88 @@
+import type { WorkoutRoutinePlan } from "@sin/core";
+import { describe, expect, it } from "vitest";
+
+import { draftFromWorkout } from "./draftFromWorkout";
+import { freeRoutineName } from "./freeName";
+
+/** A draft row or section without its client-only key. */
+const keyless = <T extends { key: string }>(row: T): Omit<T, "key"> => {
+  const copy: Partial<T> = { ...row };
+  delete copy.key;
+  return copy as Omit<T, "key">;
+};
+
+const plan = (over: Partial<WorkoutRoutinePlan> = {}): WorkoutRoutinePlan => ({
+  name: "Leg day",
+  notes: "Cue",
+  sections: [{ name: "Main", notes: null, timer: { format: "time_cap", capSeconds: 600 } }],
+  items: [
+    {
+      exerciseId: "e1",
+      section: null,
+      supersetGroup: null,
+      notes: "Brace",
+      targetRpe: 8,
+      restSeconds: 90,
+      rows: [
+        { setType: "warmup", repsLow: 10, repsHigh: 10, weight: 45, weightUnit: "lb" },
+        { setType: "working", repsLow: 8, repsHigh: 8, weight: 40, weightUnit: "kg" },
+      ],
+    },
+    { exerciseId: "e2", section: 0, supersetGroup: null, notes: null, targetRpe: null, restSeconds: null, rows: [] },
+  ],
+  notices: [],
+  supersetsAdjusted: false,
+  ...over,
+});
+
+describe("10.9 AC3 — the draft keeps each row's type, reps, weight and unit", () => {
+  const draft = draftFromWorkout(plan());
+
+  it("puts an item with sets in plan mode with its rows", () => {
+    expect(draft.items[0]!.plan?.map(keyless)).toEqual(plan().items[0]!.rows);
+    expect(new Set(draft.items[0]!.plan!.map((r) => r.key)).size).toBe(2);
+  });
+
+  it("derives the item's targets from the rows", () => {
+    expect(draft.items[0]).toMatchObject({ targetSets: 2, targetRepsLow: 8, targetRepsHigh: 10, weight: null, weightUnit: null });
+  });
+
+  it("leaves an item with no sets on an empty quick line", () => {
+    expect(draft.items[1]).toMatchObject({ plan: null, targetSets: null, targetRepsLow: null, targetRepsHigh: null });
+  });
+
+  it("carries the name, note, sections and the unsaved mark", () => {
+    expect(draft).toMatchObject({ name: "Leg day", notes: "Cue", dirty: true, unlinkNotice: false });
+    expect(draft.sections.map(keyless)).toEqual([{ name: "Main", notes: "", timer: { format: "time_cap", capSeconds: 600 } }]);
+    expect(draft.items.map((i) => i.sectionKey)).toEqual([null, draft.sections[0]!.key]);
+  });
+});
+
+describe("10.9 AC11 — rest, RPE and the adjusted notice reach the draft", () => {
+  it("keeps rest and RPE on the item", () => {
+    expect(draftFromWorkout(plan()).items[0]).toMatchObject({ targetRpe: 8, restSeconds: 90, notes: "Brace" });
+  });
+
+  it("follows supersetsAdjusted", () => {
+    expect(draftFromWorkout(plan()).adjusted).toBe(false);
+    expect(draftFromWorkout(plan({ supersetsAdjusted: true })).adjusted).toBe(true);
+  });
+});
+
+describe("10.9 AC7 — a name another routine has is made free", () => {
+  it("leaves a free name alone", () => {
+    expect(freeRoutineName("Leg day", ["Push A"])).toBe("Leg day");
+  });
+
+  it("adds (2), then (3), comparing trimmed and without case", () => {
+    expect(freeRoutineName("Leg day", [" leg DAY "])).toBe("Leg day (2)");
+    expect(freeRoutineName("Leg day", ["Leg day", "leg day (2)"])).toBe("Leg day (3)");
+  });
+
+  it("cuts the name so the suffix fits in 80", () => {
+    const long = "L".repeat(80);
+    const free = freeRoutineName(long, [long]);
+    expect(free).toBe(`${"L".repeat(76)} (2)`);
+    expect(free).toHaveLength(80);
+  });
+});

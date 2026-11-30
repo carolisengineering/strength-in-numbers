@@ -2802,6 +2802,16 @@ try {
     await go(`/app/workouts/routines/new`);
     await shoot(page, device, "10-routine-new", "Routine editor, create mode (empty)");
 
+    // Spec 10.9: Save as routine in a finished workout's menu, and the editor pre-filled from that workout.
+    await tryStep("routine from workout", async () => {
+      await go(`/app/history/${D.ids.conditioning}`);
+      await page.getByRole("button", { name: "Workout menu" }).click({ timeout: 4000 });
+      await shoot(page, device, "10w-summary-menu-save-as-routine", "Workout menu on a finished workout: Edit workout, Save as routine, Delete workout (Spec 10.9 AC1)");
+      await page.getByRole("button", { name: "Save as routine" }).click({ timeout: 4000 });
+      await page.getByLabel("Name", { exact: true }).waitFor({ timeout: 4000 });
+      await shoot(page, device, "10x-routine-from-workout", "Routine editor pre-filled from that workout: the info line, sections, one planned row per logged set (Spec 10.9 AC1–AC3)");
+    });
+
     // Spec 10.7 AC63: the section sheet's Timer group in each format, and the timed editor's headers and brackets.
     state.showTimed = true;
     for (const [, slug, label, fill] of [
