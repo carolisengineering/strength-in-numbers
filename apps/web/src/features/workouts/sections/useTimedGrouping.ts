@@ -78,7 +78,7 @@ export function useTimedGrouping(deps: TimedGroupingDeps): TimedGrouping {
           setBanner({ tone: "warning", text: outcome.message });
           return;
         }
-        if (outcome.status === "failed" || outcome.status === "busy") {
+        if (outcome.status === "failed" || outcome.status === "dropped" || outcome.status === "offline") {
           const span = target.slots.slice(target.from, target.to + 1).map((s) => s.id);
           setBanner(failedBanner(attempt, span));
           return;

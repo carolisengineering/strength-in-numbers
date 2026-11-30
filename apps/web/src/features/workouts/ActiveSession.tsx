@@ -329,7 +329,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   // Spec 18.0 AC38: with a plan, both dialogs say where the workout ends.
   const endsAt = workout.plannedDurationSeconds === null ? undefined : finishEndedAt(workout.startedAt, workout.plannedDurationSeconds, openedAt);
   const sectionMutations = useSectionMutations(workout.id);
-  const structureBusy = add.isPending || regroup.busy || remove.isPending || pending !== null || retime.isPending || sectionMutations.pending;
+  const structureBusy = add.isPending || regroup.saving || remove.isPending || pending !== null || retime.isPending || sectionMutations.pending;
 
   // A flag lasts only while the set is still incomplete: fixing or deleting it clears the marker.
   const flagged = useMemo(() => {
@@ -971,7 +971,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
 
       {workout.routineNotes !== null ? <RoutineNotePanel name={workout.routineName} notes={workout.routineNotes} /> : null}
 
-      <div className={styles.cards} aria-busy={regroup.busy || undefined}>
+      <div className={styles.cards} aria-busy={regroup.saving || undefined}>
         {exercises.length === 0 && pending === null ? (
           <p className={styles.hint}>Add your first exercise</p>
         ) : null}

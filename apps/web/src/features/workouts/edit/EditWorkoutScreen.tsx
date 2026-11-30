@@ -272,7 +272,7 @@ function EditBody({
   const retime = useChangeTime({ where: "edit", client: editClient, cacheKey: WORKOUT_KEYS.detail(workoutId) });
   const [changeTime, setChangeTime] = useState<{ session: number; open: boolean } | null>(null);
   const sectionMutations = useEditSectionMutations(workoutId);
-  const structureBusy = add.isPending || remove.isPending || regroup.busy || pending !== null || sectionMutations.pending;
+  const structureBusy = add.isPending || remove.isPending || regroup.saving || pending !== null || sectionMutations.pending;
 
   // A tap plans from the segment last committed to the screen (as on the live screen).
   const plannerRef = useRef(new Map<string, { slots: SessionSlot[]; start: number }>());
@@ -554,7 +554,7 @@ function EditBody({
         ) : null}
         <RetryingLine retrying={timedGrouping.retrying} />
 
-        <div className={styles.cards} aria-busy={regroup.busy || undefined}>
+        <div className={styles.cards} aria-busy={regroup.saving || undefined}>
           {workout.exercises.length === 0 && pending === null ? <p className={styles.hint}>{EDIT_COPY.firstExercise}</p> : null}
           {segments.map((segment) => {
             const body = segment.rows.map((row, k) => renderRow(row, k, segment));
