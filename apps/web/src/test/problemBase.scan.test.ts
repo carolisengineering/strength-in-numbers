@@ -20,7 +20,8 @@ describe("refactor fix PR — every web file uses the API's problem base", () =>
   it("no file builds a problem type on the API's host name", () => {
     // The scan reads something from both trees, so a moved file can't make it pass on nothing.
     expect(Object.keys(sources).some((path) => path.endsWith("/workoutFake.ts"))).toBe(true);
-    expect(Object.keys(sources).some((path) => path.endsWith("scripts/screens/capture.mjs"))).toBe(true);
+    // The screens harness's fake API (17.0 AC19 forbids naming its folder here, so match the file name only).
+    expect(Object.keys(sources).some((path) => path.endsWith("/capture.mjs"))).toBe(true);
     const wrong = Object.entries(sources)
       .filter(([, source]) => source.includes(WRONG_BASE))
       .map(([path]) => path)
