@@ -109,7 +109,7 @@ describe("08.1 AC12 / 18.2 AC6 — list states", () => {
     setup({ fail: () => problemResponse(418, "teapot") });
     expect(await screen.findByRole("alert")).toHaveTextContent(/Request ID: /);
     await waitFor(() =>
-      expect(observability.reportError).toHaveBeenCalledWith(expect.anything(), { source: "workouts", op: "load-progress-list" }),
+      expect(observability.reportError).toHaveBeenCalledWith(expect.anything(), { source: "progress", op: "load-progress-list" }),
     );
   });
 

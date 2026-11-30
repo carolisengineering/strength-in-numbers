@@ -66,9 +66,9 @@ describe("08.1 AC27 — observability carries static tags only; no new events", 
     await screen.findByText("Couldn't load this chart");
 
     const allowed = [
-      { source: "workouts", op: "load-progress-list" },
-      { source: "workouts", op: "load-progress-series" },
-      { source: "workouts", op: "load-records" },
+      { source: "progress", op: "load-progress-list" },
+      { source: "progress", op: "load-progress-series" },
+      { source: "records", op: "load-records" },
     ];
     await waitFor(() => expect(observability.reportError.mock.calls.length).toBeGreaterThanOrEqual(3));
     for (const [, tags] of observability.reportError.mock.calls) {

@@ -264,7 +264,7 @@ describe("08.1 AC21 / 18.2 AC23 — series failure", () => {
     expect(await screen.findByRole("region", { name: "Personal records" })).toBeInTheDocument();
     expect(within(rangeGroup()).getByRole("button", { name: "1Y" })).toBeEnabled();
     await waitFor(() =>
-      expect(observability.reportError).toHaveBeenCalledWith(expect.anything(), { source: "workouts", op: "load-progress-series" }),
+      expect(observability.reportError).toHaveBeenCalledWith(expect.anything(), { source: "progress", op: "load-progress-series" }),
     );
     await user.click(within(alert).getByRole("button", { name: "Try again" }));
     await screen.findByRole("img", { name: /3 months/ });

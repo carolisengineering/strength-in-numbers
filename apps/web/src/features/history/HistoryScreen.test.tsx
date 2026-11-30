@@ -305,7 +305,7 @@ describe("08.0 AC15 — the first page fails", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/Request ID: /);
     await waitFor(() =>
-      expect(observability.reportError).toHaveBeenCalledWith(expect.anything(), { source: "workouts", op: "load-history" }),
+      expect(observability.reportError).toHaveBeenCalledWith(expect.anything(), { source: "history", op: "load-history" }),
     );
   });
 
