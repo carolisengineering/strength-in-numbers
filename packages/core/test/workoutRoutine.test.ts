@@ -44,6 +44,7 @@ interface SectionSpec {
 }
 interface WorkoutSpec {
   title?: string | null;
+  routineName?: string | null;
   notes?: string | null;
   routineNotes?: string | null;
   sections?: readonly SectionSpec[];
@@ -64,7 +65,7 @@ function workoutOf(spec: WorkoutSpec): WorkoutDetail {
     source: "manual",
     createdAt: AT,
     updatedAt: AT,
-    routineName: null,
+    routineName: spec.routineName ?? null,
     plannedDurationSeconds: null,
     routineNotes: spec.routineNotes ?? null,
     routineIsOneOff: false,
@@ -301,6 +302,16 @@ describe("10.9 AC7 — the name is the title, else the fallback", () => {
   it("uses the fallback for a blank title", () => {
     expect(plan({ title: "  ", exercises: [] }).name).toBe("Workout Nov 28");
   });
+  it("with no title, uses the name of the routine the workout was started from (what History shows)", () => {
+    expect(plan({ title: null, routineName: " Push Day ", exercises: [] }).name).toBe("Push Day");
+    expect(plan({ title: "  ", routineName: "Push Day", exercises: [] }).name).toBe("Push Day");
+  });
+  it("the workout's own title wins over the routine's name", () => {
+    expect(plan({ title: "Saturday push", routineName: "Push Day", exercises: [] }).name).toBe("Saturday push");
+  });
+  it("a blank routine name is no name", () => {
+    expect(plan({ title: null, routineName: "  ", exercises: [] }).name).toBe("Workout Nov 28");
+  });
 });
 
 describe("10.9 AC10 — loose runs after or between sections become Other exercises sections", () => {
@@ -398,6 +409,34 @@ describe("10.9 AC11 — a routine-started workout", () => {
     expect(p.supersetsAdjusted).toBe(false);
   });
 
+  it("never links two exercises the workout did not draw as a superset, when the one between them is left out", () => {
+    const p = plan({ exercises: [{ name: "A", group: 1 }, { name: "X" }, { name: "B", group: 1 }] }, (id) => (id === "ex-X" ? null : undefined));
+    expect(ids(p)).toEqual(["ex-A", "ex-B"]);
+    expect(p.items.map((i) => i.supersetGroup)).toEqual([null, null]);
+    expect(p.supersetsAdjusted).toBe(false);
+  });
+
+  it("never links across a section that was left out", () => {
+    const sections = Array.from({ length: 9 }, (_, i) => ({ id: `s${i}`, name: `S${i}` }));
+    const p = plan({
+      sections,
+      exercises: [
+        ...[0, 1, 2, 3, 4, 5, 6].map((i) => ({ name: `E${i}`, section: `s${i}` })),
+        { name: "A", section: "s7", group: 5 },
+        { name: "X", section: "s8" },
+        { name: "B", section: "s7", group: 5 },
+      ],
+    });
+    expect(ids(p).slice(-2)).toEqual(["ex-A", "ex-B"]);
+    expect(p.items.slice(-2).map((i) => i.supersetGroup)).toEqual([null, null]);
+  });
+
+  it("keeps a drawn superset whose middle member is left out", () => {
+    const p = plan({ exercises: [{ name: "A", group: 1 }, { name: "B", group: 1 }, { name: "C", group: 1 }, { name: "D" }] }, (id) => (id === "ex-B" ? null : undefined));
+    expect(p.items.map((i) => i.supersetGroup)).toEqual([1, 1, null]);
+    expect(p.supersetsAdjusted).toBe(true);
+  });
+
   it("does not report a stored group on a lone exercise (Spec D7)", () => {
     const p = plan({ exercises: [{ name: "A", group: 3 }, { name: "B" }] });
     expect(p.items.map((i) => i.supersetGroup)).toEqual([null, null]);
@@ -421,6 +460,21 @@ describe("10.9 §6.1 — section order and refused measures", () => {
     expect(p.sections.map((s) => s.name)).toEqual(["B", "A", "Empty"]);
     expect(ids(p)).toEqual(["ex-b1", "ex-a1"]);
     expect(p.items.map((i) => i.section)).toEqual([0, 1]);
+  });
+
+  it("a section the workout drew in two pieces becomes one section; the loose run between follows it, unlinked", () => {
+    const p = plan({
+      sections: [{ id: "sA", name: "A" }],
+      exercises: [
+        { name: "a1", section: "sA", group: 2 },
+        { name: "y" },
+        { name: "a2", section: "sA", group: 2 },
+      ],
+    });
+    expect(p.sections.map((s) => s.name)).toEqual(["A", "Other exercises"]);
+    expect(ids(p)).toEqual(["ex-a1", "ex-a2", "ex-y"]);
+    expect(p.items.map((i) => i.supersetGroup)).toEqual([null, null, null]);
+    expect(p.supersetsAdjusted).toBe(false);
   });
 
   it("leaves reps empty at 0 and over 100", () => {

@@ -10,7 +10,11 @@ export const FROM_WORKOUT_NOTICE = "Copied from your workout. Check the sets and
 /** Shown while the workout, the catalog and the routines list load. */
 export const FROM_WORKOUT_LOADING = "Loading your workout…";
 
-export const exercisesLeftOut = (names: readonly string[]): string => `Left out because they're no longer in your exercises: ${names.join(", ")}.`;
+/** The workout itself could not be read: the summary's own words and action label. */
+export const WORKOUT_LOAD_FAILED = "Couldn't load this workout.";
+export const TRY_AGAIN = "Try again";
+
+export const exercisesLeftOut =(names: readonly string[]): string => `Left out because they're no longer in your exercises: ${names.join(", ")}.`;
 
 /** "Workout Oct 6", or "Workout Oct 6, 2025" for another year: the name of a workout with no title. */
 export const fallbackRoutineName = (dateText: string): string => `Workout ${dateText}`;

@@ -46,7 +46,7 @@ export interface WorkoutRoutinePlan {
 }
 
 export interface WorkoutRoutineOptions {
-  /** The name when the workout has no title. */
+  /** The name when the workout has no title and was not started from a routine. */
   readonly fallbackName: string;
   /** The name of a section made from a loose run after or between sections. */
   readonly otherSectionName: string;
@@ -126,6 +126,9 @@ export function routinePlanFromWorkout(
   // (1) The exercises in the order they were done.
   const exercises = [...workout.exercises].sort((a, b) => a.position - b.position);
   const drawn = runsOf(exercises.map((e) => ({ id: e.id as string, group: e.supersetGroup, place: e.sectionId as string | null })));
+  /** Which drawn superset each exercise was in. Only these may be linked: a stored group number alone links nothing. */
+  const drawnRunOf = new Map<string, number>();
+  drawn.forEach((run, r) => run.forEach((id) => drawnRunOf.set(id, r)));
 
   // (2) Each one as the catalog has it now; the missing ones leave, named once each.
   const leftOut: string[] = [];
@@ -179,10 +182,12 @@ export function routinePlanFromWorkout(
   }
   if (setsCut.length > 0) found.set("sets-cut", { code: "sets-cut", names: setsCut });
 
-  // (7) Supersets: the surviving runs, in chunks of 8, numbered by first appearance.
+  // (7) Supersets: what is left of each drawn superset, in chunks of 8, numbered by first appearance. The runs are
+  // read from the drawn supersets, never from the stored group numbers: two exercises that only share a number (a
+  // split group from an import) must not become a superset because the exercise between them was left out.
   const groupOf = new Map<string, number>();
   const groups: string[][] = [];
-  for (const run of runsOf(items.map((p) => ({ id: p.exercise.id as string, group: p.exercise.supersetGroup, place: p.segment })))) {
+  for (const run of runsOf(items.map((p) => ({ id: p.exercise.id as string, group: drawnRunOf.get(p.exercise.id) ?? null, place: p.segment })))) {
     for (let c = 0; c < run.length; c += SUPERSET_GROUP_MEMBERS_MAX) {
       const chunk = run.slice(c, c + SUPERSET_GROUP_MEMBERS_MAX);
       if (chunk.length < 2) continue;
@@ -203,8 +208,9 @@ export function routinePlanFromWorkout(
     if (notes !== full) count("section-note-cut");
     return { name, notes: blankToNull(notes), ...(segment.timer ? { timer: segment.timer } : {}) };
   });
-  const title = (workout.title ?? "").trim();
-  const fullName = title === "" ? options.fallbackName : title;
+  // The workout's own title, else the name of the routine it was started from (what History shows for it), else the
+  // name the caller gives a workout with neither.
+  const fullName = [workout.title, workout.routineName].map((text) => (text ?? "").trim()).find((text) => text !== "") ?? options.fallbackName;
   const name = cutName(fullName, ROUTINE_NAME_MAX);
   if (name !== fullName) found.set("name-cut", { code: "name-cut" });
   const fullNotes = [workout.routineNotes, workout.notes].flatMap((text) => (text !== null && text.trim() !== "" ? [text.trim()] : [])).join("\n\n");

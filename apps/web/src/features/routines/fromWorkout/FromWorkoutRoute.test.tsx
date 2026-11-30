@@ -1,5 +1,5 @@
-import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -24,13 +24,14 @@ import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
 import { API_BASE_URL } from "../../../test/catalogHarness";
 import { server } from "../../../test/msw/server";
 import { catalog } from "../../../test/routineFixtures";
-import { createWorkoutFake } from "../../../test/workoutFake";
+import { createWorkoutFake, problemResponse } from "../../../test/workoutFake";
 import { makeRoutine, makeSet, makeWorkoutDetail, routineId } from "../../../test/workoutFixtures";
 import { cleanupApp, deferred, makeQueryClient, prepareApp, renderApp } from "../../../test/workoutHarness";
 import { importNoticeText } from "../import/messages";
 import { ADJUSTED_NOTICE, LOAD_ONE_FAILED } from "../messages";
 import { EDITOR_FROM_BACK, routineFromWorkoutPath } from "../paths";
-import { exercisesLeftOut, FROM_WORKOUT_NOTICE } from "./messages";
+import { WORKOUT_KEYS } from "../../workouts/queries";
+import { exercisesLeftOut, FROM_WORKOUT_NOTICE, WORKOUT_LOAD_FAILED } from "./messages";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -38,6 +39,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   cleanupApp();
+  onlineManager.setOnline(true);
 });
 
 type Detail = Parameters<typeof makeWorkoutDetail>[0];
@@ -237,6 +239,22 @@ describe("10.9 AC7 — the routine's name", () => {
     expect(nameField()).toHaveValue("Workout Oct 2, 2020");
   });
 
+  it("a workout started from a routine takes that routine's name, made free", async () => {
+    const workout = finished({ title: null, routineName: "Push Day" });
+    start({ workout, routines: [makeRoutine({ id: routineId(1), name: "Push Day" })] });
+    open(workout.id);
+    await editor();
+    expect(nameField()).toHaveValue("Push Day (2)");
+  });
+
+  it("a routines list that fails to load does not block the editor", async () => {
+    const { workout, fake } = start({ routines: [makeRoutine({ id: routineId(1), name: "Leg day" })] });
+    fake.failNext({ method: "GET", path: /^\/v1\/routines$/ }, () => problemResponse(500, "internal"), 20);
+    open(workout.id);
+    await editor();
+    expect(nameField()).toHaveValue("Leg day");
+  });
+
   it("a title another routine already has gets (2)", async () => {
     const { workout } = start({ routines: [makeRoutine({ id: routineId(1), name: "leg day" })] });
     open(workout.id);
@@ -338,6 +356,99 @@ describe("10.9 AC8 — Save, leaving and reload", () => {
     open(workout.id);
     await editor();
     expect({ name: nameField().value, rows: rowNames() }).toEqual(first);
+  });
+});
+
+describe("10.9 AC6, AC8 — the draft is built from what the server has now, once", () => {
+  function renderWith(path: string, seed: (client: ReturnType<typeof makeQueryClient>) => void) {
+    const queryClient = makeQueryClient();
+    seed(queryClient);
+    const router = createMemoryRouter(routes, { initialEntries: [path] });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    return { queryClient, router, user: userEvent.setup() };
+  }
+
+  it("an old cached copy of the workout is not used: the editor waits for the fresh read", async () => {
+    const { workout } = start();
+    const old = { ...workout, title: "Old title", exercises: workout.exercises.slice(0, 1) };
+    const held = deferred<void>();
+    server.use(
+      http.get(`${API_BASE_URL}/v1/workouts/${workout.id}`, async () => {
+        await held.promise;
+        return HttpResponse.json(workout);
+      }),
+    );
+    renderWith(routineFromWorkoutPath(workout.id), (client) => client.setQueryData(WORKOUT_KEYS.detail(workout.id), old, { updatedAt: Date.now() - 120_000 }));
+    expect(await screen.findByText("Loading your workout…")).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(editorShown()).toBe(false);
+    held.resolve();
+    await editor();
+    expect(nameField()).toHaveValue("Leg day");
+    expect(rowNames()).toHaveLength(3);
+  });
+
+  it("the editor stays when the workout is deleted elsewhere while the lifter edits", async () => {
+    const { workout, fake } = start();
+    const { queryClient, user } = open(workout.id);
+    await editor();
+    await user.clear(nameField());
+    await user.type(nameField(), "Mine");
+    fake.state.finished.delete(workout.id);
+    await act(() => queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.detail(workout.id) }));
+    await waitFor(() => expect(queryClient.getQueryState(WORKOUT_KEYS.detail(workout.id))?.status).toBe("error"));
+    expect(nameField()).toHaveValue("Mine");
+    expect(rowNames()).toHaveLength(3);
+  });
+
+  it("a catalog synced earlier in the visit is not used: the page asks again and waits", async () => {
+    const { workout } = start();
+    const { router } = renderApp("/app/exercises");
+    await screen.findAllByText("Bench Press");
+    // Since that sync the exercise was edited on another device (a new copy); now the lifter opens Save as routine.
+    const held = deferred<void>();
+    const copy = makeExercise({ id: exerciseId(30), name: "Bench (edited)", forkedFromExerciseId: exerciseId(1), createdAt: "2026-05-01T00:00:00.000Z" });
+    server.use(
+      http.get(`${API_BASE_URL}/v1/exercises`, async () => {
+        await held.promise;
+        return HttpResponse.json({ exercises: [copy], syncToken: "1.200" });
+      }),
+    );
+    await act(() => router.navigate(routineFromWorkoutPath(workout.id)));
+    expect(await screen.findByText("Loading your workout…")).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(editorShown()).toBe(false);
+    held.resolve();
+    await editor();
+    expect(rowNames()).toEqual(["Overhead Press", "Bench (edited)", "Barbell Row"]);
+  });
+});
+
+describe("10.9 §5 — the workout can't be read", () => {
+  it("a failed read says so in the workout's words, and Try again opens the editor", async () => {
+    const { workout, fake } = start();
+    fake.failNext({ method: "GET", path: /^\/v1\/workouts\/[^/]+$/ }, () => problemResponse(500, "internal"));
+    const { user } = open(workout.id);
+    expect(await screen.findByRole("alert")).toHaveTextContent(WORKOUT_LOAD_FAILED);
+    expect(editorShown()).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await editor();
+    expect(nameField()).toHaveValue("Leg day");
+  });
+
+  it("offline with nothing read yet says so instead of loading forever", async () => {
+    const { workout } = start();
+    const { router } = renderApp("/app/exercises");
+    await screen.findAllByText("Bench Press");
+    onlineManager.setOnline(false);
+    await act(() => router.navigate(routineFromWorkoutPath(workout.id)));
+    expect(await screen.findByRole("alert")).toHaveTextContent(WORKOUT_LOAD_FAILED);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.queryByText("Loading your workout…")).toBeNull();
   });
 });
 
