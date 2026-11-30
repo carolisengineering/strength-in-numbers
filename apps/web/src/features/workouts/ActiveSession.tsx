@@ -113,7 +113,8 @@ const EMPTY_IDS: ReadonlySet<string> = new Set();
 /** Spec 10.7 AC39: a timed section's heading tag. */
 const SYNC_TAG = { pending: RESULT_COPY.notSaved, failed: RESULT_COPY.notSavedFailed } as const;
 
-type RegroupRequest = { type: "move"; id: string; direction: "up" | "down" } | { type: "toggleLink"; upperId: string };
+/** `lowerId`: the exercise the tapped toggle names below `upperId`; a tap is dropped if the cache no longer has it there. */
+type RegroupRequest = { type: "move"; id: string; direction: "up" | "down" } | { type: "toggleLink"; upperId: string; lowerId: string };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -287,7 +288,8 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     if (node) headingRefs.current.set(id, node);
     else headingRefs.current.delete(id);
   };
-  // A tap plans from the segment last committed to the screen (set after commit, never during render).
+  // Which segment a card is in and where it starts (set after commit, never during render). A tap reads the segment's
+  // order and groups from the cache (`freshSlots`), which may be ahead of the screen.
   const plannerRef = useRef(new Map<string, { slots: SessionSlot[]; start: number }>());
   useLayoutEffect(() => {
     const next = new Map<string, { slots: SessionSlot[]; start: number }>();
@@ -581,8 +583,9 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   }
 
   /**
-   * Link / unlink / block move (Spec 10.1 §6.3): one plan at a time, sharing the structure lock with add
-   * and remove. `useRegroup` already re-read the workout on failure. A failed plain move (one position
+   * Link / unlink / block move (Spec 10.1 §6.3, as amended by Spec 10.8): the list redraws at once and the change
+   * joins the workout's queue; a tap is turned away only while add, remove or a section action holds the structure
+   * lock. `useRegroup` already put the list back and re-read the workout on failure. A failed plain move (one position
    * PATCH) keeps 06.1's copy and Try again, which re-sends that same absolute position; any other
    * failed plan offers none (D7).
    */
@@ -595,7 +598,10 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     if (!context) return;
     // The segment as the cache has it now: a tap handled before the last redraw reached the screen plans from that redraw.
     const slots = freshSlots(queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active), context.slots);
-    const op: SessionOp = request.type === "move" ? request : { type: "toggleLink", index: slots.findIndex((s) => s.id === request.upperId) };
+    const joint = request.type === "toggleLink" ? slots.findIndex((s) => s.id === request.upperId) : -1;
+    // A toggle tapped before an earlier move reached the screen: the pair on the button is no longer a joint, so link nothing.
+    if (request.type === "toggleLink" && slots[joint + 1]?.id !== request.lowerId) return;
+    const op: SessionOp = request.type === "move" ? request : { type: "toggleLink", index: joint };
     setBanner(null);
     if (request.type === "move") moveFocus.remember();
     const outcome = resend ? await regroup.resend(resend, op) : await regroup.run(slots, op, { positionOffset: context.start });
@@ -603,8 +609,8 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     if (outcome.status === "refused") {
       setBanner({ tone: "warning", text: outcome.message });
     } else if (outcome.status === "offline") {
-      // AC6: nothing was redrawn or sent.
-      setBanner({ tone: "error", text: OFFLINE_MESSAGE, requestId: null });
+      // AC6: nothing was redrawn or sent. A Try again tapped offline keeps its Try again (the same absolute position, R1).
+      setBanner({ tone: "error", text: OFFLINE_MESSAGE, requestId: null, ...(resend ? { retry: () => void runRegroup(request, resend) } : {}) });
     } else if (outcome.status === "failed") {
       const { retry } = outcome;
       if (retry !== null) {
@@ -615,6 +621,18 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     }
     // "dropped": queued behind a change that failed; that change's outcome raised the banner.
   }
+
+  // Spec 10.8 AC11: a change this screen's earlier instance queued failed after the lifter left; say so here.
+  const orphanedRegroup = regroup.orphan;
+  useEffect(() => {
+    if (!orphanedRegroup) return;
+    const failure = regroup.claimOrphan();
+    if (!failure) return;
+    const { op, retry, error } = failure;
+    if (retry !== null && op.type === "move") void handleFailure("move-exercise", error, () => void runRegroup(op, retry), { refetched: true });
+    else void handleFailure("regroup", error, undefined, { refetched: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- handleFailure / runRegroup are this render's; run only when a failure is parked
+  }, [orphanedRegroup]);
 
   async function removeExercise(exercise: WorkoutExerciseDetail) {
     if (structureLock.current) return;
@@ -753,11 +771,11 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     };
     const linkAbove: CardLink | undefined =
       isCurrent && above
-        ? { otherName: above.exercise.exerciseNameSnapshot, linked: above.linkedBelow, ...linkAt(k - 1), onToggle: () => void runRegroup({ type: "toggleLink", upperId: above.exercise.id }) }
+        ? { otherName: above.exercise.exerciseNameSnapshot, linked: above.linkedBelow, ...linkAt(k - 1), onToggle: () => void runRegroup({ type: "toggleLink", upperId: above.exercise.id, lowerId: exercise.id }) }
         : undefined;
     const linkBelow: CardLink | undefined =
       isCurrent && below
-        ? { otherName: below.exerciseNameSnapshot, linked: linkedBelow, ...linkAt(k), onToggle: () => void runRegroup({ type: "toggleLink", upperId: exercise.id }) }
+        ? { otherName: below.exerciseNameSnapshot, linked: linkedBelow, ...linkAt(k), onToggle: () => void runRegroup({ type: "toggleLink", upperId: exercise.id, lowerId: below.id }) }
         : undefined;
     return (
       <Fragment key={exercise.id}>

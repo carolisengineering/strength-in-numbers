@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { SessionOp, SessionPatch } from "@sin/core";
 
 import { deferred } from "../../test/workoutHarness";
-import { awaitRegroupIdle, readWhenRegroupIdle, regroupQueueFor, type ChangeResult, type QueueHooks } from "./regroupQueue";
+import { awaitRegroupIdle, hasRegroupQueue, readWhenRegroupIdle, regroupQueueFor, type ChangeResult, type QueueHooks } from "./regroupQueue";
 
 const KEY = ["workouts", "active"] as const;
 const move = (id: string): SessionOp => ({ type: "move", id, direction: "down" });
@@ -283,5 +283,16 @@ describe("10.8 AC7 — reads wait for the queue", () => {
     await settle();
     expect(result.value).toBe("the order after the move");
     h.stops[0]!.gate.resolve();
+  });
+});
+
+describe("10.8 AC7 — reading a workout does not leave a queue behind (code review)", () => {
+  it("a read of a key nobody regroups creates no queue", async () => {
+    const client = new QueryClient();
+    const key = ["workouts", "detail", "seen-once"];
+    await readWhenRegroupIdle(client, key, () => Promise.resolve("x"));
+    expect(hasRegroupQueue(client, key)).toBe(false);
+    regroupQueueFor(client, key);
+    expect(hasRegroupQueue(client, key)).toBe(true);
   });
 });

@@ -6,7 +6,7 @@ import { track } from "../../observability/track";
 import { layoutOf, withLayout, withRegroupApplied, type LayoutRow } from "./cache";
 import { WORKOUT_KEYS, useWorkoutClient } from "./queries";
 import { rereadUntilLanded } from "./readGuard";
-import { regroupQueueFor, type QueueHooks } from "./regroupQueue";
+import { regroupQueueFor, type ParkedFailure, type QueueHooks } from "./regroupQueue";
 import type { WorkoutClient, WorkoutExercisePatch } from "./workoutClient";
 
 export const NO_FREE_GROUP_MESSAGE = "This workout has too many supersets";
@@ -42,6 +42,12 @@ export interface Regroup {
   isSaving: () => boolean;
   /** False between a failure and the end of its re-read: a tap then is turned away (`dropped`), so the screens disable Move and Superset. */
   accepting: boolean;
+  /**
+   * A change that failed after the screen that made it had gone (the lifter left mid-queue). The screen now on this
+   * workout shows it: `claimOrphan` hands it over once. The list was already put back and re-read.
+   */
+  orphan: ParkedFailure | null;
+  claimOrphan: () => ParkedFailure | null;
 }
 
 /**
@@ -80,6 +86,15 @@ export function useRegroup({ refresh = WORKOUT_KEYS.active, client, onDone }: Re
   const queue = useMemo(() => regroupQueueFor(queryClient, JSON.parse(keyText) as readonly unknown[]), [queryClient, keyText]);
   const saving = useSyncExternalStore(queue.subscribe, queue.isSaving);
   const accepting = useSyncExternalStore(queue.subscribe, queue.accepts);
+  const orphan = useSyncExternalStore(queue.subscribe, queue.parked);
+  // Whether this screen is still there when a change it queued settles.
+  const alive = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   // The latest options, read when the queue sends or stops (which may be after this screen has gone, AC11).
   const options = useRef({ refresh, onDone, sender });
   useEffect(() => {
@@ -116,6 +131,11 @@ export function useRegroup({ refresh = WORKOUT_KEYS.active, client, onDone }: Re
         return withRegroupApplied(d, patches);
       });
       const result = await queue.enqueue({ patches, op, ...(before ? { before } : {}) }, hooks);
+      if (result.status === "failed" && !alive.current) {
+        // AC11: nobody here to raise the banner. The screen that joined the queue claims it.
+        queue.park({ error: result.error, retry: result.retry, op });
+        return { status: "dropped" };
+      }
       return result.status === "saved" ? { status: "done" } : result;
     },
     [hooks, queryClient, queue],
@@ -144,5 +164,5 @@ export function useRegroup({ refresh = WORKOUT_KEYS.active, client, onDone }: Re
 
   const resend = useCallback(async (patch: SessionPatch, op: SessionOp): Promise<RegroupOutcome> => turnedAway() ?? enqueue([patch], op), [enqueue, turnedAway]);
 
-  return { run, resend, saving, isSaving: queue.isSaving, accepting };
+  return { run, resend, saving, isSaving: queue.isSaving, accepting, orphan, claimOrphan: queue.claim };
 }

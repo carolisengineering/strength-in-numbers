@@ -27,6 +27,13 @@ export type ChangeResult =
   /** Queued behind a change that failed: never sent. */
   | { readonly status: "dropped" };
 
+/** A failure whose screen had gone by the time it was known, kept for the next screen on this workout (AC11). */
+export interface ParkedFailure {
+  readonly error: unknown;
+  readonly retry: SessionPatch | null;
+  readonly op: SessionOp;
+}
+
 export interface QueueHooks {
   send(patch: SessionPatch): Promise<unknown>;
   /** Runs once each time the queue stops sending, before any waiting change settles. `saved` is in sending order. */
@@ -45,6 +52,12 @@ export interface RegroupQueue {
   idle(): Promise<void>;
   /** True while a PATCH is unsent or in flight. */
   sending(): boolean;
+  /** Keep a failure nobody was there to show. A newer one replaces it. */
+  park(failure: ParkedFailure): void;
+  /** The parked failure, if any (the same object until it is claimed or replaced). */
+  parked(): ParkedFailure | null;
+  /** Take the parked failure: the caller shows it, once. */
+  claim(): ParkedFailure | null;
   /** Changes each time sending starts: a read compares it to know a change was sent while it was in flight. */
   epoch(): number;
 }
@@ -65,13 +78,17 @@ function createQueue(): RegroupQueue {
   let epoch = 0;
   let lastState = "false:true";
   let stopChain: Promise<void> = Promise.resolve();
+  let parked: ParkedFailure | null = null;
+  const tell = (): void => {
+    for (const listener of [...listeners]) listener();
+  };
 
   const isSaving = (): boolean => sending || stopping > 0;
   const announce = (): void => {
     const state = `${isSaving()}:${refusing === 0}`;
     if (state === lastState) return;
     lastState = state;
-    for (const listener of [...listeners]) listener();
+    tell();
   };
 
   async function send(): Promise<void> {
@@ -136,6 +153,17 @@ function createQueue(): RegroupQueue {
     },
     idle: () => (sending ? new Promise<void>((resolve) => idleWaiters.push(resolve)) : Promise.resolve()),
     sending: () => sending,
+    park(failure) {
+      parked = failure;
+      tell();
+    },
+    parked: () => parked,
+    claim() {
+      const failure = parked;
+      parked = null;
+      if (failure) tell();
+      return failure;
+    },
     epoch: () => epoch,
   };
 }
@@ -159,6 +187,11 @@ export function regroupQueueFor(queryClient: QueryClient, key: QueryKey): Regrou
   return queue;
 }
 
+/** Whether anything has regrouped this workout on this client (a read alone never makes a queue). */
+export function hasRegroupQueue(queryClient: QueryClient, key: QueryKey): boolean {
+  return existing(queryClient, key) !== undefined;
+}
+
 /** Resolves once the workout's queue has no PATCH unsent or in flight; at once when there is no queue. */
 export function awaitRegroupIdle(queryClient: QueryClient, key: QueryKey): Promise<void> {
   return existing(queryClient, key)?.idle() ?? Promise.resolve();
@@ -170,11 +203,14 @@ export function awaitRegroupIdle(queryClient: QueryClient, key: QueryKey): Promi
  * older or half-saved order over the redrawn list. While nothing is being sent the client is called in the same tick.
  */
 export async function readWhenRegroupIdle<T>(queryClient: QueryClient, key: QueryKey, read: () => Promise<T>): Promise<T> {
-  const queue = regroupQueueFor(queryClient, key);
+  // Looked up each time, never made here: a workout that is only read gets no queue, and one made while the read
+  // was in flight starts at a later epoch than "none" (0).
+  const epoch = (): number => existing(queryClient, key)?.epoch() ?? 0;
   for (;;) {
-    if (queue.sending()) await queue.idle();
-    const before = queue.epoch();
+    const queue = existing(queryClient, key);
+    while (queue?.sending()) await queue.idle();
+    const before = epoch();
     const answer = await read();
-    if (queue.epoch() === before) return answer;
+    if (epoch() === before) return answer;
   }
 }

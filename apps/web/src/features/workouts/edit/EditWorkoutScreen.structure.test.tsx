@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -337,5 +337,22 @@ describe("10.8 AC6 — the edit screen offline", () => {
     } finally {
       onlineManager.setOnline(true);
     }
+  });
+});
+
+describe("10.8 AC2 — a Superset tap links the pair named on its button, or nothing (code review)", () => {
+  it("a toggle tapped before a move has been drawn does not link the exercise that moved into its place", async () => {
+    const { fake, workout, user } = await open([lift("Bench Press"), lift("Row"), lift("Dips")]);
+    await user.click(optionsButton("Row"));
+    const moveRowDown = within(card("Row")).getByRole("button", { name: "Move down" });
+    const linkBenchRow = screen.getByRole("button", { name: "Superset Bench Press with Row" });
+    // One task, so nothing re-renders between the taps: the cache already reads Bench Press, Dips, Row.
+    act(() => {
+      fireEvent.click(moveRowDown);
+      fireEvent.click(linkBenchRow);
+    });
+    await waitFor(() => expect(editDoneButton()).toBeEnabled());
+    expect(writes(fake).map((r) => r.body)).toEqual([{ position: 2 }]);
+    expect(fake.state.finished.get(workout.id)!.exercises.map((e) => e.supersetGroup)).toEqual([null, null, null]);
   });
 });

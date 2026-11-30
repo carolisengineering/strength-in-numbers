@@ -13,7 +13,7 @@ function setup(detail: WorkoutDetail, outcomes: RegroupOutcome[], options: { rer
   let current: WorkoutDetail = detail;
   const reread = vi.fn(options.reread ?? (async () => true));
   const run = vi.fn<Regroup["run"]>(async () => outcomes.shift() ?? { status: "done" });
-  const regroup: Regroup = { run, resend: vi.fn(), saving: false, isSaving: () => false, accepting: true };
+  const regroup: Regroup = { run, resend: vi.fn(), saving: false, isSaving: () => false, accepting: true, orphan: null, claimOrphan: () => null };
   const banners: (SectionBanner | null)[] = [];
   const structureLock = { current: false };
   const { result } = renderHook(() =>

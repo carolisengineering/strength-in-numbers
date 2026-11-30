@@ -11,6 +11,7 @@ import { deferred, fakeClient, makeQueryClient, wrapperWith } from "../../test/w
 import { makeWorkoutDetail } from "../../test/workoutFixtures";
 import { WORKOUT_KEYS, useActiveWorkout } from "./queries";
 import { NO_FREE_GROUP_MESSAGE, freshSlots, useRegroup } from "./useRegroup";
+import { regroupQueueFor } from "./regroupQueue";
 import type { WorkoutClient } from "./workoutClient";
 
 afterEach(() => {
@@ -351,5 +352,37 @@ describe("10.8 AC4 — no tap is taken between a failure and its re-read (final 
     await act(async () => void (await outcome));
     expect(result.current.accepting).toBe(true);
     expect(result.current.saving).toBe(false);
+  });
+});
+
+describe("10.8 AC11 — a failure whose screen has gone waits for the next one (code review)", () => {
+  it("the unmounted hook's run resolves dropped; a hook mounted on the same workout finds the failure and claims it once", async () => {
+    const { qc, ids, cachedSlots } = seeded(2);
+    const gate = deferred<unknown>();
+    const update = vi.fn(() => gate.promise) as unknown as WorkoutClient["updateWorkoutExercise"];
+    const wrapper = wrapperWith(qc, fakeClient({ updateWorkoutExercise: update }));
+    const gone = renderHook(() => useRegroup(), { wrapper });
+    const op = { type: "move", id: ids[0]!, direction: "down" } as const;
+    let outcome!: ReturnType<typeof gone.result.current.run>;
+    act(() => {
+      outcome = gone.result.current.run(cachedSlots(), op);
+    });
+    gone.unmount();
+
+    const back = renderHook(() => useRegroup(), { wrapper });
+    expect(back.result.current.saving).toBe(true);
+    expect(back.result.current.orphan).toBeNull();
+    const error = boom();
+    gate.reject(error);
+    await act(async () => expect(await outcome).toEqual({ status: "dropped" }));
+
+    expect(back.result.current.orphan).toEqual({ error, retry: { id: ids[0]!, position: 1 }, op });
+    let claimed: unknown;
+    act(() => {
+      claimed = back.result.current.claimOrphan();
+    });
+    expect(claimed).toEqual({ error, retry: { id: ids[0]!, position: 1 }, op });
+    expect(back.result.current.orphan).toBeNull();
+    expect(regroupQueueFor(qc, WORKOUT_KEYS.active).parked()).toBeNull();
   });
 });

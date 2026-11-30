@@ -436,3 +436,47 @@ describe("10.8 AC3 — two taps handled before the screen redraws (final review 
     expect(names()).toEqual(["A", "C", "D", "B"]);
   });
 });
+
+describe("10.8 AC11 — a change that fails after the lifter left and came back still says so (code review)", () => {
+  it("the screen that joined the queue raises the move banner with Try again", async () => {
+    const { fake, user } = await setup([ex("A"), ex("B"), ex("C")]);
+    const hold = holdPatches();
+    fake.failNext({ method: "PATCH", path: /workout-exercises/ }, () => problemResponse(500, "about:blank"));
+    await openOptions(user, "B");
+    await user.click(moveButton("B", "down"));
+    await waitFor(() => expect(names()).toEqual(["A", "C", "B"]));
+
+    const nav = () => within(screen.getByRole("navigation", { name: "Primary" }));
+    await user.click(nav().getByRole("link", { name: "History" }));
+    await screen.findByRole("heading", { name: "History" });
+    await user.click(nav().getByRole("link", { name: "Workouts" }));
+    await screen.findByRole("heading", { name: "Workout" });
+    hold.open();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't move that exercise — try again");
+    await waitFor(() => expect(names()).toEqual(["A", "B", "C"]));
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(storedOrder(fake)).toEqual(["A", "C", "B"]));
+    await waitFor(() => expect(names()).toEqual(["A", "C", "B"]));
+  });
+});
+
+describe("10.8 AC5 — Try again tapped while offline keeps its Try again (code review)", () => {
+  it("the offline banner still offers the same re-send", async () => {
+    const { fake, user } = await setup([ex("A"), ex("B"), ex("C")]);
+    fake.failNext({ method: "PATCH", path: /workout-exercises/ }, () => problemResponse(500, "about:blank"));
+    await openOptions(user, "B");
+    await user.click(moveButton("B", "up"));
+    const first = await screen.findByRole("alert");
+    onlineManager.setOnline(false);
+    await user.click(within(first).getByRole("button", { name: "Try again" }));
+
+    const offline = await screen.findByRole("alert");
+    expect(offline).toHaveTextContent("You're offline — try again when you have signal");
+    onlineManager.setOnline(true);
+    await user.click(within(offline).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(storedOrder(fake)).toEqual(["B", "A", "C"]));
+    expect(patches(fake).map(([, body]) => body)).toEqual([{ position: 0 }, { position: 0 }]);
+  });
+});
