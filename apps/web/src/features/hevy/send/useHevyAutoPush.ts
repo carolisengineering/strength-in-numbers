@@ -9,7 +9,7 @@ import { isHevyAutoPushOn } from "../../../ui/hevyAutoPush";
 import { useCatalogStore } from "../../catalog/CatalogProvider";
 import type { CatalogStore } from "../../catalog/catalogStore";
 import { onWorkoutFinished } from "../../workouts/finishEvents";
-import { useWorkoutClient, WORKOUT_KEYS } from "../../workouts/queries";
+import { readWhenRegroupIdle, useWorkoutClient, WORKOUT_KEYS } from "../../workouts/queries";
 import type { WorkoutClient } from "../../workouts/workoutClient";
 import type { HevyClient } from "../client/hevyClient";
 import { HEVY_KEYS } from "../keys";
@@ -66,7 +66,7 @@ async function shouldSend(workoutId: string, read: () => Current): Promise<SendR
     await ensureOwner(read());
     const c = read();
     // 5. Fresh, and finished.
-    const detail = await c.queryClient.fetchQuery({ queryKey: WORKOUT_KEYS.detail(workoutId), queryFn: () => c.workouts.getById(workoutId), staleTime: 0, ...once });
+    const detail = await c.queryClient.fetchQuery({ queryKey: WORKOUT_KEYS.detail(workoutId), queryFn: () => readWhenRegroupIdle(c.queryClient, WORKOUT_KEYS.detail(workoutId), () => c.workouts.getById(workoutId)), staleTime: 0, ...once });
     if (detail.endedAt === null) return null;
     // 6–7. Every exercise matched (O1: an unmatched one waits for the button).
     const mapping = await c.queryClient.fetchQuery({ ...hevyMappingQuery(c.api), ...once });
