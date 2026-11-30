@@ -1,0 +1,347 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const auth = vi.hoisted(() => ({
+  state: {
+    isLoading: false,
+    isAuthenticated: true,
+    error: undefined as Error | undefined,
+    loginWithRedirect: vi.fn(),
+    logout: vi.fn(),
+    getAccessTokenSilently: vi.fn(),
+  },
+}));
+vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
+
+import type { Exercise } from "@sin/core";
+
+import { routes } from "../../../app/router";
+import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
+import { API_BASE_URL } from "../../../test/catalogHarness";
+import { server } from "../../../test/msw/server";
+import { catalog } from "../../../test/routineFixtures";
+import { createWorkoutFake } from "../../../test/workoutFake";
+import { makeRoutine, makeSet, makeWorkoutDetail, routineId } from "../../../test/workoutFixtures";
+import { cleanupApp, deferred, makeQueryClient, prepareApp, renderApp } from "../../../test/workoutHarness";
+import { importNoticeText } from "../import/messages";
+import { ADJUSTED_NOTICE, LOAD_ONE_FAILED } from "../messages";
+import { EDITOR_FROM_BACK, routineFromWorkoutPath } from "../paths";
+import { exercisesLeftOut, FROM_WORKOUT_NOTICE } from "./messages";
+
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+});
+afterEach(() => {
+  cleanup();
+  cleanupApp();
+});
+
+type Detail = Parameters<typeof makeWorkoutDetail>[0];
+
+const finished = (over: Detail = {}) =>
+  makeWorkoutDetail({
+    title: "Leg day",
+    notes: "Felt good",
+    startedAt: "2026-10-02T18:02:00.000Z",
+    endedAt: "2026-10-02T19:00:00.000Z",
+    sections: [{ name: "Strength", notes: "Heavy" }],
+    exercises: [
+      { modality: "weight_reps", name: "Overhead Press", exerciseId: exerciseId(3), sets: [makeSet({ setNumber: 1 })] },
+      {
+        modality: "weight_reps",
+        name: "Bench Press",
+        exerciseId: exerciseId(1),
+        sectionIndex: 0,
+        sets: [makeSet({ setNumber: 1, setType: "warmup", reps: 10, weight: 45, weightUnit: "lb" }), makeSet({ setNumber: 2, reps: 8, weight: 95, weightUnit: "lb" })],
+      },
+      { modality: "weight_reps", name: "Barbell Row", exerciseId: exerciseId(2), sectionIndex: 0, sets: [makeSet({ setNumber: 1 })] },
+    ],
+    ...over,
+  });
+
+interface StartOptions {
+  workout?: ReturnType<typeof finished>;
+  rows?: Exercise[];
+  routines?: ReturnType<typeof makeRoutine>[];
+}
+
+function start({ workout = finished(), rows = [...catalog], routines = [] }: StartOptions = {}) {
+  const fake = createWorkoutFake({ finished: [workout], active: null, catalog: rows, routines });
+  prepareApp({ auth, fake, catalog: rows });
+  const writes = () => fake.requests.filter((r) => r.method !== "GET");
+  return { fake, workout, writes };
+}
+
+const open = (id: string) => renderApp(routineFromWorkoutPath(id));
+/** The loading and failure states carry the same heading, so the editor is "the Name field is there". */
+const editor = () => screen.findByLabelText("Name");
+const editorShown = () => screen.queryByLabelText("Name") !== null;
+const rowNames = () => [...document.querySelectorAll<HTMLElement>("li[data-name]")].map((li) => li.dataset.name);
+const nameField = () => screen.getByLabelText("Name") as HTMLInputElement;
+const alerts = () => screen.queryAllByRole("alert").map((a) => a.textContent);
+
+describe("10.9 AC1 — the editor opens pre-filled, with nothing sent", () => {
+  it("shows the name, note, sections and exercises of the workout, and the info line", async () => {
+    const { workout, writes } = start();
+    open(workout.id);
+    await editor();
+    expect(nameField()).toHaveValue("Leg day");
+    expect(rowNames()).toEqual(["Overhead Press", "Bench Press", "Barbell Row"]);
+    const strength = screen.getByRole("region", { name: "Strength" });
+    expect(within(strength).getByText("Heavy")).toBeInTheDocument();
+    expect(within(strength).getAllByRole("listitem").map((li) => li.dataset.name)).toEqual(["Bench Press", "Barbell Row"]);
+    expect(screen.getAllByRole("status")[0]).toHaveTextContent(FROM_WORKOUT_NOTICE);
+    expect(alerts()).toEqual([]);
+    expect(writes()).toEqual([]);
+  });
+
+  it("the info line can be dismissed", async () => {
+    const { workout } = start();
+    const { user } = open(workout.id);
+    await editor();
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText(FROM_WORKOUT_NOTICE)).toBeNull();
+  });
+});
+
+describe("10.9 AC6 — the catalog decides which exercises come along", () => {
+  it("waits for the catalog to sync before it maps", async () => {
+    const { workout } = start();
+    const held = deferred<void>();
+    server.use(
+      http.get(`${API_BASE_URL}/v1/exercises`, async () => {
+        await held.promise;
+        return HttpResponse.json({ exercises: catalog, syncToken: "1.100" });
+      }),
+    );
+    open(workout.id);
+    expect(await screen.findByText("Loading your workout…")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Loading your workout…"));
+    expect(editorShown()).toBe(false);
+    held.resolve();
+    await editor();
+    expect(rowNames()).toHaveLength(3);
+  });
+
+  it("leaves out an exercise the synced catalog lacks, and names it", async () => {
+    const workout = finished({
+      exercises: [
+        { modality: "weight_reps", name: "Bench Press", exerciseId: exerciseId(1), sets: [makeSet({ setNumber: 1 })] },
+        { modality: "weight_reps", name: "Gone Curl", exerciseId: exerciseId(9), sets: [makeSet({ setNumber: 1 })] },
+        { modality: "weight_reps", name: "Old Fly", exerciseId: exerciseId(4), sets: [makeSet({ setNumber: 1 })] },
+      ],
+    });
+    start({ workout });
+    open(workout.id);
+    await editor();
+    expect(rowNames()).toEqual(["Bench Press"]);
+    expect(alerts()).toEqual([exercisesLeftOut(["Gone Curl", "Old Fly"])]);
+  });
+
+  it("maps an edited exercise to the newest copy, through a copy of a copy", async () => {
+    const rows = [
+      ...catalog,
+      makeExercise({ id: exerciseId(20), name: "Bench (mine)", forkedFromExerciseId: exerciseId(1), createdAt: "2026-03-01T00:00:00.000Z" }),
+      makeExercise({ id: exerciseId(21), name: "Bench (mine, paused)", forkedFromExerciseId: exerciseId(20), createdAt: "2026-04-01T00:00:00.000Z" }),
+    ];
+    const { workout } = start({ rows });
+    open(workout.id);
+    await editor();
+    expect(rowNames()).toEqual(["Overhead Press", "Bench (mine, paused)", "Barbell Row"]);
+  });
+
+  it("opens with no exercises when every one is missing; Save stays off", async () => {
+    const workout = finished({
+      exercises: [{ modality: "weight_reps", name: "Gone Curl", exerciseId: exerciseId(9), sectionIndex: 0, sets: [makeSet({ setNumber: 1 })] }],
+    });
+    start({ workout });
+    open(workout.id);
+    await editor();
+    expect(rowNames()).toEqual([]);
+    expect(screen.getByRole("region", { name: "Strength" })).toBeInTheDocument();
+    expect(alerts()).toEqual([exercisesLeftOut(["Gone Curl"])]);
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("a failed catalog sync shows the load failure with Retry, never an endless Loading", async () => {
+    const { workout } = start();
+    let fail = true;
+    server.use(
+      http.get(`${API_BASE_URL}/v1/exercises`, () =>
+        fail ? HttpResponse.json({ type: "about:blank", title: "boom", status: 500 }, { status: 500 }) : HttpResponse.json({ exercises: catalog, syncToken: "1.100" }),
+      ),
+    );
+    const { user } = open(workout.id);
+    expect(await screen.findByRole("alert")).toHaveTextContent(LOAD_ONE_FAILED);
+    expect(editorShown()).toBe(false);
+    fail = false;
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await editor();
+    expect(rowNames()).toHaveLength(3);
+  });
+});
+
+describe("10.9 AC5 — a cut shows as a warning above the form", () => {
+  it("a 90-character title is cut to 80 and says so", async () => {
+    const workout = finished({ title: "T".repeat(90) });
+    start({ workout });
+    open(workout.id);
+    await editor();
+    expect(nameField().value).toHaveLength(80);
+    expect(alerts()).toEqual([importNoticeText({ code: "name-cut" })]);
+  });
+});
+
+describe("10.9 AC7 — the routine's name", () => {
+  it("with no title it is Workout and the workout's date", async () => {
+    const workout = finished({ title: null, localDate: `${new Date().getFullYear()}-10-02` });
+    start({ workout });
+    open(workout.id);
+    await editor();
+    expect(nameField()).toHaveValue("Workout Oct 2");
+  });
+
+  it("adds the year when the workout is from another year", async () => {
+    const workout = finished({ title: null, localDate: "2020-10-02" });
+    start({ workout });
+    open(workout.id);
+    await editor();
+    expect(nameField()).toHaveValue("Workout Oct 2, 2020");
+  });
+
+  it("a title another routine already has gets (2)", async () => {
+    const { workout } = start({ routines: [makeRoutine({ id: routineId(1), name: "leg day" })] });
+    open(workout.id);
+    await editor();
+    expect(nameField()).toHaveValue("Leg day (2)");
+  });
+});
+
+describe("10.9 AC11 — a broken superset shows the adjusted notice", () => {
+  it("a superset whose other member is gone", async () => {
+    const workout = finished({
+      sections: [],
+      exercises: [
+        { modality: "weight_reps", name: "Bench Press", exerciseId: exerciseId(1), supersetGroup: 1, sets: [makeSet({ setNumber: 1 })] },
+        { modality: "weight_reps", name: "Gone Curl", exerciseId: exerciseId(9), supersetGroup: 1, sets: [makeSet({ setNumber: 1 })] },
+      ],
+    });
+    start({ workout });
+    open(workout.id);
+    await editor();
+    expect(screen.getByText(ADJUSTED_NOTICE)).toBeInTheDocument();
+  });
+
+  it("an intact superset shows none", async () => {
+    const workout = finished({
+      sections: [],
+      exercises: [
+        { modality: "weight_reps", name: "Bench Press", exerciseId: exerciseId(1), supersetGroup: 1, sets: [makeSet({ setNumber: 1 })] },
+        { modality: "weight_reps", name: "Barbell Row", exerciseId: exerciseId(2), supersetGroup: 1, sets: [makeSet({ setNumber: 1 })] },
+      ],
+    });
+    start({ workout });
+    open(workout.id);
+    await editor();
+    expect(screen.queryByText(ADJUSTED_NOTICE)).toBeNull();
+  });
+});
+
+describe("10.9 AC8 — Save, leaving and reload", () => {
+  it("Save sends one create, not a one-off, with a row per logged set, and lands on the routine", async () => {
+    const { workout, fake, writes } = start();
+    const { user, router } = open(workout.id);
+    await editor();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/app\/workouts\/routines\/[0-9a-f-]{36}$/));
+    expect(writes().map((r) => `${r.method} ${r.path}`)).toEqual(["POST /v1/routines"]);
+    const body = writes()[0]!.body as { name: string; oneOff?: boolean; items: { exerciseId: string; sets?: unknown[] }[] };
+    expect(body.oneOff).toBeUndefined();
+    expect(body.name).toBe("Leg day");
+    expect(body.items.map((i) => i.exerciseId)).toEqual([exerciseId(3), exerciseId(1), exerciseId(2)]);
+    expect(body.items[1]!.sets).toEqual([
+      { setType: "warmup", repsLow: 10, repsHigh: 10, weight: 45, weightUnit: "lb" },
+      { setType: "working", repsLow: 8, repsHigh: 8, weight: 95, weightUnit: "lb" },
+    ]);
+    const created = [...fake.state.routines.values()];
+    expect(created).toHaveLength(1);
+    expect(created[0]!.oneOffUntil).toBeNull();
+    expect(router.state.location.pathname).toBe(`/app/workouts/routines/${created[0]!.id}`);
+  });
+
+  it("leaving with the draft unsaved asks first", async () => {
+    const { workout } = start();
+    const { user, router } = open(workout.id);
+    await editor();
+    await user.click(screen.getByRole("link", { name: "History" }));
+    const dialog = await screen.findByRole("dialog", { name: "Discard changes?" });
+    expect(router.state.location.pathname).toBe(routineFromWorkoutPath(workout.id));
+    await user.click(within(dialog).getByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/app/history"));
+  });
+
+  it("Cancel goes back to the summary it came from", async () => {
+    const { workout, writes } = start();
+    const summary = `/app/history/${workout.id}`;
+    const router = createMemoryRouter(routes, {
+      initialEntries: [summary, { pathname: routineFromWorkoutPath(workout.id), state: EDITOR_FROM_BACK }],
+      initialIndex: 1,
+    });
+    render(
+      <QueryClientProvider client={makeQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    await editor();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Discard changes?" })).getByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(summary));
+    expect(router.state.historyAction).toBe("POP");
+    expect(writes()).toEqual([]);
+  });
+
+  it("a reload builds the same draft again", async () => {
+    const { workout } = start();
+    open(workout.id);
+    await editor();
+    const first = { name: nameField().value, rows: rowNames() };
+    cleanup();
+    open(workout.id);
+    await editor();
+    expect({ name: nameField().value, rows: rowNames() }).toEqual(first);
+  });
+});
+
+describe("10.9 AC9 — nothing about the workout is kept in browser storage", () => {
+  it("opening the editor writes no storage key for it", async () => {
+    const { workout } = start();
+    const local = vi.spyOn(Storage.prototype, "setItem");
+    open(workout.id);
+    await editor();
+    const keys = local.mock.calls.map(([key]) => key);
+    local.mockRestore();
+    expect(keys.filter((key) => /routine|from-workout/i.test(key))).toEqual([]);
+    expect(keys.some((key) => key.includes(workout.id))).toBe(false);
+  });
+});
+
+describe("10.9 §5 — a workout that can't be saved as a routine", () => {
+  it("an unknown workout shows Not found", async () => {
+    start();
+    open("10000000-0000-4000-8000-00000000dead");
+    expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
+  });
+
+  it("a workout still in progress shows Not found", async () => {
+    const live = makeWorkoutDetail({ exercises: [{ modality: "weight_reps", name: "Bench Press", exerciseId: exerciseId(1) }] });
+    const fake = createWorkoutFake({ active: live, catalog: [...catalog] });
+    prepareApp({ auth, fake, catalog: [...catalog] });
+    open(live.id);
+    expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
+  });
+});

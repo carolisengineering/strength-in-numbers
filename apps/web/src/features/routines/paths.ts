@@ -13,6 +13,9 @@ export const cameFromBack = (state: unknown): boolean =>
 
 export const routineEditPath = (id: string): string => `${routinePath(id)}/edit`;
 
+/** Spec 10.9: the editor pre-filled from a finished workout. The id is in the path, so a reload rebuilds the draft. */
+export const routineFromWorkoutPath = (workoutId: string): string => `/app/workouts/routines/from-workout/${encodeURIComponent(workoutId)}`;
+
 /** Spec 10.4 AC20: the import screens (paste, check names, editor), under one layout route that holds the session. */
 export const IMPORT_PATH = "/app/workouts/routines/import";
 export const IMPORT_NAMES_PATH = `${IMPORT_PATH}/names`;

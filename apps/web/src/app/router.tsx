@@ -12,6 +12,7 @@ import { ExercisesIndex } from "../features/exercises/ExercisesIndex";
 import { ExercisesLayout } from "../features/exercises/ExercisesLayout";
 import { RECORDS_PATH } from "../features/exercises/paths";
 import { RedirectProgressExercise } from "../features/exercises/redirects";
+import { FromWorkoutRoute } from "../features/routines/fromWorkout/FromWorkoutRoute";
 import { ImportEditRoute } from "../features/routines/import/ImportEdit";
 import { ImportNames } from "../features/routines/import/ImportNames";
 import { ImportPaste } from "../features/routines/import/ImportPaste";
@@ -44,6 +45,7 @@ import { RootErrorBoundary } from "./RootErrorBoundary";
  *   /app/workouts/:id/edit                                            > EditWorkoutScreen section="workouts" (Spec 18.0)
  *   /app/workouts/routines                                            > redirect (replace) to /app/workouts (Spec 10.0)
  *   /app/workouts/routines/new                                        > RoutineEditor, create (Spec 10.0)
+ *   /app/workouts/routines/from-workout/:workoutId                    > FromWorkoutRoute: RoutineEditor pre-filled from a finished workout (Spec 10.9)
  *   /app/workouts/routines/import                                     > ImportLayout (session) > ImportPaste (Spec 10.4)
  *   /app/workouts/routines/import/names                               > ImportLayout > Check exercise names (Spec 10.4)
  *   /app/workouts/routines/import/edit                                > ImportLayout > the editor (Spec 10.4 Phase C)
@@ -114,6 +116,8 @@ export const routes: RouteObject[] = [
               // Spec 10.0 §6.1: the bare path would otherwise match `workouts/:id` with id "routines".
               { path: "workouts/routines", element: <Navigate to="/app/workouts" replace /> },
               { path: "workouts/routines/new", element: <RoutineEditorRoute mode="create" /> },
+              // Spec 10.9: the editor pre-filled from a finished workout; a single column, like `routines/new`.
+              { path: "workouts/routines/from-workout/:workoutId", element: <FromWorkoutRoute /> },
               // Spec 10.4 AC20: static segments outrank `workouts/routines/:id` (and `:id/edit`).
               {
                 path: "workouts/routines/import",
