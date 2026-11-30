@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { clearUserData, isUserDataKey } from "../storage/clearUserData";
 import { memoryStorageAdapter, type StorageAdapter } from "../storage/storage";
-import { applyStoredTheme, readThemePreference, setThemePreference, THEME_KEY } from "./theme";
+import { applyStoredTheme, readThemePreference, resetThemeForTests, setThemePreference, THEME_KEY } from "./theme";
 
 const html = () => document.documentElement;
 
@@ -104,6 +104,52 @@ describe("AC5 — the browser bar follows a forced theme", () => {
     expect([light.content, dark.content]).toEqual(["#f3f1ec", "#1c1a17"]);
     light.remove();
     dark.remove();
+  });
+});
+
+describe("17.0 AC23 — a choice the device's storage refuses holds for this page view", () => {
+  const refuseWrites = () =>
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    resetThemeForTests();
+    window.localStorage.clear();
+  });
+
+  it("the page and the setting both show the refused choice", () => {
+    refuseWrites();
+    setThemePreference("dark");
+    expect(window.localStorage.getItem(THEME_KEY)).toBeNull();
+    expect(html().dataset.theme).toBe("dark");
+    expect(readThemePreference()).toBe("dark");
+  });
+
+  it("a later successful write clears the hold", () => {
+    refuseWrites();
+    setThemePreference("dark");
+    vi.restoreAllMocks();
+    setThemePreference("light");
+    expect(window.localStorage.getItem(THEME_KEY)).toBe("light");
+    expect(readThemePreference()).toBe("light");
+  });
+
+  it("a passed adapter is never overridden, so boot still reads what is stored", () => {
+    refuseWrites();
+    setThemePreference("dark");
+    expect(readThemePreference(memoryStorageAdapter({ [THEME_KEY]: "light" }))).toBe("light");
+    delete html().dataset.theme;
+    applyStoredTheme(memoryStorageAdapter());
+    expect(html().dataset.theme).toBeUndefined();
+  });
+
+  it("the test reset forgets a held choice", () => {
+    refuseWrites();
+    setThemePreference("dark");
+    resetThemeForTests();
+    expect(readThemePreference()).toBe("system");
   });
 });
 
