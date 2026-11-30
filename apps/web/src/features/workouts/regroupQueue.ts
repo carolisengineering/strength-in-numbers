@@ -63,13 +63,14 @@ function createQueue(): RegroupQueue {
   let stopping = 0;
   let refusing = 0;
   let epoch = 0;
-  let lastSaving = false;
+  let lastState = "false:true";
   let stopChain: Promise<void> = Promise.resolve();
 
   const isSaving = (): boolean => sending || stopping > 0;
   const announce = (): void => {
-    if (isSaving() === lastSaving) return;
-    lastSaving = isSaving();
+    const state = `${isSaving()}:${refusing === 0}`;
+    if (state === lastState) return;
+    lastState = state;
     for (const listener of [...listeners]) listener();
   };
 
@@ -105,6 +106,7 @@ function createQueue(): RegroupQueue {
     const waiters = idleWaiters;
     idleWaiters = [];
     for (const release of waiters) release();
+    announce();
     stopChain = stopChain
       .then(() => hooks!.onStop({ saved, failed, failedChange }))
       .catch(() => undefined) // a stop step that throws must not leave the screen locked

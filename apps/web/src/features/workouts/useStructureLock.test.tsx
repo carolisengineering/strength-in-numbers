@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { render, renderHook, screen } from "@testing-library/react";
+import { fireEvent, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
@@ -28,9 +28,9 @@ describe("10.8 AC8 — the structure lock reads locked while the regroup queue s
   });
 });
 
-function Rows({ after = "blur" }: { after?: "blur" | "elsewhere" }) {
+function Rows({ after = "blur" }: { after?: "blur" | "elsewhere" | "nothing" }) {
   const [order, setOrder] = useState(["a", "b"]);
-  const remember = useKeepMoveFocus(order);
+  const { remember, forget } = useKeepMoveFocus(order);
   return (
     <ul>
       {order.map((id) => (
@@ -40,6 +40,11 @@ function Rows({ after = "blur" }: { after?: "blur" | "elsewhere" }) {
             onClick={(event) => {
               remember();
               // What Chromium and Safari do when React re-inserts the row's node: the pressed button loses focus.
+              if (after === "nothing") {
+                // The tap changed nothing (offline, refused): the screen forgets the button.
+                forget();
+                return;
+              }
               if (after === "blur") event.currentTarget.blur();
               else document.getElementById("elsewhere")!.focus();
               setOrder((o) => [...o].reverse());
@@ -50,7 +55,7 @@ function Rows({ after = "blur" }: { after?: "blur" | "elsewhere" }) {
         </li>
       ))}
       <li>
-        <button type="button" id="elsewhere">
+        <button type="button" id="elsewhere" onClick={() => setOrder((o) => [...o].reverse())}>
           Elsewhere
         </button>
       </li>
@@ -73,5 +78,19 @@ describe("10.8 AC10 — a move that re-inserts the card gives the tapped button 
     render(<Rows after="elsewhere" />);
     await user.click(screen.getByRole("button", { name: "Move a" }));
     expect(screen.getByRole("button", { name: "Elsewhere" })).toHaveFocus();
+  });
+});
+
+describe("10.8 AC10 — a tap that changed nothing leaves no button to refocus (final review M3)", () => {
+  it("a later, unrelated change of the list does not pull focus to the old button", async () => {
+    const user = userEvent.setup();
+    render(<Rows after="nothing" />);
+    const button = screen.getByRole("button", { name: "Move a" });
+    await user.click(button);
+    button.blur();
+    // The list changes for another reason (a set syncs) while nothing has focus.
+    fireEvent.click(screen.getByRole("button", { name: "Elsewhere" }));
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Move b", "Move a", "Elsewhere"]);
+    expect(button).not.toHaveFocus();
   });
 });

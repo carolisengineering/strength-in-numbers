@@ -10,7 +10,7 @@ import { ApiError } from "../../api";
 import { deferred, fakeClient, makeQueryClient, wrapperWith } from "../../test/workoutHarness";
 import { makeWorkoutDetail } from "../../test/workoutFixtures";
 import { WORKOUT_KEYS, useActiveWorkout } from "./queries";
-import { NO_FREE_GROUP_MESSAGE, useRegroup } from "./useRegroup";
+import { NO_FREE_GROUP_MESSAGE, freshSlots, useRegroup } from "./useRegroup";
 import type { WorkoutClient } from "./workoutClient";
 
 afterEach(() => {
@@ -300,5 +300,56 @@ describe("10.8 AC4 — a failed change whose re-read can't land is still taken b
     });
     // Nothing observes the workout here, so the re-read never lands: the rollback alone decides the order.
     expect(order()).toEqual([ids[1], ids[0], ids[2]]);
+  });
+});
+
+describe("10.8 AC3 — a tap plans from the cached workout (final review M1)", () => {
+  it("freshSlots re-reads the same exercises' order and groups from the cache", () => {
+    const { qc, ids } = seeded(4);
+    const detail = qc.getQueryData<WorkoutDetail>(WORKOUT_KEYS.active)!;
+    const moved: WorkoutDetail = {
+      ...detail,
+      exercises: [detail.exercises[0]!, { ...detail.exercises[2]!, position: 1, supersetGroup: 5 }, { ...detail.exercises[1]!, position: 2 }, detail.exercises[3]!],
+    };
+    const stale: SessionSlot[] = [
+      { id: ids[1]!, group: null },
+      { id: ids[2]!, group: null },
+    ];
+    expect(freshSlots(moved, stale)).toEqual([
+      { id: ids[2]!, group: 5 },
+      { id: ids[1]!, group: null },
+    ]);
+  });
+
+  it("with no cached workout, or one that lacks an exercise, the slots are used as given", () => {
+    const { qc } = seeded(2);
+    const detail = qc.getQueryData<WorkoutDetail>(WORKOUT_KEYS.active)!;
+    const given = slots(null, 3);
+    expect(freshSlots(undefined, given)).toEqual(given);
+    expect(freshSlots(null, given)).toEqual(given);
+    expect(freshSlots(detail, given)).toEqual(given);
+  });
+});
+
+describe("10.8 AC4 — no tap is taken between a failure and its re-read (final review M2)", () => {
+  it("accepting is false while the failed queue's re-read runs, so the screens disable Move; then true again", async () => {
+    const { qc, ids, cachedSlots } = seeded(2);
+    const update = vi.fn(async () => {
+      throw boom();
+    }) as unknown as WorkoutClient["updateWorkoutExercise"];
+    const reread = deferred<void>();
+    vi.spyOn(qc, "invalidateQueries").mockReturnValue(reread.promise);
+    const { result } = renderHook(() => useRegroup(), { wrapper: wrapperWith(qc, fakeClient({ updateWorkoutExercise: update })) });
+    expect(result.current.accepting).toBe(true);
+    let outcome!: ReturnType<typeof result.current.run>;
+    act(() => {
+      outcome = result.current.run(cachedSlots(), { type: "move", id: ids[0]!, direction: "down" });
+    });
+    await waitFor(() => expect(result.current.accepting).toBe(false));
+    expect(result.current.saving).toBe(true);
+    reread.resolve();
+    await act(async () => void (await outcome));
+    expect(result.current.accepting).toBe(true);
+    expect(result.current.saving).toBe(false);
   });
 });

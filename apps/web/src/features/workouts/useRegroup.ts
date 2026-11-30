@@ -40,6 +40,24 @@ export interface Regroup {
   saving: boolean;
   /** `saving`, read now rather than at the last render (for the structure lock). */
   isSaving: () => boolean;
+  /** False between a failure and the end of its re-read: a tap then is turned away (`dropped`), so the screens disable Move and Superset. */
+  accepting: boolean;
+}
+
+/**
+ * The same exercises as `slots`, in the order and with the groups the cached workout has now. A tap plans from this,
+ * not from the slots last drawn: the screen re-renders a task after the cache changes, so a second tap handled first
+ * would plan from the list as it was before the first one. With no cached workout, or one missing an exercise, the
+ * slots are used as given.
+ */
+export function freshSlots(detail: WorkoutDetail | null | undefined, slots: readonly SessionSlot[]): SessionSlot[] {
+  if (!detail) return [...slots];
+  const wanted = new Set(slots.map((s) => s.id));
+  const fresh = detail.exercises
+    .filter((e) => wanted.has(e.id))
+    .sort((a, b) => a.position - b.position)
+    .map((e): SessionSlot => ({ id: e.id, group: e.supersetGroup }));
+  return fresh.length === slots.length ? fresh : [...slots];
 }
 
 /**
@@ -61,6 +79,7 @@ export function useRegroup({ refresh = WORKOUT_KEYS.active, client, onDone }: Re
   const keyText = JSON.stringify(refresh);
   const queue = useMemo(() => regroupQueueFor(queryClient, JSON.parse(keyText) as readonly unknown[]), [queryClient, keyText]);
   const saving = useSyncExternalStore(queue.subscribe, queue.isSaving);
+  const accepting = useSyncExternalStore(queue.subscribe, queue.accepts);
   // The latest options, read when the queue sends or stops (which may be after this screen has gone, AC11).
   const options = useRef({ refresh, onDone, sender });
   useEffect(() => {
@@ -125,5 +144,5 @@ export function useRegroup({ refresh = WORKOUT_KEYS.active, client, onDone }: Re
 
   const resend = useCallback(async (patch: SessionPatch, op: SessionOp): Promise<RegroupOutcome> => turnedAway() ?? enqueue([patch], op), [enqueue, turnedAway]);
 
-  return { run, resend, saving, isSaving: queue.isSaving };
+  return { run, resend, saving, isSaving: queue.isSaving, accepting };
 }

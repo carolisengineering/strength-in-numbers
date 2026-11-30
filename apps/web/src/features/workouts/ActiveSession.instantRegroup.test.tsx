@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { focusManager, onlineManager } from "@tanstack/react-query";
 import { http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -415,5 +415,24 @@ describe("10.8 AC4 — the workout finished elsewhere mid-queue", () => {
 
     expect(await screen.findByRole("heading", { name: "Start a workout" })).toBeInTheDocument();
     expect(hold.seen.sent).toBe(1);
+  });
+});
+
+describe("10.8 AC3 — two taps handled before the screen redraws (final review M1)", () => {
+  it("the second tap plans from the cache as the first left it, not from the slots last drawn", async () => {
+    const { fake, user } = await setup([ex("A"), ex("B"), ex("C"), ex("D")]);
+    await openOptions(user, "B");
+    const button = moveButton("B", "down");
+    // Two clicks in one task: the query's observers are told on a timer, so nothing re-renders between them.
+    act(() => {
+      fireEvent.click(button);
+      fireEvent.click(button);
+    });
+    await drained();
+    expect(patches(fake)).toEqual([
+      ["B", { position: 2 }],
+      ["B", { position: 3 }],
+    ]);
+    expect(names()).toEqual(["A", "C", "D", "B"]);
   });
 });

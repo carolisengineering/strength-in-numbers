@@ -36,7 +36,7 @@ import { SectionDialogs } from "../sections/SectionDialogs";
 import { useSectionActions } from "../sections/useSectionActions";
 import { supersetRows, type SupersetRow } from "../supersetRows";
 import type { SectionSegment } from "../sectionSegments";
-import { useRegroup } from "../useRegroup";
+import { freshSlots, useRegroup } from "../useRegroup";
 import { useKeepMoveFocus, useStructureLock } from "../useStructureLock";
 import { rereadFresh } from "../readGuard";
 import { RetryingLine } from "../RetryingLine";
@@ -273,10 +273,10 @@ function EditBody({
   const retime = useChangeTime({ where: "edit", client: editClient, cacheKey: WORKOUT_KEYS.detail(workoutId) });
   const [changeTime, setChangeTime] = useState<{ session: number; open: boolean } | null>(null);
   const sectionMutations = useEditSectionMutations(workoutId);
-  // Spec 10.8 AC8: Move and Superset wait only for the screen's own structure writes.
-  const moveBusy = add.isPending || remove.isPending || pending !== null || sectionMutations.pending;
-  const structureBusy = moveBusy || regroup.saving;
-  const rememberMoveFocus = useKeepMoveFocus(workout.exercises);
+  // Spec 10.8 AC8: everything but Move and Superset waits for the screen's own structure writes and for a regroup that is saving.
+  const ownBusy = add.isPending || remove.isPending || pending !== null || sectionMutations.pending;
+  const structureBusy = ownBusy || regroup.saving;
+  const moveFocus = useKeepMoveFocus(workout.exercises);
 
   // A tap plans from the segment last committed to the screen (as on the live screen).
   const plannerRef = useRef(new Map<string, { slots: SessionSlot[]; start: number }>());
@@ -363,6 +363,9 @@ function EditBody({
     onMoved: revealMoved,
     couple: timedGrouping.couple,
   });
+  // Spec 10.8 AC8: Move and Superset stay live while a regroup saves, but wait for the screen's own structure writes,
+  // for a section action or a grouping Try again (they hold the lock while they group), and for a failed queue's re-read.
+  const moveBusy = ownBusy || sectionActions.busy || timedGrouping.retrying || !regroup.accepting;
 
   /** §5.4's structure rows; the screen's banner is where they show. */
   async function handleFailure(op: StructureOp, error: unknown, retry?: () => void, options: { refetched?: boolean } = {}) {
@@ -434,11 +437,13 @@ function EditBody({
     const anchor = request.type === "move" ? request.id : request.upperId;
     const context = plannerRef.current.get(anchor);
     if (!context) return;
-    const op: SessionOp =
-      request.type === "move" ? request : { type: "toggleLink", index: context.slots.findIndex((s) => s.id === request.upperId) };
+    // The segment as the cache has it now: a tap handled before the last redraw reached the screen plans from that redraw.
+    const slots = freshSlots(queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.detail(workoutId)), context.slots);
+    const op: SessionOp = request.type === "move" ? request : { type: "toggleLink", index: slots.findIndex((s) => s.id === request.upperId) };
     setBanner(null);
-    if (request.type === "move") rememberMoveFocus();
-    const outcome = resend ? await regroup.resend(resend, op) : await regroup.run(context.slots, op, { positionOffset: context.start });
+    if (request.type === "move") moveFocus.remember();
+    const outcome = resend ? await regroup.resend(resend, op) : await regroup.run(slots, op, { positionOffset: context.start });
+    if (outcome.status !== "done" && outcome.status !== "failed") moveFocus.forget();
     if (outcome.status === "refused") {
       setBanner({ text: outcome.message, tone: "warning" });
     } else if (outcome.status === "offline") {

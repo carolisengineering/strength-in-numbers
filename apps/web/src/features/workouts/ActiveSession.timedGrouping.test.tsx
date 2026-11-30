@@ -296,3 +296,31 @@ describe("10.7 AC23 — when grouping fails (live)", () => {
     expect(fake.state.active!.sections[0]!.timer).toEqual({ format: "amrap", capSeconds: 720 });
   });
 });
+
+describe("10.8 AC8 — Move waits while a section action is grouping (final review I1)", () => {
+  it("making a section timed: while its grouping PATCHes are held, Move is disabled, not live-but-ignored", async () => {
+    const { user } = await setup({ sections: [{ name: "Main" }], exercises: [ex("A", 0), ex("B", 0), ex("C", 0)] });
+    const gate = deferred<void>();
+    let sent = 0;
+    server.use(
+      http.patch(`${API_BASE_URL}/v1/workout-exercises/:id`, async () => {
+        sent += 1;
+        await gate.promise;
+        return undefined;
+      }),
+    );
+    await makeCurrent(user, "A");
+    await user.click(optionsButton("A"));
+    await user.click(screen.getByRole("button", { name: "Edit section Main" }));
+    const dialog = sheet("Edit section");
+    await chooseSegmentValue(user, "Timer", "amrap", dialog);
+    await user.type(dialog.getByLabelText("Time limit"), "1200");
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(sent).toBe(1));
+    const moveDown = () => within(card(/^A(,|$)/)).getByRole("button", { name: "Move down", hidden: true });
+    expect(moveDown()).toBeDisabled();
+    gate.resolve();
+    await waitFor(() => expect(moveDown()).toBeEnabled());
+  });
+});

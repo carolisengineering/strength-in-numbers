@@ -62,7 +62,7 @@ import { FinishDialogBody, type FinishOneOff } from "./FinishDialog";
 import { finishEndedAt } from "./timestamps";
 import { beginFinishTap, currentFinishTap, endFinishTap } from "./finishTap";
 import { useCurrentExercise } from "./useCurrentExercise";
-import { useRegroup } from "./useRegroup";
+import { freshSlots, useRegroup } from "./useRegroup";
 import { useKeepMoveFocus, useStructureLock } from "./useStructureLock";
 import { rereadFresh } from "./readGuard";
 import { RetryingLine } from "./RetryingLine";
@@ -330,10 +330,10 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   // Spec 18.0 AC38: with a plan, both dialogs say where the workout ends.
   const endsAt = workout.plannedDurationSeconds === null ? undefined : finishEndedAt(workout.startedAt, workout.plannedDurationSeconds, openedAt);
   const sectionMutations = useSectionMutations(workout.id);
-  // Spec 10.8 AC8: Move and Superset wait only for the screen's own structure writes; everything else also waits for a regroup that is saving.
-  const moveBusy = add.isPending || remove.isPending || pending !== null || retime.isPending || sectionMutations.pending;
-  const structureBusy = moveBusy || regroup.saving;
-  const rememberMoveFocus = useKeepMoveFocus(workout.exercises);
+  // Spec 10.8 AC8: everything but Move and Superset waits for the screen's own structure writes and for a regroup that is saving.
+  const ownBusy = add.isPending || remove.isPending || pending !== null || retime.isPending || sectionMutations.pending;
+  const structureBusy = ownBusy || regroup.saving;
+  const moveFocus = useKeepMoveFocus(workout.exercises);
 
   // A flag lasts only while the set is still incomplete: fixing or deleting it clears the marker.
   const flagged = useMemo(() => {
@@ -481,6 +481,9 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     onMoved: revealMoved,
     couple: timedGrouping.couple,
   });
+  // Spec 10.8 AC8: Move and Superset stay live while a regroup saves, but wait for the screen's own structure writes,
+  // for a section action or a grouping Try again (they hold the lock while they group), and for a failed queue's re-read.
+  const moveBusy = ownBusy || sectionActions.busy || timedGrouping.retrying || !regroup.accepting;
 
   // Minor 711: a card's sheets report open and closed, counted here, so they hold the offer off for as long as they're
   // open, not only when they open. Floored at 0, so a stray close can't stick it. The Workout menu isn't counted: it is an
@@ -590,11 +593,13 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     const anchor = request.type === "move" ? request.id : request.upperId;
     const context = plannerRef.current.get(anchor);
     if (!context) return;
-    const op: SessionOp =
-      request.type === "move" ? request : { type: "toggleLink", index: context.slots.findIndex((s) => s.id === request.upperId) };
+    // The segment as the cache has it now: a tap handled before the last redraw reached the screen plans from that redraw.
+    const slots = freshSlots(queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active), context.slots);
+    const op: SessionOp = request.type === "move" ? request : { type: "toggleLink", index: slots.findIndex((s) => s.id === request.upperId) };
     setBanner(null);
-    if (request.type === "move") rememberMoveFocus();
-    const outcome = resend ? await regroup.resend(resend, op) : await regroup.run(context.slots, op, { positionOffset: context.start });
+    if (request.type === "move") moveFocus.remember();
+    const outcome = resend ? await regroup.resend(resend, op) : await regroup.run(slots, op, { positionOffset: context.start });
+    if (outcome.status !== "done" && outcome.status !== "failed") moveFocus.forget();
     if (outcome.status === "refused") {
       setBanner({ tone: "warning", text: outcome.message });
     } else if (outcome.status === "offline") {
