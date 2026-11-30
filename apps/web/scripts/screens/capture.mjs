@@ -43,7 +43,7 @@ const unmatched = new Set();
 const consoleErrors = [];
 
 function problem(status, slug, title) {
-  return { status, contentType: "application/problem+json", body: JSON.stringify({ type: `https://api.strengthinnumbers.app/problems/${slug}`, title, status, detail: title }) };
+  return { status, contentType: "application/problem+json", body: JSON.stringify({ type: `https://strengthinnumbers.app/problems/${slug}`, title, status, detail: title }) };
 }
 const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
 /** A lineage root, including a copy made during the run (it lives only in the context's catalog). */
@@ -147,7 +147,7 @@ function makeHandler(state) {
         res = json(D.hevyRealRun(body));
       }
       else if (state.importMode === "fail") res = problem(500, "internal", "Internal error");
-      else if (state.importMode === "refuse") res = { ...problem(422, "validation-error", "Invalid"), body: JSON.stringify({ type: "https://api.strengthinnumbers.app/problems/validation-error", title: "Invalid", status: 422, errors: [{ path: "workouts.3.startTime", message: "Invalid input" }] }) };
+      else if (state.importMode === "refuse") res = { ...problem(422, "validation-error", "Invalid"), body: JSON.stringify({ type: "https://strengthinnumbers.app/problems/validation-error", title: "Invalid", status: 422, errors: [{ path: "workouts.3.startTime", message: "Invalid input" }] }) };
       else res = json(D.hevyRealRun(body));
     }
     else if (m === "POST" && p === "/v1/hevy/import/finish") res = json({ recomputed: true, rootCount: 4 });

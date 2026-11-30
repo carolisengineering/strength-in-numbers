@@ -323,10 +323,11 @@ export function fakeHevyWrites(opts: { workouts?: HevyWorkout[] } = {}) {
 const HEVY = "https://api.hevyapp.com";
 
 /** An `ApiError` thrown by the fake link server, as the API would answer it. */
-function asProblemResponse(err: unknown): Response {
+export function asProblemResponse(err: unknown): Response {
   if (err instanceof ApiError && err.isNetworkError) return HttpResponse.error();
   if (err instanceof ApiError) {
-    return new HttpResponse(JSON.stringify({ type: err.type, title: err.title, status: err.status }), {
+    // `type` is the slug (`slugFromType`); `typeUrl` is the full problem type the error was built with.
+    return new HttpResponse(JSON.stringify({ type: err.typeUrl, title: err.title, status: err.status }), {
       status: err.status,
       headers: { "content-type": "application/problem+json" },
     });
