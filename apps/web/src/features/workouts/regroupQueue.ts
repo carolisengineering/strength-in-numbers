@@ -1,0 +1,216 @@
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import type { SessionOp, SessionPatch } from "@sin/core";
+
+import type { LayoutRow } from "./cache";
+
+/**
+ * Spec 10.8: the queue of regroup changes (moves, superset links) for one cached workout. A tap redraws the cache at
+ * once and joins this queue; the queue sends each change's PATCHes strictly in order, one at a time (Spec 10.1 §9(b)).
+ * On the first failure it drops everything still queued. When it stops (drained or failed) it runs the caller's stop
+ * step once (the re-read and the success steps) and only then settles every waiting change.
+ *
+ * It lives outside React, one per query client and workout query key, so a screen that unmounts and comes back
+ * mid-queue (History and back) joins the queue that is still running: the lock holds, and no read can land a
+ * half-saved order (AC11). Nothing here is stored; a reload reads the server's state.
+ */
+export interface QueuedChange {
+  readonly patches: readonly SessionPatch[];
+  readonly op: SessionOp;
+  /** The list's order and groups before this change was redrawn, for the stop step to put back if it fails. */
+  readonly before?: readonly LayoutRow[];
+}
+
+export type ChangeResult =
+  | { readonly status: "saved" }
+  /** `retry`: the change was one `{ position }` patch with nothing queued behind it (Spec 10.1 R1); otherwise null. */
+  | { readonly status: "failed"; readonly error: unknown; readonly retry: SessionPatch | null }
+  /** Queued behind a change that failed: never sent. */
+  | { readonly status: "dropped" };
+
+/** A failure whose screen had gone by the time it was known, kept for the next screen on this workout (AC11). */
+export interface ParkedFailure {
+  readonly error: unknown;
+  readonly retry: SessionPatch | null;
+  readonly op: SessionOp;
+}
+
+export interface QueueHooks {
+  send(patch: SessionPatch): Promise<unknown>;
+  /** Runs once each time the queue stops sending, before any waiting change settles. `saved` is in sending order. */
+  onStop(stop: { readonly saved: readonly SessionOp[]; readonly failed: boolean; readonly failedChange: QueuedChange | null }): Promise<void>;
+}
+
+export interface RegroupQueue {
+  /** The latest call's hooks are the ones used from then on. */
+  enqueue(change: QueuedChange, hooks: QueueHooks): Promise<ChangeResult>;
+  /** True from the first change until its stop step has answered (the screens' lock). */
+  isSaving(): boolean;
+  /** False between a failure and the end of its stop step: the cache is not the server's state yet, so no plan may start from it. */
+  accepts(): boolean;
+  subscribe(listener: () => void): () => void;
+  /** Resolves once no PATCH is unsent or in flight (at once when none is). The stop step may still be running. */
+  idle(): Promise<void>;
+  /** True while a PATCH is unsent or in flight. */
+  sending(): boolean;
+  /** Keep a failure nobody was there to show. A newer one replaces it. */
+  park(failure: ParkedFailure): void;
+  /** The parked failure, if any (the same object until it is claimed or replaced). */
+  parked(): ParkedFailure | null;
+  /** Take the parked failure: the caller shows it, once. */
+  claim(): ParkedFailure | null;
+  /** Changes each time sending starts: a read compares it to know a change was sent while it was in flight. */
+  epoch(): number;
+}
+
+interface Entry {
+  readonly change: QueuedChange;
+  readonly resolve: (result: ChangeResult) => void;
+}
+
+function createQueue(): RegroupQueue {
+  const pending: Entry[] = [];
+  const listeners = new Set<() => void>();
+  let idleWaiters: (() => void)[] = [];
+  let hooks: QueueHooks | null = null;
+  let sending = false;
+  let stopping = 0;
+  let refusing = 0;
+  let epoch = 0;
+  let lastState = "false:true";
+  let stopChain: Promise<void> = Promise.resolve();
+  let parked: ParkedFailure | null = null;
+  const tell = (): void => {
+    for (const listener of [...listeners]) listener();
+  };
+
+  const isSaving = (): boolean => sending || stopping > 0;
+  const announce = (): void => {
+    const state = `${isSaving()}:${refusing === 0}`;
+    if (state === lastState) return;
+    lastState = state;
+    tell();
+  };
+
+  async function send(): Promise<void> {
+    sending = true;
+    epoch += 1;
+    announce();
+    const settled: [Entry, ChangeResult][] = [];
+    const saved: SessionOp[] = [];
+    let failedChange: QueuedChange | null = null;
+    while (pending.length > 0) {
+      const entry = pending[0]!;
+      try {
+        for (const patch of entry.change.patches) await hooks!.send(patch);
+      } catch (error) {
+        pending.shift();
+        const behind = pending.splice(0);
+        const only = entry.change.patches.length === 1 ? entry.change.patches[0]! : null;
+        settled.push([entry, { status: "failed", error, retry: only !== null && "position" in only && behind.length === 0 ? only : null }]);
+        for (const dropped of behind) settled.push([dropped, { status: "dropped" }]);
+        failedChange = entry.change;
+        break;
+      }
+      pending.shift();
+      saved.push(entry.change.op);
+      settled.push([entry, { status: "saved" }]);
+    }
+    const failed = failedChange !== null;
+    // Release the reads before the stop step: its own re-read is one of them.
+    sending = false;
+    stopping += 1;
+    if (failed) refusing += 1;
+    const waiters = idleWaiters;
+    idleWaiters = [];
+    for (const release of waiters) release();
+    announce();
+    stopChain = stopChain
+      .then(() => hooks!.onStop({ saved, failed, failedChange }))
+      .catch(() => undefined) // a stop step that throws must not leave the screen locked
+      .then(() => {
+        stopping -= 1;
+        if (failed) refusing -= 1;
+        for (const [entry, result] of settled) entry.resolve(result);
+        announce();
+      });
+  }
+
+  return {
+    enqueue(change, latest) {
+      hooks = latest;
+      return new Promise<ChangeResult>((resolve) => {
+        pending.push({ change, resolve });
+        if (!sending) void send();
+      });
+    },
+    isSaving,
+    accepts: () => refusing === 0,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    idle: () => (sending ? new Promise<void>((resolve) => idleWaiters.push(resolve)) : Promise.resolve()),
+    sending: () => sending,
+    park(failure) {
+      parked = failure;
+      tell();
+    },
+    parked: () => parked,
+    claim() {
+      const failure = parked;
+      parked = null;
+      if (failure) tell();
+      return failure;
+    },
+    epoch: () => epoch,
+  };
+}
+
+const queues = new WeakMap<QueryClient, Map<string, RegroupQueue>>();
+
+const existing = (queryClient: QueryClient, key: QueryKey): RegroupQueue | undefined => queues.get(queryClient)?.get(JSON.stringify(key));
+
+export function regroupQueueFor(queryClient: QueryClient, key: QueryKey): RegroupQueue {
+  let byKey = queues.get(queryClient);
+  if (!byKey) {
+    byKey = new Map();
+    queues.set(queryClient, byKey);
+  }
+  const name = JSON.stringify(key);
+  let queue = byKey.get(name);
+  if (!queue) {
+    queue = createQueue();
+    byKey.set(name, queue);
+  }
+  return queue;
+}
+
+/** Whether anything has regrouped this workout on this client (a read alone never makes a queue). */
+export function hasRegroupQueue(queryClient: QueryClient, key: QueryKey): boolean {
+  return existing(queryClient, key) !== undefined;
+}
+
+/** Resolves once the workout's queue has no PATCH unsent or in flight; at once when there is no queue. */
+export function awaitRegroupIdle(queryClient: QueryClient, key: QueryKey): Promise<void> {
+  return existing(queryClient, key)?.idle() ?? Promise.resolve();
+}
+
+/**
+ * Spec 10.8 AC7: how every `queryFn` for a workout key reads. The read waits until nothing is being sent, and an
+ * answer that was in flight while a change was sent is thrown away and asked for again, so no read can put an
+ * older or half-saved order over the redrawn list. While nothing is being sent the client is called in the same tick.
+ */
+export async function readWhenRegroupIdle<T>(queryClient: QueryClient, key: QueryKey, read: () => Promise<T>): Promise<T> {
+  // Looked up each time, never made here: a workout that is only read gets no queue, and one made while the read
+  // was in flight starts at a later epoch than "none" (0).
+  const epoch = (): number => existing(queryClient, key)?.epoch() ?? 0;
+  for (;;) {
+    const queue = existing(queryClient, key);
+    while (queue?.sending()) await queue.idle();
+    const before = epoch();
+    const answer = await read();
+    if (epoch() === before) return answer;
+  }
+}

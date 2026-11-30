@@ -1,5 +1,6 @@
-import { screen, waitFor, within } from "@testing-library/react";
-import { HttpResponse } from "msw";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({
@@ -17,7 +18,9 @@ const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }
 vi.mock("../../../observability/track", () => ({ track: observability.track }));
 vi.mock("../../../observability/reportError", () => ({ reportError: observability.reportError }));
 
+import { API_BASE_URL } from "../../../test/catalogHarness";
 import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
+import { server } from "../../../test/msw/server";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../../test/workoutHarness";
@@ -238,5 +241,118 @@ describe("18.0 AC11 — move and link", () => {
     await user.click(screen.getByRole("button", { name: "Remove exercise" }));
     await waitFor(() => expect(writes(fake)).toHaveLength(1));
     expect(writes(fake)[0]!.path).toBe(`/v1/workout-exercises/${workout.exercises[1]!.id}`);
+  });
+});
+
+/** Every exercise PATCH waits here before the fake sees it (the resolver returns nothing, so MSW goes on to the fake). */
+function holdPatches() {
+  const gate = deferred<void>();
+  const seen = { sent: 0 };
+  server.use(
+    http.patch(`${API_BASE_URL}/v1/workout-exercises/:id`, async () => {
+      seen.sent += 1;
+      await gate.promise;
+      return undefined;
+    }),
+  );
+  return { seen, open: () => gate.resolve() };
+}
+const edits = () => observability.track.mock.calls.filter(([name]) => name === "workout_edit").map(([, props]) => props);
+const refreshedProgress = (spy: { mock: { calls: unknown[][] } }) =>
+  spy.mock.calls.filter(([filters]) => JSON.stringify((filters as { queryKey?: unknown } | undefined)?.queryKey) === JSON.stringify(["progress"])).length;
+const moveDown = (name: string) => within(card(name)).getByRole("button", { name: "Move down" });
+
+describe("10.8 AC9 — the edit screen redraws at once and refreshes after the drain", () => {
+  it("the order changes while the PATCH is held; the History, Progress and records refresh runs only once it answered", async () => {
+    const { fake, queryClient, user } = await open([lift("Bench Press"), lift("Row"), lift("Dips")]);
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const hold = holdPatches();
+    await user.click(optionsButton("Bench Press"));
+    await user.click(moveDown("Bench Press"));
+
+    await waitFor(() => expect(cardNames()).toEqual(["Row", "Bench Press", "Dips"]));
+    expect(hold.seen.sent).toBe(1);
+    expect(writes(fake)).toEqual([]);
+    expect(edits()).toEqual([]);
+    expect(refreshedProgress(invalidate)).toBe(0);
+    // AC8 on this screen: Move and the link toggles stay live; Done, Add and Remove wait.
+    expect(moveDown("Bench Press")).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Superset Row with Bench Press" })).toBeEnabled();
+    expect(editDoneButton()).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add exercise" })).toBeDisabled();
+    expect(within(card("Bench Press")).getByRole("button", { name: "Remove exercise" })).toBeDisabled();
+
+    hold.open();
+    await waitFor(() => expect(editDoneButton()).toBeEnabled());
+    expect(writes(fake).map((r) => r.body)).toEqual([{ position: 1 }]);
+    expect(edits()).toEqual([{ edit: "exercise_moved" }]);
+    expect(refreshedProgress(invalidate)).toBe(1);
+    expect(cardNames()).toEqual(["Row", "Bench Press", "Dips"]);
+  });
+
+  it("two quick moves: both redraw at once and are sent in order", async () => {
+    const { fake, user } = await open([lift("Bench Press"), lift("Row"), lift("Dips")]);
+    const hold = holdPatches();
+    await user.click(optionsButton("Bench Press"));
+    await user.click(moveDown("Bench Press"));
+    await user.click(moveDown("Bench Press"));
+    await waitFor(() => expect(cardNames()).toEqual(["Row", "Dips", "Bench Press"]));
+    hold.open();
+    await waitFor(() => expect(editDoneButton()).toBeEnabled());
+    expect(writes(fake).map((r) => r.body)).toEqual([{ position: 1 }, { position: 2 }]);
+  });
+});
+
+describe("10.8 AC12 — the edit refresh still runs when a later change fails", () => {
+  it("the first move saved: one workout_edit and one refresh; the second is taken back and the banner shows", async () => {
+    const { fake, queryClient, user } = await open([lift("Bench Press"), lift("Row"), lift("Dips"), lift("Curl")]);
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const hold = holdPatches();
+    fake.failNext({ method: "PATCH", path: /workout-exercises/ }, () => problemResponse(500, "about:blank"), 1, 1);
+    await user.click(optionsButton("Bench Press"));
+    await user.click(moveDown("Bench Press"));
+    await user.click(moveDown("Bench Press"));
+    await user.click(moveDown("Bench Press"));
+    await waitFor(() => expect(cardNames()).toEqual(["Row", "Dips", "Curl", "Bench Press"]));
+
+    hold.open();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't change the superset — try again");
+    await waitFor(() => expect(cardNames()).toEqual(["Row", "Bench Press", "Dips", "Curl"]));
+    expect(hold.seen.sent).toBe(2);
+    expect(edits()).toEqual([{ edit: "exercise_moved" }]);
+    expect(refreshedProgress(invalidate)).toBe(1);
+  });
+});
+
+describe("10.8 AC6 — the edit screen offline", () => {
+  it("no redraw, no PATCH, the offline copy at once", async () => {
+    const { fake, user } = await open([lift("Bench Press"), lift("Row")]);
+    await user.click(optionsButton("Bench Press"));
+    onlineManager.setOnline(false);
+    try {
+      await user.click(moveDown("Bench Press"));
+      expect(await screen.findByRole("alert")).toHaveTextContent(EDIT_COPY.offline);
+      expect(cardNames()).toEqual(["Bench Press", "Row"]);
+      expect(writes(fake)).toEqual([]);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+});
+
+describe("10.8 AC2 — a Superset tap links the pair named on its button, or nothing (code review)", () => {
+  it("a toggle tapped before a move has been drawn does not link the exercise that moved into its place", async () => {
+    const { fake, workout, user } = await open([lift("Bench Press"), lift("Row"), lift("Dips")]);
+    await user.click(optionsButton("Row"));
+    const moveRowDown = within(card("Row")).getByRole("button", { name: "Move down" });
+    const linkBenchRow = screen.getByRole("button", { name: "Superset Bench Press with Row" });
+    // One task, so nothing re-renders between the taps: the cache already reads Bench Press, Dips, Row.
+    act(() => {
+      fireEvent.click(moveRowDown);
+      fireEvent.click(linkBenchRow);
+    });
+    await waitFor(() => expect(editDoneButton()).toBeEnabled());
+    expect(writes(fake).map((r) => r.body)).toEqual([{ position: 2 }]);
+    expect(fake.state.finished.get(workout.id)!.exercises.map((e) => e.supersetGroup)).toEqual([null, null, null]);
   });
 });

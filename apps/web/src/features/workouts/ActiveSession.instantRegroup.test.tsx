@@ -1,0 +1,482 @@
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { focusManager, onlineManager } from "@tanstack/react-query";
+import { http } from "msw";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const auth = vi.hoisted(() => ({
+  state: {
+    isLoading: false,
+    isAuthenticated: true,
+    error: undefined as Error | undefined,
+    loginWithRedirect: vi.fn(),
+    logout: vi.fn(),
+    getAccessTokenSilently: vi.fn(),
+  },
+}));
+vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
+const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
+vi.mock("../../observability/track", () => ({ track: observability.track }));
+vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
+
+import { API_BASE_URL } from "../../test/catalogHarness";
+import { server } from "../../test/msw/server";
+import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
+import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
+import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
+import { card as cardByName, changeTimeButton, finishButton, linkToggle, logButton, makeCurrent, optionsButton, showLinks } from "../../test/sessionHelpers";
+
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+});
+afterEach(() => {
+  observability.track.mockReset();
+  observability.reportError.mockReset();
+  onlineManager.setOnline(true);
+  focusManager.setFocused(undefined);
+  cleanupApp();
+});
+
+type User = ReturnType<typeof renderApp>["user"];
+type Fake = ReturnType<typeof createWorkoutFake>;
+
+const ex = (name: string, supersetGroup: number | null = null, extra: Partial<ExerciseSpec> = {}): ExerciseSpec => ({
+  modality: "weight_reps",
+  name,
+  supersetGroup,
+  ...extra,
+});
+const withSet = (name: string): ExerciseSpec => ex(name, null, { sets: [makeSet({ setNumber: 1 })] });
+
+async function setup(exercises: ExerciseSpec[]) {
+  const fake = createWorkoutFake({ active: makeWorkoutDetail({ exercises }) });
+  prepareApp({ auth, fake });
+  const app = renderApp("/app/workouts");
+  await screen.findByRole("heading", { name: "Workout" });
+  return { fake, ...app };
+}
+
+/**
+ * Every exercise PATCH waits here before the fake sees it (the resolver returns nothing, so MSW goes on to the fake's
+ * handler). `sent` counts PATCHes that left the app; `most` is the most that were ever in flight together.
+ */
+function holdPatches() {
+  const gate = deferred<void>();
+  const seen = { sent: 0, flying: 0, most: 0 };
+  server.use(
+    http.patch(`${API_BASE_URL}/v1/workout-exercises/:id`, async () => {
+      seen.sent += 1;
+      seen.flying += 1;
+      seen.most = Math.max(seen.most, seen.flying);
+      await gate.promise;
+      seen.flying -= 1;
+      return undefined;
+    }),
+  );
+  return { seen, open: () => gate.resolve() };
+}
+
+const nameOf = (fake: Fake, id: string) => fake.state.active?.exercises.find((e) => e.id === id)?.exerciseNameSnapshot ?? id;
+const patches = (fake: Fake) =>
+  fake.requests
+    .filter((r) => r.method === "PATCH" && r.path.startsWith("/v1/workout-exercises/"))
+    .map((r) => [nameOf(fake, decodeURIComponent(r.path.split("/").pop()!)), r.body]);
+const activeReads = (fake: Fake) => fake.requests.filter((r) => r.method === "GET" && r.path === "/v1/workouts/active").length;
+const storedOrder = (fake: Fake) => fake.state.active!.exercises.map((e) => e.exerciseNameSnapshot);
+const label = (name: string) => new RegExp(`^${name}(,|$)`);
+const card = (name: string) => cardByName(label(name));
+const names = () => screen.getAllByRole("article").map((a) => a.getAttribute("aria-label") ?? within(a).getByRole("heading", { level: 2 }).textContent);
+const openOptions = async (user: User, name: string) => {
+  await makeCurrent(user, label(name));
+  const options = optionsButton(label(name));
+  if (options.getAttribute("aria-expanded") !== "true") await user.click(options);
+};
+const moveButton = (name: string, direction: "up" | "down") => within(card(name)).getByRole("button", { name: direction === "up" ? "Move up" : "Move down" });
+const addExercise = () => screen.getByRole("button", { name: "Add exercise" });
+/** The queue has stopped and its re-read landed: the structure controls are live again. */
+const drained = () => waitFor(() => expect(addExercise()).toBeEnabled());
+
+describe("10.8 AC1 — a move redraws before its PATCH answers", () => {
+  it("Move down on B in [A, B, C] shows [A, C, B] while the PATCH is held", async () => {
+    const { fake, user } = await setup([ex("A"), ex("B"), ex("C")]);
+    const hold = holdPatches();
+    await openOptions(user, "B");
+    await user.click(moveButton("B", "down"));
+
+    await waitFor(() => expect(names()).toEqual(["A", "C", "B"]));
+    expect(hold.seen.sent).toBe(1);
+    expect(patches(fake)).toEqual([]); // the server has not answered
+
+    hold.open();
+    await drained();
+    expect(patches(fake)).toEqual([["B", { position: 2 }]]);
+    expect(names()).toEqual(["A", "C", "B"]);
+  });
+});
+
+describe("10.8 AC2 — a link and an unlink redraw before their PATCHes answer", () => {
+  it("a link shows its bracket and labels at once, and the server then stores the same groups", async () => {
+    const { fake, user } = await setup([ex("A"), ex("B"), ex("C", 4), ex("D", 4)]);
+    const hold = holdPatches();
+    await showLinks(user);
+    await user.click(linkToggle("A", "B"));
+
+    await waitFor(() => expect(names()).toEqual(["A, superset 1", "B, superset 1", "C, superset 2", "D, superset 2"]));
+    expect(document.querySelectorAll("[data-bracket]").length).toBeGreaterThan(0);
+    expect(patches(fake)).toEqual([]);
+
+    hold.open();
+    await drained();
+    const stored = fake.state.active!.exercises.map((e) => e.supersetGroup);
+    expect(stored[0]).not.toBeNull();
+    expect(stored[1]).toBe(stored[0]);
+    expect(stored.slice(2)).toEqual([4, 4]); // the untouched group keeps its number
+    expect(names()).toEqual(["A, superset 1", "B, superset 1", "C, superset 2", "D, superset 2"]);
+  });
+
+  it("an unlink drops the bracket at once", async () => {
+    const { fake, user } = await setup([ex("A", 1), ex("B", 1)]);
+    const hold = holdPatches();
+    await showLinks(user);
+    await user.click(linkToggle("A", "B"));
+
+    await waitFor(() => expect(names()).toEqual(["A", "B"]));
+    expect(patches(fake)).toEqual([]);
+    hold.open();
+    await drained();
+    expect(fake.state.active!.exercises.map((e) => e.supersetGroup)).toEqual([null, null]);
+    expect(names()).toEqual(["A", "B"]);
+  });
+});
+
+describe("10.8 AC3 — three quick Move-down taps", () => {
+  it("three redraws at once, PATCHes in order and one at a time, one re-read after the drain", async () => {
+    const { fake, user } = await setup([ex("A"), ex("B"), ex("C"), ex("D")]);
+    const hold = holdPatches();
+    await openOptions(user, "A");
+    const reads = activeReads(fake);
+    await user.click(moveButton("A", "down"));
+    await user.click(moveButton("A", "down"));
+    await user.click(moveButton("A", "down"));
+
+    await waitFor(() => expect(names()).toEqual(["B", "C", "D", "A"]));
+    expect(hold.seen.sent).toBe(1); // the second waits for the first
+    expect(patches(fake)).toEqual([]);
+
+    hold.open();
+    await drained();
+    expect(patches(fake)).toEqual([
+      ["A", { position: 1 }],
+      ["A", { position: 2 }],
+      ["A", { position: 3 }],
+    ]);
+    expect(hold.seen.most).toBe(1);
+    expect(activeReads(fake) - reads).toBe(1);
+    expect(names()).toEqual(["B", "C", "D", "A"]);
+    expect(storedOrder(fake)).toEqual(["B", "C", "D", "A"]);
+    expect(observability.track.mock.calls.filter(([event]) => event === "exercise_moved")).toHaveLength(3);
+  });
+});
+
+describe("10.8 AC4 — a failure on the second of three queued changes", () => {
+  it("the third is never sent, the list shows the server's state, the regroup banner has no Try again", async () => {
+    const { fake, user } = await setup([ex("A"), ex("B"), ex("C"), ex("D")]);
+    const hold = holdPatches();
+    fake.failNext({ method: "PATCH", path: /workout-exercises/ }, () => problemResponse(500, "about:blank"), 1, 1);
+    await openOptions(user, "A");
+    await user.click(moveButton("A", "down"));
+    await user.click(moveButton("A", "down"));
+    await user.click(moveButton("A", "down"));
+    await waitFor(() => expect(names()).toEqual(["B", "C", "D", "A"]));
+
+    hold.open();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't change the superset — try again");
+    expect(within(alert).queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    expect(hold.seen.sent).toBe(2);
+    expect(storedOrder(fake)).toEqual(["B", "A", "C", "D"]);
+    await waitFor(() => expect(names()).toEqual(["B", "A", "C", "D"]));
+    await drained();
+    // 10.8 AC12: the move that saved is still counted.
+    expect(observability.track.mock.calls.filter(([event]) => event === "exercise_moved")).toHaveLength(1);
+  });
+});
+
+describe("10.8 AC5 — a lone plain move that fails keeps 06.1's copy and Try again", () => {
+  it("Try again re-sends the same position", async () => {
+    const { fake, user } = await setup([ex("A"), ex("B"), ex("C")]);
+    fake.failNext({ method: "PATCH", path: /workout-exercises/ }, () => problemResponse(500, "about:blank"));
+    await openOptions(user, "B");
+    await user.click(moveButton("B", "up"));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't move that exercise — try again");
+    await waitFor(() => expect(names()).toEqual(["A", "B", "C"])); // taken back off the screen
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(patches(fake)).toHaveLength(2));
+    expect(patches(fake).map(([, body]) => body)).toEqual([{ position: 0 }, { position: 0 }]);
+    await waitFor(() => expect(names()).toEqual(["B", "A", "C"]));
+  });
+});
+
+describe("10.8 AC13 — Try again for a lone move that fails after an earlier change saved", () => {
+  it("the second of two queued moves fails with nothing behind it: 06.1's copy and Try again", async () => {
+    const { fake, user } = await setup([ex("A"), ex("B"), ex("C"), ex("D")]);
+    const hold = holdPatches();
+    fake.failNext({ method: "PATCH", path: /workout-exercises/ }, () => problemResponse(500, "about:blank"), 1, 1);
+    await openOptions(user, "A");
+    await user.click(moveButton("A", "down"));
+    await user.click(moveButton("A", "down"));
+    hold.open();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't move that exercise — try again");
+    await waitFor(() => expect(names()).toEqual(["B", "A", "C", "D"]));
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(storedOrder(fake)).toEqual(["B", "C", "A", "D"]));
+    expect(patches(fake).map(([, body]) => body)).toEqual([{ position: 1 }, { position: 2 }, { position: 2 }]);
+    await waitFor(() => expect(names()).toEqual(["B", "C", "A", "D"]));
+  });
+});
+
+describe("10.8 AC6 — offline", () => {
+  it("no redraw, no PATCH, the offline banner at once", async () => {
+    const { fake, user } = await setup([ex("A"), ex("B"), ex("C")]);
+    const hold = holdPatches();
+    await openOptions(user, "B");
+    onlineManager.setOnline(false);
+    fake.setOffline(true);
+    await user.click(moveButton("B", "down"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("You're offline — try again when you have signal");
+    expect(names()).toEqual(["A", "B", "C"]);
+    expect(hold.seen.sent).toBe(0);
+    expect(moveButton("B", "down")).toBeEnabled();
+  });
+
+  it("the browser says online but the network is down: the card moves, snaps back, and the offline banner shows", async () => {
+    const { fake, user } = await setup([ex("A"), ex("B"), ex("C")]);
+    await openOptions(user, "B");
+    fake.setOffline(true);
+    await user.click(moveButton("B", "down"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("You're offline — try again when you have signal");
+    await waitFor(() => expect(names()).toEqual(["A", "B", "C"]));
+    await waitFor(() => expect(moveButton("B", "down")).toBeEnabled());
+  });
+});
+
+describe("10.8 AC7 — no read redraws the list while the queue saves", () => {
+  it("a window focus and a set logged on another exercise leave the redrawn order; one re-read lands after the drain", async () => {
+    const { fake, user } = await setup([withSet("A"), ex("B"), ex("C")]);
+    const hold = holdPatches();
+    await openOptions(user, "B");
+    const reads = activeReads(fake);
+    await user.click(moveButton("B", "down"));
+    await waitFor(() => expect(names()).toEqual(["A", "C", "B"]));
+
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(names()).toEqual(["A", "C", "B"]);
+    expect(activeReads(fake) - reads).toBe(0); // the focus read waits for the queue
+
+    await makeCurrent(user, "A");
+    await user.click(logButton("A"));
+    await waitFor(() => expect(fake.requests.some((r) => r.method === "POST" && r.path.endsWith("/sets"))).toBe(true));
+    expect(names()).toEqual(["A", "C", "B"]);
+
+    hold.open();
+    await drained();
+    expect(names()).toEqual(["A", "C", "B"]);
+    expect(storedOrder(fake)).toEqual(["A", "C", "B"]);
+    expect(fake.state.active!.exercises[0]!.sets).toHaveLength(2);
+  });
+
+  it("a set logged on the moving exercise shows on the moved card, and the order holds through the drain", async () => {
+    const { fake, user } = await setup([ex("A"), withSet("B"), ex("C")]);
+    const hold = holdPatches();
+    await openOptions(user, "B");
+    await user.click(moveButton("B", "down"));
+    await waitFor(() => expect(names()).toEqual(["A", "C", "B"]));
+
+    await user.click(logButton("B"));
+    await waitFor(() => expect(fake.requests.some((r) => r.method === "POST" && r.path.endsWith("/sets"))).toBe(true));
+    expect(names()).toEqual(["A", "C", "B"]);
+
+    hold.open();
+    await drained();
+    expect(names()).toEqual(["A", "C", "B"]);
+    const moved = fake.state.active!.exercises.find((e) => e.exerciseNameSnapshot === "B")!;
+    expect(moved.position).toBe(2);
+    expect(moved.sets).toHaveLength(2);
+  });
+});
+
+describe("10.8 AC8 — while the queue saves, only Move and Superset stay live", () => {
+  it("Move and the link toggles are enabled; Remove, Add exercise, Add section, Change time and Finish are disabled until the drain", async () => {
+    const { user } = await setup([withSet("A"), ex("B"), ex("C"), ex("D")]);
+    const hold = holdPatches();
+    await openOptions(user, "B");
+    await user.click(moveButton("B", "down"));
+    await waitFor(() => expect(names()).toEqual(["A", "C", "B", "D"]));
+
+    expect(moveButton("B", "up")).toBeEnabled();
+    expect(moveButton("B", "down")).toBeEnabled();
+    expect(linkToggle("C", "B")).toBeEnabled();
+    expect(linkToggle("B", "D")).toBeEnabled();
+    expect(moveButton("B", "down").closest("[aria-busy='true']")).not.toBeNull();
+    expect(within(card("B")).getByRole("button", { name: "Remove exercise" })).toBeDisabled();
+    expect(addExercise()).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add section" })).toBeDisabled();
+    expect(changeTimeButton()).toBeDisabled();
+    expect(finishButton()).toBeDisabled();
+
+    hold.open();
+    await drained();
+    expect(within(card("B")).getByRole("button", { name: "Remove exercise" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Add section" })).toBeEnabled();
+    expect(changeTimeButton()).toBeEnabled();
+    expect(finishButton()).toBeEnabled();
+    expect(document.querySelector("[aria-busy='true']")).toBeNull();
+  });
+});
+
+describe("10.8 AC10 — focus stays on the tapped button of the moved card", () => {
+  it("after Move down the same card's Move down button still has focus", async () => {
+    const { user } = await setup([ex("A"), ex("B"), ex("C"), ex("D")]);
+    const hold = holdPatches();
+    await openOptions(user, "B");
+    await user.click(moveButton("B", "down"));
+    await waitFor(() => expect(names()).toEqual(["A", "C", "B", "D"]));
+    expect(moveButton("B", "down")).toHaveFocus();
+    hold.open();
+    await drained();
+    expect(moveButton("B", "down")).toHaveFocus();
+  });
+});
+
+describe("10.8 AC11 — leaving the screen mid-queue and coming back joins the queue", () => {
+  it("the redrawn order shows, the screen is still locked, and a new Move tap queues behind the old one", async () => {
+    const { fake, user } = await setup([ex("A"), ex("B"), ex("C"), ex("D")]);
+    const hold = holdPatches();
+    await openOptions(user, "B");
+    await user.click(moveButton("B", "down"));
+    await waitFor(() => expect(names()).toEqual(["A", "C", "B", "D"]));
+
+    const nav = () => within(screen.getByRole("navigation", { name: "Primary" }));
+    await user.click(nav().getByRole("link", { name: "History" }));
+    await screen.findByRole("heading", { name: "History" });
+    await user.click(nav().getByRole("link", { name: "Workouts" }));
+    await screen.findByRole("heading", { name: "Workout" });
+
+    expect(names()).toEqual(["A", "C", "B", "D"]);
+    expect(addExercise()).toBeDisabled();
+    await openOptions(user, "B");
+    await user.click(moveButton("B", "down"));
+    await waitFor(() => expect(names()).toEqual(["A", "C", "D", "B"]));
+    expect(hold.seen.sent).toBe(1);
+
+    hold.open();
+    await drained();
+    expect(patches(fake)).toEqual([
+      ["B", { position: 2 }],
+      ["B", { position: 3 }],
+    ]);
+    expect(names()).toEqual(["A", "C", "D", "B"]);
+    expect(storedOrder(fake)).toEqual(["A", "C", "D", "B"]);
+  });
+});
+
+describe("10.8 AC3 — two taps back to back plan from the first redraw", () => {
+  it("the card moves two places, with consecutive positions", async () => {
+    const { fake, user } = await setup([ex("A"), ex("B"), ex("C"), ex("D")]);
+    await openOptions(user, "B");
+    await user.click(moveButton("B", "down"));
+    await user.click(moveButton("B", "down"));
+    await drained();
+    expect(patches(fake)).toEqual([
+      ["B", { position: 2 }],
+      ["B", { position: 3 }],
+    ]);
+    expect(names()).toEqual(["A", "C", "D", "B"]);
+  });
+});
+
+describe("10.8 AC4 — the workout finished elsewhere mid-queue", () => {
+  it("a 409 workout-finished on the first PATCH with a second queued: one PATCH sent, and Start a workout shows", async () => {
+    const { fake, user } = await setup([ex("A"), ex("B"), ex("C")]);
+    const hold = holdPatches();
+    fake.failNext({ method: "PATCH", path: /workout-exercises/ }, () => problemResponse(409, "workout-finished"));
+    await openOptions(user, "A");
+    await user.click(moveButton("A", "down"));
+    await user.click(moveButton("A", "down"));
+    fake.state.active = null;
+    hold.open();
+
+    expect(await screen.findByRole("heading", { name: "Start a workout" })).toBeInTheDocument();
+    expect(hold.seen.sent).toBe(1);
+  });
+});
+
+describe("10.8 AC3 — two taps handled before the screen redraws (final review M1)", () => {
+  it("the second tap plans from the cache as the first left it, not from the slots last drawn", async () => {
+    const { fake, user } = await setup([ex("A"), ex("B"), ex("C"), ex("D")]);
+    await openOptions(user, "B");
+    const button = moveButton("B", "down");
+    // Two clicks in one task: the query's observers are told on a timer, so nothing re-renders between them.
+    act(() => {
+      fireEvent.click(button);
+      fireEvent.click(button);
+    });
+    await drained();
+    expect(patches(fake)).toEqual([
+      ["B", { position: 2 }],
+      ["B", { position: 3 }],
+    ]);
+    expect(names()).toEqual(["A", "C", "D", "B"]);
+  });
+});
+
+describe("10.8 AC11 — a change that fails after the lifter left and came back still says so (code review)", () => {
+  it("the screen that joined the queue raises the move banner with Try again", async () => {
+    const { fake, user } = await setup([ex("A"), ex("B"), ex("C")]);
+    const hold = holdPatches();
+    fake.failNext({ method: "PATCH", path: /workout-exercises/ }, () => problemResponse(500, "about:blank"));
+    await openOptions(user, "B");
+    await user.click(moveButton("B", "down"));
+    await waitFor(() => expect(names()).toEqual(["A", "C", "B"]));
+
+    const nav = () => within(screen.getByRole("navigation", { name: "Primary" }));
+    await user.click(nav().getByRole("link", { name: "History" }));
+    await screen.findByRole("heading", { name: "History" });
+    await user.click(nav().getByRole("link", { name: "Workouts" }));
+    await screen.findByRole("heading", { name: "Workout" });
+    hold.open();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't move that exercise — try again");
+    await waitFor(() => expect(names()).toEqual(["A", "B", "C"]));
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(storedOrder(fake)).toEqual(["A", "C", "B"]));
+    await waitFor(() => expect(names()).toEqual(["A", "C", "B"]));
+  });
+});
+
+describe("10.8 AC5 — Try again tapped while offline keeps its Try again (code review)", () => {
+  it("the offline banner still offers the same re-send", async () => {
+    const { fake, user } = await setup([ex("A"), ex("B"), ex("C")]);
+    fake.failNext({ method: "PATCH", path: /workout-exercises/ }, () => problemResponse(500, "about:blank"));
+    await openOptions(user, "B");
+    await user.click(moveButton("B", "up"));
+    const first = await screen.findByRole("alert");
+    onlineManager.setOnline(false);
+    await user.click(within(first).getByRole("button", { name: "Try again" }));
+
+    const offline = await screen.findByRole("alert");
+    expect(offline).toHaveTextContent("You're offline — try again when you have signal");
+    onlineManager.setOnline(true);
+    await user.click(within(offline).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(storedOrder(fake)).toEqual(["B", "A", "C"]));
+    expect(patches(fake).map(([, body]) => body)).toEqual([{ position: 0 }, { position: 0 }]);
+  });
+});

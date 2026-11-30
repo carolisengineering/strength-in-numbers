@@ -1,7 +1,15 @@
 import { createContext, useContext } from "react";
-import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import type { WorkoutDetail } from "@sin/core";
+import { readWhenRegroupIdle } from "./regroupQueue";
 import type { WorkoutClient } from "./workoutClient";
+
+/**
+ * Spec 10.8 AC7: every `queryFn` for a workout key reads through this, so no read lands an older or half-saved
+ * order while a move or superset change is being sent. Re-exported here because `features/hevy/` may import only
+ * this module from `workouts/`.
+ */
+export { readWhenRegroupIdle };
 
 export const WORKOUT_KEYS = {
   active: ["workouts", "active"] as const,
@@ -27,9 +35,10 @@ export function useWorkoutClient(): WorkoutClient {
  */
 export function useActiveWorkout({ enabled = true }: { enabled?: boolean } = {}): UseQueryResult<WorkoutDetail | null> {
   const client = useWorkoutClient();
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: WORKOUT_KEYS.active,
-    queryFn: () => client.getActive(),
+    queryFn: () => readWhenRegroupIdle(queryClient, WORKOUT_KEYS.active, () => client.getActive()),
     // Spec 17.12 AC30: the routines layout reads it only at desktop widths, so a phone sends today's requests.
     enabled,
     staleTime: 0,
@@ -58,9 +67,10 @@ export function useEditWorkoutClient(): WorkoutClient {
  */
 export function useEditableWorkout(id: string, { enabled = true }: { enabled?: boolean } = {}): UseQueryResult<WorkoutDetail> {
   const client = useEditWorkoutClient();
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: WORKOUT_KEYS.detail(id),
-    queryFn: () => client.getById(id),
+    queryFn: () => readWhenRegroupIdle(queryClient, WORKOUT_KEYS.detail(id), () => client.getById(id)),
     // #160: off while the screen deletes the workout, so nothing re-reads it on the way out.
     enabled,
     // Stale at once, so a focus re-reads it (the app default staleTime would skip a focus within 30 s).
@@ -75,9 +85,10 @@ export function useEditableWorkout(id: string, { enabled = true }: { enabled?: b
 
 export function useWorkoutDetail(id: string): UseQueryResult<WorkoutDetail> {
   const client = useWorkoutClient();
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: WORKOUT_KEYS.detail(id),
-    queryFn: () => client.getById(id),
+    queryFn: () => readWhenRegroupIdle(queryClient, WORKOUT_KEYS.detail(id), () => client.getById(id)),
     retry: false,
   });
 }

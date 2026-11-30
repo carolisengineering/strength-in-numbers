@@ -36,7 +36,8 @@ import { SectionDialogs } from "../sections/SectionDialogs";
 import { useSectionActions } from "../sections/useSectionActions";
 import { supersetRows, type SupersetRow } from "../supersetRows";
 import type { SectionSegment } from "../sectionSegments";
-import { useRegroup } from "../useRegroup";
+import { freshSlots, useRegroup } from "../useRegroup";
+import { useKeepMoveFocus, useStructureLock } from "../useStructureLock";
 import { rereadFresh } from "../readGuard";
 import { RetryingLine } from "../RetryingLine";
 import { useTimedGrouping } from "../sections/useTimedGrouping";
@@ -73,7 +74,8 @@ interface Banner {
 }
 const noop = () => {};
 
-type RegroupRequest = { type: "move"; id: string; direction: "up" | "down" } | { type: "toggleLink"; upperId: string };
+/** `lowerId`: the exercise the tapped toggle names below `upperId`; a tap is dropped if the cache no longer has it there. */
+type RegroupRequest = { type: "move"; id: string; direction: "up" | "down" } | { type: "toggleLink"; upperId: string; lowerId: string };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Spec 06.7 AC24: a workout whose finish is waiting can't be edited yet: its route goes to the summary. */
@@ -262,7 +264,7 @@ function EditBody({
     [queryClient],
   );
   const regroup = useRegroup({ refresh: WORKOUT_KEYS.detail(workoutId), client: editClient, onDone: onRegrouped });
-  const structureLock = useRef(false);
+  const structureLock = useStructureLock(regroup.isSaving);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pending, setPending] = useState<{ name: string } | null>(null);
   const [removing, setRemoving] = useState<WorkoutExerciseDetail | null>(null);
@@ -272,9 +274,12 @@ function EditBody({
   const retime = useChangeTime({ where: "edit", client: editClient, cacheKey: WORKOUT_KEYS.detail(workoutId) });
   const [changeTime, setChangeTime] = useState<{ session: number; open: boolean } | null>(null);
   const sectionMutations = useEditSectionMutations(workoutId);
-  const structureBusy = add.isPending || remove.isPending || regroup.busy || pending !== null || sectionMutations.pending;
+  // Spec 10.8 AC8: everything but Move and Superset waits for the screen's own structure writes and for a regroup that is saving.
+  const ownBusy = add.isPending || remove.isPending || pending !== null || sectionMutations.pending;
+  const structureBusy = ownBusy || regroup.saving;
+  const moveFocus = useKeepMoveFocus(workout.exercises);
 
-  // A tap plans from the segment last committed to the screen (as on the live screen).
+  // Which segment a card is in and where it starts; a tap reads its order and groups from the cache (as on the live screen).
   const plannerRef = useRef(new Map<string, { slots: SessionSlot[]; start: number }>());
   useLayoutEffect(() => {
     const next = new Map<string, { slots: SessionSlot[]; start: number }>();
@@ -359,6 +364,9 @@ function EditBody({
     onMoved: revealMoved,
     couple: timedGrouping.couple,
   });
+  // Spec 10.8 AC8: Move and Superset stay live while a regroup saves, but wait for the screen's own structure writes,
+  // for a section action or a grouping Try again (they hold the lock while they group), and for a failed queue's re-read.
+  const moveBusy = ownBusy || sectionActions.busy || timedGrouping.retrying || !regroup.accepting;
 
   /** §5.4's structure rows; the screen's banner is where they show. */
   async function handleFailure(op: StructureOp, error: unknown, retry?: () => void, options: { refetched?: boolean } = {}) {
@@ -425,27 +433,43 @@ function EditBody({
 
   /** Move / link (AC11): one plan at a time; a failed plain move offers Try again with the same absolute position. */
   async function runRegroup(request: RegroupRequest, resend?: SessionPatch) {
-    if (structureLock.current) return;
+    // Spec 10.8: only the screen's own writes turn a tap away; a regroup that is saving queues the next one.
+    if (structureLock.own) return;
     const anchor = request.type === "move" ? request.id : request.upperId;
     const context = plannerRef.current.get(anchor);
     if (!context) return;
-    const op: SessionOp =
-      request.type === "move" ? request : { type: "toggleLink", index: context.slots.findIndex((s) => s.id === request.upperId) };
-    structureLock.current = true;
+    // The segment as the cache has it now: a tap handled before the last redraw reached the screen plans from that redraw.
+    const slots = freshSlots(queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.detail(workoutId)), context.slots);
+    const joint = request.type === "toggleLink" ? slots.findIndex((s) => s.id === request.upperId) : -1;
+    // A toggle tapped before an earlier move reached the screen: the pair on the button is no longer a joint, so link nothing.
+    if (request.type === "toggleLink" && slots[joint + 1]?.id !== request.lowerId) return;
+    const op: SessionOp = request.type === "move" ? request : { type: "toggleLink", index: joint };
     setBanner(null);
-    try {
-      const outcome = resend ? await regroup.resend(resend, op) : await regroup.run(context.slots, op, { positionOffset: context.start });
-      if (outcome.status === "refused") {
-        setBanner({ text: outcome.message, tone: "warning" });
-      } else if (outcome.status === "failed") {
-        const { retry } = outcome;
-        if (retry !== null) await handleFailure("move-exercise", outcome.error, () => void runRegroup(request, retry), { refetched: true });
-        else await handleFailure("regroup", outcome.error, undefined, { refetched: true });
-      }
-    } finally {
-      structureLock.current = false;
+    if (request.type === "move") moveFocus.remember();
+    const outcome = resend ? await regroup.resend(resend, op) : await regroup.run(slots, op, { positionOffset: context.start });
+    if (outcome.status !== "done" && outcome.status !== "failed") moveFocus.forget();
+    if (outcome.status === "refused") {
+      setBanner({ text: outcome.message, tone: "warning" });
+    } else if (outcome.status === "offline") {
+      setBanner({ text: EDIT_COPY.offline, tone: "error", ...(resend ? { retry: () => void runRegroup(request, resend) } : {}) });
+    } else if (outcome.status === "failed") {
+      const { retry } = outcome;
+      if (retry !== null) await handleFailure("move-exercise", outcome.error, () => void runRegroup(request, retry), { refetched: true });
+      else await handleFailure("regroup", outcome.error, undefined, { refetched: true });
     }
   }
+
+  // Spec 10.8 AC11: a change this screen's earlier instance queued failed after the lifter left; say so here.
+  const orphanedRegroup = regroup.orphan;
+  useEffect(() => {
+    if (!orphanedRegroup) return;
+    const failure = regroup.claimOrphan();
+    if (!failure) return;
+    const { op, retry, error } = failure;
+    if (retry !== null && op.type === "move") void handleFailure("move-exercise", error, () => void runRegroup(op, retry), { refetched: true });
+    else void handleFailure("regroup", error, undefined, { refetched: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- handleFailure / runRegroup are this render's; run only when a failure is parked
+  }, [orphanedRegroup]);
 
   async function removeExercise(exercise: WorkoutExerciseDetail) {
     if (structureLock.current) return;
@@ -478,6 +502,7 @@ function EditBody({
             isFirst={k === 0}
             isLast={k === segment.rows.length - 1}
             structureBusy={structureBusy}
+            moveBusy={moveBusy}
             onMove={(direction) => void runRegroup({ type: "move", id: exercise.id, direction })}
             moveReasons={moveReasonsAt(segment, k, workout.exercises.length)}
             onRemove={() => (exercise.sets.length === 0 ? void removeExercise(exercise) : setRemoving(exercise))}
@@ -500,8 +525,8 @@ function EditBody({
               below={below.exerciseNameSnapshot}
               linked={linkedBelow}
               refusal={refusal.ok ? null : refusal.reason}
-              disabled={structureBusy}
-              onToggle={() => void runRegroup({ type: "toggleLink", upperId: exercise.id })}
+              disabled={moveBusy}
+              onToggle={() => void runRegroup({ type: "toggleLink", upperId: exercise.id, lowerId: below.id })}
             />
           </div>
         ) : null}
@@ -554,7 +579,7 @@ function EditBody({
         ) : null}
         <RetryingLine retrying={timedGrouping.retrying} />
 
-        <div className={styles.cards} aria-busy={regroup.busy || undefined}>
+        <div className={styles.cards} aria-busy={regroup.saving || undefined}>
           {workout.exercises.length === 0 && pending === null ? <p className={styles.hint}>{EDIT_COPY.firstExercise}</p> : null}
           {segments.map((segment) => {
             const body = segment.rows.map((row, k) => renderRow(row, k, segment));

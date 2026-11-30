@@ -351,7 +351,8 @@ describe("AC19 — reorder", () => {
     expect(within(card("C")).getByRole("button", { name: "Move down" })).toBeDisabled();
   });
 
-  it("every move control is disabled while a structure write is pending", async () => {
+  // Amended by Spec 10.8 (AC8): a move that is saving no longer disables Move (a second tap queues); Add and Remove still wait.
+  it("while a move is saving, Move stays enabled and Add exercise and Remove are disabled", async () => {
     const { user } = await setup({ exercises: three });
     const gate = deferred<void>();
     server.use(
@@ -364,12 +365,15 @@ describe("AC19 — reorder", () => {
 
     await user.click(within(card("B")).getByRole("button", { name: "Move down" }));
 
-    expect(within(card("B")).getByRole("button", { name: "Move up" })).toBeDisabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add exercise" })).toBeDisabled());
+    expect(within(card("B")).getByRole("button", { name: "Move up" })).toBeEnabled();
+    expect(within(card("B")).getByRole("button", { name: "Remove exercise" })).toBeDisabled();
     await openOptions(user, "C"); // only the current card mounts controls (Spec 17.1 AC9)
-    expect(within(card("C")).getByRole("button", { name: "Move up" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Add exercise" })).toBeDisabled();
+    expect(within(card("C")).getByRole("button", { name: "Move up" })).toBeEnabled();
+    expect(within(card("C")).getByRole("button", { name: "Remove exercise" })).toBeDisabled();
     gate.resolve();
     await screen.findByRole("alert");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add exercise" })).toBeEnabled());
   });
 
   it("422 (stale position) refetches without an error banner", async () => {

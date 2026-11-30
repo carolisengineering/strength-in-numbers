@@ -30,7 +30,7 @@ import { WORKOUT_KEYS, useWorkoutClient } from "./queries";
 import { guardReads, rereadIfStale, type ReadGuard, rereadUntilLanded } from "./readGuard";
 import { reportUnexpected } from "./reportUnexpected";
 import { markDeletedHere } from "./summaryEntry";
-import type { FinishOutcome, WorkoutClient, WorkoutExercisePatch } from "./workoutClient";
+import type { FinishOutcome } from "./workoutClient";
 
 /**
  * Cache writes live in the hook-level `onSuccess`, never in a `mutate(vars, { onSuccess })` call:
@@ -195,19 +195,6 @@ export function useAddExercise(): UseMutationResult<
       // section's join (10.7 AC22) sees it.
       return rereadUntilLanded(queryClient, WORKOUT_KEYS.active);
     },
-  });
-}
-
-/**
- * One `PATCH /v1/workout-exercises/{id}` (Spec 10.1 AC12). Side-effect free: `useRegroup` sequences, refetches and tracks.
- * Spec 18.0: the edit screen passes its plain REST client; live callers pass nothing.
- */
-export function useUpdateWorkoutExercise(override?: WorkoutClient): UseMutationResult<WorkoutExercise, Error, { id: string; body: WorkoutExercisePatch }> {
-  const live = useWorkoutClient();
-  const client = override ?? live;
-  return useMutation({
-    networkMode: "always",
-    mutationFn: ({ id, body }) => client.updateWorkoutExercise(id, body),
   });
 }
 

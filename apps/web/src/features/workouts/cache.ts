@@ -1,4 +1,4 @@
-import type { SetEntry, WorkoutDetail, WorkoutExercise, WorkoutSection } from "@sin/core";
+import type { SessionPatch, SetEntry, WorkoutDetail, WorkoutExercise, WorkoutSection } from "@sin/core";
 
 const bySetNumber = (a: SetEntry, b: SetEntry): number => a.setNumber - b.setNumber;
 
@@ -58,4 +58,57 @@ export function withExerciseNotes(detail: WorkoutDetail, exercise: Pick<WorkoutE
     ...detail,
     exercises: detail.exercises.map((e) => (e.id === exercise.id ? { ...e, notes: exercise.notes, updatedAt: exercise.updatedAt } : e)),
   };
+}
+
+/**
+ * Spec 10.8 AC2: a regroup plan's patches applied to the cached workout, in order, as the server will apply them.
+ * `{ supersetGroup }` sets that exercise's group. `{ position }` moves that exercise to that absolute index of the
+ * position-ordered list, and every position is renumbered 0…n−1 (the server's reorder, Spec 05.0 D41). The numbers
+ * are the planner's: nothing here works out a group. An unknown id is skipped; an exercise that doesn't change keeps
+ * its object. Pure.
+ */
+export function withRegroupApplied(detail: WorkoutDetail, patches: readonly SessionPatch[]): WorkoutDetail {
+  if (patches.length === 0) return detail;
+  let list = [...detail.exercises].sort((a, b) => a.position - b.position);
+  for (const patch of patches) {
+    const from = list.findIndex((e) => e.id === patch.id);
+    if (from < 0) continue;
+    if ("position" in patch) {
+      const [moved] = list.splice(from, 1);
+      list.splice(Math.max(0, Math.min(patch.position, list.length)), 0, moved!);
+    } else if (list[from]!.supersetGroup !== patch.supersetGroup) {
+      list = list.map((e, i) => (i === from ? { ...e, supersetGroup: patch.supersetGroup } : e));
+    }
+  }
+  return { ...detail, exercises: list.map((e, position) => (e.position === position ? e : { ...e, position })) };
+}
+
+/** Where each exercise sits and which group it carries: what a regroup changes, and nothing else. */
+export interface LayoutRow {
+  readonly id: string;
+  readonly position: number;
+  readonly supersetGroup: number | null;
+}
+
+export function layoutOf(detail: WorkoutDetail): LayoutRow[] {
+  return detail.exercises.map((e) => ({ id: e.id, position: e.position, supersetGroup: e.supersetGroup }));
+}
+
+/**
+ * Spec 10.8 AC4: put the cached workout's order and groups back to `layout` (the list as it was before a change
+ * that then failed), keeping everything else: a set logged meanwhile stays. An exercise the layout doesn't name
+ * goes after the named ones, in its current order. Positions are renumbered 0…n−1. Pure.
+ */
+export function withLayout(detail: WorkoutDetail, layout: readonly LayoutRow[]): WorkoutDetail {
+  const rows = new Map(layout.map((row) => [row.id, row]));
+  const place = (e: WorkoutExercise): number => rows.get(e.id)?.position ?? layout.length + e.position;
+  const ordered = [...detail.exercises].sort((a, b) => place(a) - place(b));
+  let changed = false;
+  const exercises = ordered.map((e, position) => {
+    const supersetGroup = rows.has(e.id) ? rows.get(e.id)!.supersetGroup : e.supersetGroup;
+    if (e.position === position && e.supersetGroup === supersetGroup && detail.exercises[position] === e) return e;
+    changed = true;
+    return e.position === position && e.supersetGroup === supersetGroup ? e : { ...e, position, supersetGroup };
+  });
+  return changed ? { ...detail, exercises } : detail;
 }

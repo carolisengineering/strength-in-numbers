@@ -791,9 +791,9 @@ path runs only when a refetch confirms the workout is no longer the active one.
 
 **Moving an exercise or changing a superset mid-workout feels slow.**
 
-**Status: Open.** Reported by the owner on 2026-10-27. A separate issue from BL-35.
+**Status: Fixed (Spec 10.8, 2026-11-30).** Reported by the owner on 2026-10-27. A separate issue from BL-35. A move or superset tap now redraws the list at once from its plan and sends its PATCHes in the background, still one at a time; taps queue, reads of the workout wait until the queue drains, and a failure puts the list back and re-reads it. The measurement step below was skipped (owner, 2026-11-29): the fix doesn't depend on the numbers. A batched regroup endpoint (one round trip) was considered and left for later; revisit if background sending causes trouble.
 
-**Why it is slow:** session regroups are pessimistic and online-only by design (Spec 10.1).
+**Why it was slow:** session regroups are pessimistic and online-only by design (Spec 10.1).
 `planSessionChange` produces an ordered list of `PATCH /v1/workout-exercises/{id}` calls,
 `useRegroup` sends them **one at a time** (group patches first, position last), and the screen
 changes only after the server answers and `/active` is re-read. A move or link that touches

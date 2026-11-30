@@ -1,0 +1,298 @@
+import { QueryClient } from "@tanstack/react-query";
+import { describe, expect, it, vi } from "vitest";
+import type { SessionOp, SessionPatch } from "@sin/core";
+
+import { deferred } from "../../test/workoutHarness";
+import { awaitRegroupIdle, hasRegroupQueue, readWhenRegroupIdle, regroupQueueFor, type ChangeResult, type QueueHooks } from "./regroupQueue";
+
+const KEY = ["workouts", "active"] as const;
+const move = (id: string): SessionOp => ({ type: "move", id, direction: "down" });
+const link: SessionOp = { type: "toggleLink", index: 0 };
+const at = (id: string, position: number): SessionPatch => ({ id, position });
+const group = (id: string, supersetGroup: number | null): SessionPatch => ({ id, supersetGroup });
+
+/** Lets every already-resolved promise run its continuations. */
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 10; i += 1) await Promise.resolve();
+};
+
+/** A `send` whose every call waits for the test, and an `onStop` that records and waits too. */
+function hooks() {
+  const sends: { patch: SessionPatch; gate: ReturnType<typeof deferred<unknown>> }[] = [];
+  const stops: { saved: readonly SessionOp[]; failed: boolean; failedChange: unknown; gate: ReturnType<typeof deferred<void>> }[] = [];
+  const value: QueueHooks = {
+    send: (patch) => {
+      const gate = deferred<unknown>();
+      sends.push({ patch, gate });
+      return gate.promise;
+    },
+    onStop: (stop) => {
+      const gate = deferred<void>();
+      stops.push({ ...stop, gate });
+      return gate.promise;
+    },
+  };
+  return { value, sends, stops };
+}
+
+/** Records how a promise settled without awaiting it. */
+function watch<T>(promise: Promise<T>): { value: T | "pending" } {
+  const seen: { value: T | "pending" } = { value: "pending" };
+  void promise.then((v) => {
+    seen.value = v;
+  });
+  return seen;
+}
+
+describe("10.8 AC3 — changes send in order, one PATCH at a time", () => {
+  it("each send starts only after the one before it answered; one stop; every change resolves saved after the stop", async () => {
+    const queue = regroupQueueFor(new QueryClient(), KEY);
+    const h = hooks();
+    const heard = vi.fn();
+    queue.subscribe(heard);
+    expect(queue.isSaving()).toBe(false);
+
+    const first = watch(queue.enqueue({ patches: [at("a", 1)], op: move("a") }, h.value));
+    expect(queue.isSaving()).toBe(true);
+    expect(heard).toHaveBeenCalledTimes(1);
+    const second = watch(queue.enqueue({ patches: [group("b", 1), group("c", 1)], op: link }, h.value));
+    const third = watch(queue.enqueue({ patches: [at("a", 2)], op: move("a") }, h.value));
+
+    await settle();
+    expect(h.sends.map((s) => s.patch)).toEqual([at("a", 1)]);
+    h.sends[0]!.gate.resolve({});
+    await settle();
+    expect(h.sends.map((s) => s.patch)).toEqual([at("a", 1), group("b", 1)]);
+    h.sends[1]!.gate.resolve({});
+    await settle();
+    expect(h.sends).toHaveLength(3);
+    h.sends[2]!.gate.resolve({});
+    await settle();
+    expect(h.sends.map((s) => s.patch)).toEqual([at("a", 1), group("b", 1), group("c", 1), at("a", 2)]);
+    expect(h.stops).toHaveLength(0);
+    h.sends[3]!.gate.resolve({});
+    await settle();
+
+    expect(h.stops).toHaveLength(1);
+    expect(h.stops[0]).toMatchObject({ saved: [move("a"), link, move("a")], failed: false, failedChange: null });
+    expect([first.value, second.value, third.value]).toEqual(["pending", "pending", "pending"]);
+    expect(queue.isSaving()).toBe(true);
+
+    h.stops[0]!.gate.resolve();
+    await settle();
+    const saved: ChangeResult = { status: "saved" };
+    expect([first.value, second.value, third.value]).toEqual([saved, saved, saved]);
+    expect(queue.isSaving()).toBe(false);
+    expect(heard).toHaveBeenCalledTimes(2);
+    expect(h.stops).toHaveLength(1);
+  });
+
+  it("one queue per client and key", () => {
+    const client = new QueryClient();
+    expect(regroupQueueFor(client, KEY)).toBe(regroupQueueFor(client, ["workouts", "active"]));
+    expect(regroupQueueFor(client, ["workouts", "detail", "w"])).not.toBe(regroupQueueFor(client, KEY));
+    expect(regroupQueueFor(new QueryClient(), KEY)).not.toBe(regroupQueueFor(client, KEY));
+  });
+
+  it("a change queued while the stop step runs is sent at once, and stops on its own", async () => {
+    const queue = regroupQueueFor(new QueryClient(), KEY);
+    const h = hooks();
+    const first = watch(queue.enqueue({ patches: [at("a", 1)], op: move("a") }, h.value));
+    await settle();
+    h.sends[0]!.gate.resolve({});
+    await settle();
+    expect(h.stops).toHaveLength(1);
+
+    const second = watch(queue.enqueue({ patches: [at("a", 2)], op: move("a") }, h.value));
+    await settle();
+    expect(h.sends).toHaveLength(2);
+    h.sends[1]!.gate.resolve({});
+    await settle();
+    expect(h.stops).toHaveLength(1); // the second stop waits for the first
+    h.stops[0]!.gate.resolve();
+    await settle();
+    expect(first.value).toEqual({ status: "saved" });
+    expect(second.value).toBe("pending");
+    expect(queue.isSaving()).toBe(true);
+    h.stops[1]!.gate.resolve();
+    await settle();
+    expect(second.value).toEqual({ status: "saved" });
+    expect(queue.isSaving()).toBe(false);
+  });
+});
+
+describe("10.8 AC4 — the first failure drops the rest", () => {
+  it("the third change is never sent; the stop names what saved; results are saved, failed, dropped", async () => {
+    const queue = regroupQueueFor(new QueryClient(), KEY);
+    const h = hooks();
+    const first = watch(queue.enqueue({ patches: [at("a", 1)], op: move("a") }, h.value));
+    const second = watch(queue.enqueue({ patches: [at("a", 2)], op: move("a") }, h.value));
+    const third = watch(queue.enqueue({ patches: [at("a", 3)], op: move("a") }, h.value));
+    await settle();
+    h.sends[0]!.gate.resolve({});
+    await settle();
+    const error = new Error("500");
+    h.sends[1]!.gate.reject(error);
+    await settle();
+
+    expect(h.sends).toHaveLength(2);
+    expect(h.stops).toHaveLength(1);
+    expect(h.stops[0]).toMatchObject({ saved: [move("a")], failed: true, failedChange: { patches: [at("a", 2)], op: move("a") } });
+    expect(queue.accepts()).toBe(false);
+    h.stops[0]!.gate.resolve();
+    await settle();
+    expect(first.value).toEqual({ status: "saved" });
+    expect(second.value).toEqual({ status: "failed", error, retry: null }); // the third was queued behind it
+    expect(third.value).toEqual({ status: "dropped" });
+    expect(queue.isSaving()).toBe(false);
+    expect(queue.accepts()).toBe(true);
+    expect(h.sends).toHaveLength(2);
+  });
+
+  it("a stop step that throws still settles every change", async () => {
+    const queue = regroupQueueFor(new QueryClient(), KEY);
+    const result = queue.enqueue(
+      { patches: [at("a", 1)], op: move("a") },
+      { send: () => Promise.resolve({}), onStop: () => Promise.reject(new Error("the re-read broke")) },
+    );
+    await expect(result).resolves.toEqual({ status: "saved" });
+    expect(queue.isSaving()).toBe(false);
+  });
+});
+
+describe("10.8 AC13 — Try again for a lone position move, even after a saved change", () => {
+  it("a lone { position } change that fails with nothing behind it carries its patch", async () => {
+    const queue = regroupQueueFor(new QueryClient(), KEY);
+    const h = hooks();
+    const first = watch(queue.enqueue({ patches: [group("a", 1), group("b", 1)], op: link }, h.value));
+    const second = watch(queue.enqueue({ patches: [at("c", 0)], op: move("c") }, h.value));
+    await settle();
+    h.sends[0]!.gate.resolve({});
+    await settle();
+    h.sends[1]!.gate.resolve({});
+    await settle();
+    const error = new Error("500");
+    h.sends[2]!.gate.reject(error);
+    await settle();
+    h.stops[0]!.gate.resolve();
+    await settle();
+    expect(first.value).toEqual({ status: "saved" });
+    expect(second.value).toEqual({ status: "failed", error, retry: at("c", 0) });
+  });
+
+  it("the same failure of a group patch carries nothing to re-send", async () => {
+    const queue = regroupQueueFor(new QueryClient(), KEY);
+    const h = hooks();
+    const only = watch(queue.enqueue({ patches: [group("a", null)], op: link }, h.value));
+    await settle();
+    const error = new Error("500");
+    h.sends[0]!.gate.reject(error);
+    await settle();
+    h.stops[0]!.gate.resolve();
+    await settle();
+    expect(only.value).toEqual({ status: "failed", error, retry: null });
+  });
+});
+
+describe("10.8 AC7 — reads wait for the queue", () => {
+  it("resolves at once with no queue, and with a queue that has nothing to send", async () => {
+    const client = new QueryClient();
+    const none = watch(awaitRegroupIdle(client, KEY).then(() => "idle"));
+    regroupQueueFor(client, ["workouts", "detail", "w"]);
+    const empty = watch(awaitRegroupIdle(client, ["workouts", "detail", "w"]).then(() => "idle"));
+    await settle();
+    expect([none.value, empty.value]).toEqual(["idle", "idle"]);
+  });
+
+  it("stays pending while PATCHes are unsent, and resolves once the last one answered, so the stop step can read", async () => {
+    const client = new QueryClient();
+    const queue = regroupQueueFor(client, KEY);
+    const h = hooks();
+    void queue.enqueue({ patches: [at("a", 1), at("a", 2)], op: move("a") }, h.value);
+    const idle = watch(awaitRegroupIdle(client, KEY).then(() => "idle"));
+    await settle();
+    h.sends[0]!.gate.resolve({});
+    await settle();
+    expect(idle.value).toBe("pending");
+    h.sends[1]!.gate.resolve({});
+    await settle();
+    expect(idle.value).toBe("idle");
+    expect(queue.isSaving()).toBe(true); // the stop step has not answered yet
+    h.stops[0]!.gate.resolve();
+  });
+
+  it("a failure releases it too (the workout finished elsewhere: nothing waits forever)", async () => {
+    const client = new QueryClient();
+    const queue = regroupQueueFor(client, KEY);
+    const h = hooks();
+    void queue.enqueue({ patches: [at("a", 1)], op: move("a") }, h.value);
+    void queue.enqueue({ patches: [at("a", 2)], op: move("a") }, h.value);
+    const idle = watch(awaitRegroupIdle(client, KEY).then(() => "idle"));
+    await settle();
+    h.sends[0]!.gate.reject(new Error("409"));
+    await settle();
+    expect(idle.value).toBe("idle");
+    h.stops[0]!.gate.resolve();
+  });
+
+  it("a read answered while a change was sent is thrown away and read again after the drain", async () => {
+    const client = new QueryClient();
+    const queue = regroupQueueFor(client, KEY);
+    const h = hooks();
+    const answers = [deferred<string>(), deferred<string>()];
+    const read = vi.fn(() => answers[read.mock.calls.length - 1]!.promise);
+    const result = watch(readWhenRegroupIdle(client, KEY, read));
+    await settle();
+    expect(read).toHaveBeenCalledTimes(1); // nothing was saving: the read went out
+
+    void queue.enqueue({ patches: [at("a", 1)], op: move("a") }, h.value);
+    answers[0]!.resolve("the order before the move");
+    await settle();
+    expect(result.value).toBe("pending");
+    expect(read).toHaveBeenCalledTimes(1); // waits for the PATCH
+
+    h.sends[0]!.gate.resolve({});
+    await settle();
+    expect(read).toHaveBeenCalledTimes(2);
+    answers[1]!.resolve("the order after the move");
+    await settle();
+    expect(result.value).toBe("the order after the move");
+    h.stops[0]!.gate.resolve();
+  });
+
+  it("a read with nothing saving calls the client in the same tick", () => {
+    const read = vi.fn(() => Promise.resolve("x"));
+    void readWhenRegroupIdle(new QueryClient(), KEY, read);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("a read that went out before the workout had a queue is still read again", async () => {
+    const client = new QueryClient();
+    const answers = [deferred<string>(), deferred<string>()];
+    const read = vi.fn(() => answers[read.mock.calls.length - 1]!.promise);
+    const result = watch(readWhenRegroupIdle(client, KEY, read));
+    const h = hooks();
+    void regroupQueueFor(client, KEY).enqueue({ patches: [at("a", 1)], op: move("a") }, h.value);
+    await settle();
+    h.sends[0]!.gate.resolve({});
+    await settle();
+    answers[0]!.resolve("the order before the move");
+    await settle();
+    expect(read).toHaveBeenCalledTimes(2);
+    answers[1]!.resolve("the order after the move");
+    await settle();
+    expect(result.value).toBe("the order after the move");
+    h.stops[0]!.gate.resolve();
+  });
+});
+
+describe("10.8 AC7 — reading a workout does not leave a queue behind (code review)", () => {
+  it("a read of a key nobody regroups creates no queue", async () => {
+    const client = new QueryClient();
+    const key = ["workouts", "detail", "seen-once"];
+    await readWhenRegroupIdle(client, key, () => Promise.resolve("x"));
+    expect(hasRegroupQueue(client, key)).toBe(false);
+    regroupQueueFor(client, key);
+    expect(hasRegroupQueue(client, key)).toBe(true);
+  });
+});
