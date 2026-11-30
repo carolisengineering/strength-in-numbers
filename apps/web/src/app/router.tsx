@@ -17,7 +17,7 @@ import { ImportEditRoute } from "../features/routines/import/ImportEdit";
 import { ImportNames } from "../features/routines/import/ImportNames";
 import { ImportPaste } from "../features/routines/import/ImportPaste";
 import { ImportLayout } from "../features/routines/import/ImportSession";
-import { RoutineEditorRoute } from "../features/routines/RoutineEditor";
+import { RoutineDuplicateRoute, RoutineEditorRoute } from "../features/routines/RoutineEditor";
 import { RoutinePreviewRoute } from "../features/routines/RoutinePreview";
 import { RoutinesPanes, WorkoutsIndex } from "../features/routines/RoutinesPanes";
 import { EditWorkoutScreen } from "../features/workouts/edit/EditWorkoutScreen";
@@ -51,6 +51,7 @@ import { RootErrorBoundary } from "./RootErrorBoundary";
  *   /app/workouts/routines/import/edit                                > ImportLayout > the editor (Spec 10.4 Phase C)
  *   /app/workouts/routines/:id                                        > RoutinesPanes > RoutinePreview (Spec 10.0, 17.12)
  *   /app/workouts/routines/:id/edit                                   > RoutinesPanes > RoutineEditor, edit (Spec 10.0, 17.12)
+ *   /app/workouts/routines/:id/duplicate                              > RoutineDuplicateRoute: RoutineEditor, a new routine pre-filled from :id (Spec 10.10)
  *   /app/history/:id                                                  > HistoryPanes > FinishedWorkoutScreen section="history" (Spec 08.0, 17.12)
  *   /app/history/:id/edit                                             > HistoryPanes > EditWorkoutScreen section="history" (Spec 18.0, 17.12)
  *   /app/history                                                      > HistoryPanes > HistoryIndex: HistoryScreen, or at 64rem the newest summary (Spec 08.0, 17.12)
@@ -118,6 +119,8 @@ export const routes: RouteObject[] = [
               { path: "workouts/routines/new", element: <RoutineEditorRoute mode="create" /> },
               // Spec 10.9: the editor pre-filled from a finished workout; a single column, like `routines/new`.
               { path: "workouts/routines/from-workout/:workoutId", element: <FromWorkoutRoute /> },
+              // Spec 10.10: a new routine pre-filled from this one; a single column, like `routines/new` (17.12 AC25).
+              { path: "workouts/routines/:id/duplicate", element: <RoutineDuplicateRoute /> },
               // Spec 10.4 AC20: static segments outrank `workouts/routines/:id` (and `:id/edit`).
               {
                 path: "workouts/routines/import",

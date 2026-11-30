@@ -30,7 +30,7 @@ import {
 } from "./messages";
 import { OneOffTag } from "./OneOffTag";
 import { isOneOff, oneOffNote } from "./oneOff";
-import { EDITOR_FROM_BACK, routineEditPath, WORKOUTS_PATH } from "./paths";
+import { EDITOR_FROM_BACK, routineDuplicatePath, routineEditPath, WORKOUTS_PATH } from "./paths";
 import { ROUTINE_KEYS, useRoutine } from "./queries";
 import { reportRoutineUnexpected } from "./reportRoutine";
 import { runPosition } from "./routineDraft";
@@ -290,6 +290,9 @@ function PreviewBody({
         )}
         <Link ref={editLink} className={styles.secondary} to={routineEditPath(routine.id)} state={EDITOR_FROM_BACK}>
           Edit
+        </Link>
+        <Link className={styles.secondary} to={routineDuplicatePath(routine.id)} state={EDITOR_FROM_BACK}>
+          Duplicate
         </Link>
         {markedOneOff ? (
           <Button variant="secondary" busy={keep.isPending} disabled={remove.isPending} onClick={() => void onKeep()}>
