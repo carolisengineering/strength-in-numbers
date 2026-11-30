@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { clearUserData, isUserDataKey } from "../storage/clearUserData";
 import { memoryStorageAdapter, type StorageAdapter } from "../storage/storage";
-import { KEEP_AWAKE_KEY, readKeepAwake, setKeepAwake } from "./keepAwake";
+import { KEEP_AWAKE_KEY, readKeepAwake, resetKeepAwakeForTests, setKeepAwake } from "./keepAwake";
 
 const throwing: StorageAdapter = {
   get: () => {
@@ -46,5 +46,56 @@ describe("#108 — the keep-awake preference", () => {
     const storage = memoryStorageAdapter({ [KEEP_AWAKE_KEY]: "off" });
     clearUserData(storage);
     expect(storage.get(KEEP_AWAKE_KEY)).toBe("off");
+  });
+});
+
+describe("#108 — a choice the device's storage refuses holds for this page view", () => {
+  const refuse = (method: "setItem" | "removeItem") =>
+    vi.spyOn(Storage.prototype, method).mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    resetKeepAwakeForTests();
+    window.localStorage.clear();
+  });
+
+  it("off holds when the write is refused, so the workout screen reads it", () => {
+    refuse("setItem");
+    setKeepAwake(false);
+    expect(window.localStorage.getItem(KEEP_AWAKE_KEY)).toBeNull();
+    expect(readKeepAwake()).toBe(false);
+  });
+
+  it("a later successful write clears the hold", () => {
+    refuse("setItem");
+    setKeepAwake(false);
+    vi.restoreAllMocks();
+    setKeepAwake(false);
+    expect(window.localStorage.getItem(KEEP_AWAKE_KEY)).toBe("off");
+    setKeepAwake(true);
+    expect(window.localStorage.getItem(KEEP_AWAKE_KEY)).toBeNull();
+    expect(readKeepAwake()).toBe(true);
+  });
+
+  it("turning it back on holds too when the removal is refused", () => {
+    refuse("setItem");
+    refuse("removeItem");
+    setKeepAwake(false);
+    setKeepAwake(true);
+    expect(readKeepAwake()).toBe(true);
+  });
+
+  it("the test reset forgets a held choice", () => {
+    refuse("setItem");
+    setKeepAwake(false);
+    resetKeepAwakeForTests();
+    expect(readKeepAwake()).toBe(true);
+  });
+
+  it("a passed adapter that refuses holds nothing", () => {
+    setKeepAwake(false, throwing);
+    expect(readKeepAwake()).toBe(true);
   });
 });
