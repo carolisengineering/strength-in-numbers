@@ -35,11 +35,12 @@ import {
   SECTIONS_CAP_MESSAGE,
 } from "./messages";
 import { cameFromBack, routinePath, WORKOUTS_PATH } from "./paths";
-import { ROUTINE_KEYS, useRoutine, useRoutines } from "./queries";
+import { ROUTINE_KEYS, useRoutine, useRoutines, type RoutineLookup } from "./queries";
 import { reportRoutineUnexpected } from "./reportRoutine";
 import { GROUP_CAP_LINE } from "../sectionTimer/timerCopy";
 import { actions, canLink, groupCapShown, initialDraft, isLinked, plannedRowsOf, reduce, runPosition, draftFromRoutine, type Draft } from "./routineDraft";
 import { classifyRoutineError, serverIssuesFor } from "./routineErrors";
+import { copyName } from "./copyName";
 import { BackToWorkouts, RoutineGone } from "./RoutinePreview";
 import { fieldMessagesFor, itemMessage, rowMessagesFor, sectionError, sectionMessagesFor } from "./sheetIssues";
 import styles from "./RoutineEditor.module.css";
@@ -63,29 +64,71 @@ export function RoutineEditorRoute({ mode }: { mode: "create" | "edit" }) {
 
 function EditLoader({ id }: { id: string }) {
   const lookup = useRoutine(id);
+  return (
+    <RoutineLoader lookup={lookup} title="Edit routine">
+      {/* The draft is built once, from this first loaded routine (AC25): later cache updates never reset it. */}
+      {(routine) => <RoutineEditor routine={routine} />}
+    </RoutineLoader>
+  );
+}
+
+/** Spec 10.10: `/app/workouts/routines/:id/duplicate` — a new routine pre-filled from routine `:id`. */
+export function RoutineDuplicateRoute() {
+  const { id = "" } = useParams();
+  return <DuplicateLoader key={id} id={id} />;
+}
+
+/**
+ * Spec 10.10 AC2, AC3, AC5: the original's draft under a free "(copy)" name, built once when the routine and the
+ * routines list have answered, then kept: the copy no longer depends on the original, so a later refetch, or the
+ * original deleted elsewhere, never rebuilds it or takes the editor away. The rename leaves it dirty, so the leave
+ * guard is armed. Never a one-off (AC6).
+ */
+function DuplicateLoader({ id }: { id: string }) {
+  const lookup = useRoutine(id);
+  const routines = useRoutines();
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const original = lookup.status === "found" ? lookup.routine : null;
+  // A list that failed to load does not block: no name is checked then, and the server's 409 guards Save.
+  const ready = draft === null && original !== null && !routines.isPending;
+  useEffect(() => {
+    if (ready && original !== null) setDraft(reduce(draftFromRoutine(original), actions.rename(copyName(original.name, routines.data ?? []))));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when everything it reads has arrived
+  }, [ready]);
+  if (draft !== null) return <RoutineEditor key="duplicate" routine={null} initial={{ draft }} />;
+  return (
+    <RoutineLoader lookup={lookup} title="New routine">
+      {() => <LoadingRoutine title="New routine" />}
+    </RoutineLoader>
+  );
+}
+
+function LoadingRoutine({ title }: { title: string }) {
+  return (
+    <Screen title={title} lead={<BackToWorkouts />}>
+      <p role="status">Loading routine…</p>
+    </Screen>
+  );
+}
+
+/** An editor's routine read: pending, gone and failed states, then `children(routine)` (Spec 10.0 AC25). */
+function RoutineLoader({ lookup, title, children }: { lookup: RoutineLookup; title: string; children: (routine: Routine) => ReactNode }) {
   const error = lookup.status === "error" ? lookup.error : null;
   useEffect(() => {
     if (error) reportRoutineUnexpected("load-routine", error);
   }, [error]);
-  if (lookup.status === "pending") {
-    return (
-      <Screen title="Edit routine" lead={<BackToWorkouts />}>
-        <p role="status">Loading routine…</p>
-      </Screen>
-    );
-  }
+  if (lookup.status === "pending") return <LoadingRoutine title={title} />;
   if (lookup.status === "not-found") return <RoutineGone />;
   if (lookup.status === "error") {
     return (
-      <Screen title="Edit routine" lead={<BackToWorkouts />}>
+      <Screen title={title} lead={<BackToWorkouts />}>
         <InlineNotice tone="error" requestId={classifyRoutineError(lookup.error).requestId} actionLabel="Retry" onAction={lookup.retry}>
           {LOAD_ONE_FAILED}
         </InlineNotice>
       </Screen>
     );
   }
-  // The draft is built once, from this first loaded routine (AC25): later cache updates never reset it.
-  return <RoutineEditor routine={lookup.routine} />;
+  return children(lookup.routine);
 }
 
 /** Where to show each issue (AC31). */

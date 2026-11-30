@@ -13,6 +13,9 @@ export const cameFromBack = (state: unknown): boolean =>
 
 export const routineEditPath = (id: string): string => `${routinePath(id)}/edit`;
 
+/** Spec 10.10: a new routine pre-filled from this one. The id is in the path, so a reload rebuilds the copy. */
+export const routineDuplicatePath = (id: string): string => `${routinePath(id)}/duplicate`;
+
 /** Spec 10.9: the editor pre-filled from a finished workout. The id is in the path, so a reload rebuilds the draft. */
 export const routineFromWorkoutPath = (workoutId: string): string => `/app/workouts/routines/from-workout/${encodeURIComponent(workoutId)}`;
 

@@ -2,7 +2,7 @@ import type { WorkoutRoutinePlan } from "@sin/core";
 import { describe, expect, it } from "vitest";
 
 import { draftFromWorkout } from "./draftFromWorkout";
-import { freeRoutineName } from "./freeName";
+import { freeRoutineName } from "../freeName";
 
 /** A draft row or section without its client-only key. */
 const keyless = <T extends { key: string }>(row: T): Omit<T, "key"> => {

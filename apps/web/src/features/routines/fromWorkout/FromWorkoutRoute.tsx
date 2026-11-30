@@ -18,7 +18,7 @@ import { RoutineEditor } from "../RoutineEditor";
 import { BackToWorkouts } from "../RoutinePreview";
 import type { Draft } from "../routineDraft";
 import { draftFromWorkout } from "./draftFromWorkout";
-import { freeRoutineName } from "./freeName";
+import { freeRoutineName } from "../freeName";
 import { FromWorkoutNotices } from "./FromWorkoutNotices";
 import { fallbackRoutineName, FROM_WORKOUT_LOADING, TRY_AGAIN, WORKOUT_LOAD_FAILED } from "./messages";
 

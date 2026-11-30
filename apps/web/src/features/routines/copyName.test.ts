@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+
+import { makeRoutine, routineId } from "../../test/workoutFixtures";
+import { copyName } from "./copyName";
+import { firstFreeName } from "./freeName";
+
+const named = (...names: string[]) => names.map((name, i) => makeRoutine({ id: routineId(i + 10), name }));
+
+describe("10.10 AC3 — the copy's name", () => {
+  it('is "{name} (copy)" when nothing else has it', () => {
+    expect(copyName("Push day", [])).toBe("Push day (copy)");
+    expect(copyName("Push day", named("Push day"))).toBe("Push day (copy)");
+  });
+
+  it('takes the first free "(copy N)", compared trimmed and without case', () => {
+    expect(copyName("Push day", named("Push day (copy)"))).toBe("Push day (copy 2)");
+    expect(copyName("Push day", named("push day (COPY)", " Push day (copy 2) "))).toBe("Push day (copy 3)");
+  });
+
+  it("cuts a 78-character name so the suffix fits in 80", () => {
+    const result = copyName("x".repeat(78), []);
+    expect(result).toBe(`${"x".repeat(73)} (copy)`);
+    expect(result.length).toBeLessThanOrEqual(80);
+  });
+
+  it("never splits a multi-code-point emoji at the cut", () => {
+    // The thumbs-up with a skin tone is four code units, at 72–75: a cut at 73 would land inside it.
+    const name = `${"a".repeat(71)}👍🏽${"b".repeat(5)}`;
+    expect(name.length).toBe(80);
+    expect(copyName(name, [])).toBe(`${"a".repeat(71)} (copy)`);
+  });
+
+  it('cuts "(copy 10)" to fit as well', () => {
+    // The names copies 1–9 took: each base cut so its own suffix fits.
+    const taken = named(`${"y".repeat(73)} (copy)`, ...Array.from({ length: 8 }, (_, i) => `${"y".repeat(71)} (copy ${i + 2})`));
+    const result = copyName("y".repeat(78), taken);
+    expect(result).toBe(`${"y".repeat(70)} (copy 10)`);
+  });
+});
+
+describe("10.10 AC3 — firstFreeName, shared with Spec 10.9", () => {
+  it("tries each suffix in turn and keeps the name whole when it fits", () => {
+    const plain = (n: number) => (n === 1 ? "" : ` (${n})`);
+    expect(firstFreeName("Legs", [], plain)).toBe("Legs");
+    expect(firstFreeName("Legs", ["legs", "LEGS (2)"], plain)).toBe("Legs (3)");
+  });
+});
