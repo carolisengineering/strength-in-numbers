@@ -1,0 +1,449 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  routinePlanFromWorkout,
+  type Modality,
+  type ResolvedExercise,
+  type SectionTimer,
+  type SetType,
+  type WeightUnit,
+  type WorkoutDetail,
+  type WorkoutRoutinePlan,
+} from "../src/index.js";
+
+/** Spec 10.9 — the pure mapping from a finished workout to a routine plan. */
+
+let counter = 0;
+const uuid = (): string => `00000000-0000-4000-8000-${String(++counter).padStart(12, "0")}`;
+const AT = "2026-11-28T10:00:00.000Z";
+
+interface SetSpec {
+  type?: SetType;
+  reps?: number | null;
+  weight?: number | null;
+  unit?: WeightUnit | null;
+  durationS?: number | null;
+}
+interface ExerciseSpec {
+  name: string;
+  exerciseId?: string;
+  modality?: Modality;
+  section?: string | null;
+  group?: number | null;
+  notes?: string | null;
+  rest?: number | null;
+  rpe?: number | null;
+  sets?: readonly SetSpec[];
+}
+interface SectionSpec {
+  id: string;
+  name: string;
+  notes?: string | null;
+  timer?: SectionTimer | null;
+  position?: number;
+}
+interface WorkoutSpec {
+  title?: string | null;
+  notes?: string | null;
+  routineNotes?: string | null;
+  sections?: readonly SectionSpec[];
+  exercises: readonly ExerciseSpec[];
+}
+
+function workoutOf(spec: WorkoutSpec): WorkoutDetail {
+  const workoutId = uuid();
+  return {
+    id: workoutId,
+    title: spec.title ?? null,
+    notes: spec.notes ?? null,
+    startedAt: AT,
+    endedAt: AT,
+    localDate: "2026-11-28",
+    tzOffsetMinutes: 0,
+    clientGeneratedId: uuid(),
+    source: "manual",
+    createdAt: AT,
+    updatedAt: AT,
+    routineName: null,
+    plannedDurationSeconds: null,
+    routineNotes: spec.routineNotes ?? null,
+    routineIsOneOff: false,
+    sections: (spec.sections ?? []).map((s, i) => ({
+      id: s.id,
+      position: s.position ?? i,
+      name: s.name,
+      notes: s.notes ?? null,
+      addedInWorkout: false,
+      timer: s.timer ?? null,
+      result: null,
+      roundTimes: [],
+    })),
+    exercises: spec.exercises.map((e, position) => {
+      const id = uuid();
+      return {
+        id,
+        workoutId,
+        position,
+        exerciseId: e.exerciseId ?? `ex-${e.name}`,
+        exerciseNameSnapshot: e.name,
+        modalitySnapshot: e.modality ?? "weight_reps",
+        notes: e.notes ?? null,
+        createdAt: AT,
+        updatedAt: AT,
+        targetSets: null,
+        targetRepsLow: null,
+        targetRepsHigh: null,
+        targetRpe: e.rpe ?? null,
+        restSeconds: e.rest ?? null,
+        supersetGroup: e.group ?? null,
+        plannedSets: [],
+        sectionId: e.section ?? null,
+        sets: (e.sets ?? []).map((s, i) => ({
+          id: uuid(),
+          workoutExerciseId: id,
+          clientGeneratedId: null,
+          setNumber: i + 1,
+          setType: s.type ?? "working",
+          reps: s.reps === undefined ? 5 : s.reps,
+          weight: s.weight === undefined ? 100 : s.weight,
+          weightUnit: s.unit === undefined ? "lb" : s.unit,
+          weightKg: null,
+          distance: null,
+          distanceUnit: null,
+          distanceM: null,
+          durationS: s.durationS ?? null,
+          calories: null,
+          rpe: null,
+          isComplete: true,
+          completedAt: AT,
+          createdAt: AT,
+          updatedAt: AT,
+        })),
+      };
+    }),
+  } as unknown as WorkoutDetail;
+}
+
+const OPTIONS = { fallbackName: "Workout Nov 28", otherSectionName: "Other exercises" };
+
+/** Every exercise resolves to itself with the type it was logged as, unless `override` says otherwise. */
+function plan(
+  spec: WorkoutSpec,
+  override: (exerciseId: string) => ResolvedExercise | null | undefined = () => undefined,
+): WorkoutRoutinePlan {
+  const workout = workoutOf(spec);
+  const logged = new Map(workout.exercises.map((e) => [e.exerciseId as string, e.modalitySnapshot]));
+  return routinePlanFromWorkout(
+    workout,
+    (id) => {
+      const answer = override(id);
+      return answer === undefined ? { id, modality: logged.get(id)! } : answer;
+    },
+    OPTIONS,
+  );
+}
+
+const ids = (p: WorkoutRoutinePlan) => p.items.map((i) => i.exerciseId);
+const codes = (p: WorkoutRoutinePlan) => p.notices.map((n) => n.code);
+const notice = (p: WorkoutRoutinePlan, code: string) => p.notices.find((n) => n.code === code);
+
+describe("10.9 AC2 — order, sections, supersets and notes match the workout", () => {
+  const timer: SectionTimer = { format: "time_cap", capSeconds: 600 };
+  const p = plan({
+    sections: [
+      { id: "s1", name: "Strength", notes: "Heavy", timer },
+      { id: "s2", name: "Finisher" },
+    ],
+    exercises: [
+      { name: "A", section: "s1", notes: "Brace" },
+      { name: "B", section: "s1", group: 3 },
+      { name: "C", section: "s1", group: 3 },
+      { name: "D", section: "s2" },
+    ],
+  });
+
+  it("keeps the items in order, in their sections", () => {
+    expect(ids(p)).toEqual(["ex-A", "ex-B", "ex-C", "ex-D"]);
+    expect(p.items.map((i) => i.section)).toEqual([0, 0, 0, 1]);
+  });
+
+  it("carries each section's name, note and timer", () => {
+    expect(p.sections).toEqual([
+      { name: "Strength", notes: "Heavy", timer },
+      { name: "Finisher", notes: null },
+    ]);
+  });
+
+  it("renumbers the superset to 1 and reports nothing adjusted", () => {
+    expect(p.items.map((i) => i.supersetGroup)).toEqual([null, 1, 1, null]);
+    expect(p.supersetsAdjusted).toBe(false);
+  });
+
+  it("carries the exercise's note", () => {
+    expect(p.items[0]!.notes).toBe("Brace");
+    expect(p.items[1]!.notes).toBeNull();
+  });
+
+  it("emits no notice for a workout inside every limit", () => {
+    expect(p.notices).toEqual([]);
+  });
+});
+
+describe("10.9 AC3 — one planned row per logged set", () => {
+  it("keeps each set's type, exact reps and weight in the logged unit", () => {
+    const p = plan({
+      exercises: [
+        {
+          name: "Bench",
+          sets: [
+            { type: "warmup", reps: 10, weight: 45, unit: "lb" },
+            { type: "working", reps: 8, weight: 95, unit: "lb" },
+            { type: "drop", reps: 6, weight: 40, unit: "kg" },
+          ],
+        },
+      ],
+    });
+    expect(p.items[0]!.rows).toEqual([
+      { setType: "warmup", repsLow: 10, repsHigh: 10, weight: 45, weightUnit: "lb" },
+      { setType: "working", repsLow: 8, repsHigh: 8, weight: 95, weightUnit: "lb" },
+      { setType: "drop", repsLow: 6, repsHigh: 6, weight: 40, weightUnit: "kg" },
+    ]);
+  });
+});
+
+describe("10.9 AC4 — time, distance and calorie exercises keep their set count", () => {
+  it("gives a duration exercise rows of type only", () => {
+    const sets = [1, 2, 3].map(() => ({ reps: null, weight: null, unit: null, durationS: 60 }));
+    const p = plan({ exercises: [{ name: "Plank", modality: "duration", sets }] });
+    expect(p.items[0]!.rows).toEqual([1, 2, 3].map(() => ({ setType: "working", repsLow: null, repsHigh: null, weight: null, weightUnit: null })));
+  });
+
+  it("keeps the weight of a weighted hold", () => {
+    const p = plan({ exercises: [{ name: "Carry hold", modality: "weight_duration", sets: [{ reps: null, weight: 24, unit: "kg", durationS: 30 }] }] });
+    expect(p.items[0]!.rows).toEqual([{ setType: "working", repsLow: null, repsHigh: null, weight: 24, weightUnit: "kg" }]);
+  });
+});
+
+describe("10.9 AC5 — over the limits, the extra is left out or cut with one notice per kind", () => {
+  it("keeps the first 30 exercises", () => {
+    const p = plan({ exercises: Array.from({ length: 32 }, (_, i) => ({ name: `E${i}` })) });
+    expect(p.items).toHaveLength(30);
+    expect(ids(p)[29]).toBe("ex-E29");
+    expect(notice(p, "items-left-out")).toEqual({ code: "items-left-out", count: 2 });
+  });
+
+  it("keeps the first 20 sets and names the exercise", () => {
+    const p = plan({ exercises: [{ name: "Curl", sets: Array.from({ length: 22 }, () => ({})) }] });
+    expect(p.items[0]!.rows).toHaveLength(20);
+    expect(notice(p, "sets-cut")).toEqual({ code: "sets-cut", names: ["Curl"] });
+  });
+
+  it("cuts a long title to 80", () => {
+    const p = plan({ title: "T".repeat(90), exercises: [{ name: "A" }] });
+    expect(p.name).toBe("T".repeat(80));
+    expect(codes(p)).toEqual(["name-cut"]);
+  });
+
+  it("cuts item, section and routine notes with an ellipsis", () => {
+    const p = plan({
+      notes: "n".repeat(2100),
+      sections: [{ id: "s1", name: "S".repeat(50), notes: "s".repeat(2100) }],
+      exercises: [{ name: "A", section: "s1", notes: "i".repeat(600) }],
+    });
+    expect(p.notes).toHaveLength(2000);
+    expect(p.notes!.endsWith("…")).toBe(true);
+    expect(p.sections[0]!.name).toBe("S".repeat(40));
+    expect(p.sections[0]!.notes).toHaveLength(2000);
+    expect(p.items[0]!.notes).toHaveLength(500);
+    expect(p.items[0]!.notes!.endsWith("…")).toBe(true);
+    expect(p.notices).toEqual([
+      { code: "section-name-cut", count: 1 },
+      { code: "section-note-cut", count: 1 },
+      { code: "routine-note-cut" },
+      { code: "item-note-cut", count: 1 },
+    ]);
+  });
+});
+
+describe("10.9 AC6 — exercises missing from the catalog, newest copies, and no sets", () => {
+  it("leaves out an exercise that no longer resolves and names it", () => {
+    const p = plan({ exercises: [{ name: "A" }, { name: "B" }, { name: "B" }, { name: "C" }] }, (id) => (id === "ex-B" ? null : undefined));
+    expect(ids(p)).toEqual(["ex-A", "ex-C"]);
+    expect(p.notices).toEqual([{ code: "exercises-left-out", names: ["B"] }]);
+  });
+
+  it("uses the id the resolver answers (the newest copy)", () => {
+    const p = plan({ exercises: [{ name: "A" }] }, () => ({ id: "fork-of-A", modality: "weight_reps" }));
+    expect(ids(p)).toEqual(["fork-of-A"]);
+  });
+
+  it("keeps an exercise with no sets, with no plan", () => {
+    const p = plan({ exercises: [{ name: "A", sets: [] }] });
+    expect(p.items[0]!.rows).toEqual([]);
+  });
+
+  it("still answers a plan when every exercise is missing", () => {
+    const p = plan({ notes: "Felt good", sections: [{ id: "s1", name: "Main" }], exercises: [{ name: "A", section: "s1" }] }, () => null);
+    expect(p.items).toEqual([]);
+    expect(p.sections).toEqual([{ name: "Main", notes: null }]);
+    expect(p.notes).toBe("Felt good");
+    expect(codes(p)).toEqual(["exercises-left-out"]);
+  });
+});
+
+describe("10.9 AC7 — the name is the title, else the fallback", () => {
+  it("uses the title", () => {
+    expect(plan({ title: "  Saturday push ", exercises: [] }).name).toBe("Saturday push");
+  });
+  it("uses the fallback with no title", () => {
+    expect(plan({ title: null, exercises: [] }).name).toBe("Workout Nov 28");
+  });
+  it("uses the fallback for a blank title", () => {
+    expect(plan({ title: "  ", exercises: [] }).name).toBe("Workout Nov 28");
+  });
+});
+
+describe("10.9 AC10 — loose runs after or between sections become Other exercises sections", () => {
+  it("wraps each run in place and leaves the top loose", () => {
+    const p = plan({
+      sections: [
+        { id: "s1", name: "S1" },
+        { id: "s2", name: "S2" },
+      ],
+      exercises: [{ name: "X" }, { name: "A", section: "s1" }, { name: "Y" }, { name: "B", section: "s2" }, { name: "Z" }, { name: "W" }],
+    });
+    expect(p.sections.map((s) => s.name)).toEqual(["S1", "Other exercises", "S2", "Other exercises"]);
+    expect(ids(p)).toEqual(["ex-X", "ex-A", "ex-Y", "ex-B", "ex-Z", "ex-W"]);
+    expect(p.items.map((i) => i.section)).toEqual([null, 0, 1, 2, 3, 3]);
+    expect(p.sections[1]).toEqual({ name: "Other exercises", notes: null });
+    expect(p.notices).toEqual([]);
+  });
+
+  it("counts them toward the 8-section limit", () => {
+    const sections = Array.from({ length: 7 }, (_, i) => ({ id: `s${i}`, name: `S${i}` }));
+    const p = plan({
+      sections,
+      exercises: [
+        { name: "A0", section: "s0" },
+        { name: "L1" },
+        ...[1, 2, 3, 4, 5, 6].map((i) => ({ name: `A${i}`, section: `s${i}` })),
+        { name: "L2" },
+      ],
+    });
+    expect(p.sections).toHaveLength(8);
+    expect(p.sections.map((s) => s.name)).toEqual(["S0", "Other exercises", "S1", "S2", "S3", "S4", "S5", "S6"]);
+    expect(ids(p)).not.toContain("ex-L2");
+    expect(notice(p, "sections-left-out")).toEqual({ code: "sections-left-out", count: 1, names: ["Other exercises"] });
+  });
+});
+
+describe("10.9 AC11 — a routine-started workout", () => {
+  it("joins the routine's note and the workout's notes", () => {
+    expect(plan({ routineNotes: "Cue", notes: "Felt good", exercises: [] }).notes).toBe("Cue\n\nFelt good");
+    expect(plan({ routineNotes: "Cue", exercises: [] }).notes).toBe("Cue");
+    expect(plan({ notes: "Felt good", exercises: [] }).notes).toBe("Felt good");
+    expect(plan({ exercises: [] }).notes).toBeNull();
+  });
+
+  it("carries rest and RPE targets, and drops out-of-range ones", () => {
+    const p = plan({
+      exercises: [
+        { name: "A", rest: 90, rpe: 8 },
+        { name: "B", rest: 1200, rpe: 5 },
+        { name: "C", rest: 0, rpe: 8.3 },
+      ],
+    });
+    expect(p.items.map((i) => [i.restSeconds, i.targetRpe])).toEqual([
+      [90, 8],
+      [null, null],
+      [0, null],
+    ]);
+  });
+
+  it("reports a superset split by a left-out member", () => {
+    const p = plan({ exercises: [{ name: "A", group: 2 }, { name: "B", group: 2 }, { name: "C", group: 2 }] }, (id) => (id === "ex-B" ? null : undefined));
+    expect(p.items.map((i) => i.supersetGroup)).toEqual([1, 1]);
+    expect(p.supersetsAdjusted).toBe(true);
+  });
+
+  it("reports a superset left with one member", () => {
+    const p = plan({ exercises: [{ name: "A", group: 2 }, { name: "B", group: 2 }] }, (id) => (id === "ex-B" ? null : undefined));
+    expect(p.items.map((i) => i.supersetGroup)).toEqual([null]);
+    expect(p.supersetsAdjusted).toBe(true);
+  });
+
+  it("never links across a section boundary", () => {
+    const p = plan({
+      sections: [{ id: "s1", name: "S1" }],
+      exercises: [
+        { name: "A", group: 1 },
+        { name: "B", group: 1, section: "s1" },
+        { name: "C", group: 1, section: "s1" },
+      ],
+    });
+    expect(p.items.map((i) => i.supersetGroup)).toEqual([null, 1, 1]);
+    expect(p.supersetsAdjusted).toBe(false);
+  });
+
+  it("splits a superset of more than 8 and reports it", () => {
+    const p = plan({ exercises: Array.from({ length: 10 }, (_, i) => ({ name: `E${i}`, group: 4 })) });
+    expect(p.items.map((i) => i.supersetGroup)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 2, 2]);
+    expect(p.supersetsAdjusted).toBe(true);
+    expect(codes(p)).not.toContain("superset-split");
+  });
+
+  it("reports nothing for supersets that are already runs", () => {
+    const p = plan({ exercises: [{ name: "A", group: 7 }, { name: "B", group: 7 }, { name: "C" }, { name: "D", group: 2 }, { name: "E", group: 2 }] });
+    expect(p.items.map((i) => i.supersetGroup)).toEqual([1, 1, null, 2, 2]);
+    expect(p.supersetsAdjusted).toBe(false);
+  });
+
+  it("does not report a stored group on a lone exercise (Spec D7)", () => {
+    const p = plan({ exercises: [{ name: "A", group: 3 }, { name: "B" }] });
+    expect(p.items.map((i) => i.supersetGroup)).toEqual([null, null]);
+    expect(p.supersetsAdjusted).toBe(false);
+  });
+});
+
+describe("10.9 §6.1 — section order and refused measures", () => {
+  it("lists sections by first appearance, then the empty ones by position", () => {
+    const p = plan({
+      sections: [
+        { id: "sA", name: "A" },
+        { id: "sEmpty", name: "Empty" },
+        { id: "sB", name: "B" },
+      ],
+      exercises: [
+        { name: "b1", section: "sB" },
+        { name: "a1", section: "sA" },
+      ],
+    });
+    expect(p.sections.map((s) => s.name)).toEqual(["B", "A", "Empty"]);
+    expect(ids(p)).toEqual(["ex-b1", "ex-a1"]);
+    expect(p.items.map((i) => i.section)).toEqual([0, 1]);
+  });
+
+  it("leaves reps empty at 0 and over 100", () => {
+    const p = plan({ exercises: [{ name: "A", sets: [{ reps: 0 }, { reps: 101 }, { reps: 100 }] }] });
+    expect(p.items[0]!.rows.map((r) => [r.repsLow, r.repsHigh])).toEqual([
+      [null, null],
+      [null, null],
+      [100, 100],
+    ]);
+  });
+
+  it("drops reps and weight the resolved type refuses", () => {
+    const p = plan({ exercises: [{ name: "A", sets: [{ reps: 8, weight: 50, unit: "kg" }] }] }, (id) => ({ id, modality: "duration" }));
+    expect(p.items[0]!.rows).toEqual([{ setType: "working", repsLow: null, repsHigh: null, weight: null, weightUnit: null }]);
+    const q = plan({ exercises: [{ name: "A", sets: [{ reps: 8, weight: 50, unit: "kg" }] }] }, (id) => ({ id, modality: "bodyweight_reps" }));
+    expect(q.items[0]!.rows).toEqual([{ setType: "working", repsLow: 8, repsHigh: 8, weight: null, weightUnit: null }]);
+  });
+
+  it("puts exercises-left-out first, then the import's order", () => {
+    const p = plan(
+      { title: "T".repeat(90), exercises: [{ name: "Gone" }, ...Array.from({ length: 31 }, (_, i) => ({ name: `E${i}` }))] },
+      (id) => (id === "ex-Gone" ? null : undefined),
+    );
+    expect(codes(p)).toEqual(["exercises-left-out", "name-cut", "items-left-out"]);
+  });
+});

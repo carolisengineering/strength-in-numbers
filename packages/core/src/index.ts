@@ -38,4 +38,5 @@ export * from "./timer.js";
 export * from "./workoutText.js";
 export * from "./exerciseMatch.js";
 export * from "./importPlan.js";
+export * from "./workoutRoutine.js";
 export * from "./hevy/index.js";
