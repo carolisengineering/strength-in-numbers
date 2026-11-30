@@ -81,7 +81,8 @@ export async function prepareImportBody(
   const byName = new Map<string, Exercise>();
   for (const row of visible) {
     const key = normalizeExerciseName(row.name);
-    if (!byName.has(key)) byName.set(key, row);
+    // A name with no letter or digit normalizes to "": it names nothing, so it never matches (as `cards.ts` does).
+    if (key !== "" && !byName.has(key)) byName.set(key, row);
   }
 
   const ids = new Map<string, string>();

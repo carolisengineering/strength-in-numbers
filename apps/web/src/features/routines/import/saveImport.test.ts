@@ -10,7 +10,7 @@ import { USER_ID } from "../../../test/catalogHarness";
 import { HIRAYA_TEXT, importCatalog } from "../../../test/importFixtures";
 import { lookupIn } from "../exerciseLookup";
 import { LIMIT_MESSAGE, OFFLINE_SAVE, RATE_LIMITED } from "../messages";
-import { actions, reduce, type Draft } from "../routineDraft";
+import { actions, initialDraft, reduce, type Draft } from "../routineDraft";
 import { toRoutineInput } from "../validateDraft";
 import { cardNames, initialCards } from "./cards";
 import { buildHandoff, indexRowsById, type PendingExercise } from "./handoff";
@@ -120,6 +120,19 @@ describe("10.4 AC32 — failure and retry never create twice", () => {
     expect(f.calls).toEqual(["create:Hand Release Pushups", "create:Front Raise", "refresh:true", "create:Reverse Fly"]);
     const created = f.deps.visibleRows().find((e) => e.name === "Front Raise")!;
     expect(r.ok && r.body.items.some((i) => i.exerciseId === created.id)).toBe(true);
+  });
+
+  it("a retry never matches a new exercise to another by an empty name key", async () => {
+    // "!!!" and "???" are valid names with no letter or digit: both normalize to "".
+    const [ph, entry] = [...pending][0]!;
+    const onePending = new Map<string, PendingExercise>([[ph, { ...entry, input: { ...entry.input, name: "???" } }]]);
+    const oneDraft = reduce(initialDraft(), actions.add(ph));
+    const f = fakeDeps();
+    (f.deps.visibleRows() as Exercise[]).push(makeExercise({ id: exerciseId(900), name: "!!!", ownerUserId: USER_ID }));
+    const r = await prepareImportBody({ body: bodyOf(oneDraft), draft: oneDraft, pending: onePending, record: { created: new Map(), attempts: 1 }, atLimit: false }, f.deps);
+    expect(f.calls).toContain("create:???");
+    expect(r.ok).toBe(true);
+    expect(r.ok && r.body.items[0]!.exerciseId).not.toBe(exerciseId(900));
   });
 
   it.each([
