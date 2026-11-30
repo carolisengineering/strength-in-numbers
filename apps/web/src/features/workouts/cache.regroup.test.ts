@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { planSessionChange, type SessionOp, type SessionPatch, type SessionSlot, type WorkoutDetail } from "@sin/core";
 
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
-import { withRegroupApplied } from "./cache";
+import { layoutOf, withLayout, withRegroupApplied, withSetUpserted } from "./cache";
 
 const NAMES = ["A", "B", "C", "D", "E", "F"];
 
@@ -103,5 +103,29 @@ describe("10.8 AC2 — the redraw is what the server will store", () => {
     const after = withRegroupApplied(before, [{ id: "nobody", position: 0 }, { id: "nobody", supersetGroup: 4 }]);
     expect(names(after)).toEqual(["A", "B"]);
     expect(groups(after)).toEqual([null, null]);
+  });
+});
+
+describe("10.8 AC4 — a failed change is taken back off the screen", () => {
+  it("withLayout puts the order and groups back, and keeps a set logged since", () => {
+    const before = workout([null, 1, 1, null]);
+    const { patches } = plan(before, { type: "move", id: idOf(before, "C"), direction: "down" });
+    const redrawn = withRegroupApplied(before, patches);
+    const moved = redrawn.exercises.find((e) => e.exerciseNameSnapshot === "C")!;
+    const logged = withSetUpserted(redrawn, makeSet({ workoutExerciseId: moved.id }));
+    const back = withLayout(logged, layoutOf(before));
+    expect(names(back)).toEqual(["A", "B", "C", "D"]);
+    expect(groups(back)).toEqual([null, 1, 1, null]);
+    expect(positions(back)).toEqual([0, 1, 2, 3]);
+    expect(back.exercises[2]!.sets).toHaveLength(1);
+  });
+
+  it("an exercise the layout doesn't know keeps its place after the known ones; a matching layout returns the same object", () => {
+    const before = workout([null, null]);
+    expect(withLayout(before, layoutOf(before))).toBe(before);
+    const three = workout([null, null, null]);
+    const back = withLayout(three, layoutOf(three).slice(0, 2).reverse().map((row, position) => ({ ...row, position })));
+    expect(names(back)).toEqual(["B", "A", "C"]);
+    expect(positions(back)).toEqual([0, 1, 2]);
   });
 });

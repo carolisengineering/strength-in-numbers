@@ -3,7 +3,7 @@ import { onlineManager, useQueryClient } from "@tanstack/react-query";
 import { planSessionChange, type SessionOp, type SessionPatch, type SessionSlot, type WorkoutDetail } from "@sin/core";
 
 import { track } from "../../observability/track";
-import { withRegroupApplied } from "./cache";
+import { layoutOf, withLayout, withRegroupApplied, type LayoutRow } from "./cache";
 import { WORKOUT_KEYS, useWorkoutClient } from "./queries";
 import { rereadUntilLanded } from "./readGuard";
 import { regroupQueueFor, type QueueHooks } from "./regroupQueue";
@@ -70,7 +70,11 @@ export function useRegroup({ refresh = WORKOUT_KEYS.active, client, onDone }: Re
   const hooks = useMemo<QueueHooks>(
     () => ({
       send: (patch) => options.current.sender.updateWorkoutExercise(patch.id, bodyOf(patch)),
-      onStop: async ({ saved }) => {
+      onStop: async ({ saved, failedChange }) => {
+        // AC4: take the failed change (and the ones dropped behind it) off the screen now. The re-read below then
+        // brings the server's state; with the network down it can't, and this is what stays.
+        const before = failedChange?.before;
+        if (before) queryClient.setQueryData<WorkoutDetail | null>(options.current.refresh, (d) => (d ? withLayout(d, before) : d));
         // Minor 539: a set write's guard can cancel one re-read; a timed join or couple reads the cache next.
         await rereadUntilLanded(queryClient, options.current.refresh);
         const done = options.current.onDone;
@@ -86,8 +90,13 @@ export function useRegroup({ refresh = WORKOUT_KEYS.active, client, onDone }: Re
   /** Everything before the first `await` is synchronous: an `await` before the redraw would let a second tap plan from the old cache. */
   const enqueue = useCallback(
     async (patches: readonly SessionPatch[], op: SessionOp): Promise<RegroupOutcome> => {
-      queryClient.setQueryData<WorkoutDetail | null>(options.current.refresh, (d) => (d ? withRegroupApplied(d, patches) : d));
-      const result = await queue.enqueue({ patches, op }, hooks);
+      let before: readonly LayoutRow[] | undefined;
+      queryClient.setQueryData<WorkoutDetail | null>(options.current.refresh, (d) => {
+        if (!d) return d;
+        before = layoutOf(d);
+        return withRegroupApplied(d, patches);
+      });
+      const result = await queue.enqueue({ patches, op, ...(before ? { before } : {}) }, hooks);
       return result.status === "saved" ? { status: "done" } : result;
     },
     [hooks, queryClient, queue],

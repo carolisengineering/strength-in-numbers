@@ -281,3 +281,24 @@ describe("10.8 AC12 — saved changes count when a later one fails", () => {
     expect(update).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("10.8 AC4 — a failed change whose re-read can't land is still taken back", () => {
+  it("the cache returns to the order before the failed change, keeping the change that saved", async () => {
+    const { qc, ids, order, cachedSlots } = seeded(3);
+    let n = 0;
+    const update = vi.fn(async () => {
+      n += 1;
+      if (n === 2) throw boom();
+      return {};
+    }) as unknown as WorkoutClient["updateWorkoutExercise"];
+    const { result } = renderHook(() => useRegroup(), { wrapper: wrapperWith(qc, fakeClient({ updateWorkoutExercise: update })) });
+    await act(async () => {
+      const first = result.current.run(cachedSlots(), { type: "move", id: ids[0]!, direction: "down" });
+      const second = result.current.run(cachedSlots(), { type: "move", id: ids[0]!, direction: "down" });
+      expect(order()).toEqual([ids[1], ids[2], ids[0]]);
+      await Promise.all([first, second]);
+    });
+    // Nothing observes the workout here, so the re-read never lands: the rollback alone decides the order.
+    expect(order()).toEqual([ids[1], ids[0], ids[2]]);
+  });
+});

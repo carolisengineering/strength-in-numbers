@@ -19,7 +19,7 @@ const settle = async (): Promise<void> => {
 /** A `send` whose every call waits for the test, and an `onStop` that records and waits too. */
 function hooks() {
   const sends: { patch: SessionPatch; gate: ReturnType<typeof deferred<unknown>> }[] = [];
-  const stops: { saved: readonly SessionOp[]; failed: boolean; gate: ReturnType<typeof deferred<void>> }[] = [];
+  const stops: { saved: readonly SessionOp[]; failed: boolean; failedChange: unknown; gate: ReturnType<typeof deferred<void>> }[] = [];
   const value: QueueHooks = {
     send: (patch) => {
       const gate = deferred<unknown>();
@@ -74,7 +74,7 @@ describe("10.8 AC3 — changes send in order, one PATCH at a time", () => {
     await settle();
 
     expect(h.stops).toHaveLength(1);
-    expect(h.stops[0]).toMatchObject({ saved: [move("a"), link, move("a")], failed: false });
+    expect(h.stops[0]).toMatchObject({ saved: [move("a"), link, move("a")], failed: false, failedChange: null });
     expect([first.value, second.value, third.value]).toEqual(["pending", "pending", "pending"]);
     expect(queue.isSaving()).toBe(true);
 
@@ -137,7 +137,7 @@ describe("10.8 AC4 — the first failure drops the rest", () => {
 
     expect(h.sends).toHaveLength(2);
     expect(h.stops).toHaveLength(1);
-    expect(h.stops[0]).toMatchObject({ saved: [move("a")], failed: true });
+    expect(h.stops[0]).toMatchObject({ saved: [move("a")], failed: true, failedChange: { patches: [at("a", 2)], op: move("a") } });
     expect(queue.accepts()).toBe(false);
     h.stops[0]!.gate.resolve();
     await settle();

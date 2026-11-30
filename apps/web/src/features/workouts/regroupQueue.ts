@@ -1,6 +1,8 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { SessionOp, SessionPatch } from "@sin/core";
 
+import type { LayoutRow } from "./cache";
+
 /**
  * Spec 10.8: the queue of regroup changes (moves, superset links) for one cached workout. A tap redraws the cache at
  * once and joins this queue; the queue sends each change's PATCHes strictly in order, one at a time (Spec 10.1 §9(b)).
@@ -14,6 +16,8 @@ import type { SessionOp, SessionPatch } from "@sin/core";
 export interface QueuedChange {
   readonly patches: readonly SessionPatch[];
   readonly op: SessionOp;
+  /** The list's order and groups before this change was redrawn, for the stop step to put back if it fails. */
+  readonly before?: readonly LayoutRow[];
 }
 
 export type ChangeResult =
@@ -26,7 +30,7 @@ export type ChangeResult =
 export interface QueueHooks {
   send(patch: SessionPatch): Promise<unknown>;
   /** Runs once each time the queue stops sending, before any waiting change settles. `saved` is in sending order. */
-  onStop(stop: { readonly saved: readonly SessionOp[]; readonly failed: boolean }): Promise<void>;
+  onStop(stop: { readonly saved: readonly SessionOp[]; readonly failed: boolean; readonly failedChange: QueuedChange | null }): Promise<void>;
 }
 
 export interface RegroupQueue {
@@ -75,7 +79,7 @@ function createQueue(): RegroupQueue {
     announce();
     const settled: [Entry, ChangeResult][] = [];
     const saved: SessionOp[] = [];
-    let failed = false;
+    let failedChange: QueuedChange | null = null;
     while (pending.length > 0) {
       const entry = pending[0]!;
       try {
@@ -86,13 +90,14 @@ function createQueue(): RegroupQueue {
         const only = entry.change.patches.length === 1 ? entry.change.patches[0]! : null;
         settled.push([entry, { status: "failed", error, retry: only !== null && "position" in only && behind.length === 0 ? only : null }]);
         for (const dropped of behind) settled.push([dropped, { status: "dropped" }]);
-        failed = true;
+        failedChange = entry.change;
         break;
       }
       pending.shift();
       saved.push(entry.change.op);
       settled.push([entry, { status: "saved" }]);
     }
+    const failed = failedChange !== null;
     // Release the reads before the stop step: its own re-read is one of them.
     sending = false;
     stopping += 1;
@@ -101,7 +106,7 @@ function createQueue(): RegroupQueue {
     idleWaiters = [];
     for (const release of waiters) release();
     stopChain = stopChain
-      .then(() => hooks!.onStop({ saved, failed }))
+      .then(() => hooks!.onStop({ saved, failed, failedChange }))
       .catch(() => undefined) // a stop step that throws must not leave the screen locked
       .then(() => {
         stopping -= 1;
