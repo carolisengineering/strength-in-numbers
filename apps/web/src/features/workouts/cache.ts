@@ -1,4 +1,4 @@
-import type { SetEntry, WorkoutDetail, WorkoutExercise, WorkoutSection } from "@sin/core";
+import type { SessionPatch, SetEntry, WorkoutDetail, WorkoutExercise, WorkoutSection } from "@sin/core";
 
 const bySetNumber = (a: SetEntry, b: SetEntry): number => a.setNumber - b.setNumber;
 
@@ -58,4 +58,27 @@ export function withExerciseNotes(detail: WorkoutDetail, exercise: Pick<WorkoutE
     ...detail,
     exercises: detail.exercises.map((e) => (e.id === exercise.id ? { ...e, notes: exercise.notes, updatedAt: exercise.updatedAt } : e)),
   };
+}
+
+/**
+ * Spec 10.8 AC2: a regroup plan's patches applied to the cached workout, in order, as the server will apply them.
+ * `{ supersetGroup }` sets that exercise's group. `{ position }` moves that exercise to that absolute index of the
+ * position-ordered list, and every position is renumbered 0…n−1 (the server's reorder, Spec 05.0 D41). The numbers
+ * are the planner's: nothing here works out a group. An unknown id is skipped; an exercise that doesn't change keeps
+ * its object. Pure.
+ */
+export function withRegroupApplied(detail: WorkoutDetail, patches: readonly SessionPatch[]): WorkoutDetail {
+  if (patches.length === 0) return detail;
+  let list = [...detail.exercises].sort((a, b) => a.position - b.position);
+  for (const patch of patches) {
+    const from = list.findIndex((e) => e.id === patch.id);
+    if (from < 0) continue;
+    if ("position" in patch) {
+      const [moved] = list.splice(from, 1);
+      list.splice(Math.max(0, Math.min(patch.position, list.length)), 0, moved!);
+    } else if (list[from]!.supersetGroup !== patch.supersetGroup) {
+      list = list.map((e, i) => (i === from ? { ...e, supersetGroup: patch.supersetGroup } : e));
+    }
+  }
+  return { ...detail, exercises: list.map((e, position) => (e.position === position ? e : { ...e, position })) };
 }
