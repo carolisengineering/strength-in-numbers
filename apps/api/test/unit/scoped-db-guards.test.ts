@@ -305,12 +305,16 @@ describe("Spec 21.1 AC20 — server.ts wires every repository from createScopedD
   const sf = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
   const scopedNames = new Set<string>();
   const bagCalls: string[] = [];
+  const serverFactoryCalls: { name: string; firstArg: string }[] = [];
   const visit = (node: ts.Node) => {
     if (ts.isVariableDeclaration(node) && node.initializer && ts.isCallExpression(node.initializer) && node.initializer.expression.getText(sf) === "createScopedDb") {
       scopedNames.add(node.name.getText(sf));
     }
     if (ts.isCallExpression(node) && node.expression.getText(sf) === "createRepositories") {
       bagCalls.push(node.arguments[0]?.getText(sf) ?? "");
+    }
+    if (ts.isCallExpression(node) && /^create\w+Repository$/.test(node.expression.getText(sf))) {
+      serverFactoryCalls.push({ name: node.expression.getText(sf), firstArg: node.arguments[0]?.getText(sf) ?? "" });
     }
     ts.forEachChild(node, visit);
   };
@@ -335,6 +339,8 @@ describe("Spec 21.1 AC20 — server.ts wires every repository from createScopedD
   it("every repository factory gets the handle createScopedDb returned", () => {
     expect(bagCalls.length).toBeGreaterThanOrEqual(1);
     expect(bagCalls.filter((arg) => !scopedNames.has(arg))).toEqual([]);
+    // A factory called in server.ts beside the bag gets the scoped handle too.
+    expect(serverFactoryCalls.filter((c) => !scopedNames.has(c.firstArg))).toEqual([]);
     expect(bagParam).not.toBe("");
     expect(factoryCalls.length).toBeGreaterThanOrEqual(8);
     expect(factoryCalls.filter((c) => c.firstArg !== bagParam)).toEqual([]);
