@@ -4,7 +4,7 @@ import { z } from "zod";
 import { EquipmentResponse, MuscleGroupsResponse, type ReferenceRow } from "@sin/core";
 import type { ReferenceRecord } from "../repositories/exercise.js";
 import type { ExerciseRepository } from "../repositories/exercise.js";
-import { ifNoneMatchHits, strongEtag } from "./http-cache.js";
+import { revalidated, strongEtag } from "./http-cache.js";
 
 /**
  * `GET /v1/muscle-groups` and `GET /v1/equipment` — the reference tables served
@@ -41,14 +41,7 @@ function serveReference<B extends object>(
   // Equal to the serializer's bytes (no schema transforms, `toDto` in schema order) — pinned by
   // the #20 route test (Spec 03.1 §6.1 step 3).
   const etag = strongEtag(JSON.stringify(body));
-
-  reply.header("etag", etag);
-
-  if (ifNoneMatchHits(request.headers["if-none-match"], etag)) {
-    reply.code(304).send();
-    return reply;
-  }
-  return body;
+  return revalidated(request, reply, etag, body);
 }
 
 export function registerReferenceRoutes(

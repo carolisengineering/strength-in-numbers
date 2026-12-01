@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
+import type { FastifyReply } from "fastify";
 
 /**
- * Conditional-request helpers shared by the catalog (`exercises.ts`) and
- * reference (`reference.ts`) read routes (Spec 03.1 §6.1–6.2).
+ * Conditional-request helpers shared by the read routes that serve an `ETag`
+ * (Spec 03.1 §6.1–6.2): the catalog, usage, reference, routines and Hevy mapping.
  */
 
 /**
@@ -45,3 +46,26 @@ export function ifNoneMatchHits(
 
 const stripWeak = (tag: string): string =>
   tag.startsWith("W/") ? tag.slice(2) : tag;
+
+/**
+ * The conditional-GET step every `ETag` route shares: set the `etag` header, then on an
+ * `If-None-Match` hit send an empty `304` and return the reply, else return `body` for the
+ * type provider to serialize. The caller computes `etag` itself, from the same parts as
+ * always, so no validator's bytes depend on this helper.
+ *
+ * A `304` carries no body; returning the reply steps outside the type provider's 200-payload
+ * narrowing to send an empty response.
+ */
+export function revalidated<B>(
+  request: { headers: Record<string, string | string[] | undefined> },
+  reply: FastifyReply,
+  etag: string,
+  body: B,
+): B | FastifyReply {
+  reply.header("etag", etag);
+  if (ifNoneMatchHits(request.headers["if-none-match"], etag)) {
+    reply.code(304).send();
+    return reply;
+  }
+  return body;
+}

@@ -26,7 +26,7 @@ import {
 import { toExerciseDto } from "./mappers.js";
 import type { ExerciseRepository } from "../repositories/exercise.js";
 import { parseSyncToken } from "../repositories/sync-token.js";
-import { ifNoneMatchHits, strongEtag } from "./http-cache.js";
+import { revalidated, strongEtag } from "./http-cache.js";
 
 /**
  * `GET /v1/exercises` (+ the Fastify-generated `HEAD`) — the caller-visible
@@ -103,12 +103,7 @@ export function registerExerciseRoutes(
         lastLoggedOn: u.lastLoggedOn,
       }));
       const etag = strongEtag("exercise-usage", JSON.stringify(exercises));
-      reply.header("etag", etag);
-      if (ifNoneMatchHits(request.headers["if-none-match"], etag)) {
-        reply.code(304).send();
-        return reply;
-      }
-      return { exercises };
+      return revalidated(request, reply, etag, { exercises });
     },
   );
 
@@ -146,16 +141,7 @@ export function registerExerciseRoutes(
       const exercises = page.rows.map(toExerciseDto);
       const etag = catalogEtag(since ?? "full", exercises);
 
-      reply.header("etag", etag);
-
-      if (ifNoneMatchHits(request.headers["if-none-match"], etag)) {
-        // 304 carries no body; step outside the type provider's 200-payload
-        // narrowing to send an empty response.
-        reply.code(304).send();
-        return reply;
-      }
-
-      return { exercises, syncToken: page.syncToken };
+      return revalidated(request, reply, etag, { exercises, syncToken: page.syncToken });
     },
   );
 

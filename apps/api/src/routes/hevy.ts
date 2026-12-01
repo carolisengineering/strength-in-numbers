@@ -22,7 +22,7 @@ import {
 import type { HevyRepository } from "../repositories/hevy.js";
 import type { HevyImportRepository } from "../repositories/hevy-import.js";
 import { registerHevyImportRoutes } from "./hevy-import.js";
-import { ifNoneMatchHits, strongEtag } from "./http-cache.js";
+import { revalidated, strongEtag } from "./http-cache.js";
 import { toHevyPairDto, toHevySectionRuleDto } from "./mappers.js";
 
 export interface HevyRouteDeps {
@@ -74,12 +74,7 @@ export function registerHevyRoutes(app: FastifyInstance, deps: HevyRouteDeps): v
         // AC35: the same mappers as the account export.
         const mapping = { pairs: stored.pairs.map(toHevyPairDto), sectionRules: stored.sectionRules.map(toHevySectionRuleDto) };
         const etag = strongEtag("hevy-mapping", JSON.stringify(mapping));
-        reply.header("etag", etag);
-        if (ifNoneMatchHits(request.headers["if-none-match"], etag)) {
-          reply.code(304).send();
-          return reply;
-        }
-        return mapping;
+        return revalidated(request, reply, etag, mapping);
       },
     );
 
