@@ -1,10 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import type { UserRepository } from "../repositories/user.js";
-import type { AccountExportRepository } from "../repositories/account-export.js";
-import type { ExerciseRepository } from "../repositories/exercise.js";
-import type { WorkoutRepository } from "../repositories/workout.js";
-import type { PersonalRecordRepository } from "../repositories/personal-record.js";
-import type { RoutineRepository } from "../repositories/routine.js";
+import type { Repositories } from "../repositories/index.js";
 import { registerAccountRoutes } from "./account.js";
 import { registerAuthcheckRoute } from "./authcheck.js";
 import { registerMeRoutes } from "./me.js";
@@ -16,21 +11,9 @@ import { registerRoutineRoutes } from "./routines.js";
 import { registerSetRoutes } from "./sets.js";
 import { registerWorkoutRoutes } from "./workouts.js";
 import { registerWorkoutSectionRoutes } from "./workout-sections.js";
-import type { HevyRepository } from "../repositories/hevy.js";
-import type { HevyImportRepository } from "../repositories/hevy-import.js";
 import { registerHevyRoutes } from "./hevy.js";
 
-export interface V1RouteDeps {
-  userRepository: UserRepository;
-  exerciseRepository: ExerciseRepository;
-  workoutRepository: WorkoutRepository;
-  personalRecordRepository: PersonalRecordRepository;
-  routineRepository: RoutineRepository;
-  accountExportRepository: AccountExportRepository;
-  /** Spec 19.0. */
-  hevyRepository: HevyRepository;
-  /** Spec 19.1. */
-  hevyImportRepository: HevyImportRepository;
+export interface V1RouteDeps extends Repositories {
   hevyEnabledUserIds: ReadonlySet<string>;
 }
 

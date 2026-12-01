@@ -14,14 +14,7 @@ import { fileURLToPath } from "node:url";
 import { buildApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import type { TokenVerifier } from "../src/auth/verify.js";
-import type { UserRepository } from "../src/repositories/user.js";
-import type { ExerciseRepository } from "../src/repositories/exercise.js";
-import type { WorkoutRepository } from "../src/repositories/workout.js";
-import type { PersonalRecordRepository } from "../src/repositories/personal-record.js";
-import type { HevyRepository } from "../src/repositories/hevy.js";
-import type { HevyImportRepository } from "../src/repositories/hevy-import.js";
-import type { RoutineRepository } from "../src/repositories/routine.js";
-import type { AccountExportRepository } from "../src/repositories/account-export.js";
+import type { Repositories } from "../src/repositories/index.js";
 
 const OUTPUT_PATH = fileURLToPath(new URL("../../../openapi.json", import.meta.url));
 
@@ -31,49 +24,25 @@ const inertVerifier: TokenVerifier = {
     throw new Error("token verifier is not used during OpenAPI emit");
   },
 };
-const inertRepository = new Proxy({} as UserRepository, {
-  get() {
-    throw new Error("user repository is not used during OpenAPI emit");
-  },
-});
-const inertExerciseRepository = new Proxy({} as ExerciseRepository, {
-  get() {
-    throw new Error("exercise repository is not used during OpenAPI emit");
-  },
-});
-const inertWorkoutRepository = new Proxy({} as WorkoutRepository, {
-  get() {
-    throw new Error("workout repository is not used during OpenAPI emit");
-  },
-});
-const inertPersonalRecordRepository = new Proxy({} as PersonalRecordRepository, {
-  get() {
-    throw new Error("personal-record repository is not used during OpenAPI emit");
-  },
-});
-const inertAccountExportRepository = new Proxy({} as AccountExportRepository, {
-  get() {
-    throw new Error("account export repository is not used during OpenAPI emit");
-  },
-});
+/** A stand-in whose every property read throws, naming what it stands for. */
+function inert<T extends object>(name: string): T {
+  return new Proxy({} as T, {
+    get() {
+      throw new Error(`${name} is not used during OpenAPI emit`);
+    },
+  });
+}
 
-const inertHevyRepository = new Proxy({} as HevyRepository, {
-  get() {
-    throw new Error("hevy repository is not used during OpenAPI emit");
-  },
-});
-
-const inertHevyImportRepository = new Proxy({} as HevyImportRepository, {
-  get() {
-    throw new Error("hevy import repository is not used during OpenAPI emit");
-  },
-});
-
-const inertRoutineRepository = new Proxy({} as RoutineRepository, {
-  get() {
-    throw new Error("routine repository is not used during OpenAPI emit");
-  },
-});
+const inertRepositories: Repositories = {
+  userRepository: inert("user repository"),
+  exerciseRepository: inert("exercise repository"),
+  workoutRepository: inert("workout repository"),
+  personalRecordRepository: inert("personal-record repository"),
+  routineRepository: inert("routine repository"),
+  accountExportRepository: inert("account export repository"),
+  hevyRepository: inert("hevy repository"),
+  hevyImportRepository: inert("hevy import repository"),
+};
 
 const EMIT_ENV: Record<string, string> = {
   NODE_ENV: "development",
@@ -91,14 +60,7 @@ async function main(): Promise<void> {
     logger: false,
     checkReadiness: async () => {},
     tokenVerifier: inertVerifier,
-    userRepository: inertRepository,
-    exerciseRepository: inertExerciseRepository,
-    workoutRepository: inertWorkoutRepository,
-    personalRecordRepository: inertPersonalRecordRepository,
-    routineRepository: inertRoutineRepository,
-    accountExportRepository: inertAccountExportRepository,
-    hevyRepository: inertHevyRepository,
-    hevyImportRepository: inertHevyImportRepository,
+    ...inertRepositories,
   });
   await app.ready();
   const doc = app.swagger();

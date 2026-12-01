@@ -18,13 +18,7 @@ import { authPlugin, type AuthPluginDeps } from "./plugins/auth.js";
 import { registerV1CachePolicy } from "./plugins/cache-policy.js";
 import { CORS_METHODS, assertCorsAllowsMethod } from "./plugins/cors-methods.js";
 import { registerV1Routes } from "./routes/v1.js";
-import type { HevyRepository } from "./repositories/hevy.js";
-import type { HevyImportRepository } from "./repositories/hevy-import.js";
-import type { ExerciseRepository } from "./repositories/exercise.js";
-import type { WorkoutRepository } from "./repositories/workout.js";
-import type { PersonalRecordRepository } from "./repositories/personal-record.js";
-import type { RoutineRepository } from "./repositories/routine.js";
-import type { AccountExportRepository } from "./repositories/account-export.js";
+import type { Repositories } from "./repositories/index.js";
 import { markNullableBodiesOptional } from "./openapi/optional-body.js";
 import { addProblemResponses } from "./openapi/problem-responses.js";
 import { assertPublication, publicationTransform } from "./openapi/publication.js";
@@ -76,23 +70,12 @@ export function assertRouteHasResponseSchema(route: {
   }
 }
 
-export interface BuildAppDeps extends AuthPluginDeps {
+export interface BuildAppDeps extends AuthPluginDeps, Repositories {
   config: Config;
   logger?: FastifyBaseLogger | boolean;
   /** Resolves when ready to take traffic; rejects otherwise (Spec 01 §5). */
   checkReadiness: () => Promise<void>;
   readinessTtlMs?: number;
-  exerciseRepository: ExerciseRepository;
-  workoutRepository: WorkoutRepository;
-  personalRecordRepository: PersonalRecordRepository;
-  /** Spec 09. */
-  routineRepository: RoutineRepository;
-  /** Spec 11. */
-  accountExportRepository: AccountExportRepository;
-  /** Spec 19.0. */
-  hevyRepository: HevyRepository;
-  /** Spec 19.1. */
-  hevyImportRepository: HevyImportRepository;
   /** Spec 05.2 — tests only; production uses `RATE_LIMITS`. No env var (D7). */
   rateLimits?: RateLimitConfig;
   /**
@@ -287,17 +270,7 @@ export async function buildApp(deps: BuildAppDeps): Promise<FastifyInstance> {
         tokenVerifier: deps.tokenVerifier,
         userRepository: deps.userRepository,
       });
-      registerV1Routes(v1, {
-        userRepository: deps.userRepository,
-        exerciseRepository: deps.exerciseRepository,
-        workoutRepository: deps.workoutRepository,
-        personalRecordRepository: deps.personalRecordRepository,
-        routineRepository: deps.routineRepository,
-        accountExportRepository: deps.accountExportRepository,
-        hevyRepository: deps.hevyRepository,
-        hevyImportRepository: deps.hevyImportRepository,
-        hevyEnabledUserIds: config.hevyEnabledUserIds,
-      });
+      registerV1Routes(v1, { ...deps, hevyEnabledUserIds: config.hevyEnabledUserIds });
     },
     { prefix: "/v1" },
   );
