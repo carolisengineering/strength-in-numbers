@@ -68,7 +68,7 @@ export function HevyKeyCard() {
     };
   }, [busy]);
 
-  // Focus moves to the line after it has rendered its new text (and the form has unmounted), so it lands on the words.
+  // Say it on the status line and stamp when, so a later refusal of the stored key can take the line back (minor 171).
   const announce = (text: string) => {
     announceStatus(text);
     setAnnouncedAt(Date.now());

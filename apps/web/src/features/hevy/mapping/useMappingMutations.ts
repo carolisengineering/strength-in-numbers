@@ -88,5 +88,5 @@ export function reportMappingFailure(
   if (classifyMappingError(err) === "other") {
     reportError(options.wrapNonError && !(err instanceof Error) ? new HevyError("unexpected_reply") : err, { source: "hevy", op });
   }
-  return options.generic === undefined ? mappingErrorMessage(err) : mappingErrorMessage(err, options.generic);
+  return mappingErrorMessage(err, options.generic);
 }

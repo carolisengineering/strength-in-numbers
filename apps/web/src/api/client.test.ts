@@ -262,6 +262,30 @@ describe("AC11 — typed errors from problem+json", () => {
     expect(error.status).toBe(500);
     expect(error.type).toBe("about:blank");
   });
+
+  it("a 503 auth-unavailable problem becomes an ApiError of that type", async () => {
+    server.use(
+      http.get(`${BASE_URL}/v1/me`, () =>
+        problemResponse(
+          {
+            type: "https://strengthinnumbers.app/problems/auth-unavailable",
+            title: "Authentication temporarily unavailable",
+            status: 503,
+            detail: "Unable to validate credentials right now.",
+            instance: "rid",
+          },
+          503,
+        ),
+      ),
+    );
+
+    const error = (await makeClient()
+      .get("/v1/me")
+      .catch((e: unknown) => e)) as ApiError;
+
+    expect(error.status).toBe(503);
+    expect(error.type).toBe("auth-unavailable");
+  });
 });
 
 describe("AC12 — 401 triggers exactly one silent retry", () => {
