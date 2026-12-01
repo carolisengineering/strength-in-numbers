@@ -42,7 +42,8 @@ export function lifterSeeds(index: number, iteration: number, nonce: number): { 
 }
 
 const WHOLE = /^\d+$/;
-const NONCE = "LOADTEST_RUN_NONCE";
+/** The run nonce's variable; one of the k6 inputs (`k6Inputs.ts`). */
+export const NONCE = "LOADTEST_RUN_NONCE";
 
 /**
  * The lifter count `lifterEnv` wrote. Minor 580: a missing or bad count refuses to start (k6 outside the CLI would

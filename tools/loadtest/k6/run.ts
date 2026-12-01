@@ -5,10 +5,11 @@
  *
  * Inputs (LOADTEST_LIFTER_<i> hold tokens: in memory only, never logged):
  *   LOADTEST_LIFTER_COUNT, then LOADTEST_LIFTER_<i>  JSON { token, routineId }   lifter i+1 uses entry i (minor 367)
- *   LOADTEST_TARGET, LOADTEST_BASE_URL, LOADTEST_TYPE (gym | push | burst), LOADTEST_PUSH,
- *   LOADTEST_SCHEDULE JSON Schedule, LOADTEST_SUMMARY_PATH,
+ *   the seven in `src/plan/k6Inputs.ts`: LOADTEST_TARGET, LOADTEST_BASE_URL, LOADTEST_TYPE (gym | push | burst),
+ *   LOADTEST_PUSH, LOADTEST_SCHEDULE JSON Schedule, LOADTEST_SUMMARY_PATH, and
  *   LOADTEST_RUN_NONCE  this run's 32-bit nonce, mixed into each lifter's payload seed only (minor 365)
- * LOADTEST_LIFTER_COUNT (at least 1) and LOADTEST_RUN_NONCE are required: without them k6 stops at init (minor 580).
+ * Every input is required: without one, or with a malformed one, k6 stops at init naming the variable (minor 580's
+ * rule, for all of them; refactor PR 2a). The CLI always writes them all.
  * Each VU parses only its own LOADTEST_LIFTER_<i>, on its first iteration (minor 581); a bad one aborts the whole run,
  * naming the variable.
  */
@@ -19,9 +20,10 @@ import { Counter, Rate } from "k6/metrics";
 import { BURST_WINDOW_S, WARMUP_MAX_S, WARMUP_REQUESTS } from "../src/plan/constants.ts";
 import { newLifterState, runActions, type ExecutorIo } from "../src/plan/executor.ts";
 import { createRng } from "../src/plan/rng.ts";
-import { lifterOrAbort, lifterSeeds, readLifterCount, readNonce, type LifterInput } from "../src/plan/lifters.ts";
+import { lifterOrAbort, lifterSeeds, readLifterCount, type LifterInput } from "../src/plan/lifters.ts";
+import { readK6Inputs } from "../src/plan/k6Inputs.ts";
 import { SEEDED_ITEMS, seededRoutineSets } from "../src/plan/routine.ts";
-import { burstOffset, stepAt, toK6Scenario, type RunType, type Schedule } from "../src/plan/schedule.ts";
+import { burstOffset, stepAt, toK6Scenario } from "../src/plan/schedule.ts";
 import { OPEN_APP_READS, buildSession, joinAt, joinedActions, type Action } from "../src/plan/session.ts";
 import { buildThresholds, countsAsServerError } from "../src/plan/thresholds.ts";
 import { RATE_LIMITED, SERVER_ERRORS } from "../src/plan/metricKeys.ts";
@@ -32,14 +34,9 @@ const LIFTER_COUNT = readLifterCount(__ENV);
 let lifter: LifterInput | undefined;
 /** Every account holds the same seeded routine, so every lifter plans the same sets. */
 const SETS = seededRoutineSets();
-const SCHEDULE = JSON.parse(__ENV.LOADTEST_SCHEDULE ?? '{"warmupS":0,"pushFactor":1,"stages":[]}') as Schedule;
-const TYPE = (__ENV.LOADTEST_TYPE ?? "gym") as RunType;
-const TARGET = __ENV.LOADTEST_TARGET ?? "local";
-const BASE_URL = __ENV.LOADTEST_BASE_URL ?? "http://localhost:8080";
-const PUSH = Number(__ENV.LOADTEST_PUSH ?? "1");
-const SUMMARY_PATH = __ENV.LOADTEST_SUMMARY_PATH ?? "summary.json";
-// Minor 580: both are required; k6 started without the CLI refuses at init, naming the variable.
-const NONCE = readNonce(__ENV);
+// Every input is required; k6 started without the CLI refuses at init, naming the variable (minor 580).
+const INPUTS = readK6Inputs(__ENV);
+const { schedule: SCHEDULE, type: TYPE, target: TARGET, baseUrl: BASE_URL, push: PUSH, summaryPath: SUMMARY_PATH, nonce: NONCE } = INPUTS;
 
 export const options = {
   scenarios: toK6Scenario(SCHEDULE, TYPE),
