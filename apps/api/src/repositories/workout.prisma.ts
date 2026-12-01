@@ -30,7 +30,6 @@ import type {
   UpdateWorkoutExerciseFields,
   UpdateWorkoutFields,
   UpdateWorkoutResult,
-  SetEntryRecord,
   WorkoutDetailRecord,
   WorkoutExerciseDetailRecord,
   WorkoutExerciseRecord,
@@ -66,6 +65,7 @@ import {
 } from "./personal-record.prisma.js";
 import { assertStillLive, noRecompute, recomputeTimed, withWriteMode, type FinishedEdit } from "./write-mode.js";
 import { listFinishedWorkouts as listFinishedWorkoutsQuery } from "./workout-history.prisma.js";
+import { groupBy, isoDate } from "../util.js";
 
 /** The structure writes' not-found errors (§5's 404-not-403 rule). */
 const workoutMissing = () => new NotFoundError("workout not found or not owned by the acting user");
@@ -104,7 +104,7 @@ function toRecord(r: WorkoutDbRow): WorkoutRecord {
     notes: r.notes,
     startedAt: r.started_at,
     endedAt: r.ended_at,
-    localDate: r.local_date.toISOString().slice(0, 10),
+    localDate: isoDate(r.local_date),
     tzOffsetMinutes: r.tz_offset_minutes,
     clientGeneratedId: r.client_generated_id,
     source: r.source,
@@ -325,12 +325,7 @@ export async function loadSectionSnapshot(db: DetailClient, actingUserId: string
 export async function toDetailWith(db: DetailClient, actingUserId: string, w: WorkoutDbRow): Promise<WorkoutDetailRecord> {
   const exercises = await loadExercises(db, actingUserId, w.id);
   const sets = await loadSetsForWorkout(db, actingUserId, w.id);
-  const byExercise = new Map<string, SetEntryRecord[]>();
-  for (const s of sets) {
-    const list = byExercise.get(s.workoutExerciseId) ?? [];
-    list.push(s);
-    byExercise.set(s.workoutExerciseId, list);
-  }
+  const byExercise = groupBy(sets, (s) => s.workoutExerciseId);
   const withSets: WorkoutExerciseDetailRecord[] = exercises.map((e) => ({
     ...e,
     sets: byExercise.get(e.id) ?? [],

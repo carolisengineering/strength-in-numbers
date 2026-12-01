@@ -19,6 +19,7 @@ import {
   type WorkoutSectionDbRow,
 } from "./workout.prisma.js";
 import type { SetEntryRecord, WorkoutDetailRecord, WorkoutExerciseDetailRecord } from "./workout.js";
+import { groupBy } from "../util.js";
 
 /**
  * Spec 11 §6.2 / D7 — one read-only REPEATABLE READ transaction, seven bulk
@@ -38,17 +39,6 @@ interface WorkoutExportDbRow extends WorkoutDbRow {
 export interface AccountExportHooks {
   /** Tests only (AC7): runs inside the transaction after statement 3. */
   afterExercises?: (tx: RawClient) => Promise<void>;
-}
-
-function groupBy<T>(rows: T[], key: (r: T) => string): Map<string, T[]> {
-  const out = new Map<string, T[]>();
-  for (const r of rows) {
-    const k = key(r);
-    const list = out.get(k);
-    if (list) list.push(r);
-    else out.set(k, [r]);
-  }
-  return out;
 }
 
 export function createAccountExportRepository(

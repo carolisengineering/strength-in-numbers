@@ -20,6 +20,7 @@ import type {
 } from "./personal-record.js";
 import { toScoped, type RawClient, type UserScopedDb } from "../db/scoped.js";
 import { NotFoundError } from "../errors/app-error.js";
+import { groupBy, isoDate } from "../util.js";
 
 /**
  * Spec 07.0 §6.3 — the one recompute shared by finish, delete and
@@ -136,8 +137,7 @@ export async function loadLineageSets(
   roots: readonly string[],
   range: LineageRange = {},
 ): Promise<Map<string, LineageSetRow[]>> {
-  const byRoot = new Map<string, LineageSetRow[]>();
-  if (roots.length === 0) return byRoot;
+  if (roots.length === 0) return new Map();
   const rootList = [...roots];
   const rows = await client.$queryRaw<LineageSetRow[]>`
     SELECT root.id::text AS root_id, se.id::text AS set_id, se.reps,
@@ -155,12 +155,7 @@ export async function loadLineageSets(
       ${lineageRangeSql(range)}
     ORDER BY root.id, w.started_at, w.id, we.position, se.set_number
   `;
-  for (const row of rows) {
-    const group = byRoot.get(row.root_id);
-    if (group) group.push(row);
-    else byRoot.set(row.root_id, [row]);
-  }
-  return byRoot;
+  return groupBy(rows, (row) => row.root_id);
 }
 
 /** The one mapping from a loader row to the PR engine's input (Spec 05.3 §6.3), shared by the
@@ -209,7 +204,7 @@ export async function recomputeRecordsForRoots(
     // parameters however many rows it writes (AC29); none when the root has no record.
     const computed = computeRecords(sets).map((c) => {
       const src = bySetId.get(c.setId)!;
-      return { c, src, localDate: src.local_date.toISOString().slice(0, 10) };
+      return { c, src, localDate: isoDate(src.local_date) };
     });
     if (computed.length > 0) {
       // Every column travels as text[] and is cast per column: Prisma's binding of a numeric[] parameter is refused.
@@ -309,7 +304,7 @@ export function createPersonalRecordRepository(db: UserScopedDb | PrismaClient):
         sourceSetId: r.source_set_id,
         workoutId: r.workout_id,
         achievedAt: r.achieved_at,
-        localDate: r.local_date.toISOString().slice(0, 10),
+        localDate: isoDate(r.local_date),
         atWeightKg: r.at_weight_kg,
       }));
     },
@@ -322,7 +317,7 @@ export function createPersonalRecordRepository(db: UserScopedDb | PrismaClient):
       for (const r of rows) if (!firstRowOf.has(r.workout_id)) firstRowOf.set(r.workout_id, r);
       const points = progressPoints(rows.map(toRecordSet)).map((p) => {
         const row = firstRowOf.get(p.workoutId)!;
-        return { ...p, localDate: row.local_date.toISOString().slice(0, 10), startedAt: row.started_at };
+        return { ...p, localDate: isoDate(row.local_date), startedAt: row.started_at };
       });
       return { exerciseId: root, points };
     },
