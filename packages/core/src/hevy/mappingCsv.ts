@@ -1,3 +1,4 @@
+import { byCodeUnit } from "../exerciseMatch.js";
 import { SECTION_DEFAULT_RULES, sectionKey } from "./sections.js";
 import type { HevyMapping, HevyPair } from "./types.js";
 import { MEASURE_RULE_VALUES, SECTION_TREATMENT_VALUES, type MeasureRule, type SectionTreatment } from "./vocabulary.js";
@@ -52,7 +53,6 @@ function utf8Length(text: string): number {
 }
 
 const lower = (s: string | null) => (s ?? "").toLowerCase();
-const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The canonical order (AC14): grouped by kind; by lowercase title then id; section lines by name key. */
 function compareLines(a: MappingCsvLine, b: MappingCsvLine): number {

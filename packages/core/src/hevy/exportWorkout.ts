@@ -1,6 +1,7 @@
 import type { HevyPostExercise, HevyPostWorkout } from "../dto/hevy-api.js";
 import type { WorkoutDetail, WorkoutExerciseDetail, WorkoutSection } from "../dto/workout.js";
 import type { Modality } from "../enums.js";
+import { CodeCounter } from "../notices.js";
 import { hevyPairingProblem } from "./pairing.js";
 import { sectionTreatment } from "./sections.js";
 import { HEVY_EXPORT_NOTICES, hevyTypeHoldsDuration, sinSetToHevy, type ExportNotice, type ExportNoticeCode } from "./sets.js";
@@ -88,8 +89,8 @@ export function buildHevyWorkout(
   }
   if (unmapped.size > 0) return { ok: false, unmapped: [...unmapped.values()] };
 
-  const counts = new Map<ExportNoticeCode, number>();
-  const count = (code: ExportNoticeCode, by = 1) => counts.set(code, (counts.get(code) ?? 0) + by);
+  const counts = new CodeCounter<ExportNoticeCode>(HEVY_EXPORT_NOTICES);
+  const count = (code: ExportNoticeCode) => counts.add(code);
   const markerless: string[] = [];
 
   const groupSize = new Map<number, number>();
@@ -165,9 +166,10 @@ export function buildHevyWorkout(
   const title = ownTitle ?? (detail.routineName?.trim() ? detail.routineName : null) ?? "Workout";
   if (ownTitle === null) count("title_fallback");
 
-  const notices: ExportNotice[] = HEVY_EXPORT_NOTICES.filter((code) => counts.has(code)).map((code) =>
-    code === "section_no_placeholder" ? { code, count: counts.get(code)!, names: markerless } : { code, count: counts.get(code)! },
-  );
+  // The notice that carries `names` keeps its own line.
+  const notices: ExportNotice[] = counts
+    .list()
+    .map(({ code, count: n }) => (code === "section_no_placeholder" ? { code, count: n, names: markerless } : { code, count: n }));
 
   return {
     ok: true,

@@ -4,9 +4,16 @@
  * message text here, and the two names a screen would word are passed in). No I/O, no DOM, no Node APIs.
  */
 import { forbiddenMeasuresFor } from "./dto/set-entry.js";
-import { PLANNED_SETS_PER_ITEM_MAX, type PlannedSet } from "./dto/planned-set.js";
+import { PLANNED_REPS_MAX, PLANNED_REPS_MIN, PLANNED_SETS_PER_ITEM_MAX, type PlannedSet } from "./dto/planned-set.js";
 import { ROUTINE_SECTIONS_MAX, SECTION_NAME_MAX, SECTION_NOTES_MAX } from "./dto/routine-section.js";
-import { ROUTINE_ITEM_NOTES_MAX, ROUTINE_ITEMS_MAX, ROUTINE_NAME_MAX, ROUTINE_NOTES_MAX, SUPERSET_GROUP_MEMBERS_MAX } from "./dto/routine.js";
+import {
+  REST_SECONDS_MAX,
+  ROUTINE_ITEM_NOTES_MAX,
+  ROUTINE_ITEMS_MAX,
+  ROUTINE_NAME_MAX,
+  ROUTINE_NOTES_MAX,
+  SUPERSET_GROUP_MEMBERS_MAX,
+} from "./dto/routine.js";
 import type { SectionTimer } from "./dto/section-timer.js";
 import type { WorkoutDetail, WorkoutExerciseDetail } from "./dto/workout.js";
 import type { Modality } from "./enums.js";
@@ -97,7 +104,7 @@ function rowsOf(exercise: WorkoutExerciseDetail, modality: Modality): PlannedSet
   const takesReps = !refused.includes("reps");
   const takesWeight = !refused.includes("weight");
   return exercise.sets.slice(0, PLANNED_SETS_PER_ITEM_MAX).map((set) => {
-    const reps = takesReps && set.reps !== null && set.reps >= 1 && set.reps <= 100 ? set.reps : null;
+    const reps = takesReps && set.reps !== null && set.reps >= PLANNED_REPS_MIN && set.reps <= PLANNED_REPS_MAX ? set.reps : null;
     const weighted = takesWeight && set.weight !== null && set.weightUnit !== null;
     return {
       setType: set.setType,
@@ -110,7 +117,7 @@ function rowsOf(exercise: WorkoutExerciseDetail, modality: Modality): PlannedSet
 }
 
 const rpeOk = (rpe: number | null): rpe is number => rpe !== null && rpe >= 6 && rpe <= 10 && Number.isInteger(rpe * 2);
-const restOk = (rest: number | null): rest is number => rest !== null && Number.isInteger(rest) && rest >= 0 && rest <= 900;
+const restOk = (rest: number | null): rest is number => rest !== null && Number.isInteger(rest) && rest >= 0 && rest <= REST_SECONDS_MAX;
 
 export function routinePlanFromWorkout(
   workout: WorkoutDetail,

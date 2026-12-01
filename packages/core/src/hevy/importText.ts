@@ -1,7 +1,11 @@
-import type { CodeCount } from "../dto/hevy-import.js";
-import { WORKOUT_FUTURE_SKEW_MAX_MS, WORKOUT_START_EDIT_FLOOR } from "../dto/workout.js";
+import { stripControls } from "../dto/text.js";
+import { WORKOUT_FUTURE_SKEW_MAX_MS } from "../dto/workout.js";
+import { FLOOR_MS } from "../workout-retime.js";
 import { localDateFor } from "../time.js";
 import { cutClusters } from "./clusterCut.js";
+
+/** Moved to `notices.ts`; re-exported for this file's existing importers. */
+export { CodeCounter } from "../notices.js";
 
 /**
  * Spec 19.1 AC2, AC8: the import's text and time rules. No `Intl` (AC14): cuts count UTF-16 units, as SIN's limits
@@ -15,17 +19,6 @@ import { cutClusters } from "./clusterCut.js";
 export function cutCodePoints(text: string, max: number): { text: string; cut: boolean } {
   if (text.length <= max) return { text, cut: false };
   return { text: cutClusters(text, max).trimEnd(), cut: true };
-}
-
-const isControl = (code: number, keepWhitespace: boolean): boolean =>
-  (code <= 0x1f || code === 0x7f) && !(keepWhitespace && (code === 0x09 || code === 0x0a || code === 0x0d));
-
-function stripControls(raw: string, keepWhitespace: boolean): string {
-  let out = "";
-  for (let i = 0; i < raw.length; i += 1) {
-    if (!isControl(raw.charCodeAt(i), keepWhitespace)) out += raw[i];
-  }
-  return out;
 }
 
 function clean(raw: string | null, max: number, keepWhitespace: boolean): { value: string | null; cut: boolean } {
@@ -47,26 +40,6 @@ export function cleanLine(raw: string | null, max: number): { value: string | nu
 export function cleanNotes(raw: string | null, max: number): { value: string | null; cut: boolean } {
   return clean(raw, max, true);
 }
-
-/** Counts codes; `list()` is in the declared order with zero counts left out. */
-export class CodeCounter<C extends string> {
-  private readonly counts = new Map<C, number>();
-
-  constructor(private readonly order: readonly C[]) {}
-
-  add(code: C, n = 1): void {
-    this.counts.set(code, (this.counts.get(code) ?? 0) + n);
-  }
-
-  list(): CodeCount<C>[] {
-    return this.order.flatMap((code) => {
-      const count = this.counts.get(code) ?? 0;
-      return count > 0 ? [{ code, count }] : [];
-    });
-  }
-}
-
-const FLOOR_MS = Date.parse(WORKOUT_START_EDIT_FLOOR);
 
 /**
  * AC2: the stored times, or `ok: false` when the end is before the start, either does not parse, the start is before

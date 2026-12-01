@@ -1,13 +1,21 @@
 import { HEVY_ROUTINE_NOTICE_CODES, type CodeCount, type HevyRoutineNoticeCode } from "../dto/hevy-import.js";
 import type { HevyRoutine, HevyRoutineSet } from "../dto/hevy-api.js";
-import { PLANNED_SETS_PER_ITEM_MAX, type PlannedSetInput } from "../dto/planned-set.js";
-import { ROUTINE_ITEM_NOTES_MAX, ROUTINE_ITEMS_MAX, ROUTINE_NAME_MAX, SUPERSET_GROUP_MEMBERS_MAX, type RoutineItemInput, type RoutineWrite } from "../dto/routine.js";
+import { PLANNED_REPS_MAX, PLANNED_REPS_MIN, PLANNED_SETS_PER_ITEM_MAX, type PlannedSetInput } from "../dto/planned-set.js";
+import {
+  REST_SECONDS_MAX,
+  ROUTINE_ITEM_NOTES_MAX,
+  ROUTINE_ITEMS_MAX,
+  ROUTINE_NAME_MAX,
+  SUPERSET_GROUP_MEMBERS_MAX,
+  type RoutineItemInput,
+  type RoutineWrite,
+} from "../dto/routine.js";
 import type { RoutineSectionInput } from "../dto/routine-section.js";
 import { forbiddenMeasuresFor, SET_WEIGHT_MAX } from "../dto/set-entry.js";
 import type { Modality, UnitPreference } from "../enums.js";
-import { CodeCounter, cleanLine, cleanNotes } from "./importText.js";
-import { SectionWalk, unpairedTemplateIds, usableExercise, type HevyImportContext } from "./importShared.js";
-import { assignSupersets } from "./importWorkout.js";
+import { CodeCounter } from "../notices.js";
+import { cleanLine, cleanNotes } from "./importText.js";
+import { assignSupersets, SectionWalk, unpairedTemplateIds, usableExercise, type HevyImportContext } from "./importShared.js";
 import { HEVY_TO_SIN_SET_TYPE, hevyWeightFromKg } from "./sets.js";
 import type { HevySetType } from "./vocabulary.js";
 
@@ -18,11 +26,8 @@ export type HevyRoutineTranslation =
 
 /** The name a routine gets when its Hevy title is blank after cleaning (`RoutineWriteSchema` needs one). */
 const BLANK_ROUTINE_NAME = "Hevy routine";
-const REST_MAX = 900;
-const REPS_MIN = 1;
-const REPS_MAX = 100;
 
-const clampReps = (n: number) => Math.min(REPS_MAX, Math.max(REPS_MIN, Math.round(n)));
+const clampReps = (n: number) => Math.min(PLANNED_REPS_MAX, Math.max(PLANNED_REPS_MIN, Math.round(n)));
 
 /** AC11: Hevy's rep range (ordered, clamped to 1–100), else `reps` ≥ 1 in both, else none. */
 function repsOf(s: HevyRoutineSet): { repsLow: number; repsHigh: number } | null {
@@ -33,7 +38,7 @@ function repsOf(s: HevyRoutineSet): { repsLow: number; repsHigh: number } | null
     const b = clampReps(end ?? start!);
     return { repsLow: Math.min(a, b), repsHigh: Math.max(a, b) };
   }
-  if (s.reps != null && s.reps >= REPS_MIN) {
+  if (s.reps != null && s.reps >= PLANNED_REPS_MIN) {
     const r = clampReps(s.reps);
     return { repsLow: r, repsHigh: r };
   }
@@ -110,7 +115,7 @@ export function translateHevyRoutine(routine: HevyRoutine, ctx: Omit<HevyImportC
     const item: RoutineItemInput = { exerciseId: pair.exerciseId! as RoutineItemInput["exerciseId"] };
     if (e.rest_seconds != null) {
       const rest = Math.round(e.rest_seconds);
-      const clamped = Math.min(REST_MAX, Math.max(0, rest));
+      const clamped = Math.min(REST_SECONDS_MAX, Math.max(0, rest));
       if (clamped !== rest) own.add("rest_clamped");
       item.restSeconds = clamped;
     }

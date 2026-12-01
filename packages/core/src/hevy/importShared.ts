@@ -1,3 +1,4 @@
+import { SUPERSET_GROUP_VALUE_MAX } from "../dto/routine.js";
 import { ROUTINE_SECTIONS_MAX, SECTION_NAME_MAX } from "../dto/routine-section.js";
 import type { Modality, UnitPreference } from "../enums.js";
 import { formatClock } from "../timer.js";
@@ -7,7 +8,7 @@ import type { HevyPair } from "./types.js";
 
 /**
  * Spec 19.1: what the workout and routine translators share. Internal: the barrel re-exports only the two context
- * types, through `importWorkout.ts`.
+ * types and `assignSupersets`, through `importWorkout.ts`.
  */
 
 /** What the import knows about one of the caller's SIN exercises. */
@@ -123,4 +124,41 @@ export class SectionWalk {
       if (cut.notesCut) this.notices.add("section_notes_trimmed");
     }
   }
+}
+
+/**
+ * AC7 / AC11: superset groups for stored items in order. Each distinct key with at least two members becomes 1, 2,
+ * 3… in order of first appearance; a key with one member is `null`; a group past `SUPERSET_GROUP_VALUE_MAX` is
+ * `null` (`overLimit`, per group); with `maxMembers`, members past it are `null` (`cut`, per group).
+ */
+export function assignSupersets<K>(
+  ids: readonly (K | null)[],
+  opts: { maxMembers?: number } = {},
+): { groups: (number | null)[]; overLimit: number; cut: number } {
+  const members = new Map<K, number>();
+  for (const id of ids) if (id !== null) members.set(id, (members.get(id) ?? 0) + 1);
+  const numbers = new Map<K, number | null>();
+  let next = 1;
+  let overLimit = 0;
+  let cut = 0;
+  for (const [id, n] of members) {
+    if (n < 2) {
+      numbers.set(id, null);
+    } else if (next > SUPERSET_GROUP_VALUE_MAX) {
+      numbers.set(id, null);
+      overLimit += 1;
+    } else {
+      numbers.set(id, next);
+      next += 1;
+      if (opts.maxMembers !== undefined && n > opts.maxMembers) cut += 1;
+    }
+  }
+  const seen = new Map<K, number>();
+  const groups = ids.map((id) => {
+    if (id === null) return null;
+    const k = (seen.get(id) ?? 0) + 1;
+    seen.set(id, k);
+    return opts.maxMembers !== undefined && k > opts.maxMembers ? null : numbers.get(id)!;
+  });
+  return { groups, overLimit, cut };
 }

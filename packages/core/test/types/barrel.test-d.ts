@@ -59,6 +59,14 @@ import {
   SET_DISTANCE_MAX,
   SET_DURATION_S_MAX,
   SET_CALORIES_MAX,
+  PLANNED_REPS_MIN,
+  PLANNED_REPS_MAX,
+  REST_SECONDS_MAX,
+  TzOffsetMinutesSchema,
+  HevyIdSchema,
+  FLOOR_MS,
+  byCodeUnit,
+  bestIn,
   SetEntrySchema,
   CreateSetSchema,
   UpdateSetSchema,
@@ -217,6 +225,14 @@ describe("barrel — src/index.ts re-exports the whole stable surface", () => {
     expectTypeOf(SET_DISTANCE_MAX).not.toBeAny();
     expectTypeOf(SET_DURATION_S_MAX).not.toBeAny();
     expectTypeOf(SET_CALORIES_MAX).not.toBeAny();
+    expectTypeOf(PLANNED_REPS_MIN).not.toBeAny();
+    expectTypeOf(PLANNED_REPS_MAX).not.toBeAny();
+    expectTypeOf(REST_SECONDS_MAX).not.toBeAny();
+    expectTypeOf(TzOffsetMinutesSchema).not.toBeAny();
+    expectTypeOf(HevyIdSchema).not.toBeAny();
+    expectTypeOf(FLOOR_MS).not.toBeAny();
+    expectTypeOf(byCodeUnit).toBeFunction();
+    expectTypeOf(bestIn).toBeFunction();
     expectTypeOf(SetEntrySchema).not.toBeAny();
     expectTypeOf(CreateSetSchema).not.toBeAny();
     expectTypeOf(UpdateSetSchema).not.toBeAny();

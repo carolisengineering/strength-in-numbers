@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 import { WorkoutIdSchema } from "../ids.js";
-import { noControlChars } from "./exercise.js";
-import { HEVY_ID_MAX, HEVY_TITLE_MAX } from "./hevy.js";
+import { HEVY_TITLE_MAX, HevyIdSchema } from "./hevy.js";
+import { TzOffsetMinutesSchema } from "./workout.js";
 import { HEVY_SET_TYPE_VALUES } from "../hevy/vocabulary.js";
 
 /**
@@ -83,9 +83,6 @@ export interface CodeCount<C extends string> {
   count: number;
 }
 
-const CONTROL_CHARS = "control characters not allowed";
-
-const hevyId = z.string().min(1).max(HEVY_ID_MAX).refine(noControlChars, CONTROL_CHARS);
 const measure = z.number().finite().nullable();
 
 /** One Hevy set. */
@@ -102,7 +99,7 @@ export type HevyImportSetInput = z.infer<typeof HevyImportSetSchema>;
 
 /** One Hevy exercise, in workout order. */
 export const HevyImportExerciseSchema = z.strictObject({
-  exerciseTemplateId: hevyId,
+  exerciseTemplateId: HevyIdSchema,
   notes: z.string().nullable(),
   supersetId: z.number().int().min(0).nullable(),
   sets: z.array(HevyImportSetSchema).max(HEVY_IMPORT_SETS_MAX),
@@ -111,12 +108,12 @@ export type HevyImportExercise = z.infer<typeof HevyImportExerciseSchema>;
 
 /** One Hevy workout. */
 export const HevyImportWorkoutSchema = z.strictObject({
-  hevyWorkoutId: hevyId,
+  hevyWorkoutId: HevyIdSchema,
   title: z.string().max(HEVY_TITLE_MAX).nullable(),
   description: z.string().max(HEVY_IMPORT_DESCRIPTION_MAX).nullable(),
   startTime: z.iso.datetime({ offset: true }),
   endTime: z.iso.datetime({ offset: true }),
-  tzOffsetMinutes: z.number().int().min(-720).max(840),
+  tzOffsetMinutes: TzOffsetMinutesSchema,
   exercises: z.array(HevyImportExerciseSchema).max(HEVY_IMPORT_EXERCISES_MAX),
 });
 export type HevyImportWorkout = z.infer<typeof HevyImportWorkoutSchema>;

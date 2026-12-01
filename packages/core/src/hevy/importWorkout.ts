@@ -7,14 +7,16 @@ import {
   type HevyImportSetInput,
   type HevyImportWorkout,
 } from "../dto/hevy-import.js";
-import { SUPERSET_GROUP_VALUE_MAX } from "../dto/routine.js";
 import { WORKOUT_NOTES_MAX, WORKOUT_TITLE_MAX } from "../dto/workout.js";
 import type { Modality } from "../enums.js";
-import { CodeCounter, cleanLine, cleanNotes, importTimes } from "./importText.js";
-import { SectionWalk, unpairedTemplateIds, usableExercise, type HevyImportContext } from "./importShared.js";
+import { CodeCounter } from "../notices.js";
+import { cleanLine, cleanNotes, importTimes } from "./importText.js";
+import { assignSupersets, SectionWalk, unpairedTemplateIds, usableExercise, type HevyImportContext } from "./importShared.js";
 import { hevySetToSin, type HevyImportSet, type ImportedSet, type SetDropReason, type SetIgnored } from "./sets.js";
 
 export type { HevyImportContext, ImportExerciseInfo } from "./importShared.js";
+/** Moved to `importShared.ts` (shared with the routine import); still a barrel export through this file. */
+export { assignSupersets } from "./importShared.js";
 
 /** One stored set: 19.0's translated set plus its number in the exercise. */
 export type ImportedWorkoutSet = ImportedSet & { setNumber: number };
@@ -82,43 +84,6 @@ function toHevySet(s: HevyImportSetInput): HevyImportSet {
     rpe: s.rpe,
     custom_metric: s.customMetric,
   };
-}
-
-/**
- * AC7 / AC11: superset groups for stored items in order. Each distinct key with at least two members becomes 1, 2,
- * 3… in order of first appearance; a key with one member is `null`; a group past `SUPERSET_GROUP_VALUE_MAX` is
- * `null` (`overLimit`, per group); with `maxMembers`, members past it are `null` (`cut`, per group).
- */
-export function assignSupersets<K>(
-  ids: readonly (K | null)[],
-  opts: { maxMembers?: number } = {},
-): { groups: (number | null)[]; overLimit: number; cut: number } {
-  const members = new Map<K, number>();
-  for (const id of ids) if (id !== null) members.set(id, (members.get(id) ?? 0) + 1);
-  const numbers = new Map<K, number | null>();
-  let next = 1;
-  let overLimit = 0;
-  let cut = 0;
-  for (const [id, n] of members) {
-    if (n < 2) {
-      numbers.set(id, null);
-    } else if (next > SUPERSET_GROUP_VALUE_MAX) {
-      numbers.set(id, null);
-      overLimit += 1;
-    } else {
-      numbers.set(id, next);
-      next += 1;
-      if (opts.maxMembers !== undefined && n > opts.maxMembers) cut += 1;
-    }
-  }
-  const seen = new Map<K, number>();
-  const groups = ids.map((id) => {
-    if (id === null) return null;
-    const k = (seen.get(id) ?? 0) + 1;
-    seen.set(id, k);
-    return opts.maxMembers !== undefined && k > opts.maxMembers ? null : numbers.get(id)!;
-  });
-  return { groups, overLimit, cut };
 }
 
 /** Spec 09.5 AC30: the sum of a placeholder's positive set durations, or `null` when it has none. */

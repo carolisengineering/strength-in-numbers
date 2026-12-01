@@ -5,9 +5,8 @@
  */
 import { z } from "zod";
 import { ExerciseIdSchema, RoutineIdSchema, RoutineItemIdSchema, RoutineSectionIdSchema } from "../ids.js";
-import { noControlChars } from "./exercise.js";
-import { noControlCharsExceptWhitespace } from "./workout.js";
-import { PLANNED_SETS_PER_ITEM_MAX, PlannedSetInputSchema, PlannedSetSchema } from "./planned-set.js";
+import { CONTROL_CHARS_MESSAGE, noControlChars, noControlCharsExceptWhitespace } from "./text.js";
+import { PLANNED_REPS_MAX, PLANNED_REPS_MIN, PLANNED_SETS_PER_ITEM_MAX, PlannedSetInputSchema, PlannedSetSchema } from "./planned-set.js";
 import { QUICK_LINE_KEYS } from "../plannedSets.js";
 import { RoutineSectionInputSchema, RoutineSectionSchema, ROUTINE_SECTIONS_MAX, SECTION_KEY_PATTERN } from "./routine-section.js";
 import { sectionOrderViolations, sectionSpanViolations } from "../sections.js";
@@ -18,16 +17,20 @@ export const ROUTINE_ITEM_NOTES_MAX = 500;
 export const ROUTINES_PER_USER_MAX = 50;
 export const ROUTINE_ITEMS_MAX = 30;
 export const SUPERSET_GROUP_MEMBERS_MAX = 8;
+/** The largest superset group number, on a routine item and on a workout exercise alike (one rule for both). */
 export const SUPERSET_GROUP_VALUE_MAX = 99;
 /** Spec 09.3 — a one-off expires this many days after it is created (the server adds `× 24` hours). */
 export const ROUTINE_ONE_OFF_DAYS = 14;
 
+/** A routine item's longest rest, in seconds. */
+export const REST_SECONDS_MAX = 900;
+
 const TargetFields = {
-  targetSets: z.number().int().min(1).max(20).nullable().optional(),
-  targetRepsLow: z.number().int().min(1).max(100).nullable().optional(),
-  targetRepsHigh: z.number().int().min(1).max(100).nullable().optional(),
+  targetSets: z.number().int().min(1).max(PLANNED_SETS_PER_ITEM_MAX).nullable().optional(),
+  targetRepsLow: z.number().int().min(PLANNED_REPS_MIN).max(PLANNED_REPS_MAX).nullable().optional(),
+  targetRepsHigh: z.number().int().min(PLANNED_REPS_MIN).max(PLANNED_REPS_MAX).nullable().optional(),
   targetRpe: z.number().min(6).max(10).multipleOf(0.5).nullable().optional(),
-  restSeconds: z.number().int().min(0).max(900).nullable().optional(),
+  restSeconds: z.number().int().min(0).max(REST_SECONDS_MAX).nullable().optional(),
   supersetGroup: z.number().int().min(1).max(SUPERSET_GROUP_VALUE_MAX).nullable().optional(),
 };
 
@@ -39,7 +42,7 @@ export const RoutineItemInputSchema = z.strictObject({
     .string()
     .min(1)
     .max(ROUTINE_ITEM_NOTES_MAX)
-    .refine(noControlCharsExceptWhitespace, "control characters not allowed")
+    .refine(noControlCharsExceptWhitespace, CONTROL_CHARS_MESSAGE)
     .nullable()
     .optional(),
   /** Spec 09.1 — the row form. Send this OR the quick-line fields, never both (AC7, by key presence). */
@@ -56,12 +59,12 @@ const routineWriteBase = z.strictObject({
     .trim()
     .min(1)
     .max(ROUTINE_NAME_MAX)
-    .refine(noControlChars, "control characters not allowed"),
+    .refine(noControlChars, CONTROL_CHARS_MESSAGE),
   notes: z
     .string()
     .min(1)
     .max(ROUTINE_NOTES_MAX)
-    .refine(noControlCharsExceptWhitespace, "control characters not allowed")
+    .refine(noControlCharsExceptWhitespace, CONTROL_CHARS_MESSAGE)
     .nullable()
     .optional(),
   /** Spec 09.2 — the routine's whole section list (D6). NOT nullable; absent = none. */
@@ -70,9 +73,8 @@ const routineWriteBase = z.strictObject({
 });
 type RoutineWriteBase = z.infer<typeof routineWriteBase>;
 
-/** The cross-item rules, shared by the PUT and POST bodies. */
-function refineRoutineDocument<T extends RoutineWriteBase>(doc: T, ctx: z.RefinementCtx<T>): void {
-  // Per item: reps both-or-neither, low ≤ high (§6.2 step 2).
+/** Per item: reps both-or-neither, low ≤ high (§6.2 step 2). */
+function repIssues<T extends RoutineWriteBase>(doc: T, ctx: z.RefinementCtx<T>): void {
   doc.items.forEach((it, i) => {
     const low = it.targetRepsLow ?? null;
     const high = it.targetRepsHigh ?? null;
@@ -96,7 +98,10 @@ function refineRoutineDocument<T extends RoutineWriteBase>(doc: T, ctx: z.Refine
       });
     }
   });
-  // Spec 09.1 AC7 / AC4: one form per item; per-row pair rules.
+}
+
+/** Spec 09.1 AC7 / AC4: one form per item; per-row pair rules. */
+function formIssues<T extends RoutineWriteBase>(doc: T, ctx: z.RefinementCtx<T>): void {
   doc.items.forEach((it, i) => {
     if (it.sets === undefined) return;
     if (QUICK_LINE_KEYS.some((k) => Object.hasOwn(it, k))) {
@@ -125,7 +130,10 @@ function refineRoutineDocument<T extends RoutineWriteBase>(doc: T, ctx: z.Refine
       }
     });
   });
-  // Across items: every distinct group has 2..8 members (D9).
+}
+
+/** Across items: every distinct group has 2..8 members (D9). */
+function supersetIssues<T extends RoutineWriteBase>(doc: T, ctx: z.RefinementCtx<T>): void {
   const members = new Map<number, number[]>();
   doc.items.forEach((it, i) => {
     const g = it.supersetGroup ?? null;
@@ -150,7 +158,10 @@ function refineRoutineDocument<T extends RoutineWriteBase>(doc: T, ctx: z.Refine
       });
     }
   }
-  // Spec 09.2 AC5–AC8. Keys resolve through a Map: `constructor` / `__proto__` match the key pattern.
+}
+
+/** Spec 09.2 AC5–AC8. Keys resolve through a Map: `constructor` / `__proto__` match the key pattern. */
+function sectionIssues<T extends RoutineWriteBase>(doc: T, ctx: z.RefinementCtx<T>): void {
   const keyIndex = new Map<string, number>();
   (doc.sections ?? []).forEach((s, j) => {
     if (keyIndex.has(s.key)) {
@@ -191,6 +202,14 @@ function refineRoutineDocument<T extends RoutineWriteBase>(doc: T, ctx: z.Refine
       message: "a superset can't span sections",
     });
   }
+}
+
+/** The cross-item rules, shared by the PUT and POST bodies. The order is the order of issues in a 422 body. */
+function refineRoutineDocument<T extends RoutineWriteBase>(doc: T, ctx: z.RefinementCtx<T>): void {
+  repIssues(doc, ctx);
+  formIssues(doc, ctx);
+  supersetIssues(doc, ctx);
+  sectionIssues(doc, ctx);
 }
 
 /** PUT /v1/routines/{id} body — the whole routine, replaced as one (D2). Never carries the one-off mark (09.3 AC5). */
