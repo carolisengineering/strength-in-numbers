@@ -6,6 +6,7 @@
 import { accountEmail, accountIds } from "./accounts.ts";
 import type { Secrets } from "./env.ts";
 import { auth0ErrorCode, callSignal, retryAfterWaitMs } from "./http-limits.ts";
+import { Pacer, type Clock } from "./pacer.ts";
 
 export interface NewUser {
   connection: string;
@@ -20,10 +21,8 @@ export interface MgmtClient {
   createUser(body: NewUser): Promise<"created" | "exists">;
 }
 
-export interface MgmtDeps {
+export interface MgmtDeps extends Clock {
   fetchFn: typeof fetch;
-  sleep(ms: number): Promise<void>;
-  now(): number;
   /** Minor 587: one line for each `Retry-After` wait. */
   log(line: string): void;
   /** Minor 593: the Management token, handed to the CLI's redactor as soon as it is known. */
@@ -36,16 +35,12 @@ const MAX_429_RETRIES = 4;
 
 export function mgmtClient(s: Secrets, deps: MgmtDeps): MgmtClient {
   const base = `https://${s.get("AUTH0_DOMAIN")}`;
-  let lastStart: number | undefined;
+  const pacer = new Pacer(GAP_MS, deps);
   let token: string | undefined;
 
   async function send(url: string, init: RequestInit): Promise<Response> {
     for (let n = 0; ; n += 1) {
-      if (lastStart !== undefined) {
-        const wait = lastStart + GAP_MS - deps.now();
-        if (wait > 0) await deps.sleep(wait);
-      }
-      lastStart = deps.now();
+      await pacer.turn();
       let res: Response;
       try {
         res = await deps.fetchFn(url, { ...init, signal: callSignal() });

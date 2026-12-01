@@ -1,4 +1,5 @@
 import type { Api, ApiResponse } from "./api.ts";
+import { Pacer, type Clock } from "./pacer.ts";
 
 /**
  * Spec 16 final review — the CLI's own requests (seed and cleanup, for up to 150 accounts) must stay under the API's
@@ -6,29 +7,21 @@ import type { Api, ApiResponse } from "./api.ts";
  * account, and a 429 waits for `Retry-After` (else 1 s) and retries. These requests are bookkeeping, never measured,
  * so retrying hides nothing.
  */
-export interface PoliteOptions {
+export interface PoliteOptions extends Clock {
   minIntervalMs: number;
   maxRetries: number;
-  sleep: (ms: number) => Promise<void>;
-  now: () => number;
 }
 
 export function politeApis(apis: Api[], opts: PoliteOptions): Api[] {
-  let nextAt = -Infinity;
-
-  const turn = async () => {
-    const wait = nextAt - opts.now();
-    if (wait > 0) await opts.sleep(wait);
-    nextAt = opts.now() + opts.minIntervalMs;
-  };
+  const pacer = new Pacer(opts.minIntervalMs, opts);
 
   const polite = async <R extends { status: number; retryAfterS?: number }>(call: () => Promise<R>): Promise<R> => {
     for (let attempt = 0; ; attempt += 1) {
-      await turn();
+      await pacer.turn();
       const res = await call();
       if (res.status !== 429 || attempt >= opts.maxRetries) return res;
       const backoffMs = (res.retryAfterS ?? 1) * 1000;
-      nextAt = Math.max(nextAt, opts.now() + backoffMs);
+      pacer.holdFor(backoffMs);
     }
   };
 

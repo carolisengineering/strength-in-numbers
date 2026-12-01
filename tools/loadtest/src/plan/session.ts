@@ -6,17 +6,21 @@ import { createRng } from "./rng.ts";
  * planned set followed by a real-pace rest, finish, then a History and a Progress read.
  */
 
-/** The reads the web app makes when it opens (checked against the API routes, plan Task 3). */
-export const OPEN_APP_READS = [
-  "me",
-  "exercises",
-  "muscle_groups",
-  "equipment",
-  "routines",
-  "workout_active",
-  "personal_records",
-] as const;
-export type ReadName = (typeof OPEN_APP_READS)[number];
+/**
+ * The reads the web app makes when it opens (checked against the API routes, plan Task 3), in order: each one's tag
+ * name and path. The session's read list, the executor's paths and the route tags (`tags.ts`) are all built from it.
+ */
+export const OPEN_APP_READS_TABLE = [
+  { name: "me", path: "/v1/me" },
+  { name: "exercises", path: "/v1/exercises" },
+  { name: "muscle_groups", path: "/v1/muscle-groups" },
+  { name: "equipment", path: "/v1/equipment" },
+  { name: "routines", path: "/v1/routines" },
+  { name: "workout_active", path: "/v1/workouts/active" },
+  { name: "personal_records", path: "/v1/personal-records" },
+] as const satisfies readonly { name: string; path: string }[];
+export type ReadName = (typeof OPEN_APP_READS_TABLE)[number]["name"];
+export const OPEN_APP_READS: readonly ReadName[] = OPEN_APP_READS_TABLE.map((r) => r.name);
 
 export type Action =
   | { kind: "read"; name: ReadName }

@@ -1,4 +1,5 @@
 import { SERVER_ERROR_RATE_MAX, SET_SAVE_P95_MS } from "./constants.ts";
+import { stepKeys } from "./metricKeys.ts";
 import type { RunType } from "./schedule.ts";
 import type { TargetName } from "./targets.ts";
 
@@ -38,14 +39,13 @@ function metricValue(summary: unknown, key: string, field: string): number | nul
 export function stepResults(summary: unknown, lifters: number[], type: RunType): StepResult[] {
   return lifters.map((count, i) => {
     const k = i + 1;
-    const saveKey = `http_req_duration{name:set_save,phase:measure,step:${k}}`;
-    const errorKey = `server_errors{phase:measure,step:${k}}`;
+    const { save: saveKey, errors: errorKey, limited: limitedKey } = stepKeys(k);
     const samples = (metricValue(summary, errorKey, "passes") ?? 0) + (metricValue(summary, errorKey, "fails") ?? 0);
     const measured = samples > 0;
     const saves = metricValue(summary, saveKey, "count") ?? 0;
     const p95Ms = measured && saves > 0 ? metricValue(summary, saveKey, "p(95)") : null;
     const errorRate = measured ? metricValue(summary, errorKey, "rate") : null;
-    const rateLimited = metricValue(summary, `rate_limited{phase:measure,step:${k}}`, "count") ?? 0;
+    const rateLimited = metricValue(summary, limitedKey, "count") ?? 0;
     let failedOn: string | null = null;
     if (!measured) failedOn = X_NO_STEP;
     else if (type !== "burst" && p95Ms === null) failedOn = X_NO_SET_SAVES;

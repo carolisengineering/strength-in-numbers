@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createRng } from "../src/plan/rng.ts";
+import { newLifterState, runActions, type ExecutorIo } from "../src/plan/executor.ts";
 import { seededRoutineSets } from "../src/plan/routine.ts";
+import { routeName } from "../src/plan/tags.ts";
 import {
   OPEN_APP_READS,
   buildSession,
@@ -116,5 +118,41 @@ describe("Review Focus 1 — a leftover live workout", () => {
     expect(nextActionOnStartConflict(409)).toBe("adopt_active");
     expect(nextActionOnStartConflict(500)).toBe("record_failure");
     expect(nextActionOnStartConflict(422)).toBe("record_failure");
+  });
+});
+
+/** Refactor PR 2a — the open-app reads come from one table; pin today's names, paths and tag names first. */
+describe("the open-app reads, from one table", () => {
+  const TODAY: [name: string, path: string][] = [
+    ["me", "/v1/me"],
+    ["exercises", "/v1/exercises"],
+    ["muscle_groups", "/v1/muscle-groups"],
+    ["equipment", "/v1/equipment"],
+    ["routines", "/v1/routines"],
+    ["workout_active", "/v1/workouts/active"],
+    ["personal_records", "/v1/personal-records"],
+  ];
+
+  it("lists the seven reads in today's order", () => {
+    expect([...OPEN_APP_READS]).toEqual(TODAY.map(([name]) => name));
+  });
+
+  it("sends each read to today's path, tagged with its own name", () => {
+    const sent: { method: string; path: string; tag: string }[] = [];
+    let tag = "";
+    const io: ExecutorIo = {
+      request: (method, path) => {
+        sent.push({ method, path, tag });
+        return { status: 200, json: () => ({}) };
+      },
+      sleep: () => {},
+      tag: (t) => {
+        tag = t.name ?? tag;
+      },
+    };
+    const actions: Action[] = OPEN_APP_READS.map((name) => ({ kind: "read", name }));
+    runActions(actions, io, newLifterState({ seed: 1, routineId: "r", plannedWeights: [] }));
+    expect(sent).toEqual(TODAY.map(([name, path]) => ({ method: "GET", path, tag: name })));
+    for (const [name, path] of TODAY) expect(routeName("GET", path)).toBe(name);
   });
 });

@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { BURST_STEPS, GYM_STEPS } from "../plan/constants.ts";
+import { writeK6Inputs } from "../plan/k6Inputs.ts";
 import { lifterEnv, runNonce } from "../plan/lifters.ts";
 import type { AnnotationEnd, AnnotationStart } from "./annotate.ts";
 import type { Secrets } from "./env.ts";
@@ -201,14 +202,8 @@ export async function runLoad(cmd: RunCommand, deps: RunDeps): Promise<number> {
   const summaryPath = `.summary-${stamp}.json`;
   const nonce = runNonce(start);
   const env: Record<string, string> = {
-    LOADTEST_RUN_NONCE: String(nonce),
+    ...writeK6Inputs({ nonce, target: target.name, baseUrl, type: cmd.type, push: cmd.push, schedule, summaryPath }),
     ...lifterEnv(tokens.map((token, i) => ({ token, routineId: seeded[i]!.routineId }))),
-    LOADTEST_TARGET: target.name,
-    LOADTEST_BASE_URL: baseUrl,
-    LOADTEST_TYPE: cmd.type,
-    LOADTEST_PUSH: String(cmd.push),
-    LOADTEST_SCHEDULE: JSON.stringify(schedule),
-    LOADTEST_SUMMARY_PATH: summaryPath,
   };
   const args = ["run", "--quiet"];
   if (rw) {

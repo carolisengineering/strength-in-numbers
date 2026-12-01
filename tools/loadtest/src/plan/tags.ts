@@ -1,17 +1,16 @@
+import { OPEN_APP_READS_TABLE } from "./session.ts";
+
 /** Spec 16 AC11 — every request is tagged with a route template, never a URL with an id in it. */
 export const TAG_KEYS = ["name", "step", "phase", "target"] as const;
 export type TagKey = (typeof TAG_KEYS)[number];
 
 const ID = "[0-9a-fA-F-]{36}";
 
+/** A literal path as an anchored pattern. */
+const exactly = (path: string) => new RegExp(`^${path.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}$`);
+
 const ROUTES: readonly [method: string, pattern: RegExp, name: string][] = [
-  ["GET", /^\/v1\/me$/, "me"],
-  ["GET", /^\/v1\/exercises$/, "exercises"],
-  ["GET", /^\/v1\/muscle-groups$/, "muscle_groups"],
-  ["GET", /^\/v1\/equipment$/, "equipment"],
-  ["GET", /^\/v1\/routines$/, "routines"],
-  ["GET", /^\/v1\/workouts\/active$/, "workout_active"],
-  ["GET", /^\/v1\/personal-records$/, "personal_records"],
+  ...OPEN_APP_READS_TABLE.map(({ name, path }): [string, RegExp, string] => ["GET", exactly(path), name]),
   ["POST", /^\/v1\/workouts$/, "workout_start"],
   ["POST", new RegExp(`^/v1/workout-exercises/${ID}/sets$`), "set_save"],
   ["PATCH", new RegExp(`^/v1/workouts/${ID}$`), "workout_finish"],
