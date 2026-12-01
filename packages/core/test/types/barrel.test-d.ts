@@ -66,6 +66,7 @@ import {
   HevyIdSchema,
   FLOOR_MS,
   byCodeUnit,
+  bestIn,
   SetEntrySchema,
   CreateSetSchema,
   UpdateSetSchema,
@@ -231,6 +232,7 @@ describe("barrel — src/index.ts re-exports the whole stable surface", () => {
     expectTypeOf(HevyIdSchema).not.toBeAny();
     expectTypeOf(FLOOR_MS).not.toBeAny();
     expectTypeOf(byCodeUnit).toBeFunction();
+    expectTypeOf(bestIn).toBeFunction();
     expectTypeOf(SetEntrySchema).not.toBeAny();
     expectTypeOf(CreateSetSchema).not.toBeAny();
     expectTypeOf(UpdateSetSchema).not.toBeAny();

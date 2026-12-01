@@ -45,8 +45,8 @@ export const REPS_AT_WEIGHT_MIN_REPS = 6;
 
 const DECIMAL_3 = /^(\d+)(?:\.(\d{1,3}))?$/;
 
-/** `"61.235"` → `61235`. Accepts Postgres `numeric(7,3)::text` output. */
-export function parseWeightKgMilli(decimalString: string): number {
+/** `"61.235"` → `61235`: a non-negative decimal with up to 3 places (Postgres `numeric(…,3)::text`) in milli-units. */
+export function parseDecimalMilli(decimalString: string): number {
   const m = DECIMAL_3.exec(decimalString);
   if (!m) throw new Error(`not a non-negative decimal with ≤ 3 places: ${JSON.stringify(decimalString)}`);
   const milli = Number(m[1]) * 1000 + Number((m[2] ?? "").padEnd(3, "0"));
@@ -54,8 +54,8 @@ export function parseWeightKgMilli(decimalString: string): number {
   return milli;
 }
 
-/** The same parser under a neutral name, for meters (Spec 05.3 AC35). */
-export const parseDecimalMilli = parseWeightKgMilli;
+/** The same parser under its weight name: kilograms in milli-kilograms. Meters use `parseDecimalMilli` (Spec 05.3 AC35). */
+export const parseWeightKgMilli = parseDecimalMilli;
 
 /** `61235` → `"61.235"` — string arithmetic, no division. */
 export function milliToDecimalString(milli: number): string {
@@ -122,39 +122,47 @@ export function sumVolumeMilli(
  * ineligible (07.0 §6.1 table, D5). Exported for Spec 07.2's progress series —
  * one per-set rule for PRs and charts. */
 export function setRecordValueMilli(recordType: RecordType, s: RecordSet): number | null {
-  // Spec 07.5: one row per weight, computed by its own pass in computeRecords; never a per-set value here
-  // (it would fall through to the e1RM branch below).
-  if (recordType === "max_reps_at_weight") return null;
-  // Spec 05.3 §6.2: each new type reads one measure of one modality.
-  if (recordType === "max_calories") {
-    const c = s.calories ?? null;
-    return s.modality === "calories" && c !== null && c >= 1 ? c * 1000 : null;
+  // Spec 07.1 D4: setVolumeMilli alone decides a set's volume, so the PR
+  // and the history list can never disagree about which sets count.
+  if (recordType === "best_set_volume") return setVolumeMilli(s.modality, s.weightKgMilli, s.reps);
+  // Every other type names its rule; the `never` default makes a new record type a compile error until it has one.
+  switch (recordType) {
+    case "max_reps_at_weight":
+      // Spec 07.5: one row per weight, computed by its own pass in computeRecords; never a per-set value here.
+      return null;
+    // Spec 05.3 §6.2: each new type reads one measure of one modality.
+    case "max_calories": {
+      const c = s.calories ?? null;
+      return s.modality === "calories" && c !== null && c >= 1 ? c * 1000 : null;
+    }
+    case "max_distance": {
+      const d = s.distanceMMilli ?? null;
+      return s.modality === "weight_distance" && d !== null && d > 0 ? d : null;
+    }
+    case "max_duration": {
+      const t = s.durationS ?? null;
+      return s.modality === "weight_duration" && t !== null && t >= 1 ? t * 1000 : null;
+    }
+    case "heaviest_weight": {
+      const w = s.weightKgMilli;
+      return HEAVIEST_LOAD[s.modality]?.(s) === true && w !== null && w > 0 ? w : null;
+    }
+    case "max_reps": {
+      const reps = repsAtLeastOne(s) ? s.reps : null;
+      return s.modality === "bodyweight_reps" && reps !== null ? reps * 1000 : null;
+    }
+    case "best_est_1rm": {
+      const reps = repsAtLeastOne(s) ? s.reps : null;
+      if (!LOAD_MODALITIES.has(s.modality) || reps === null) return null;
+      const w = s.weightKgMilli;
+      if (w === null || w <= 0) return null;
+      return estimate1rm(w, reps);
+    }
+    default: {
+      const unhandled: never = recordType;
+      return unhandled;
+    }
   }
-  if (recordType === "max_distance") {
-    const d = s.distanceMMilli ?? null;
-    return s.modality === "weight_distance" && d !== null && d > 0 ? d : null;
-  }
-  if (recordType === "max_duration") {
-    const t = s.durationS ?? null;
-    return s.modality === "weight_duration" && t !== null && t >= 1 ? t * 1000 : null;
-  }
-  if (recordType === "heaviest_weight") {
-    const w = s.weightKgMilli;
-    return HEAVIEST_LOAD[s.modality]?.(s) === true && w !== null && w > 0 ? w : null;
-  }
-  const reps = repsAtLeastOne(s) ? s.reps : null;
-  if (recordType === "max_reps") {
-    return s.modality === "bodyweight_reps" && reps !== null ? reps * 1000 : null;
-  }
-  if (recordType === "best_set_volume") {
-    // Spec 07.1 D4: setVolumeMilli alone decides a set's volume, so the PR
-    // and the history list can never disagree about which sets count.
-    return setVolumeMilli(s.modality, s.weightKgMilli, s.reps);
-  }
-  if (!LOAD_MODALITIES.has(s.modality) || reps === null) return null;
-  const w = s.weightKgMilli;
-  if (w === null || w <= 0) return null;
-  return estimate1rm(w, reps);
 }
 
 /** Contiguous per-workout runs of `sets`, in input order. Throws if a
@@ -192,11 +200,7 @@ export function computeRecords(sets: readonly RecordSet[]): ComputedRecord[] {
     let runningBest: number | null = null;
     let holder: ComputedRecord | null = null;
     for (const group of workouts) {
-      let best: { value: number; set: RecordSet } | null = null;
-      for (const s of group) {
-        const v = setRecordValueMilli(recordType, s);
-        if (v !== null && v > 0 && (best === null || v > best.value)) best = { value: v, set: s };
-      }
+      const best = bestIn(recordType, group);
       if (best === null) continue;
       if (runningBest === null || best.value > runningBest) {
         holder = {
@@ -275,14 +279,22 @@ export interface ProgressPointMilli {
   maxDurationMilli: number | null;
 }
 
-/** The workout's best value of one type (computeRecords' own `v > 0` guard). */
-function bestOf(recordType: RecordType, group: readonly RecordSet[]): number | null {
-  let best: number | null = null;
+/**
+ * A workout's best set of one type: the highest positive `setRecordValueMilli`, the first set on a tie (strict `>`),
+ * or `null` when none is positive. computeRecords and the progress series both use it.
+ */
+export function bestIn(recordType: RecordType, group: readonly RecordSet[]): { value: number; set: RecordSet } | null {
+  let best: { value: number; set: RecordSet } | null = null;
   for (const s of group) {
     const v = setRecordValueMilli(recordType, s);
-    if (v !== null && v > 0 && (best === null || v > best)) best = v;
+    if (v !== null && v > 0 && (best === null || v > best.value)) best = { value: v, set: s };
   }
   return best;
+}
+
+/** The workout's best value of one type (computeRecords' own `v > 0` guard). */
+function bestOf(recordType: RecordType, group: readonly RecordSet[]): number | null {
+  return bestIn(recordType, group)?.value ?? null;
 }
 
 /**

@@ -368,6 +368,7 @@ const EXPECTED = [
   "HevyIdSchema",
   "FLOOR_MS",
   "byCodeUnit",
+  "bestIn",
   "HEVY_PATCH_MAX",
   "HevyPairSchema",
   "HevyPairInputSchema",
