@@ -10,11 +10,15 @@ import { SET_WEIGHT_MAX } from "./set-entry.js";
 /** ≤ 20 rows per item (D4): matches the `targetSets` ceiling. */
 export const PLANNED_SETS_PER_ITEM_MAX = 20;
 
+/** A planned rep count: a row's `repsLow` / `repsHigh` and a routine item's target reps. */
+export const PLANNED_REPS_MIN = 1;
+export const PLANNED_REPS_MAX = 100;
+
 /** One row in a POST/PUT body. Pair rules live in RoutineWriteSchema's superRefine. */
 export const PlannedSetInputSchema = z.strictObject({
   setType: z.enum(SET_TYPE_VALUES).optional(),
-  repsLow: z.number().int().min(1).max(100).nullable().optional(),
-  repsHigh: z.number().int().min(1).max(100).nullable().optional(),
+  repsLow: z.number().int().min(PLANNED_REPS_MIN).max(PLANNED_REPS_MAX).nullable().optional(),
+  repsHigh: z.number().int().min(PLANNED_REPS_MIN).max(PLANNED_REPS_MAX).nullable().optional(),
   weight: z.number().nonnegative().max(SET_WEIGHT_MAX).nullable().optional(),
   weightUnit: z.enum(WEIGHT_UNIT_VALUES).nullable().optional(),
 });

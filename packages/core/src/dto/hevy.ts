@@ -26,7 +26,8 @@ const SECTION_RULE_NAME = "must be 1 to 40 characters after trimming";
 const PATCH_EMPTY = "upsert or remove is required";
 const FINGERPRINT_FORMAT = "must be a v1 fingerprint";
 
-const hevyId = z.string().min(1).max(HEVY_ID_MAX).refine(noControlChars, CONTROL_CHARS_MESSAGE);
+/** A Hevy id (template, workout or routine): the mapping and the import share it. */
+export const HevyIdSchema = z.string().min(1).max(HEVY_ID_MAX).refine(noControlChars, CONTROL_CHARS_MESSAGE);
 const hevyTitle = z.string().min(1).max(HEVY_TITLE_MAX).refine(noControlChars, CONTROL_CHARS_MESSAGE);
 
 /** One pair as read (§5.2). */
@@ -43,7 +44,7 @@ export const HevyPairSchema = z.object({
 
 /** One pair as written (§5.3): the read shape minus `exerciseActive`. */
 export const HevyPairInputSchema = z.strictObject({
-  hevyTemplateId: hevyId,
+  hevyTemplateId: HevyIdSchema,
   hevyTitle,
   hevyType: z.enum(HEVY_TYPE_VALUES).nullable(),
   role: z.enum(PAIR_ROLE_VALUES),
@@ -79,7 +80,7 @@ export type HevyMappingPut = z.infer<typeof HevyMappingPutSchema>;
 export const HevyMappingPatchSchema = z
   .strictObject({
     upsert: z.array(HevyPairInputSchema).max(HEVY_PATCH_MAX).optional(),
-    remove: z.array(hevyId).max(HEVY_PATCH_MAX).optional(),
+    remove: z.array(HevyIdSchema).max(HEVY_PATCH_MAX).optional(),
   })
   .refine((b) => b.upsert !== undefined || b.remove !== undefined, PATCH_EMPTY);
 export type HevyMappingPatch = z.infer<typeof HevyMappingPatchSchema>;
@@ -120,7 +121,7 @@ export type HevyLinkBegin = z.infer<typeof HevyLinkBeginSchema>;
 
 /** `PUT …/hevy-link` body: the Hevy id and the begin's fingerprint. */
 export const HevyLinkCompleteSchema = z.strictObject({
-  hevyWorkoutId: hevyId,
+  hevyWorkoutId: HevyIdSchema,
   fingerprint: z.string().regex(/^v1:[0-9a-f]{64}$/, FINGERPRINT_FORMAT),
 });
 export type HevyLinkComplete = z.infer<typeof HevyLinkCompleteSchema>;

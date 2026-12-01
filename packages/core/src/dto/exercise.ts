@@ -123,7 +123,7 @@ export const CreateExerciseSchema = z
     name: CatalogName,
     modality: z.enum(MODALITY_VALUES),
     primaryMuscleId: z.string().nullable().default(null),
-    secondaryMuscleIds: z.array(z.string()).max(4).default([]),
+    secondaryMuscleIds: z.array(z.string()).max(MAX_SECONDARY_MUSCLE_IDS).default([]),
     equipmentId: z.string().nullable().default(null),
   })
   .strict()
@@ -145,7 +145,7 @@ export const UpdateExerciseSchema = z
     name: CatalogName,
     modality: z.enum(MODALITY_VALUES),
     primaryMuscleId: z.string().nullable(),
-    secondaryMuscleIds: z.array(z.string()).max(4),
+    secondaryMuscleIds: z.array(z.string()).max(MAX_SECONDARY_MUSCLE_IDS),
     equipmentId: z.string().nullable(),
   })
   .partial()

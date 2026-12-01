@@ -6,7 +6,7 @@
 import { z } from "zod";
 import { ExerciseIdSchema, RoutineIdSchema, RoutineItemIdSchema, RoutineSectionIdSchema } from "../ids.js";
 import { CONTROL_CHARS_MESSAGE, noControlChars, noControlCharsExceptWhitespace } from "./text.js";
-import { PLANNED_SETS_PER_ITEM_MAX, PlannedSetInputSchema, PlannedSetSchema } from "./planned-set.js";
+import { PLANNED_REPS_MAX, PLANNED_REPS_MIN, PLANNED_SETS_PER_ITEM_MAX, PlannedSetInputSchema, PlannedSetSchema } from "./planned-set.js";
 import { QUICK_LINE_KEYS } from "../plannedSets.js";
 import { RoutineSectionInputSchema, RoutineSectionSchema, ROUTINE_SECTIONS_MAX, SECTION_KEY_PATTERN } from "./routine-section.js";
 import { sectionOrderViolations, sectionSpanViolations } from "../sections.js";
@@ -21,12 +21,15 @@ export const SUPERSET_GROUP_VALUE_MAX = 99;
 /** Spec 09.3 — a one-off expires this many days after it is created (the server adds `× 24` hours). */
 export const ROUTINE_ONE_OFF_DAYS = 14;
 
+/** A routine item's longest rest, in seconds. */
+export const REST_SECONDS_MAX = 900;
+
 const TargetFields = {
-  targetSets: z.number().int().min(1).max(20).nullable().optional(),
-  targetRepsLow: z.number().int().min(1).max(100).nullable().optional(),
-  targetRepsHigh: z.number().int().min(1).max(100).nullable().optional(),
+  targetSets: z.number().int().min(1).max(PLANNED_SETS_PER_ITEM_MAX).nullable().optional(),
+  targetRepsLow: z.number().int().min(PLANNED_REPS_MIN).max(PLANNED_REPS_MAX).nullable().optional(),
+  targetRepsHigh: z.number().int().min(PLANNED_REPS_MIN).max(PLANNED_REPS_MAX).nullable().optional(),
   targetRpe: z.number().min(6).max(10).multipleOf(0.5).nullable().optional(),
-  restSeconds: z.number().int().min(0).max(900).nullable().optional(),
+  restSeconds: z.number().int().min(0).max(REST_SECONDS_MAX).nullable().optional(),
   supersetGroup: z.number().int().min(1).max(SUPERSET_GROUP_VALUE_MAX).nullable().optional(),
 };
 

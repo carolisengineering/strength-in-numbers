@@ -10,6 +10,7 @@ import { ExerciseIdSchema, RoutineIdSchema, WorkoutExerciseIdSchema, WorkoutIdSc
 import { CONTROL_CHARS_MESSAGE, noControlChars, noControlCharsExceptWhitespace } from "./text.js";
 import { PersonalRecordSchema } from "./personal-record.js";
 import { PlannedSetSchema } from "./planned-set.js";
+import { SUPERSET_GROUP_VALUE_MAX } from "./routine.js";
 import { SetEntrySchema } from "./set-entry.js";
 import { RoundTimeSchema, SectionResultSchema, SectionTimerSchema, TimedSectionSummarySchema } from "./section-timer.js";
 
@@ -49,7 +50,8 @@ const WorkoutNotes = z
   .refine(noControlCharsExceptWhitespace, CONTROL_CHARS_MESSAGE);
 
 // Minutes EAST of UTC (§6.3). Real-world offsets run UTC-12:00..UTC+14:00.
-const TzOffsetMinutes = z.number().int().min(-720).max(840);
+/** A UTC offset in whole minutes, -12:00 to +14:00; the workout schemas and the Hevy import share it. */
+export const TzOffsetMinutesSchema = z.number().int().min(-720).max(840);
 
 /** One workout session. */
 export const WorkoutSchema = z.object({
@@ -59,7 +61,7 @@ export const WorkoutSchema = z.object({
   startedAt: z.iso.datetime({ offset: true }),
   endedAt: z.iso.datetime({ offset: true }).nullable(),
   localDate: z.iso.date(),
-  tzOffsetMinutes: TzOffsetMinutes,
+  tzOffsetMinutes: TzOffsetMinutesSchema,
   clientGeneratedId: z.guid(),
   source: z.enum(WORKOUT_SOURCE_VALUES),
   createdAt: z.iso.datetime({ offset: true }),
@@ -142,7 +144,7 @@ export type WorkoutDetail = z.infer<typeof WorkoutDetailSchema>;
 export const CreateWorkoutSchema = z.strictObject({
   clientGeneratedId: z.guid(),
   startedAt: z.iso.datetime({ offset: true }),
-  tzOffsetMinutes: TzOffsetMinutes.optional(),
+  tzOffsetMinutes: TzOffsetMinutesSchema.optional(),
   title: WorkoutTitle.nullable().optional(),
   notes: WorkoutNotes.nullable().optional(),
   /** Spec 09 D11: start from a routine. Ignored on an idempotent replay (05.0 D39). */
@@ -159,7 +161,7 @@ export const UpdateWorkoutSchema = z
     notes: WorkoutNotes.nullable().optional(),
     endedAt: z.iso.datetime({ offset: true }).nullable().optional(),
     startedAt: z.iso.datetime({ offset: true }).optional(),
-    tzOffsetMinutes: TzOffsetMinutes.optional(),
+    tzOffsetMinutes: TzOffsetMinutesSchema.optional(),
     durationSeconds: z.number().int().min(0).max(WORKOUT_DURATION_MAX_S).nullable().optional(),
     /** Spec 09.3 — on a finish from a one-off, keep the routine instead of removing it. */
     keepRoutine: z.boolean().optional(),
@@ -195,7 +197,7 @@ export const UpdateWorkoutExerciseSchema = z
     position: z.number().int().min(0).optional(),
     notes: WorkoutNotes.nullable().optional(),
     /** Spec 09 D10: any 1..99, `null` clears; no density or adjacency rule on a workout. */
-    supersetGroup: z.number().int().min(1).max(99).nullable().optional(),
+    supersetGroup: z.number().int().min(1).max(SUPERSET_GROUP_VALUE_MAX).nullable().optional(),
     /** Spec 09.4: a section of the exercise's own workout moves it there (server-placed); `null` makes it loose. */
     sectionId: WorkoutSectionIdSchema.nullable().optional(),
   })
