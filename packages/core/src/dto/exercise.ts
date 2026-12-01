@@ -67,10 +67,10 @@ export interface MuscleFieldIssue {
   message: string;
 }
 
-/** Same cap as `CreateExerciseSchema`/`UpdateExerciseSchema`'s `.max(4)`, restated
+/** Same cap as `CreateExerciseSchema`/`UpdateExerciseSchema`'s `.max(MAX_SECONDARY_MUSCLE_IDS)`, restated
  * here so the merge-then-validate path (PATCH, fork overlay) enforces it too —
  * those paths never re-run the Zod schema against the merged result, only this
- * function. Additive to the schema-level `.max(4)`, not a replacement: the
+ * function. Additive to the schema-level `.max(MAX_SECONDARY_MUSCLE_IDS)`, not a replacement: the
  * schema still gives the client early feedback on a body that is over-cap by
  * itself.
  *
