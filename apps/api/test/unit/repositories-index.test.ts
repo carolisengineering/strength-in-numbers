@@ -2,11 +2,12 @@ import type { PrismaClient } from "@prisma/client";
 import { describe, expect, it, vi } from "vitest";
 import { createScopedDb } from "../../src/db/scoped.js";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
+import type * as WorkoutPrisma from "../../src/repositories/workout.prisma.js";
 import { createRepositories } from "../../src/repositories/index.js";
 
 // Records the exercise repository each workout repository is built with, as server.ts wires it.
 vi.mock("../../src/repositories/workout.prisma.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/repositories/workout.prisma.js")>();
+  const actual = await importOriginal<typeof WorkoutPrisma>();
   return { ...actual, createWorkoutRepository: vi.fn(actual.createWorkoutRepository) };
 });
 
