@@ -5,7 +5,7 @@ import { uuidv7 } from "uuidv7";
 import { IncompleteWorkingSetsError, NotFoundError, WorkoutWouldBeEmptyError } from "../errors/app-error.js";
 import { rootOfWorkoutExercise } from "./personal-record.prisma.js";
 import { ownedSet, ownedWorkoutExercise } from "./ownership.js";
-import { workoutExerciseMissing } from "./not-found.js";
+import { WORKOUT_EXERCISE_MISSING, workoutExerciseMissing } from "./not-found.js";
 import {
   assertFinishedSetComplete,
   assertSetMeasuresValid,
@@ -275,7 +275,7 @@ export function createSetEntryMethods(
         }
         // AC11: a concurrent finish holds FOR UPDATE on this row; we either
         // run before it or see its committed ended_at (07.4: and restart in finished mode).
-        const span = await lockedWorkoutSpan(tx, actingUserId, parent.workout_id, workoutExerciseMissing().message);
+        const span = await lockedWorkoutSpan(tx, actingUserId, parent.workout_id, WORKOUT_EXERCISE_MISSING);
         assertStillLive(mode, span.ended_at);
         if (mode === "finished") assertFinishedSetComplete(modality, next.setType, next);
         // D10: hold the workout_exercise row so a concurrent

@@ -5,6 +5,9 @@ import { NotFoundError } from "../errors/app-error.js";
  * (Spec 01 §6.3, Spec 21.0). One text each, built where a statement found no row. Not in `ownership.ts`, which holds
  * only the SQL ownership predicates (Spec 21.1 AC7 pins its exports).
  */
-export const workoutMissing = (): NotFoundError => new NotFoundError("workout not found or not owned by the acting user");
-export const workoutExerciseMissing = (): NotFoundError =>
-  new NotFoundError("workout exercise not found or not owned by the acting user");
+const WORKOUT_MISSING = "workout not found or not owned by the acting user";
+/** Exported for `lockedWorkoutSpan`, which takes the text rather than a builder. */
+export const WORKOUT_EXERCISE_MISSING = "workout exercise not found or not owned by the acting user";
+
+export const workoutMissing = (): NotFoundError => new NotFoundError(WORKOUT_MISSING);
+export const workoutExerciseMissing = (): NotFoundError => new NotFoundError(WORKOUT_EXERCISE_MISSING);
