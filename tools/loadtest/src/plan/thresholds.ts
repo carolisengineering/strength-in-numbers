@@ -1,4 +1,5 @@
 import { SERVER_ERROR_RATE_MAX, SET_SAVE_P95_MS } from "./constants.ts";
+import { stepKeys } from "./metricKeys.ts";
 import type { RunType } from "./schedule.ts";
 
 /**
@@ -9,9 +10,10 @@ import type { RunType } from "./schedule.ts";
 export function buildThresholds(stepCount: number, type: RunType = "gym"): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   for (let k = 1; k <= stepCount; k += 1) {
-    if (type !== "burst") out[`http_req_duration{name:set_save,phase:measure,step:${k}}`] = [`p(95)<${SET_SAVE_P95_MS}`];
-    out[`server_errors{phase:measure,step:${k}}`] = [`rate<${SERVER_ERROR_RATE_MAX}`];
-    out[`rate_limited{phase:measure,step:${k}}`] = ["count<1"];
+    const keys = stepKeys(k);
+    if (type !== "burst") out[keys.save] = [`p(95)<${SET_SAVE_P95_MS}`];
+    out[keys.errors] = [`rate<${SERVER_ERROR_RATE_MAX}`];
+    out[keys.limited] = ["count<1"];
   }
   return out;
 }

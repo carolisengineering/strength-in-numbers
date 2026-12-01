@@ -24,6 +24,7 @@ import { SEEDED_ITEMS, seededRoutineSets } from "../src/plan/routine.ts";
 import { burstOffset, stepAt, toK6Scenario, type RunType, type Schedule } from "../src/plan/schedule.ts";
 import { OPEN_APP_READS, buildSession, joinAt, joinedActions, type Action } from "../src/plan/session.ts";
 import { buildThresholds, countsAsServerError } from "../src/plan/thresholds.ts";
+import { RATE_LIMITED, SERVER_ERRORS } from "../src/plan/metricKeys.ts";
 import type { TagKey } from "../src/plan/tags.ts";
 
 const LIFTER_COUNT = readLifterCount(__ENV);
@@ -52,8 +53,8 @@ export const options = {
   systemTags: ["status", "method", "name", "group", "check", "error_code", "scenario"],
 };
 
-const serverErrors = new Rate("server_errors");
-const rateLimited = new Counter("rate_limited");
+const serverErrors = new Rate(SERVER_ERRORS);
+const rateLimited = new Counter(RATE_LIMITED);
 
 function tagsNow(t0: number, name: string, phaseOverride?: "warmup"): Record<TagKey, string> {
   const { step, phase } = phaseOverride ? { step: "warmup", phase: phaseOverride } : stepAt(SCHEDULE, Date.now() - t0);
