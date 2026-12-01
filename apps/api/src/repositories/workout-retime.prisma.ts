@@ -4,7 +4,7 @@
  * touches a set's `created_at` / `updated_at` (real write times).
  */
 import { localDateFor, offsetMinutesForZone } from "@sin/core";
-import type { RawClient } from "./set-entry.prisma.js";
+import type { RawClient } from "../db/scoped.js";
 import { isoDate } from "../util.js";
 
 /** The profile zone (IANA name), read only when a start change arrives without `tzOffsetMinutes`. */

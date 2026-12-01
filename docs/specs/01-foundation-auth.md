@@ -25,7 +25,7 @@ builds inside it.
 - First migration: `user` table (DESIGN §4.1).
 - Auth: JWKS-based RS256 JWT verification (issuer + audience + expiry), `sub` → `user` provisioning, soft-delete handling.
 - Auth0 **Action** (post-login) that adds namespaced `email` + `email_verified` claims to the access token, deployed to the staging and prod tenants.
-- Repository layer + `assertOwned` helper — the choke point where later visibility checks land (DESIGN §5.1 / R8).
+- Repository layer + `assertOwned` helper — the choke point where later visibility checks land (DESIGN §5.1 / R8). *(2026-12-01: replaced by the per-statement predicates in `repositories/ownership.ts` and the Spec 21.0 cross-user suite; `assertOwned` is gone.)*
 - Error contract: RFC 9457 `application/problem+json`, central error→response mapper.
 - Health endpoints: `GET /healthz` (liveness), `GET /readyz` (readiness incl. DB).
 - Proof endpoints: `GET /v1/me`, `PATCH /v1/me`, `GET /v1/_authcheck`.
@@ -83,7 +83,7 @@ builds inside it.
 
 - **`user` table** + Prisma `User` model.
 - **Auth plugin** — populates `request.auth` (`{ authSub, email, claims }`) and, for `/v1/*`, `request.user` (the `User` row). Rejects unauthenticated/invalid/deleted before the handler runs.
-- **Repository conventions** — `apps/api/src/repositories/*`; every user-scoped fn takes `actingUserId` first; `assertOwned(row, actingUserId)` throws `NotFoundError`.
+- **Repository conventions** — `apps/api/src/repositories/*`; every user-scoped fn takes `actingUserId` first; `assertOwned(row, actingUserId)` throws `NotFoundError`. *(2026-12-01: replaced by the per-statement predicates in `repositories/ownership.ts` and the Spec 21.0 cross-user suite; `assertOwned` is gone.)*
 - **Error contract** — `problemResponse(reply, error)` mapper + the `AppError` hierarchy (`UnauthenticatedError`, `InvalidTokenError`, `NotFoundError`, `ValidationError`, …).
 - **Typed config loader** — `config` object, validated; the pattern later specs extend with their own vars.
 - **App hardening defaults** — CORS (origin allowlist from `WEB_ORIGIN`), helmet headers, JSON body-size limit, all applied app-wide; later specs inherit them and only widen the CORS origin list or body limit if they must.
@@ -282,6 +282,7 @@ claims)`, not in the handler.
 - User-scoped fns take `actingUserId` first.
 - `assertOwned(row, actingUserId)` → `NotFoundError` (maps to `404`, not `403`, so
   existence does not leak) when `row.user_id !== actingUserId`.
+  *(2026-12-01: `assertOwned` was removed in refactor PR 1. Each statement now carries its own user predicate (`apps/api/src/repositories/ownership.ts`, Spec 21.0 §6.7), and the cross-user route suite (Spec 21.0) checks every `/v1` route.)*
 - Barely exercised here (only `user` self-reads) but the pattern and helpers ship now.
 
 ### 6.4 Operational rules
@@ -320,6 +321,7 @@ claims)`, not in the handler.
 - **Authorization boundary:** every `/v1` app route requires a valid token and a
   live (`deleted_at IS NULL`) user. `assertOwned` is the single place cross-user
   access is prevented; later specs must route through it (DESIGN R8).
+  *(2026-12-01: replaced by the per-statement predicates in `repositories/ownership.ts` and the Spec 21.0 cross-user suite; `assertOwned` is gone.)*
 - **Soft-deleted users:** get `403` on every app route; no data readable or
   writable during the grace window. Hard purge is Spec 11.
 - **Secrets:** only the smoke test's M2M client secret is sensitive here; it lives
@@ -421,7 +423,7 @@ Criteria 11, 12, 14 are not unit-testable — they are verified by the CI job,
 - Error mapper: each `AppError` subtype → correct problem+json body, correct
   status, no internal `detail` on 401/403/500 (incl. `auth-unavailable` → 503,
   `payload-too-large` → 413). *(Criteria 6, 17 companion)*
-- `assertOwned` → throws `NotFoundError` on owner mismatch, passes on match. *(repo seam, DESIGN R8)*
+- `assertOwned` → throws `NotFoundError` on owner mismatch, passes on match. *(repo seam, DESIGN R8)* *(2026-12-01: replaced by the per-statement predicates in `repositories/ownership.ts` and the Spec 21.0 cross-user suite; `assertOwned` is gone.)*
 - Routes via `fastify.inject`: `GET /healthz` → `200 {"status":"ok"}` with no DB wired *(Criterion 3)*; `GET /v1/me` with no/malformed `Authorization` → `401 unauthenticated` *(Criterion 5)*.
 - App hardening via `fastify.inject`: preflight `OPTIONS` from a listed origin →
   `204` + `Access-Control-Allow-Origin` echoing it + `Access-Control-Expose-Headers: X-Request-Id`; from an unlisted origin → no allow-origin header. Every

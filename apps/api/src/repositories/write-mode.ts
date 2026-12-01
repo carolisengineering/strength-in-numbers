@@ -1,6 +1,6 @@
 import type { ScopedClient } from "../db/scoped.js";
 import { lockUserRecords, recomputeRecordsForRoots } from "./personal-record.prisma.js";
-import type { RawClient } from "./set-entry.prisma.js";
+import type { RawClient } from "../db/scoped.js";
 
 /**
  * Spec 07.4 §6.1 — the transaction envelope every set / workout-exercise / workout write runs in.

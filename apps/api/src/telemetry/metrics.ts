@@ -9,7 +9,7 @@ import { metrics, type Counter, type Meter, type MeterProvider } from "@opentele
  * OTel API has no proxy meter, so instruments made before the SDK registers
  * would stay no-ops forever (and tests swap providers).
  */
-const METER_NAME = "sin-api";
+export const METER_NAME = "sin-api";
 
 let cache: { provider: MeterProvider; started: Counter; finished: Counter; sets: Counter } | undefined;
 

@@ -1,4 +1,3 @@
-import { NotFoundError } from "../errors/app-error.js";
 
 /**
  * User repository contract (Spec 01 §3, §6.3).
@@ -55,15 +54,4 @@ export interface UserRepository {
    * NULL and returns the stored value; `null` when no row changed (a concurrent
    * delete won, D9). Touches no other column (AC15). */
   markDeleted(id: string): Promise<Date | null>;
-}
-
-export function assertOwned<T extends { userId: string }>(
-  row: T | null | undefined,
-  actingUserId: string,
-): T {
-  if (!row || row.userId !== actingUserId) {
-    // 404, not 403 — existence must not leak (Spec 01 §6.3).
-    throw new NotFoundError("resource not found or not owned by the acting user");
-  }
-  return row;
 }

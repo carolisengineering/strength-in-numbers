@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { HISTORY_COUNT_EXCLUDES, parseWeightKgMilli, sumVolumeMilli, WORKOUT_SUMMARY_NAMES_MAX } from "@sin/core";
 import { timedFieldsFromColumns, timedFieldsJson, type TimedColumns } from "./section-timer-columns.js";
 import { decodeWorkoutCursor, encodeWorkoutCursor } from "./workout-cursor.js";
-import type { RawClient } from "./set-entry.prisma.js";
+import type { RawClient } from "../db/scoped.js";
 import type { ListFinishedWorkoutsOptions, WorkoutHistoryPage, WorkoutSummaryRecord } from "./workout.js";
 import { groupBy, isoDate } from "../util.js";
 

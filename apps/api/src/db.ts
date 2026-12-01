@@ -42,7 +42,6 @@ export function poolMetricsSource(prisma: PrismaClient): PoolMetricsSource {
   };
 }
 
-/** Registers the pool metrics when telemetry is on (a handle exists); with it off, touches nothing (AC1). */
 /** The pool metrics' handle, stopped by shutdown before `$disconnect` (minor 358); `undefined` with telemetry off. */
 export function wirePoolMetrics(handle: TelemetryHandle | undefined, prisma: PrismaClient, databaseUrl: string): PoolMetricsHandle | undefined {
   if (!handle) return undefined;

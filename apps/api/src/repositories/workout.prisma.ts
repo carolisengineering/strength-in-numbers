@@ -1,6 +1,6 @@
 // apps/api/src/repositories/workout.prisma.ts
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { toScoped, type ScopedClient, type UserScopedDb } from "../db/scoped.js";
+import { toScoped, type RawClient, type ScopedClient, type UserScopedDb } from "../db/scoped.js";
 import {
   insertIndexForSection,
   isWorkoutExerciseId,
@@ -52,7 +52,6 @@ import {
   assertWouldNotEmpty,
   createSetEntryMethods,
   loadSetsForWorkout,
-  type RawClient,
 } from "./set-entry.prisma.js";
 import type { PersonalRecordRecord } from "./personal-record.js";
 import { lockOneOffForFinish, settleOneOff } from "./routine-one-off.prisma.js";
@@ -66,10 +65,9 @@ import {
 import { assertStillLive, noRecompute, recomputeTimed, withWriteMode, type FinishedEdit } from "./write-mode.js";
 import { listFinishedWorkouts as listFinishedWorkoutsQuery } from "./workout-history.prisma.js";
 import { groupBy, isoDate } from "../util.js";
+import { workoutExerciseMissing, workoutMissing } from "./not-found.js";
 
 /** The structure writes' not-found errors (§5's 404-not-403 rule). */
-const workoutMissing = () => new NotFoundError("workout not found or not owned by the acting user");
-const workoutExerciseMissing = () => new NotFoundError("workout exercise not found or not owned by the acting user");
 
 /**
  * Prisma-backed WorkoutRepository (Spec 05.0 §6, "Wiring points"). Raw SQL
@@ -284,10 +282,9 @@ async function finishedPatch(
 }
 
 /** A client the detail read runs on: the acting user's scoped client, or a transaction's (Spec 19.0's begin reads in its own). */
-type DetailClient = RawClient;
 
 /** The detail's exercises; user-filtered itself (Spec 21.0 §6.7 #5). Exported for the weak-spot test. */
-export async function loadExercises(db: DetailClient, actingUserId: string, workoutId: string): Promise<WorkoutExerciseRecord[]> {
+export async function loadExercises(db: RawClient, actingUserId: string, workoutId: string): Promise<WorkoutExerciseRecord[]> {
   const rows = await db.$queryRaw<WorkoutExerciseDbRow[]>`
     SELECT id, workout_id, position, exercise_id, exercise_name_snapshot,
            modality_snapshot, notes, created_at, updated_at, target_sets, target_reps_low, target_reps_high, target_rpe, rest_seconds, superset_group, section_id,
@@ -301,7 +298,7 @@ export async function loadExercises(db: DetailClient, actingUserId: string, work
 
 /** One statement: the routine's note snapshot, the workout's sections and (Spec 09.3) whether its routine is a
  * one-off. Only the detail path reads these; every other `workout` SELECT is untouched (AC1, D14). */
-export async function loadSectionSnapshot(db: DetailClient, actingUserId: string, workoutId: string) {
+export async function loadSectionSnapshot(db: RawClient, actingUserId: string, workoutId: string) {
   const rows = await db.$queryRaw<
     { routine_notes_snapshot: string | null; sections: WorkoutSectionDbRow[]; routine_is_one_off: boolean }[]
   >`
@@ -322,7 +319,7 @@ export async function loadSectionSnapshot(db: DetailClient, actingUserId: string
  * the row's owner: a header row handed over by a broken first statement must not bring another user's data with it.
  * Exported for the weak-spot test.
  */
-export async function toDetailWith(db: DetailClient, actingUserId: string, w: WorkoutDbRow): Promise<WorkoutDetailRecord> {
+export async function toDetailWith(db: RawClient, actingUserId: string, w: WorkoutDbRow): Promise<WorkoutDetailRecord> {
   const exercises = await loadExercises(db, actingUserId, w.id);
   const sets = await loadSetsForWorkout(db, actingUserId, w.id);
   const byExercise = groupBy(sets, (s) => s.workoutExerciseId);
@@ -338,7 +335,7 @@ export async function toDetailWith(db: DetailClient, actingUserId: string, w: Wo
  * The workout detail (`GET /v1/workouts/{id}`'s record), on the given client; `null` when the id is malformed, absent
  * or another user's. Spec 19.0 reads it inside the Hevy begin transaction for the fingerprint.
  */
-export async function readWorkoutDetail(db: DetailClient, userId: string, id: string): Promise<WorkoutDetailRecord | null> {
+export async function readWorkoutDetail(db: RawClient, userId: string, id: string): Promise<WorkoutDetailRecord | null> {
   if (!isWorkoutId(id)) return null;
   const rows = await db.$queryRaw<WorkoutDbRow[]>`
     SELECT id, user_id, title, notes, started_at, ended_at, local_date,
@@ -643,11 +640,11 @@ export function createWorkoutRepository(
     async getWorkoutById(actingUserId: string, id: string): Promise<WorkoutDetailRecord> {
       const c = scoped.as(actingUserId);
       if (!isWorkoutId(id)) {
-        throw new NotFoundError("workout not found or not owned by the acting user");
+        throw workoutMissing();
       }
       const detail = await readWorkoutDetail(c, actingUserId, id);
       if (!detail) {
-        throw new NotFoundError("workout not found or not owned by the acting user");
+        throw workoutMissing();
       }
       return detail;
     },
@@ -659,7 +656,7 @@ export function createWorkoutRepository(
     ): Promise<UpdateWorkoutResult> {
       const c = scoped.as(actingUserId);
       if (!isWorkoutId(id)) {
-        throw new NotFoundError("workout not found or not owned by the acting user");
+        throw workoutMissing();
       }
       // Spec 07.4 §6.1: no unlocked preflight here — the live attempt's row lock reveals a finished
       // workout, and a non-finish PATCH then restarts in finished mode (PR lock first).
@@ -692,7 +689,7 @@ export function createWorkoutRepository(
         `;
         const current = rows[0];
         if (!current) {
-          throw new NotFoundError("workout not found or not owned by the acting user");
+          throw workoutMissing();
         }
         if (current.ended_at !== null) {
           // Spec 07.4 D17: only a re-finish is refused ("already finished", the client's recovery path).
@@ -763,7 +760,7 @@ export function createWorkoutRepository(
     async deleteWorkout(actingUserId: string, id: string): Promise<DeleteWorkoutResult> {
       const c = scoped.as(actingUserId);
       if (!isWorkoutId(id)) {
-        throw new NotFoundError("workout not found or not owned by the acting user");
+        throw workoutMissing();
       }
       return c.$transaction(async (tx) => {
         // Spec 07.0 D9 (amended): PR advisory lock first, then the row lock —
@@ -777,7 +774,7 @@ export function createWorkoutRepository(
           FOR UPDATE
         `;
         if (!owned[0]) {
-          throw new NotFoundError("workout not found or not owned by the acting user");
+          throw workoutMissing();
         }
         // §9: both fields are read inside this transaction, before the
         // DELETE runs, so the route's `workout_deleted` log line reflects
@@ -799,7 +796,7 @@ export function createWorkoutRepository(
         // state check here).
         const affectedRows = await tx.$executeRaw`DELETE FROM "workout" WHERE id = ${id}::uuid AND user_id = ${actingUserId}::uuid`;
         if (affectedRows === 0) {
-          throw new NotFoundError("workout not found or not owned by the acting user");
+          throw workoutMissing();
         }
         // The cascade removed the rows this workout sourced; recompute the
         // lineages from what is left (promotes the next best, or no row).
@@ -814,7 +811,7 @@ export function createWorkoutRepository(
     ): Promise<WithFinishedEdit<WorkoutExerciseRecord>> {
       const c = scoped.as(actingUserId);
       if (!isWorkoutId(workoutId)) {
-        throw new NotFoundError("workout not found or not owned by the acting user");
+        throw workoutMissing();
       }
       // Phase 1 (§6.6): cheap early exit on the root client. The
       // authoritative check is the in-transaction FOR SHARE re-check below.
@@ -888,7 +885,7 @@ export function createWorkoutRepository(
     ): Promise<WithFinishedEdit<WorkoutExerciseRecord> & { moved: boolean; sectioned: boolean; leftSuperset: boolean }> {
       const c = scoped.as(actingUserId);
       if (!isWorkoutExerciseId(id)) {
-        throw new NotFoundError("workout exercise not found or not owned by the acting user");
+        throw workoutExerciseMissing();
       }
       // Ownership is resolved through the workout_exercise -> workout join --
       // a workout_exercise row carries no user_id of its own (§6.7, §5's
@@ -911,7 +908,7 @@ export function createWorkoutRepository(
       `;
       const current = rows[0];
       if (!current) {
-        throw new NotFoundError("workout exercise not found or not owned by the acting user");
+        throw workoutExerciseMissing();
       }
 
       // Every patch shape (position change, notes-only, or {}) goes through
@@ -931,7 +928,7 @@ export function createWorkoutRepository(
         `;
         const target = targetRows[0];
         if (!target) {
-          throw new NotFoundError("workout exercise not found or not owned by the acting user");
+          throw workoutExerciseMissing();
         }
 
         // Spec 09.4 §6.3: a changed section is placed by the server (the schema refuses `position` beside it).
@@ -1021,7 +1018,7 @@ export function createWorkoutRepository(
     async deleteWorkoutExercise(actingUserId: string, id: string): Promise<{ finishedEdit: FinishedEdit | null }> {
       const c = scoped.as(actingUserId);
       if (!isWorkoutExerciseId(id)) {
-        throw new NotFoundError("workout exercise not found or not owned by the acting user");
+        throw workoutExerciseMissing();
       }
       // Ownership is resolved through the workout_exercise -> workout join --
       // a workout_exercise row carries no user_id of its own (§6.7, §5's
@@ -1036,7 +1033,7 @@ export function createWorkoutRepository(
       `;
       const current = rows[0];
       if (!current) {
-        throw new NotFoundError("workout exercise not found or not owned by the acting user");
+        throw workoutExerciseMissing();
       }
 
       return withWriteMode(c, actingUserId, current.ended_at ?? null, async (tx, mode) => {
@@ -1047,7 +1044,7 @@ export function createWorkoutRepository(
         `;
         const target = targetRows[0];
         if (!target) {
-          throw new NotFoundError("workout exercise not found or not owned by the acting user");
+          throw workoutExerciseMissing();
         }
 
         // 07.4 §6.2 / §6.3: in finished mode, read the card's sets and its root BEFORE the cascade

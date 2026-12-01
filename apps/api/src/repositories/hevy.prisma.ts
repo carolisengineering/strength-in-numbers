@@ -21,7 +21,6 @@ import {
   HevyNoClaimError,
   HevySendInProgressError,
   HevyWorkoutNotFinishedError,
-  NotFoundError,
   ValidationError,
 } from "../errors/app-error.js";
 import { fingerprintSourceOf, fingerprintVersion, hevyFingerprint } from "../hevy/fingerprint.js";
@@ -29,6 +28,7 @@ import { validateMappingInput, type VisibleExercise } from "../hevy/mappingValid
 import type { HevyLinkBeginRecord, HevyRepository, HevyStatusRecord } from "./hevy.js";
 import { isRawUniqueViolation } from "./pg-errors.js";
 import { readWorkoutDetail } from "./workout.prisma.js";
+import { workoutMissing } from "./not-found.js";
 
 type Tx = Prisma.TransactionClient;
 
@@ -160,7 +160,6 @@ interface LinkRow {
   fresh: boolean;
 }
 
-const NOT_FOUND = "workout not found or not owned by the acting user";
 const NONE: HevyLinkState = { state: "none", hevyWorkoutId: null, origin: null, syncedAt: null };
 
 /** The link row of a workout, with whether its claim is younger than the TTL (compared in SQL, against `now()`). */
@@ -183,7 +182,7 @@ async function linkRow(db: RawClient, userId: string, workoutId: string, forUpda
  */
 async function readLinkState(db: RawClient, userId: string, workoutId: string): Promise<HevyLinkState> {
   const detail = await readWorkoutDetail(db, userId, workoutId);
-  if (!detail) throw new NotFoundError(NOT_FOUND);
+  if (!detail) throw workoutMissing();
   if (detail.endedAt === null) return NONE;
   const row = await linkRow(db, userId, workoutId, false);
   if (!row) return NONE;
@@ -291,18 +290,18 @@ export function createHevyRepository(db: UserScopedDb | PrismaClient): HevyRepos
 
     async readLink(userId, workoutId) {
       const c = scoped.as(userId);
-      if (!isWorkoutId(workoutId)) throw new NotFoundError(NOT_FOUND);
+      if (!isWorkoutId(workoutId)) throw workoutMissing();
       return readLinkState(c, userId, workoutId);
     },
 
     // §6.6: one transaction; the workout row lock serializes two begins. No lockUserRecords (D16).
     async beginLink(userId, workoutId, opts): Promise<HevyLinkBeginRecord> {
       const c = scoped.as(userId);
-      if (!isWorkoutId(workoutId)) throw new NotFoundError(NOT_FOUND);
+      if (!isWorkoutId(workoutId)) throw workoutMissing();
       return c.$transaction(async (tx) => {
         const owned = await tx.$queryRaw<{ ended_at: Date | null }[]>`
           SELECT ended_at FROM "workout" WHERE id = ${workoutId}::uuid AND user_id = ${userId}::uuid FOR UPDATE`;
-        if (!owned[0]) throw new NotFoundError(NOT_FOUND);
+        if (!owned[0]) throw workoutMissing();
         if (owned[0].ended_at === null) throw new HevyWorkoutNotFinishedError();
 
         const row = await linkRow(tx, userId, workoutId, true);
@@ -338,7 +337,7 @@ export function createHevyRepository(db: UserScopedDb | PrismaClient): HevyRepos
 
     async completeLink(userId, workoutId, body) {
       const c = scoped.as(userId);
-      if (!isWorkoutId(workoutId)) throw new NotFoundError(NOT_FOUND);
+      if (!isWorkoutId(workoutId)) throw workoutMissing();
       // The answer is read inside the transaction, under the workout's share lock, so a delete right after the commit
       // can't turn it into a 404 (minor 145).
       return c.$transaction(async (tx) => {
@@ -346,7 +345,7 @@ export function createHevyRepository(db: UserScopedDb | PrismaClient): HevyRepos
         // hevy-no-claim (deferred minor 140).
         const owned = await tx.$queryRaw<{ id: string }[]>`
           SELECT id::text FROM "workout" WHERE id = ${workoutId}::uuid AND user_id = ${userId}::uuid FOR SHARE`;
-        if (!owned[0]) throw new NotFoundError(NOT_FOUND);
+        if (!owned[0]) throw workoutMissing();
         const row = await linkRow(tx, userId, workoutId, true);
         if (!row) throw new HevyNoClaimError();
         // A replay of the same completion: nothing to write (Review Focus 5).
@@ -385,12 +384,12 @@ export function createHevyRepository(db: UserScopedDb | PrismaClient): HevyRepos
     // AC30: idempotent; deletes a claim-only row, clears the claim on a linked row, never unlinks.
     async releaseLink(userId, workoutId) {
       const c = scoped.as(userId);
-      if (!isWorkoutId(workoutId)) throw new NotFoundError(NOT_FOUND);
+      if (!isWorkoutId(workoutId)) throw workoutMissing();
       await c.$transaction(async (tx) => {
         // FOR SHARE, as complete: a delete that lands first is a 404, not a 204 that touched nothing.
         const owned = await tx.$queryRaw<{ id: string }[]>`
           SELECT id::text FROM "workout" WHERE id = ${workoutId}::uuid AND user_id = ${userId}::uuid FOR SHARE`;
-        if (!owned[0]) throw new NotFoundError(NOT_FOUND);
+        if (!owned[0]) throw workoutMissing();
         await tx.$executeRaw`
           DELETE FROM "hevy_link" WHERE workout_id = ${workoutId}::uuid AND user_id = ${userId}::uuid AND hevy_workout_id IS NULL`;
         await tx.$executeRaw`

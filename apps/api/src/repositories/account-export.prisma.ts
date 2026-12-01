@@ -5,7 +5,8 @@ import { toHevyPair, type HevyPairRow } from "./hevy.prisma.js";
 import type { HevySectionRule } from "@sin/core";
 import { exerciseColumns, toExerciseRecord, type ExerciseDbRow } from "./exercise.prisma.js";
 import { ROUTINE_WITH_ITEMS, toRoutine, type RoutineDbRow } from "./routine.prisma.js";
-import { SET_ENTRY_COLUMNS, toSetRecord, type RawClient, type SetEntryDbRow } from "./set-entry.prisma.js";
+import { SET_ENTRY_COLUMNS, toSetRecord, type SetEntryDbRow } from "./set-entry.prisma.js";
+import type { RawClient } from "../db/scoped.js";
 import { fromRow, USER_COLUMNS, type UserDbRow } from "./user.prisma.js";
 import {
   routineIsOneOffSql,
