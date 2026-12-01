@@ -8,10 +8,9 @@
  * Unlike the other maintenance commands it never reads `.env.owner`: with the variable unset, an `enable` meant for a remote
  * database would switch the local one and print 19 `on`. Locally, pass the URL inline.
  */
-import { realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
 import { isLocalHost, redacted, resolveOwnerUrl } from "./owner-url.js";
+import { isRunDirectly, ownerRefusalLine, withOwnedClient } from "../cli-support.js";
 import { rlsStatus, rlsTarget, setRls, type RlsTableStatus } from "./rls.js";
 import { RLS_TABLES } from "./rls-tables.js";
 
@@ -56,7 +55,7 @@ export async function main(
   }
   const owner = resolveOwnerUrl(env);
   if (!owner.ok) {
-    io.err(owner.detail === undefined ? `${owner.error}\n` : `${owner.error}: ${owner.detail}\n`);
+    io.err(`${ownerRefusalLine(owner)}\n`);
     return 1;
   }
   const { url, secrets } = owner;
@@ -64,27 +63,25 @@ export async function main(
   // a remote target also shows the host's first label, Neon's endpoint id; the region and domain stay out of the output.
   const where = isLocalHost(owner.hostname) ? "local host" : `remote host ${owner.hostname.split(".")[0]}`;
 
-  const owned = deps.makePrisma === undefined;
-  let prisma: PrismaClient | undefined;
   try {
-    prisma = deps.makePrisma ? deps.makePrisma(url) : new PrismaClient({ datasourceUrl: url });
-    const target = await rlsTarget(prisma);
-    io.out(`target: database ${target.database}, login ${target.login}, ${where}\n`);
-    if (parsed.command === "disable") {
-      io.out(`row-level security is being switched OFF for all ${RLS_TABLES.length} tables; switch it back with db:rls -- enable\n`);
-    }
-    if (parsed.command !== "status") await setRls(prisma, parsed.command === "enable");
-    io.out(describeStatus(await rlsStatus(prisma)));
-    return 0;
+    // A client that fails to build is still reported by the catch below, redacted.
+    return await withOwnedClient((u) => new PrismaClient({ datasourceUrl: u }), url, deps, async (prisma) => {
+      const target = await rlsTarget(prisma);
+      io.out(`target: database ${target.database}, login ${target.login}, ${where}\n`);
+      if (parsed.command === "disable") {
+        io.out(`row-level security is being switched OFF for all ${RLS_TABLES.length} tables; switch it back with db:rls -- enable\n`);
+      }
+      if (parsed.command !== "status") await setRls(prisma, parsed.command === "enable");
+      io.out(describeStatus(await rlsStatus(prisma)));
+      return 0;
+    });
   } catch (err) {
     io.err(`db:rls failed: ${redacted(err, secrets)}\n`);
     return 1;
-  } finally {
-    if (owned) await prisma?.$disconnect();
   }
 }
 
 // Run when invoked directly (`node dist/db/rls-cli.js`, or via scripts/db-rls.ts).
-if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
+if (isRunDirectly(import.meta.url)) {
   process.exitCode = await main(process.argv.slice(2), process.env);
 }

@@ -10,13 +10,11 @@
  * `--user <id>` / `--user=<id>`, or any failure;
  * a failed user's transaction rolls back and earlier users stay rebuilt.
  */
-import { realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { pino } from "pino";
-import { isUserId } from "@sin/core";
 import type { PrismaClient } from "@prisma/client";
 import { prismaFor } from "../db.js";
 import { resolveOwnerUrl } from "../db/owner-url.js";
+import { isRunDirectly, logOwnerRefusal, parseUserFlag } from "../cli-support.js";
 import { rebuildRecords } from "./rebuild.js";
 
 export type RebuildArgs = { ok: true; userId: string | undefined } | { ok: false; error: string };
@@ -30,18 +28,14 @@ export function parseRebuildArgs(argv: readonly string[]): RebuildArgs {
   let userId: string | undefined;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
-    let value: string | undefined;
     if (arg === "--") continue; // `pnpm run records:rebuild -- --user <id>` may forward it
-    if (arg === "--user") {
-      value = argv[++i];
-    } else if (arg.startsWith("--user=")) {
-      value = arg.slice("--user=".length);
-    } else {
+    if (arg !== "--user" && !arg.startsWith("--user=")) {
       return { ok: false, error: `unrecognised argument: ${arg} (usage: [--user <id>])` };
     }
-    if (userId !== undefined) return { ok: false, error: "--user given more than once" };
-    if (value === undefined || !isUserId(value)) return { ok: false, error: "--user needs a user id (uuid)" };
-    userId = value;
+    const user = parseUserFlag(argv, i, userId !== undefined);
+    if (!user.ok) return user;
+    userId = user.userId;
+    i = user.next;
   }
   return { ok: true, userId };
 }
@@ -50,9 +44,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
   const log = pino({ level: env.LOG_LEVEL ?? "info" });
   const owner = resolveOwnerUrl(env);
   if (!owner.ok) {
-    // `fields`, never `{ err }`: a malformed URL's TypeError carries the raw string in an enumerable `input`.
-    if (owner.fields) log.error(owner.fields, owner.error);
-    else log.error(owner.error);
+    logOwnerRefusal(log, owner);
     return 1;
   }
   const databaseUrl = owner.url;
@@ -78,6 +70,6 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
 }
 
 // Run when invoked directly (`node dist/records/cli.js`, or via scripts/rebuild-records.ts).
-if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
+if (isRunDirectly(import.meta.url)) {
   process.exitCode = await main(process.argv.slice(2), process.env);
 }

@@ -13,12 +13,12 @@
  * offending `catalog_key` when one row is to blame. Nothing is written in that
  * case — validation runs before the transaction and the transaction rolls back.
  */
-import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { pino } from "pino";
 import type { PrismaClient } from "@prisma/client";
 import { prismaFor } from "../db.js";
 import { resolveOwnerUrl } from "../db/owner-url.js";
+import { isRunDirectly, logOwnerRefusal } from "../cli-support.js";
 import { loadCatalog, seedCatalog, SeedError } from "./catalog.js";
 
 const DEFAULT_CATALOG_DIR = fileURLToPath(
@@ -30,9 +30,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
   const dir = argv[0] ?? env.CATALOG_DIR ?? DEFAULT_CATALOG_DIR;
   const owner = resolveOwnerUrl(env);
   if (!owner.ok) {
-    // `fields`, never `{ err }`: a malformed URL's TypeError carries the raw string in an enumerable `input`.
-    if (owner.fields) log.error(owner.fields, owner.error);
-    else log.error(owner.error);
+    logOwnerRefusal(log, owner);
     return 1;
   }
   const databaseUrl = owner.url;
@@ -68,9 +66,6 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
 }
 
 // Run when invoked directly (`node dist/seed/cli.js`, or via prisma/seed.ts).
-if (
-  process.argv[1] &&
-  fileURLToPath(import.meta.url) === realpathSync(process.argv[1])
-) {
+if (isRunDirectly(import.meta.url)) {
   process.exitCode = await main(process.argv.slice(2), process.env);
 }
