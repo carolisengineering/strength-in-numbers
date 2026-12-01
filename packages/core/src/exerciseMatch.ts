@@ -57,7 +57,8 @@ export type ExerciseMatch<R extends MatchableRow> =
   | { readonly kind: "similar"; readonly row: R }
   | { readonly kind: "none" };
 
-const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+/** Compares by UTF-16 code unit, never by locale (no `Intl` in core). */
+export const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Exact ties: the custom row first, then the lowest name (lowercased, then raw). */
 function exactOrder<R extends MatchableRow>(a: R, b: R): number {

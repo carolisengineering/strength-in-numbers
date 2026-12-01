@@ -1,18 +1,13 @@
 import { SECTION_NAME_MAX, SECTION_NOTES_MAX } from "../dto/routine-section.js";
 import { cutClusters } from "./clusterCut.js";
+import type { HevySectionRule } from "./types.js";
 import type { SectionTreatment } from "./vocabulary.js";
-
-/** A section rule: how sections with this name are sent to Hevy. */
-export interface SectionRule {
-  name: string;
-  treatment: SectionTreatment;
-}
 
 /**
  * Spec 19.0 AC10: the rules that apply when the user has none for a name. Any other name is sent as a
  * `workout_placeholder`.
  */
-export const SECTION_DEFAULT_RULES: readonly SectionRule[] = Object.freeze([
+export const SECTION_DEFAULT_RULES: readonly HevySectionRule[] = Object.freeze([
   Object.freeze({ name: "Warm-up", treatment: "warmup_placeholder" as const }),
   Object.freeze({ name: "Accessory", treatment: "notes_on_first" as const }),
 ]);
@@ -23,7 +18,7 @@ export function sectionKey(name: string): string {
 }
 
 /** Spec 19.0 AC10: the user's rule for this name, else the default, else `workout_placeholder`. */
-export function sectionTreatment(name: string, rules: readonly SectionRule[]): SectionTreatment {
+export function sectionTreatment(name: string, rules: readonly HevySectionRule[]): SectionTreatment {
   const key = sectionKey(name);
   const own = rules.find((rule) => sectionKey(rule.name) === key);
   if (own) return own.treatment;

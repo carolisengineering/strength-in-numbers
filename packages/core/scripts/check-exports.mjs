@@ -366,6 +366,8 @@ const EXPECTED = [
   "HEVY_TITLE_MAX",
   "HEVY_ID_MAX",
   "HevyIdSchema",
+  "FLOOR_MS",
+  "byCodeUnit",
   "HEVY_PATCH_MAX",
   "HevyPairSchema",
   "HevyPairInputSchema",

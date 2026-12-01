@@ -13,9 +13,9 @@ import {
 import type { RoutineSectionInput } from "../dto/routine-section.js";
 import { forbiddenMeasuresFor, SET_WEIGHT_MAX } from "../dto/set-entry.js";
 import type { Modality, UnitPreference } from "../enums.js";
-import { CodeCounter, cleanLine, cleanNotes } from "./importText.js";
-import { SectionWalk, unpairedTemplateIds, usableExercise, type HevyImportContext } from "./importShared.js";
-import { assignSupersets } from "./importWorkout.js";
+import { CodeCounter } from "../notices.js";
+import { cleanLine, cleanNotes } from "./importText.js";
+import { assignSupersets, SectionWalk, unpairedTemplateIds, usableExercise, type HevyImportContext } from "./importShared.js";
 import { HEVY_TO_SIN_SET_TYPE, hevyWeightFromKg } from "./sets.js";
 import type { HevySetType } from "./vocabulary.js";
 

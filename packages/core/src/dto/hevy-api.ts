@@ -107,11 +107,13 @@ export const HevyWorkoutSchema = z.object({
 });
 export type HevyWorkout = z.infer<typeof HevyWorkoutSchema>;
 
-export const HevyWorkoutPageSchema = z.object({
-  page: z.number().int(),
-  page_count: z.number().int(),
-  workouts: z.array(HevyWorkoutSchema),
-});
+/** One page of a Hevy list reply: `{ page, page_count, <key>: [...] }`. Parses Hevy's replies only; never a 422. */
+function hevyPage<K extends string, T extends z.ZodType>(key: K, item: T) {
+  const shape = { page: z.number().int(), page_count: z.number().int(), [key]: z.array(item) };
+  return z.object(shape as { page: z.ZodNumber; page_count: z.ZodNumber } & { [P in K]: z.ZodArray<T> });
+}
+
+export const HevyWorkoutPageSchema = hevyPage("workouts", HevyWorkoutSchema);
 export type HevyWorkoutPage = z.infer<typeof HevyWorkoutPageSchema>;
 
 /** A routine's planned set: a logged set's fields plus Hevy's rep range (Spec 19.1 AC11 reads it). */
@@ -142,11 +144,7 @@ export const HevyRoutineSchema = z.object({
 });
 export type HevyRoutine = z.infer<typeof HevyRoutineSchema>;
 
-export const HevyRoutinePageSchema = z.object({
-  page: z.number().int(),
-  page_count: z.number().int(),
-  routines: z.array(HevyRoutineSchema),
-});
+export const HevyRoutinePageSchema = hevyPage("routines", HevyRoutineSchema);
 export type HevyRoutinePage = z.infer<typeof HevyRoutinePageSchema>;
 
 export const HevyFolderSchema = z.object({
@@ -156,11 +154,7 @@ export const HevyFolderSchema = z.object({
 });
 export type HevyFolder = z.infer<typeof HevyFolderSchema>;
 
-export const HevyFolderPageSchema = z.object({
-  page: z.number().int(),
-  page_count: z.number().int(),
-  routine_folders: z.array(HevyFolderSchema),
-});
+export const HevyFolderPageSchema = hevyPage("routine_folders", HevyFolderSchema);
 export type HevyFolderPage = z.infer<typeof HevyFolderPageSchema>;
 
 export const HevyTemplateSchema = z.object({
@@ -175,11 +169,7 @@ export const HevyTemplateSchema = z.object({
 });
 export type HevyTemplate = z.infer<typeof HevyTemplateSchema>;
 
-export const HevyTemplatePageSchema = z.object({
-  page: z.number().int(),
-  page_count: z.number().int(),
-  exercise_templates: z.array(HevyTemplateSchema),
-});
+export const HevyTemplatePageSchema = hevyPage("exercise_templates", HevyTemplateSchema);
 export type HevyTemplatePage = z.infer<typeof HevyTemplatePageSchema>;
 
 /**

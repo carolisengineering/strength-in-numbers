@@ -40,7 +40,8 @@ export type RetimeResult =
   | { ok: true; startedAt: Date; endedAt: Date | null; plannedDurationS: number | null; startChanged: boolean; endChanged: boolean }
   | { ok: false; path: RetimeField; message: string }; // always one of RETIME_MESSAGES
 
-const FLOOR_MS = Date.parse(WORKOUT_START_EDIT_FLOOR);
+/** `WORKOUT_START_EDIT_FLOOR` in epoch milliseconds: the earliest start a workout may have (also the Hevy import's floor). */
+export const FLOOR_MS = Date.parse(WORKOUT_START_EDIT_FLOOR);
 
 /**
  * The times a `PATCH /v1/workouts/{id}` leaves the workout with, or the field error it fails on.
