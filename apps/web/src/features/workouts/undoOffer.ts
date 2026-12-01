@@ -3,6 +3,7 @@ import type { Modality, SetEntry, WorkoutExerciseDetail } from "@sin/core";
 import { isSetOp, type IdMap, type OutboxOp } from "./outbox/ops";
 import { matches } from "./outbox/project";
 import { setValuesKey } from "./setDraft";
+import { joinList } from "../../ui/text";
 
 /** Spec 17.5 §6.1: the latest log's offer. Held in memory only (D2), so a reload ends it. */
 export interface UndoOffer {
@@ -67,8 +68,7 @@ export const undoName = (setNumber: number, value: string, exerciseName: string)
  */
 export function notSavedYet(kinds: readonly string[]): string | null {
   if (kinds.length === 0) return null;
-  const list = kinds.length === 1 ? kinds[0]! : `${kinds.slice(0, -1).join(", ")} and ${kinds.at(-1)!}`;
-  return `${list} not saved yet`;
+  return `${joinList(kinds)} not saved yet`;
 }
 
 /** AC2: Undo's result and 17.4's messages share the line; the plain confirmation gives way to either. */

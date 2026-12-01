@@ -52,7 +52,7 @@ import { SECTION_COPY } from "./sections/sectionCopy";
 import { SectionDialogs } from "./sections/SectionDialogs";
 import { useSectionActions } from "./sections/useSectionActions";
 import { useSectionMutations } from "./sections/useSectionMutations";
-import { sectionSegments, type SectionSegment } from "./sectionSegments";
+import { sectionSegments, segmentSlots, type SectionSegment } from "./sectionSegments";
 import { SessionClock } from "./SessionClock";
 import { SessionSection, segmentCapLine } from "./SessionSectionHeading";
 import { collapsedSummary } from "./summaryLine";
@@ -84,6 +84,7 @@ import {
 } from "./useWorkoutMutations";
 import styles from "./ActiveSession.module.css";
 import { useRevealMoved } from "./useRevealMoved";
+import { plural } from "../../ui/text";
 
 export interface ActiveSessionProps {
   workout: WorkoutDetail;
@@ -116,7 +117,6 @@ const SYNC_TAG = { pending: RESULT_COPY.notSaved, failed: RESULT_COPY.notSavedFa
 /** `lowerId`: the exercise the tapped toggle names below `upperId`; a tap is dropped if the cache no longer has it there. */
 type RegroupRequest = { type: "move"; id: string; direction: "up" | "down" } | { type: "toggleLink"; upperId: string; lowerId: string };
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * The in-progress workout (Spec 06.1 §5.3): one current exercise card (Spec 17.1), the others collapsed, a sticky action bar, the exercise picker,
@@ -294,7 +294,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   useLayoutEffect(() => {
     const next = new Map<string, { slots: SessionSlot[]; start: number }>();
     for (const segment of segments) {
-      const slots = segment.rows.map((r) => ({ id: r.exercise.id, group: r.exercise.supersetGroup }));
+      const slots = segmentSlots(segment);
       for (const row of segment.rows) next.set(row.exercise.id, { slots, start: segment.start });
     }
     plannerRef.current = next;
@@ -766,7 +766,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     const isCurrent = exercise.id === current.currentId;
     // Spec 17.7 AC19 (D5): the current card's joints, inside its Options; the joints between cards keep only the bracket.
     const linkAt = (joint: number): Pick<CardLink, "refusal" | "disabled"> => {
-      const refusal = canLinkRule(segment.rows.map((r): SessionSlot => ({ id: r.exercise.id, group: r.exercise.supersetGroup })), joint);
+      const refusal = canLinkRule(segmentSlots(segment), joint);
       return { refusal: refusal.ok ? null : refusal.reason, disabled: moveBusy };
     };
     const linkAbove: CardLink | undefined =

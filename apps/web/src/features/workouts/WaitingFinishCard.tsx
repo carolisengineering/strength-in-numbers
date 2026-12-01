@@ -7,8 +7,8 @@ import { KEEP_OPEN, WAITING_OFFLINE, WAITING_ONLINE, waitingTitle } from "./mess
 import { useOutbox, useOutboxState } from "./outbox/OutboxContext";
 import type { FinishOp } from "./outbox/ops";
 import styles from "./WaitingFinishCard.module.css";
+import { plural } from "../../ui/text";
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * Spec 06.7 AC26, §5.3: a finished workout saved on this phone, waiting to send. Built from the op alone (its `meta`),

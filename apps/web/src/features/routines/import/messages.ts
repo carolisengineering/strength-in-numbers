@@ -10,6 +10,7 @@ import {
   SUPERSET_GROUP_MEMBERS_MAX,
   type ImportNotice,
 } from "@sin/core";
+import { plural as countOf } from "../../../ui/text";
 
 /**
  * Spec 10.4 — every piece of the import screens' copy. Fixed text, tested by exact match; a message may
@@ -53,9 +54,8 @@ export const CATALOG_LOADING = "Loading your exercises…";
 export const CATALOG_FAILED = "Couldn't load your exercises";
 /** "Found 4 sections and 8 exercises from 5 screenshots"; "from K screenshots" only when K ≥ 2. */
 export function summaryLine(sections: number, exercises: number, screenshots: number): string {
-  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   const from = screenshots >= 2 ? ` from ${screenshots} screenshots` : "";
-  return `Found ${count(sections, "section", "sections")} and ${count(exercises, "exercise", "exercises")}${from}`;
+  return `Found ${countOf(sections, "section", "sections")} and ${countOf(exercises, "exercise", "exercises")}${from}`;
 }
 export const IN_YOUR_LIST = "In your list";
 export const SIMILAR = "Similar";

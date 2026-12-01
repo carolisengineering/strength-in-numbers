@@ -5,9 +5,9 @@ import { createLogoutGuard, type GuardState } from "./logoutGuard";
 import { MESSAGES, unsavedMessage } from "./messages";
 import { useOutbox } from "./outbox/OutboxContext";
 import styles from "./useLogoutGuard.module.css";
+import { noSubscribe } from "../../ui/noSubscribe";
 
 const IDLE: GuardState = { phase: "idle", unsaved: { sets: 0, notes: 0 } };
-const noSubscribe = () => () => {};
 const idleState = () => IDLE;
 
 export interface LogoutGuardDialogProps {

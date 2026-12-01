@@ -35,8 +35,8 @@ import { useLandedStore } from "./outbox/LandedStoreContext";
 import { useOutboxState } from "./outbox/OutboxContext";
 import { useViewingSummary } from "./summaryViewing";
 import { useWaitingFinish } from "./useWaitingFinish";
+import { plural } from "../../ui/text";
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Which nav section the summary was opened from (Spec 08.0 AC20): only the back link and the post-delete redirect differ. */
 export type SummarySection = "workouts" | "history";

@@ -2,6 +2,7 @@ import { createContext, useContext, useMemo, useSyncExternalStore } from "react"
 
 import type { RestStore, RestStores } from "./restStore";
 import type { RestTimer } from "./restTimer";
+import { noSubscribe } from "../../ui/noSubscribe";
 
 /** Supplied by `WorkoutClientProvider`; `null` where none is mounted (a bare component test), and then nothing rests. */
 export const RestStoresContext = createContext<RestStores | null>(null);
@@ -16,7 +17,6 @@ export function useRestStore(workoutId: string): RestStore | null {
   return useMemo(() => stores?.forWorkout(workoutId) ?? null, [stores, workoutId]);
 }
 
-const noSubscribe = () => () => {};
 const noTimer = () => null;
 
 /** For the readers (`RestReadout`, `RestLine`): the current timer, re-rendering only the caller when it changes. */

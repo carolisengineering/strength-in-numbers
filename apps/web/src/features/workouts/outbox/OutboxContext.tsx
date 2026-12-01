@@ -1,10 +1,10 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
 import type { Outbox, OutboxState } from "./outbox";
+import { noSubscribe } from "../../../ui/noSubscribe";
 
 export const OutboxContext = createContext<Outbox | null>(null);
 
 const EMPTY: OutboxState = { ops: [], idMap: {}, online: true, conflict: false, durable: true };
-const noSubscribe = () => () => {};
 const emptyState = () => EMPTY;
 
 export function useOutbox(): Outbox | null {
