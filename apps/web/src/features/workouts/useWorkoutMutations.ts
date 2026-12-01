@@ -50,14 +50,6 @@ export function useIsSetWritePending(): boolean {
   return useIsMutating({ mutationKey: SET_MUTATION_KEY }) > 0;
 }
 
-/*
- * Before a set write, cancel any in-flight read of the active workout so a stale response cannot land on top of the
- * write and erase it (§6.2, AC11), and watch for a read that starts while it is pending (#154). Either is re-read
- * once the write settles: an interrupted one may have been the follow-up refetch of an add / move / remove, which
- * `refetchQueries` swallows the cancellation of — the new card would then never appear until the next focus.
- * Not awaited: logging must not wait. Each set write below spreads `guardedBy(queryClient, () => WORKOUT_KEYS.active)`.
- */
-
 // ---- workout lifecycle ---------------------------------------------------------------------------
 
 export function useStartWorkout(): UseMutationResult<Workout, Error, { body: CreateWorkout }> {
@@ -229,7 +221,10 @@ export function useCreateSet(): UseMutationResult<SetEntry, Error, CreateSetVars
     mutationKey: SET_MUTATION_KEY,
     networkMode: "always",
     mutationFn: ({ workoutExerciseId, body }) => client.createSet(workoutExerciseId, body),
-    // Stop an in-flight refetch landing on top of the write and erasing it (§6.2, AC11).
+    // Stop an in-flight refetch landing on top of the write and erasing it (§6.2, AC11), and re-read once it settles
+    // if a read was interrupted or started meanwhile (#154): an interrupted one may have been the follow-up refetch of
+    // an add / move / remove, which `refetchQueries` swallows the cancellation of. Not awaited: logging must not wait.
+    // The other set and note writes below spread the same guard.
     ...guardedBy(queryClient, () => WORKOUT_KEYS.active),
     onSuccess: (set, { modality, msToLog, edited }) => {
       queryClient.setQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active, (d) => (d ? withSetUpserted(d, set) : d));

@@ -9,7 +9,6 @@ import type { FinishOp } from "./outbox/ops";
 import styles from "./WaitingFinishCard.module.css";
 import { plural } from "../../ui/text";
 
-
 /**
  * Spec 06.7 AC26, §5.3: a finished workout saved on this phone, waiting to send. Built from the op alone (its `meta`),
  * so it renders before — and without — the active read. The status is a polite region whose text changes only with

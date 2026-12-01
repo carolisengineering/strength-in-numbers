@@ -14,7 +14,6 @@ export const MESSAGES = {
   signOutAnyway: "Sign out anyway",
 } as const;
 
-
 export function unsavedMessage({ sets, notes, timerEntries = 0, workouts = 0 }: Unsaved): string {
   if (sets === 0 && notes === 0 && timerEntries === 0 && workouts === 0) return "Some changes haven't saved. If you sign out now they'll be lost.";
   // Spec 06.7 AC11: a waiting workout alone "hasn't sent" (it is saved on this phone, not in the cloud).

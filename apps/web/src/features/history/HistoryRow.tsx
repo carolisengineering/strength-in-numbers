@@ -14,7 +14,6 @@ import { historyBadgeText } from "./historyCopy";
 import styles from "./HistoryScreen.module.css";
 import { plural } from "../../ui/text";
 
-
 /** One finished workout (Spec 08.0 AC11, AC12): three lines, the whole row one link; never notes. The
  * first line ends with the workout's title (Spec 18.0 AC56), else the routine name (Spec 10.1 AC25). */
 export function HistoryRow({ workout, unitPreference }: { workout: WorkoutSummary; unitPreference: UnitPreference }) {

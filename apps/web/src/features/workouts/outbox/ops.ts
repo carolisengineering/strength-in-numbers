@@ -202,10 +202,6 @@ export function failedRowCount(ops: readonly OutboxOp[], workoutId: string, idMa
 }
 
 /**
- * How many *sets* of `workoutId` are not saved yet (Spec 06.2 AC15, AC16): a set with several queued
- * ops counts once, and a set with any failed op counts as failed, not pending (code review #3).
- */
-/**
  * How many distinct things of `workoutId` are not saved yet: `keyOf` names the thing an op writes (or `null` for an
  * op that doesn't count), several ops on one thing count once, and a thing with any failed op counts as failed.
  */
@@ -226,6 +222,10 @@ export function unsavedBy(
   return { pending: all.size - failed.size, failed: failed.size };
 }
 
+/**
+ * How many *sets* of `workoutId` are not saved yet (Spec 06.2 AC15, AC16): a set with several queued
+ * ops counts once, and a set with any failed op counts as failed, not pending (code review #3).
+ */
 export function unsavedSets(ops: readonly OutboxOp[], workoutId: string, idMap: IdMap): { pending: number; failed: number } {
   return unsavedBy(ops, workoutId, (op) => (isSetOp(op) ? setKeyOf(op, idMap) : null));
 }
