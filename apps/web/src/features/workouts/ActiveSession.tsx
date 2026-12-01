@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
 import { canLinkRule, ROUTINE_SECTIONS_MAX, type Exercise, type SessionOp, type SessionPatch, type SessionSlot, type WorkoutDetail, type WorkoutExerciseDetail } from "@sin/core";
 
-import { useSession } from "../../auth/useSession";
+import { useUnitPreference } from "../me/useUnitPreference";
 import { track } from "../../observability/track";
 import { readKeepAwake } from "../../ui/keepAwake";
 import { Button } from "../../ui/Button";
@@ -122,7 +122,6 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const client = useWorkoutClient();
-  const { user } = useSession();
   const catalog = useCatalog();
   const add = useAddExercise();
   const regroup = useRegroup();
@@ -199,7 +198,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   // Spec 17.1 §6.2: one exercise is current; the hook holds only the lifter's choice.
   const current = useCurrentExercise(rows);
   const { select: selectCurrent } = current;
-  const unitPreference = user?.unitPreference ?? "kg";
+  const unitPreference = useUnitPreference();
   const headingRefs = useRef(new Map<string, HTMLHeadingElement>());
   // §6.8: a tap focuses the new card's heading; any change scrolls it into view after commit.
   const reveal = useRef<{ id: string; focus: boolean } | null>(null);

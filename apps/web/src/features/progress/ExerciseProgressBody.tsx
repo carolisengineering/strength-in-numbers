@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { ProgressSeries } from "@sin/core";
 import { InlineNotice } from "../../ui/InlineNotice";
-import { useMe } from "../me/useMe";
+import { useUnitPreference } from "../me/useUnitPreference";
 import { useExerciseRecords } from "../records/queries";
 import { RecordsSection } from "../records/RecordsSection";
 import { classifyWorkoutError } from "../workouts/errors";
@@ -34,8 +34,7 @@ const RANGE_OPTIONS = RANGES.map((r) => ({ value: r, label: RANGE_CHIP[r] }));
  * real `{ range, series }` so a failed new range never blanks the chart or mislabels it (D8).
  */
 export function ExerciseProgressBody({ exerciseId }: { exerciseId: string }) {
-  const { data: me } = useMe();
-  const pref = me?.unitPreference ?? "kg";
+  const pref = useUnitPreference();
   const [range, setRange] = useState<Range>("3m");
   const [chosen, setChosen] = useState<Metric | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);

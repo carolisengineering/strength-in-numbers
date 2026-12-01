@@ -17,7 +17,7 @@ import { Spinner } from "../../../ui/Spinner";
 import { VisuallyHidden } from "../../../ui/VisuallyHidden";
 import { ExercisePicker } from "../../catalog/ExercisePicker";
 import { useCatalog } from "../../catalog/useCatalog";
-import { useMe } from "../../me/useMe";
+import { useUnitPreference } from "../../me/useUnitPreference";
 import { LinkToggle } from "../../routines/LinkToggle";
 import { SupersetBracket } from "../../routines/SupersetBracket";
 import { classifyWorkoutError, isWorkoutGone } from "../errors";
@@ -244,8 +244,7 @@ function EditBody({
       deleteLock.current = false;
     }
   }
-  const { data: me } = useMe();
-  const unitPreference = me?.unitPreference ?? "kg";
+  const unitPreference = useUnitPreference();
   const segments = useMemo(() => sectionSegments(supersetRows(workout.exercises), workout.sections), [workout.exercises, workout.sections]);
   const mode = useMemo<EditScreenMode>(() => ({ kind: "edit", workoutId, report }), [workoutId, report]);
 

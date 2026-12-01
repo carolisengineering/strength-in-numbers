@@ -10,7 +10,7 @@ import { Field } from "../../ui/Field";
 import { InlineNotice } from "../../ui/InlineNotice";
 import { Screen } from "../../ui/Screen";
 import { useLeaveGuard } from "../../ui/useLeaveGuard";
-import { useSession } from "../../auth/useSession";
+import { useUnitPreference } from "../me/useUnitPreference";
 import { ExercisePicker } from "../catalog/ExercisePicker";
 import { EditorRow } from "./EditorRow";
 import { useExerciseLookup } from "./exerciseLookup";
@@ -159,7 +159,7 @@ export interface EditorStart {
 export function RoutineEditor({ routine, initial }: { routine: Routine | null; initial?: EditorStart }) {
   const [draft, dispatch] = useReducer(reduce, routine, (r) => (r ? draftFromRoutine(r) : (initial?.draft ?? initialDraft())));
   const navigate = useNavigate();
-  const { user } = useSession();
+  const unitPreference = useUnitPreference();
   const queryClient = useQueryClient();
   /** Opened from a screen one Back away: leave by going Back, so history stays [..., that screen]. */
   const back = cameFromBack(useLocation().state);
@@ -569,7 +569,7 @@ export function RoutineEditor({ routine, initial }: { routine: Routine | null; i
           title={lookupExercise(sheetItem.exerciseId).name}
           item={sheetItem}
           modality={lookupExercise(sheetItem.exerciseId).modality}
-          defaultUnit={user?.unitPreference ?? "kg"}
+          defaultUnit={unitPreference}
           fieldMessages={fieldMessagesFor(issues, sheetItem.key)}
           rowMessages={rowMessagesFor(issues, sheetItem.key)}
           onPlanned={(planned) => dispatch(actions.setPlanned(sheetItem.key, planned))}
