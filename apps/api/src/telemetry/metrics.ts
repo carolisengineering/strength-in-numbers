@@ -11,6 +11,25 @@ import { metrics, type Counter, type Meter, type MeterProvider } from "@opentele
  */
 export const METER_NAME = "sin-api";
 
+/**
+ * The `sin.*` instrument names, one table: the create calls below, `db-pool.ts`, `runtime-pressure.ts` and every `keep`
+ * View in `views.ts` read it, so an instrument can't be created under a name with no View (it would export nothing,
+ * AC8). Keys follow `METRIC_NAMES`, the exported names they become.
+ */
+export const INSTRUMENTS = {
+  processStart: "sin.process.start_time",
+  workoutsStarted: "sin.workouts.started",
+  workoutsFinished: "sin.workouts.finished",
+  setsLogged: "sin.sets.logged",
+  processCpu: "sin.process.cpu.time",
+  cpuThrottled: "sin.container.cpu.throttled",
+  dbPoolConnections: "sin.db.pool.connections",
+  dbPoolWaiting: "sin.db.pool.waiting",
+  dbPoolLimit: "sin.db.pool.limit",
+  dbPoolWaitSeconds: "sin.db.pool.wait",
+  dbPoolWaits: "sin.db.pool.waits",
+} as const;
+
 let cache: { provider: MeterProvider; started: Counter; finished: Counter; sets: Counter } | undefined;
 
 function instruments() {
@@ -19,9 +38,9 @@ function instruments() {
     const meter = provider.getMeter(METER_NAME);
     cache = {
       provider,
-      started: meter.createCounter("sin.workouts.started", { description: "Workouts started (fresh creates only)" }),
-      finished: meter.createCounter("sin.workouts.finished", { description: "Workouts finished" }),
-      sets: meter.createCounter("sin.sets.logged", { description: "Sets logged, by exercise modality" }),
+      started: meter.createCounter(INSTRUMENTS.workoutsStarted, { description: "Workouts started (fresh creates only)" }),
+      finished: meter.createCounter(INSTRUMENTS.workoutsFinished, { description: "Workouts finished" }),
+      sets: meter.createCounter(INSTRUMENTS.setsLogged, { description: "Sets logged, by exercise modality" }),
     };
   }
   return cache;
@@ -41,6 +60,6 @@ export function recordSetLogged(modality: string): void {
 /** Restart annotations (§6.8): a constant per process; changes ⇒ the process restarted. */
 export function registerProcessStartTime(meter: Meter, startSeconds = Math.round(Date.now() / 1000)): void {
   meter
-    .createObservableGauge("sin.process.start_time", { description: "Process start time, Unix seconds" })
+    .createObservableGauge(INSTRUMENTS.processStart, { description: "Process start time, Unix seconds" })
     .addCallback((r) => r.observe(startSeconds));
 }

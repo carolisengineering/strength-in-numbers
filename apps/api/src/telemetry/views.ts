@@ -3,6 +3,7 @@ import {
   createAllowListAttributesProcessor,
   type ViewOptions,
 } from "@opentelemetry/sdk-metrics";
+import { INSTRUMENTS } from "./metrics.js";
 
 /**
  * Spec 13.0 §6.3 / §6.11 (D13 option 1). Each kept instrument gets a View that
@@ -48,17 +49,17 @@ export function buildViews(): ViewOptions[] {
     keep("nodejs.eventloop.delay.p99", METRIC_NAMES.eventLoopP99, []),
     keep("v8js.memory.heap.used", METRIC_NAMES.heapUsed, ["v8js.heap.space.name"]),
     keep("v8js.gc.duration", METRIC_NAMES.gcDuration, ["v8js.gc.type"]),
-    keep("sin.process.start_time", METRIC_NAMES.processStart, []),
-    keep("sin.workouts.started", METRIC_NAMES.workoutsStarted, []),
-    keep("sin.workouts.finished", METRIC_NAMES.workoutsFinished, []),
-    keep("sin.sets.logged", METRIC_NAMES.setsLogged, ["modality"]),
-    keep("sin.process.cpu.time", METRIC_NAMES.processCpu, ["cpu.mode"]),
-    keep("sin.container.cpu.throttled", METRIC_NAMES.cpuThrottled, []),
-    keep("sin.db.pool.connections", METRIC_NAMES.dbPoolConnections, ["state"]),
-    keep("sin.db.pool.waiting", METRIC_NAMES.dbPoolWaiting, []),
-    keep("sin.db.pool.limit", METRIC_NAMES.dbPoolLimit, []),
-    keep("sin.db.pool.wait", METRIC_NAMES.dbPoolWaitSeconds, []),
-    keep("sin.db.pool.waits", METRIC_NAMES.dbPoolWaits, []),
+    keep(INSTRUMENTS.processStart, METRIC_NAMES.processStart, []),
+    keep(INSTRUMENTS.workoutsStarted, METRIC_NAMES.workoutsStarted, []),
+    keep(INSTRUMENTS.workoutsFinished, METRIC_NAMES.workoutsFinished, []),
+    keep(INSTRUMENTS.setsLogged, METRIC_NAMES.setsLogged, ["modality"]),
+    keep(INSTRUMENTS.processCpu, METRIC_NAMES.processCpu, ["cpu.mode"]),
+    keep(INSTRUMENTS.cpuThrottled, METRIC_NAMES.cpuThrottled, []),
+    keep(INSTRUMENTS.dbPoolConnections, METRIC_NAMES.dbPoolConnections, ["state"]),
+    keep(INSTRUMENTS.dbPoolWaiting, METRIC_NAMES.dbPoolWaiting, []),
+    keep(INSTRUMENTS.dbPoolLimit, METRIC_NAMES.dbPoolLimit, []),
+    keep(INSTRUMENTS.dbPoolWaitSeconds, METRIC_NAMES.dbPoolWaitSeconds, []),
+    keep(INSTRUMENTS.dbPoolWaits, METRIC_NAMES.dbPoolWaits, []),
     // Catch-all: every instrument also gets this stream, which is dropped. An
     // instrument with no `keep` View above therefore exports nothing (AC8).
     { instrumentName: "*", aggregation: { type: AggregationType.DROP } },

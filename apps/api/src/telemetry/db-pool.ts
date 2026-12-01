@@ -1,5 +1,6 @@
 import type { Meter } from "@opentelemetry/api";
 import { exportErrorText } from "./diag.js";
+import { INSTRUMENTS } from "./metrics.js";
 
 /**
  * Spec 13.3 §6.3 — the database connection pool as metrics: connections in use and idle, queries waiting for a
@@ -77,17 +78,17 @@ export function registerDbPoolMetrics(
   report: (message: string, err?: unknown) => void,
 ): PoolMetricsHandle {
   let stopped = false;
-  const connections = meter.createObservableGauge("sin.db.pool.connections", {
+  const connections = meter.createObservableGauge(INSTRUMENTS.dbPoolConnections, {
     description: "Database connections in the pool, by state (busy / idle)",
   });
-  const waiting = meter.createObservableGauge("sin.db.pool.waiting", {
+  const waiting = meter.createObservableGauge(INSTRUMENTS.dbPoolWaiting, {
     description: "Queries currently waiting for a free database connection",
   });
-  const waitTime = meter.createObservableCounter("sin.db.pool.wait", {
+  const waitTime = meter.createObservableCounter(INSTRUMENTS.dbPoolWaitSeconds, {
     unit: "s",
     description: "Total time queries spent waiting for a free database connection",
   });
-  const waits = meter.createObservableCounter("sin.db.pool.waits", {
+  const waits = meter.createObservableCounter(INSTRUMENTS.dbPoolWaits, {
     description: "Queries that went through the connection wait (count of the wait histogram)",
   });
 
@@ -115,7 +116,7 @@ export function registerDbPoolMetrics(
 
   if (limit !== undefined && Number.isInteger(limit) && limit > 0) {
     meter
-      .createObservableGauge("sin.db.pool.limit", { description: "The pool's configured connection limit" })
+      .createObservableGauge(INSTRUMENTS.dbPoolLimit, { description: "The pool's configured connection limit" })
       .addCallback((result) => result.observe(limit));
   }
   return {
