@@ -205,28 +205,34 @@ export function failedRowCount(ops: readonly OutboxOp[], workoutId: string, idMa
  * How many *sets* of `workoutId` are not saved yet (Spec 06.2 AC15, AC16): a set with several queued
  * ops counts once, and a set with any failed op counts as failed, not pending (code review #3).
  */
-export function unsavedSets(ops: readonly OutboxOp[], workoutId: string, idMap: IdMap): { pending: number; failed: number } {
-  const failed = new Set<string>();
+/**
+ * How many distinct things of `workoutId` are not saved yet: `keyOf` names the thing an op writes (or `null` for an
+ * op that doesn't count), several ops on one thing count once, and a thing with any failed op counts as failed.
+ */
+export function unsavedBy(
+  ops: readonly OutboxOp[],
+  workoutId: string,
+  keyOf: (op: OutboxOp) => string | null,
+): { pending: number; failed: number } {
   const all = new Set<string>();
+  const failed = new Set<string>();
   for (const op of ops) {
-    if (op.workoutId !== workoutId || !isSetOp(op)) continue;
-    const key = setKeyOf(op, idMap);
+    if (op.workoutId !== workoutId) continue;
+    const key = keyOf(op);
+    if (key === null) continue;
     all.add(key);
     if (op.status === "failed") failed.add(key);
   }
   return { pending: all.size - failed.size, failed: failed.size };
 }
 
+export function unsavedSets(ops: readonly OutboxOp[], workoutId: string, idMap: IdMap): { pending: number; failed: number } {
+  return unsavedBy(ops, workoutId, (op) => (isSetOp(op) ? setKeyOf(op, idMap) : null));
+}
+
 /** How many *exercises* of `workoutId` have a note that is not saved yet (Spec 10.3 AC13): an exercise with several queued edits counts once. */
 export function unsavedNotes(ops: readonly OutboxOp[], workoutId: string): { pending: number; failed: number } {
-  const all = new Set<string>();
-  const failed = new Set<string>();
-  for (const op of ops) {
-    if (op.workoutId !== workoutId || op.kind !== "note") continue;
-    all.add(op.workoutExerciseId);
-    if (op.status === "failed") failed.add(op.workoutExerciseId);
-  }
-  return { pending: all.size - failed.size, failed: failed.size };
+  return unsavedBy(ops, workoutId, (op) => (op.kind === "note" ? op.workoutExerciseId : null));
 }
 
 /**
@@ -234,15 +240,7 @@ export function unsavedNotes(ops: readonly OutboxOp[], workoutId: string): { pen
  * one per `sectionKey`, failed when any of its ops failed (the `unsavedSets` pattern).
  */
 export function unsavedTimerEntries(ops: readonly OutboxOp[], workoutId: string): { pending: number; failed: number } {
-  const all = new Set<string>();
-  const failed = new Set<string>();
-  for (const op of ops) {
-    if (op.workoutId !== workoutId || !isSectionOp(op)) continue;
-    const key = sectionKey(op);
-    all.add(key);
-    if (op.status === "failed") failed.add(key);
-  }
-  return { pending: all.size - failed.size, failed: failed.size };
+  return unsavedBy(ops, workoutId, (op) => (isSectionOp(op) ? sectionKey(op) : null));
 }
 
 /**
@@ -256,6 +254,16 @@ export function sectionOpsState(ops: readonly OutboxOp[], sectionId: string): "n
 }
 
 
+/** An op put back in the queue as never sent: due at `at`, with no attempts and no failure. Every other field kept. */
+export function resetQueued<O extends OutboxOp>(op: O, at: number): O {
+  return { ...op, status: "queued", attempted: false, attempts: 0, nextAttemptAt: at, failure: undefined };
+}
+
+/** The fields every new op starts with: queued now, never attempted. */
+export function newOp<F extends { id: string; workoutId: string; userId: string }>(fields: F, now: number) {
+  return { ...fields, status: "queued" as const, attempted: false, attempts: 0, nextAttemptAt: now, enqueuedAt: now };
+}
+
 const replaceAt = (ops: readonly OutboxOp[], index: number, op: OutboxOp): OutboxOp[] =>
   ops.map((o, i) => (i === index ? op : o));
 
@@ -265,19 +273,11 @@ const replaceAt = (ops: readonly OutboxOp[], index: number, op: OutboxOp): Outbo
  * appended, so every prefix of the queue is a state the lifter passed through and each write stays valid in turn.
  */
 function combineSection(ops: readonly OutboxOp[], incoming: SectionOp): OutboxOp[] {
-  let index = -1;
-  for (let i = ops.length - 1; i >= 0; i -= 1) {
-    const o = ops[i]!;
-    if (isSectionOp(o) && o.sectionId === incoming.sectionId) {
-      index = i;
-      break;
-    }
-  }
+  const index = ops.findLastIndex((o) => isSectionOp(o) && o.sectionId === incoming.sectionId);
   const last = index >= 0 ? (ops[index] as SectionOp) : undefined;
   if (!last || sectionKey(last) !== sectionKey(incoming)) return [...ops, incoming];
   if (last.status === "failed" && last.failure?.status === 422) {
-    const reset = { status: "queued" as const, attempted: false, attempts: 0, nextAttemptAt: incoming.enqueuedAt, failure: undefined };
-    return replaceAt(ops, index, { ...last, ...reset, body: incoming.body } as OutboxOp);
+    return replaceAt(ops, index, { ...resetQueued(last, incoming.enqueuedAt), body: incoming.body } as OutboxOp);
   }
   if (last.status === "queued" && !last.attempted) return replaceAt(ops, index, { ...last, body: incoming.body } as OutboxOp);
   return [...ops, incoming];
@@ -311,15 +311,7 @@ function refoldRejectedCreate(ops: readonly OutboxOp[], incoming: UpdateOp | Del
   const followUps = ops.filter((o, i) => i > index && isSetOp(o) && sameTarget(o.target, key));
   if (followUps.some((o) => o.kind === "delete")) return null;
   const body = followUps.reduce<CreateOp["body"]>((b, o) => (o.kind === "update" ? { ...b, ...o.body } : b), created.body);
-  const fresh: CreateOp = {
-    ...created,
-    status: "queued",
-    attempted: false,
-    attempts: 0,
-    nextAttemptAt: incoming.enqueuedAt,
-    failure: undefined,
-    body: { ...body, ...incoming.body },
-  };
+  const fresh: CreateOp = { ...resetQueued(created, incoming.enqueuedAt), body: { ...body, ...incoming.body } };
   return ops.filter((o) => !followUps.includes(o)).map((o) => (o === created ? fresh : o));
 }
 
@@ -329,18 +321,11 @@ function refoldRejectedCreate(ops: readonly OutboxOp[], incoming: UpdateOp | Del
  * (a sent op may already have been applied — the 06.2 rule); a 422-failed op is reset (parity with set ops).
  */
 function combineNote(ops: readonly OutboxOp[], incoming: NoteOp): OutboxOp[] {
-  let index = -1;
-  for (let i = ops.length - 1; i >= 0; i -= 1) {
-    const o = ops[i]!;
-    if (o.kind === "note" && o.workoutExerciseId === incoming.workoutExerciseId) {
-      index = i;
-      break;
-    }
-  }
+  const index = ops.findLastIndex((o) => o.kind === "note" && o.workoutExerciseId === incoming.workoutExerciseId);
   const last = index >= 0 ? (ops[index] as NoteOp) : undefined;
   if (!last) return [...ops, incoming];
   if (last.status === "failed" && last.failure?.status === 422) {
-    return replaceAt(ops, index, { ...last, status: "queued", attempted: false, attempts: 0, nextAttemptAt: incoming.enqueuedAt, failure: undefined, body: incoming.body });
+    return replaceAt(ops, index, { ...resetQueued(last, incoming.enqueuedAt), body: incoming.body });
   }
   if (!last.attempted && last.status === "queued") return replaceAt(ops, index, { ...last, body: incoming.body });
   return [...ops, incoming];
@@ -360,21 +345,13 @@ export function combine(ops: readonly OutboxOp[], incoming: OutboxOp): OutboxOp[
   if (dropped) return dropped;
   const refolded = refoldRejectedCreate(ops, incoming);
   if (refolded) return refolded;
-  let index = -1;
-  for (let i = ops.length - 1; i >= 0; i -= 1) {
-    const o = ops[i]!;
-    if (isSetOp(o) && sameTarget(o.target, incoming.target)) {
-      index = i;
-      break;
-    }
-  }
+  const index = ops.findLastIndex((o) => isSetOp(o) && sameTarget(o.target, incoming.target));
   const last = index >= 0 ? (ops[index] as SetOp) : undefined;
   if (!last) return [...ops, incoming];
 
   const rejected = last.status === "failed" && last.failure?.status === 422;
   if (rejected && incoming.kind === "update" && last.kind !== "delete") {
-    const reset = { status: "queued" as const, attempted: false, attempts: 0, nextAttemptAt: incoming.enqueuedAt, failure: undefined };
-    return replaceAt(ops, index, { ...last, ...reset, body: { ...last.body, ...incoming.body } } as OutboxOp);
+    return replaceAt(ops, index, { ...resetQueued(last, incoming.enqueuedAt), body: { ...last.body, ...incoming.body } } as OutboxOp);
   }
   if (last.attempted || last.status !== "queued") return [...ops, incoming];
 

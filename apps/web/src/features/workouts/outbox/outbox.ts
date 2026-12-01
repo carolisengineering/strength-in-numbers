@@ -20,6 +20,7 @@ import {
   isFinishOp,
   isSectionOp,
   isSetOp,
+  newOp,
   OutboxOpSchema,
   parseOutboxFile,
   sameTarget,
@@ -296,36 +297,12 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     for (const listener of listeners) listener();
   }
 
-  const opBase = (input: SetWriteTarget) => {
-    const now = Date.now();
-    return {
-      id: newId(),
-      workoutId: input.workoutId,
-      workoutExerciseId: input.workoutExerciseId,
-      userId,
-      status: "queued" as const,
-      attempted: false,
-      attempts: 0,
-      nextAttemptAt: now,
-      enqueuedAt: now,
-    };
-  };
+  const opBase = (input: SetWriteTarget) =>
+    newOp({ id: newId(), workoutId: input.workoutId, workoutExerciseId: input.workoutExerciseId, userId }, Date.now());
 
   /** A timer entry's common fields: on a section, with no exercise (Spec 10.7 AC34). */
-  const sectionOpBase = (input: SectionWriteTarget) => {
-    const now = Date.now();
-    return {
-      id: newId(),
-      workoutId: input.workoutId,
-      sectionId: input.sectionId,
-      userId,
-      status: "queued" as const,
-      attempted: false,
-      attempts: 0,
-      nextAttemptAt: now,
-      enqueuedAt: now,
-    };
-  };
+  const sectionOpBase = (input: SectionWriteTarget) =>
+    newOp({ id: newId(), workoutId: input.workoutId, sectionId: input.sectionId, userId }, Date.now());
 
   /** Spec 06.7 AC2: the workout has a finish that may still send (queued or sending). */
   const finishPending = (workoutId: string) => state.ops.some((o) => isFinishOp(o) && o.workoutId === workoutId && o.status !== "failed");
@@ -678,16 +655,8 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     enqueueFinish: (input) => {
       const existing = state.ops.find((o): o is FinishOp => isFinishOp(o) && o.workoutId === input.workoutId);
       if (existing && existing.status !== "failed") return existing.id;
-      const now = Date.now();
       const op: FinishOp = {
-        id: newId(),
-        workoutId: input.workoutId,
-        userId,
-        status: "queued",
-        attempted: false,
-        attempts: 0,
-        nextAttemptAt: now,
-        enqueuedAt: now,
+        ...newOp({ id: newId(), workoutId: input.workoutId, userId }, Date.now()),
         kind: "finish",
         body: input.body,
         meta: input.meta,
