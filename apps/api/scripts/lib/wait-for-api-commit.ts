@@ -26,7 +26,6 @@ export interface WaitForApiCommitResult {
   last: string | null;
 }
 
-
 export async function waitForApiCommit(opts: WaitForApiCommitOptions): Promise<WaitForApiCommitResult> {
   const url = `${opts.baseUrl.replace(/\/+$/, "")}/healthz`;
   const want = opts.want.toLowerCase();

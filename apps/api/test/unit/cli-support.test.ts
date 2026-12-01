@@ -71,6 +71,18 @@ describe("withOwnedClient", () => {
     expect(made.$disconnect).toHaveBeenCalledTimes(1);
   });
 
+  it("rethrows fn's error, not the disconnect's, when both fail (final review)", async () => {
+    const boom = new Error("the real failure");
+    const made = { $disconnect: vi.fn(async () => Promise.reject(new Error("disconnect failed"))) };
+    await expect(withOwnedClient(() => made, "url", {}, async () => Promise.reject(boom))).rejects.toBe(boom);
+    expect(made.$disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("still surfaces a disconnect failure after a success", async () => {
+    const made = { $disconnect: vi.fn(async () => Promise.reject(new Error("disconnect failed"))) };
+    await expect(withOwnedClient(() => made, "url", {}, async () => "ok")).rejects.toThrow("disconnect failed");
+  });
+
   it("never disconnects an injected client, even when fn throws", async () => {
     const injected = client();
     const make = vi.fn(client);

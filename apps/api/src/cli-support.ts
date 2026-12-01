@@ -53,7 +53,9 @@ export function parseUserFlag(
 
 /**
  * Runs `fn` on a client: the injected one (`deps.makePrisma`, tests) or one made with `make`. Only a client made here is
- * disconnected, after `fn` settles either way; an error from `fn` is rethrown as it was.
+ * disconnected, after `fn` settles either way. An error from `fn` is rethrown as it was, even when the disconnect then
+ * fails too (that failure is dropped, so the command reports the real cause); a disconnect failure after a success
+ * is thrown.
  */
 export async function withOwnedClient<C extends { $disconnect(): Promise<void> }, R>(
   make: (url: string) => C,
@@ -63,9 +65,13 @@ export async function withOwnedClient<C extends { $disconnect(): Promise<void> }
 ): Promise<R> {
   const owned = deps.makePrisma === undefined;
   const client = deps.makePrisma ? deps.makePrisma(url) : make(url);
+  let result: R;
   try {
-    return await fn(client);
-  } finally {
-    if (owned) await client.$disconnect();
+    result = await fn(client);
+  } catch (err) {
+    if (owned) await client.$disconnect().catch(() => {});
+    throw err;
   }
+  if (owned) await client.$disconnect();
+  return result;
 }

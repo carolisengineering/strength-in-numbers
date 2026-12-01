@@ -1,3 +1,6 @@
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { ConfigError } from "../../src/config.js";
 import {
@@ -68,5 +71,30 @@ describe("the startup refusals", () => {
 
   it("a plain ConfigError still lists its issues", () => {
     expect(new ConfigError(["A", "B"]).message).toBe("Invalid configuration:\n  - A\n  - B");
+  });
+});
+
+/** Final review: the base constructor reads the class's own `problem`, so a class without one fails at once, by name. */
+describe("a subclass without its own static problem", () => {
+  it("fails at construction, naming itself", () => {
+    class MissingProblemError extends AppError {
+      readonly publicDetail = "x";
+    }
+    expect(() => new MissingProblemError("m")).toThrow("MissingProblemError has no static `problem` of its own");
+  });
+
+  it("is found nowhere in src: every `extends AppError` declares one", () => {
+    const walk = (dir: string): string[] =>
+      readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : n.endsWith(".ts") ? [join(dir, n)] : []));
+    const missing: string[] = [];
+    let found = 0;
+    for (const file of walk(fileURLToPath(new URL("../../src", import.meta.url)))) {
+      for (const m of readFileSync(file, "utf8").matchAll(/class (\w+) extends AppError \{([\s\S]*?)\n\}/g)) {
+        found++;
+        if (!m[2]!.includes("static override readonly problem")) missing.push(m[1]!);
+      }
+    }
+    expect(found).toBeGreaterThan(32);
+    expect(missing).toEqual([]);
   });
 });

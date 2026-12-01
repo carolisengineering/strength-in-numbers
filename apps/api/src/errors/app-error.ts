@@ -44,6 +44,9 @@ export abstract class AppError extends Error {
     super(internalMessage, options?.cause !== undefined ? { cause: options.cause } : undefined);
     this.name = new.target.name;
     this.fieldErrors = options?.fieldErrors;
+    // A class that forgot its own `problem` would otherwise inherit the base's empty declaration and fail obscurely on
+    // its first throw (the compiler can't require a static): say which class, at once.
+    if (!Object.hasOwn(new.target, "problem")) throw new TypeError(`${new.target.name} has no static \`problem\` of its own`);
     const { status, slug, title } = (new.target as unknown as { problem: ProblemStatic }).problem;
     this.status = status;
     this.slug = slug;
