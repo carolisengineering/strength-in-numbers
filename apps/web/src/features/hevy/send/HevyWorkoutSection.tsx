@@ -18,6 +18,7 @@ import { sentDay } from "./sentDay";
 import { TextLink } from "../../../ui/TextLink";
 import { useHevyLink } from "./useHevyLink";
 import { useSendToHevy } from "./useSendToHevy";
+import { useMounted } from "../../../ui/useMounted";
 import styles from "./HevyWorkoutSection.module.css";
 
 const C = HEVY_SEND_COPY;
@@ -136,8 +137,7 @@ export function HevyWorkoutSection({ workout }: { workout: WorkoutDetail }) {
   // AC25: follows the switch, in this tab or another (minor 264).
   const autoPushOn = useHevyAutoPushOn();
   const headingId = useId();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useMounted();
   /** AC5: from the tap until the run settles (a ref, so two events in one tick start one run). */
   const lock = useRef(false);
   const [busy, setBusy] = useState(false);

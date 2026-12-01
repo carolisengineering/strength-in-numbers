@@ -26,6 +26,7 @@ import {
   workoutsRead,
 } from "./messages";
 import { SummaryList } from "./SummaryList";
+import { ImportStep } from "./ImportStep";
 import styles from "./ImportScreen.module.css";
 import { formatCount } from "../formatCount";
 
@@ -82,10 +83,7 @@ export function ImportSummaryView({
       : `${LIST_GROUP_LABELS[group]} (${formatCount(rows)})`;
 
   return (
-    <section className={styles.step} aria-labelledby="hevy-import-step">
-      <h2 className={styles.stepTitle} id="hevy-import-step" ref={headingRef} tabIndex={-1}>
-        {SUMMARY_TITLE}
-      </h2>
+    <ImportStep title={SUMMARY_TITLE} headingRef={headingRef}>
       {stale ? (
         <div className={styles.card} role="alert">
           <p className={styles.failure}>{SUMMARY_STALE}</p>
@@ -160,6 +158,6 @@ export function ImportSummaryView({
           </>
         )}
       </div>
-    </section>
+    </ImportStep>
   );
 }

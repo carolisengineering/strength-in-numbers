@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type Ref } from "react";
+import { useMemo, type Ref } from "react";
 
 import { Button } from "../../../ui/Button";
 import { NavRow } from "../../../ui/NavRow";
@@ -28,6 +28,8 @@ import {
   TRY_AGAIN,
   VIEW_HISTORY,
 } from "./messages";
+import { ImportStep } from "./ImportStep";
+import { useMounted } from "../../../ui/useMounted";
 import styles from "./ImportScreen.module.css";
 
 const HISTORY_PATH = "/app/history";
@@ -48,8 +50,7 @@ export function DoneStep({
   headingRef: Ref<HTMLHeadingElement>;
 }) {
   // AC29: the live region is empty at first paint.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useMounted();
   const final = useMemo(() => finalResults(state.results ?? [], state.run?.results ?? []), [state.results, state.run]);
   const agg = useMemo(() => aggregateResults(final.results, state.unreadable), [final, state.unreadable]);
   const routines = state.routineResults;
@@ -66,10 +67,7 @@ export function DoneStep({
   };
 
   return (
-    <section className={styles.step} aria-labelledby="hevy-import-step">
-      <h2 className={styles.stepTitle} id="hevy-import-step" ref={headingRef} tabIndex={-1}>
-        {DONE_TITLE}
-      </h2>
+    <ImportStep title={DONE_TITLE} headingRef={headingRef}>
       <p className={styles.text}>{doneWorkoutsLine(agg.create, agg.duplicate, agg.cannotImport)}</p>
       {agg.alreadyInSin > 0 ? <p className={styles.text}>{alreadyInSinLine(agg.alreadyInSin)}</p> : null}
       {final.notSent.length > 0 ? <p className={styles.text}>{notSentLine(final.notSent.length)}</p> : null}
@@ -124,6 +122,6 @@ export function DoneStep({
         </Button>
         <NavRow to={HEVY_PATH}>{BACK_TO_HEVY}</NavRow>
       </div>
-    </section>
+    </ImportStep>
   );
 }
