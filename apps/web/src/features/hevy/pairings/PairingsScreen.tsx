@@ -1,5 +1,5 @@
 import type { HevyPair } from "@sin/core";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { reportError } from "../../../observability/reportError";
 import { BackLink } from "../../../ui/BackLink";
@@ -37,6 +37,7 @@ import { useHevyMapping } from "../mapping/useHevyMapping";
 import { classifyMappingError, mappingErrorMessage, toPairInput, useMappingMutations } from "../mapping/useMappingMutations";
 import { groupPairings } from "./pairingGroups";
 import styles from "./PairingsScreen.module.css";
+import { useAnnouncement } from "../../../ui/useAnnouncement";
 
 /** A pair the owner asked to remove, with the SIN name if it is that exercise's last pairing. */
 interface PendingRemove {
@@ -57,11 +58,7 @@ export function PairingsScreen() {
   const [pendingRemove, setPendingRemove] = useState<PendingRemove | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   // Minor 180: one polite status line, empty at first paint; focus moves to it after each write.
-  const [announcement, setAnnouncement] = useState({ text: "", seq: 0 });
-  const statusRef = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    if (announcement.seq > 0) statusRef.current?.focus();
-  }, [announcement.seq]);
+  const { text: announcementText, announce, ref: statusRef } = useAnnouncement();
 
   const groups = useMemo(() => (mapping.data ? groupPairings(mapping.data, catalog.rows, { synced: catalog.syncToken !== null }) : null), [mapping.data, catalog.rows, catalog.syncToken]);
   const shown = useMemo(() => {
@@ -74,7 +71,7 @@ export function PairingsScreen() {
   function run(body: { upsert?: ReturnType<typeof toPairInput>[]; remove?: string[] }, done: string) {
     setFailure(null);
     patch.mutate(body, {
-      onSuccess: () => setAnnouncement((a) => ({ text: done, seq: a.seq + 1 })),
+      onSuccess: () => announce(done),
       onError: (err) => {
         const kind = classifyMappingError(err);
         if (kind === "other") reportError(err, { source: "hevy", op: "mapping-patch" });
@@ -170,7 +167,7 @@ export function PairingsScreen() {
       ) : null}
 
       <p className={styles.status} role="status" tabIndex={-1} ref={statusRef} data-testid="hevy-pairings-status">
-        {announcement.text}
+        {announcementText}
       </p>
 
       <ConfirmDialog
