@@ -19,7 +19,7 @@ import { ValidationError } from "../errors/app-error.js";
 import { fingerprintSourceOf, hevyFingerprint } from "../hevy/fingerprint.js";
 import { rebuildUserRecords } from "../records/rebuild.js";
 import { lockUserRecords } from "./personal-record.prisma.js";
-import { readHevyMapping } from "./hevy.prisma.js";
+import { HEVY_LINK_TX_TIMEOUT_MS, readHevyMapping } from "./hevy.prisma.js";
 import {
   emptyHevyImportTally,
   type HevyImportBatchRecord,
@@ -34,14 +34,11 @@ import { isRawUniqueViolation, rawSqlState } from "./pg-errors.js";
 import { assertSetMeasuresValid } from "./set-writes.js";
 import { readWorkoutDetail } from "./workout.prisma.js";
 
-/** A transaction or the client itself: the reads run on either. */
-type Db = RawClient;
-
 /**
  * Spec 19.1 §6.1: what one import request reads once — the mapping, the exercises it names, the user's unit. Every
  * statement is scoped to `userId`.
  */
-export async function loadContext(client: Db, userId: string, now: Date): Promise<HevyImportContext> {
+export async function loadContext(client: RawClient, userId: string, now: Date): Promise<HevyImportContext> {
   const mapping = await readHevyMapping(client, userId);
   const ids = [...new Set(mapping.pairs.flatMap((p) => (p.exerciseId === null ? [] : [p.exerciseId])))];
   const rows =
@@ -65,7 +62,7 @@ export async function loadContext(client: Db, userId: string, now: Date): Promis
 }
 
 /** AC20: the caller's links for these Hevy ids, in one statement (`hevy_link_hevy_id_key`). */
-export async function findLinks(client: Db, userId: string, hevyIds: readonly string[]): Promise<Map<string, HevyLinkHit>> {
+export async function findLinks(client: RawClient, userId: string, hevyIds: readonly string[]): Promise<Map<string, HevyLinkHit>> {
   if (hevyIds.length === 0) return new Map();
   const rows = await client.$queryRaw<{ hevy_workout_id: string; workout_id: string | null; origin: HevyLinkHit["origin"] }[]>`
     SELECT hevy_workout_id, workout_id::text AS workout_id, origin
@@ -79,7 +76,7 @@ export async function findLinks(client: Db, userId: string, hevyIds: readonly st
  * their lineage roots. The SQL narrows; `isDuplicateWorkout` decides.
  */
 export async function findCandidates(
-  client: Db,
+  client: RawClient,
   userId: string,
   localDate: string,
   startedAt: string,
@@ -249,7 +246,7 @@ export function createHevyImportRepository(db: UserScopedDb | PrismaClient, seam
             INSERT INTO "hevy_account" (user_id, records_stale) VALUES (${userId}::uuid, true)
             ON CONFLICT (user_id) DO UPDATE SET records_stale = true, updated_at = now() WHERE NOT hevy_account.records_stale`;
         },
-        { timeout: 30_000 },
+        { timeout: HEVY_LINK_TX_TIMEOUT_MS },
       );
     } catch (err) {
       if (err instanceof AlreadyLinkedSignal) return { kind: "already_linked" };

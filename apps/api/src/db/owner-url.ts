@@ -10,6 +10,7 @@
  * Minor 416: the one place the maintenance commands read and resolve the owner URL, and the one safe-logging rule for it.
  */
 import { resolveDatabaseUrl } from "./database-url.js";
+import { errorClass } from "../util.js";
 
 /** `scripts/owner-env.mjs` carries the same text; `owner-env.test.ts` pins them equal. */
 export const OWNER_URL_MISSING = "set OWNER_DATABASE_URL to the owner login; DATABASE_URL is the application login and cannot migrate";
@@ -33,7 +34,7 @@ export function isLocalHost(hostname: string): boolean {
 
 /** An error's text with every secret replaced: the message of a failed connect or statement may quote either. */
 export function redacted(err: unknown, secrets: readonly string[]): string {
-  const name = (err as Error)?.constructor?.name ?? typeof err;
+  const name = errorClass(err);
   let message = err instanceof Error ? err.message : String(err);
   // Longest first, so a whole URL goes before its password would break the match (scrubDatabaseUrl does the same).
   for (const s of [...secrets].filter((x) => x.length > 0).sort((a, b) => b.length - a.length)) message = message.split(s).join("***");
@@ -64,7 +65,7 @@ export function resolveOwnerUrl(env: Record<string, string | undefined>): OwnerU
     return {
       ok: false,
       error: "OWNER_DATABASE_URL rejected",
-      fields: { error_class: (err as Error)?.constructor?.name ?? typeof err, reason: redactedMessage(err, owner.url) },
+      fields: { error_class: errorClass(err), reason: redactedMessage(err, owner.url) },
       detail: redacted(err, [owner.url]),
     };
   }

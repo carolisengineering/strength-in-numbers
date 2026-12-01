@@ -5,6 +5,7 @@ import { uuidv7 } from "uuidv7";
 import { IncompleteWorkingSetsError, NotFoundError, WorkoutWouldBeEmptyError } from "../errors/app-error.js";
 import { rootOfWorkoutExercise } from "./personal-record.prisma.js";
 import { ownedSet, ownedWorkoutExercise } from "./ownership.js";
+import { WORKOUT_EXERCISE_MISSING, workoutExerciseMissing } from "./not-found.js";
 import {
   assertFinishedSetComplete,
   assertSetMeasuresValid,
@@ -28,8 +29,6 @@ import type {
  * set_entry, one statement each: the same order a whole-workout DELETE's
  * cascade takes them, so a concurrent delete can never deadlock against us.
  */
-
-const WE_NOT_FOUND = "workout exercise not found or not owned by the acting user";
 
 /** Every full-row read. `numeric` columns cast to float8 so they arrive as JS
  * numbers, not Prisma `Decimal`s. */
@@ -87,8 +86,6 @@ export function toSetRecord(r: SetEntryDbRow): SetEntryRecord {
 
 const SET_NOT_FOUND = "set not found or not owned by the acting user";
 
-/** Moved to `db/scoped.ts` (Spec 21.1); re-exported so existing imports keep working. */
-export type { RawClient } from "../db/scoped.js";
 import type { RawClient, UserScopedDb } from "../db/scoped.js";
 
 /** Ownership through set_entry → workout_exercise → workout (a set carries
@@ -234,7 +231,7 @@ export function createSetEntryMethods(
       fields: CreateSetFields,
     ): Promise<CreateSetResult> {
       const c = scoped.as(actingUserId);
-      if (!isWorkoutExerciseId(workoutExerciseId)) throw new NotFoundError(WE_NOT_FOUND);
+      if (!isWorkoutExerciseId(workoutExerciseId)) throw workoutExerciseMissing();
 
       // Phase 1 (§6.2 step 1): ownership through the join (a workout_exercise
       // carries no user_id), plus a cheap finished check on the root client.
@@ -247,7 +244,7 @@ export function createSetEntryMethods(
         WHERE we.id = ${workoutExerciseId}::uuid AND w.user_id = ${actingUserId}::uuid
       `;
       const parent = parents[0];
-      if (!parent) throw new NotFoundError(WE_NOT_FOUND);
+      if (!parent) throw workoutExerciseMissing();
       const modality = parent.modality_snapshot as Modality;
 
       // D15: a replayed key answers with the stored row whatever the body
@@ -278,7 +275,7 @@ export function createSetEntryMethods(
         }
         // AC11: a concurrent finish holds FOR UPDATE on this row; we either
         // run before it or see its committed ended_at (07.4: and restart in finished mode).
-        const span = await lockedWorkoutSpan(tx, actingUserId, parent.workout_id, WE_NOT_FOUND);
+        const span = await lockedWorkoutSpan(tx, actingUserId, parent.workout_id, WORKOUT_EXERCISE_MISSING);
         assertStillLive(mode, span.ended_at);
         if (mode === "finished") assertFinishedSetComplete(modality, next.setType, next);
         // D10: hold the workout_exercise row so a concurrent
@@ -287,7 +284,7 @@ export function createSetEntryMethods(
         const weRows = await tx.$queryRaw<{ id: string }[]>`
           SELECT id FROM "workout_exercise" WHERE id = ${workoutExerciseId}::uuid AND workout_id = ${parent.workout_id}::uuid FOR SHARE
         `;
-        if (!weRows[0]) throw new NotFoundError(WE_NOT_FOUND);
+        if (!weRows[0]) throw workoutExerciseMissing();
 
         const maxRows = await tx.$queryRaw<{ max: number | null }[]>`
           SELECT max(set_number)::int AS max FROM "set_entry" WHERE workout_exercise_id = ${workoutExerciseId}::uuid

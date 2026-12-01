@@ -11,6 +11,7 @@ import type { Logger } from "pino";
 import { ACCOUNT_PURGE_GRACE_DAYS } from "@sin/core";
 import { lockUserRecords } from "../repositories/personal-record.prisma.js";
 import { toScoped, type RawClient, type UserScopedDb } from "../db/scoped.js";
+import { errorClass } from "../util.js";
 
 export type SkipReason = "not-eligible" | "not-found" | "not-deleted" | "in-grace";
 
@@ -155,7 +156,7 @@ export async function runPurge(
         // D11: roll back this account, keep going. The class, not the message
         // (a message could echo SQL parameters).
         summary.failed += 1;
-        log.error({ user_id: a.userId, error_class: (err as Error)?.constructor?.name ?? typeof err }, "account_purge_failed");
+        log.error({ user_id: a.userId, error_class: errorClass(err) }, "account_purge_failed");
       }
     }
   }

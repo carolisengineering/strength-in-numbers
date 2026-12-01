@@ -14,7 +14,7 @@ import {
   RoutineNameTakenError,
 } from "../errors/app-error.js";
 import type { RoutineRecord, RoutineRepository } from "../repositories/routine.js";
-import { ifNoneMatchHits, strongEtag } from "./http-cache.js";
+import { revalidated, strongEtag } from "./http-cache.js";
 import { toRoutineDto } from "./mappers.js";
 
 /**
@@ -60,12 +60,7 @@ export function registerRoutineRoutes(app: FastifyInstance, deps: RoutineRouteDe
       if (listed.swept > 0) logOneOffsExpired(request.log, actingUserId, listed.swept);
       // Hashed over the post-sweep document, so a sweep that removed rows never answers 304 (09.3 AC22).
       const etag = strongEtag("routines", JSON.stringify(routines));
-      reply.header("etag", etag);
-      if (ifNoneMatchHits(request.headers["if-none-match"], etag)) {
-        reply.code(304).send();
-        return reply;
-      }
-      return { routines };
+      return revalidated(request, reply, etag, { routines });
     },
   );
 
@@ -78,12 +73,7 @@ export function registerRoutineRoutes(app: FastifyInstance, deps: RoutineRouteDe
     async (request, reply) => {
       const routine = toRoutineDto(await deps.routineRepository.getById(request.user!.id, request.params.id));
       const etag = strongEtag(`routine:${routine.id}`, JSON.stringify(routine));
-      reply.header("etag", etag);
-      if (ifNoneMatchHits(request.headers["if-none-match"], etag)) {
-        reply.code(304).send();
-        return reply;
-      }
-      return routine;
+      return revalidated(request, reply, etag, routine);
     },
   );
 

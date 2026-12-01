@@ -23,6 +23,7 @@ import type { RawClient, UserScopedDb } from "../db/scoped.js";
 import type { WorkoutRepository } from "./workout.js";
 import { toWorkoutSectionRecord, type WorkoutSectionDbRow } from "./workout.prisma.js";
 import { assertStillLive, noRecompute, withWriteMode, type WriteMode } from "./write-mode.js";
+import { workoutMissing } from "./not-found.js";
 
 /**
  * Spec 09.4 §6.1 — the per-workout structure lock every exercise add / move / remove already takes
@@ -78,7 +79,6 @@ export async function exerciseRanks(tx: RawClient, workoutId: string, excludeId:
   return rows.map((r) => r.rank);
 }
 
-const workoutNotFound = () => new NotFoundError("workout not found or not owned by the acting user");
 const sectionNotFound = () => new NotFoundError("workout section not found or not owned by the acting user");
 
 /** Spec 09.5 — the RETURNING / SELECT list carries the timer, result and round times like the reads (Review Focus 2). */
@@ -177,10 +177,10 @@ export function workoutSectionMethods(scoped: UserScopedDb): SectionMethods {
   return {
     async addWorkoutSection(actingUserId, workoutId, fields) {
       const c = scoped.as(actingUserId);
-      if (!isWorkoutId(workoutId)) throw workoutNotFound();
-      const workout = await workoutPreflight(c, actingUserId, workoutId, workoutNotFound);
+      if (!isWorkoutId(workoutId)) throw workoutMissing();
+      const workout = await workoutPreflight(c, actingUserId, workoutId, workoutMissing);
       return withWriteMode(c, actingUserId, workout.ended_at, async (tx, mode) => {
-        await lockWorkoutStructure(tx, actingUserId, mode, workoutId, workoutNotFound);
+        await lockWorkoutStructure(tx, actingUserId, mode, workoutId, workoutMissing);
         const countRows = await tx.$queryRaw<{ n: number }[]>`
           SELECT count(*)::int AS n FROM "workout_section" WHERE workout_id = ${workoutId}::uuid
         `;

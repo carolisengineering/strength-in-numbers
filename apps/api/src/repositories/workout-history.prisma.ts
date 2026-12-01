@@ -3,8 +3,9 @@ import { Prisma } from "@prisma/client";
 import { HISTORY_COUNT_EXCLUDES, parseWeightKgMilli, sumVolumeMilli, WORKOUT_SUMMARY_NAMES_MAX } from "@sin/core";
 import { timedFieldsFromColumns, timedFieldsJson, type TimedColumns } from "./section-timer-columns.js";
 import { decodeWorkoutCursor, encodeWorkoutCursor } from "./workout-cursor.js";
-import type { RawClient } from "./set-entry.prisma.js";
+import type { RawClient } from "../db/scoped.js";
 import type { ListFinishedWorkoutsOptions, WorkoutHistoryPage, WorkoutSummaryRecord } from "./workout.js";
+import { groupBy, isoDate } from "../util.js";
 
 // Spec 07.3 / 07.6: `HISTORY_COUNT_EXCLUDES` (set volume, from @sin/core, shared with `liftsWithBeatenRecords`) never
 // counts; the History row counts lifts (`exercise_id`, the lineage root) holding a beaten record (`previous_value IS NOT
@@ -122,18 +123,18 @@ export async function listFinishedWorkouts(
     const ids = page.map((r) => r.id);
     const sets = await loadWorkingSetRows(client, actingUserId, ids);
     // No modality / weight filter in SQL: eligibility has one definition, setVolumeMilli (D4).
-    const byWorkout = new Map<string, { modality: string; weightKgMilli: number | null; reps: number | null }[]>();
-    for (const s of sets) {
-      const entry = {
-        modality: s.modality_snapshot,
-        weightKgMilli: s.weight_kg === null ? null : parseWeightKgMilli(s.weight_kg),
-        reps: s.reps,
-      };
-      const list = byWorkout.get(s.workout_id);
-      if (list) list.push(entry);
-      else byWorkout.set(s.workout_id, [entry]);
+    for (const [id, list] of groupBy(sets, (s) => s.workout_id)) {
+      volumes.set(
+        id,
+        sumVolumeMilli(
+          list.map((s) => ({
+            modality: s.modality_snapshot,
+            weightKgMilli: s.weight_kg === null ? null : parseWeightKgMilli(s.weight_kg),
+            reps: s.reps,
+          })),
+        ),
+      );
     }
-    for (const [id, list] of byWorkout) volumes.set(id, sumVolumeMilli(list));
   }
 
   const items: WorkoutSummaryRecord[] = page.map((r) => ({
@@ -143,7 +144,7 @@ export async function listFinishedWorkouts(
     notes: r.notes,
     startedAt: r.started_at,
     endedAt: r.ended_at,
-    localDate: r.local_date.toISOString().slice(0, 10),
+    localDate: isoDate(r.local_date),
     tzOffsetMinutes: r.tz_offset_minutes,
     clientGeneratedId: r.client_generated_id,
     source: r.source,

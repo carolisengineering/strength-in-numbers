@@ -124,5 +124,3 @@ export function createUserRepository(db: UserScopedDb | PrismaClient): UserRepos
     },
   };
 }
-
-// Spec 11: the account export reuses this row mapper.

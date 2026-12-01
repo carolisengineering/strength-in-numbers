@@ -20,7 +20,7 @@ import {
   type FieldError,
 } from "../errors/app-error.js";
 import { isRawUniqueViolation } from "./pg-errors.js";
-import type { RawClient } from "./set-entry.prisma.js";
+import type { RawClient } from "../db/scoped.js";
 import { deleteExpiredOneOffs, keepOneOff, sweepExpiredOneOffs } from "./routine-one-off.prisma.js";
 import { timerFromColumns, timerToColumns, type TimerColumns } from "./section-timer-columns.js";
 import type { RoutineItemRecord, RoutineRecord, RoutineRepository, RoutineWriteFields } from "./routine.js";

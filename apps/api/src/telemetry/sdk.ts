@@ -32,7 +32,7 @@ import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from "@opentelemetry/semantic
 import type { TelemetryConfig } from "./config.js";
 import { AllowlistSpanProcessor } from "./allowlist.js";
 import { buildViews } from "./views.js";
-import { registerProcessStartTime } from "./metrics.js";
+import { METER_NAME, registerProcessStartTime } from "./metrics.js";
 import { registerRuntimePressureMetrics } from "./runtime-pressure.js";
 import { registerDbPoolMetrics, type PoolMetricsHandle, type PoolMetricsSource } from "./db-pool.js";
 import { createThrottledReporter, exportErrorText, type WarnSink } from "./diag.js";
@@ -238,8 +238,8 @@ export function startTelemetry(config: TelemetryConfig, deps: StartTelemetryDeps
         : undefined);
   const meterProvider = new MeterProvider({ resource, readers: reader ? [reader] : [], views: buildViews() });
   metrics.setGlobalMeterProvider(meterProvider);
-  registerProcessStartTime(meterProvider.getMeter("sin-api"));
-  registerRuntimePressureMetrics(meterProvider.getMeter("sin-api"), {
+  registerProcessStartTime(meterProvider.getMeter(METER_NAME));
+  registerRuntimePressureMetrics(meterProvider.getMeter(METER_NAME), {
     report: (message, err) => reporter.report(message, err, "metrics"),
   });
 
@@ -265,7 +265,7 @@ export function startTelemetry(config: TelemetryConfig, deps: StartTelemetryDeps
 
   return {
     registerDbPool: (source, limit) =>
-      registerDbPoolMetrics(meterProvider.getMeter("sin-api"), source, limit, (message, err) =>
+      registerDbPoolMetrics(meterProvider.getMeter(METER_NAME), source, limit, (message, err) =>
         reporter.report(message, err, "db_pool"),
       ),
     forceFlush: async () => {

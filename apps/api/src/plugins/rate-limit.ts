@@ -260,7 +260,7 @@ export async function registerRateLimits(
         }
         const methods = [route.method].flat();
         const group = route.config?.writeGroup;
-        if (methods.every((m) => READ_METHODS.has(m))) {
+        if (methods.every((m) => SAFE_METHODS.has(m))) {
           if (group !== undefined) {
             throw new Error(
               `Route ${methods.join(",")} ${route.url} is a read route but declares config.writeGroup (Spec 05.2 §6.1).`,
@@ -307,7 +307,7 @@ export async function registerRateLimits(
   };
 }
 
-const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /**
  * Spec 05.2 §6.5 — per-user writes in flight. Released on `onSend` (D13): after a

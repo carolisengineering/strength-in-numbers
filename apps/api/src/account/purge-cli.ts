@@ -15,6 +15,7 @@ import { pino } from "pino";
 import { isUserId } from "@sin/core";
 import { resolveOwnerUrl } from "../db/owner-url.js";
 import { runPurge, type PurgeOptions } from "./purge.js";
+import { errorClass } from "../util.js";
 
 const USAGE = "usage: [--confirm] [--user <id>] [--skip-grace]";
 
@@ -78,7 +79,7 @@ export async function main(
     return summary.failed > 0 || summary.targetMissed ? 1 : 0;
   } catch (err) {
     // The class only: a Prisma connect/auth message can name the DB user and host.
-    log.error({ error_class: (err as Error)?.constructor?.name ?? typeof err }, "account purge failed");
+    log.error({ error_class: errorClass(err) }, "account purge failed");
     return 1;
   } finally {
     if (owned) await prisma.$disconnect();

@@ -9,14 +9,7 @@ import { buildApp } from "../src/app.js";
 import { checkDatabaseReady } from "../src/db.js";
 import { createScopedDb } from "../src/db/scoped.js";
 import { assertMeasuringAsApp, benchLoginLine } from "./lib/bench-login.js";
-import { createHevyRepository } from "../src/repositories/hevy.prisma.js";
-import { createHevyImportRepository } from "../src/repositories/hevy-import.prisma.js";
-import { createAccountExportRepository } from "../src/repositories/account-export.prisma.js";
-import { createExerciseRepository } from "../src/repositories/exercise.prisma.js";
-import { createPersonalRecordRepository } from "../src/repositories/personal-record.prisma.js";
-import { createRoutineRepository } from "../src/repositories/routine.prisma.js";
-import { createUserRepository } from "../src/repositories/user.prisma.js";
-import { createWorkoutRepository } from "../src/repositories/workout.prisma.js";
+import { createRepositories } from "../src/repositories/index.js";
 import { GENEROUS_LIMITS, testConfig } from "../test/helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../test/helpers/fakes.js";
 import { startIntegrationDb } from "../test/integration/helpers.js";
@@ -38,14 +31,7 @@ const app = await buildApp({
   logger: false,
   checkReadiness: () => checkDatabaseReady(db.app),
   tokenVerifier: fakeVerifier(() => authContext({ authSub: "auth0|bench-usage", email: "bench@ex.com" })),
-  userRepository: createUserRepository(scoped),
-  exerciseRepository: createExerciseRepository(scoped),
-  workoutRepository: createWorkoutRepository(scoped, createExerciseRepository(scoped)),
-  personalRecordRepository: createPersonalRecordRepository(scoped),
-  routineRepository: createRoutineRepository(scoped),
-  accountExportRepository: createAccountExportRepository(scoped),
-  hevyRepository: createHevyRepository(scoped),
-  hevyImportRepository: createHevyImportRepository(scoped),
+  ...createRepositories(scoped),
   rateLimits: GENEROUS_LIMITS,
 });
 const headers = { authorization: "Bearer bench" };

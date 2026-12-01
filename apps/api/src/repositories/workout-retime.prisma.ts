@@ -4,7 +4,8 @@
  * touches a set's `created_at` / `updated_at` (real write times).
  */
 import { localDateFor, offsetMinutesForZone } from "@sin/core";
-import type { RawClient } from "./set-entry.prisma.js";
+import type { RawClient } from "../db/scoped.js";
+import { isoDate } from "../util.js";
 
 /** The profile zone (IANA name), read only when a start change arrives without `tzOffsetMinutes`. */
 export async function userTimezone(tx: RawClient, userId: string): Promise<string> {
@@ -22,7 +23,7 @@ export async function calendarFor(
   tzOffsetMinutes: number | undefined,
 ): Promise<{ localDate: string; tzOffsetMinutes: number }> {
   if (!next.startChanged) {
-    return { localDate: current.local_date.toISOString().slice(0, 10), tzOffsetMinutes: current.tz_offset_minutes };
+    return { localDate: isoDate(current.local_date), tzOffsetMinutes: current.tz_offset_minutes };
   }
   const iso = next.startedAt.toISOString();
   const offset = tzOffsetMinutes ?? offsetMinutesForZone(iso, await userTimezone(tx, userId));

@@ -304,21 +304,46 @@ describe("Spec 21.1 AC20 — server.ts wires every repository from createScopedD
   const file = `${API}src/server.ts`;
   const sf = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
   const scopedNames = new Set<string>();
-  const factoryCalls: { name: string; firstArg: string }[] = [];
+  const bagCalls: string[] = [];
+  const serverFactoryCalls: { name: string; firstArg: string }[] = [];
   const visit = (node: ts.Node) => {
     if (ts.isVariableDeclaration(node) && node.initializer && ts.isCallExpression(node.initializer) && node.initializer.expression.getText(sf) === "createScopedDb") {
       scopedNames.add(node.name.getText(sf));
     }
+    if (ts.isCallExpression(node) && node.expression.getText(sf) === "createRepositories") {
+      bagCalls.push(node.arguments[0]?.getText(sf) ?? "");
+    }
     if (ts.isCallExpression(node) && /^create\w+Repository$/.test(node.expression.getText(sf))) {
-      factoryCalls.push({ name: node.expression.getText(sf), firstArg: node.arguments[0]?.getText(sf) ?? "" });
+      serverFactoryCalls.push({ name: node.expression.getText(sf), firstArg: node.arguments[0]?.getText(sf) ?? "" });
     }
     ts.forEachChild(node, visit);
   };
   visit(sf);
 
+  // Refactor PR 1: server.ts builds the repositories through createRepositories, so the factory calls are read there.
+  const bagFile = `${API}src/repositories/index.ts`;
+  const bagSf = ts.createSourceFile(bagFile, readFileSync(bagFile, "utf8"), ts.ScriptTarget.Latest, true);
+  let bagParam = "";
+  const factoryCalls: { name: string; firstArg: string }[] = [];
+  const visitBag = (node: ts.Node) => {
+    if (ts.isFunctionDeclaration(node) && node.name?.text === "createRepositories") {
+      bagParam = node.parameters[0]?.name.getText(bagSf) ?? "";
+    }
+    if (ts.isCallExpression(node) && /^create\w+Repository$/.test(node.expression.getText(bagSf))) {
+      factoryCalls.push({ name: node.expression.getText(bagSf), firstArg: node.arguments[0]?.getText(bagSf) ?? "" });
+    }
+    ts.forEachChild(node, visitBag);
+  };
+  visitBag(bagSf);
+
   it("every repository factory gets the handle createScopedDb returned", () => {
+    expect(bagCalls.length).toBeGreaterThanOrEqual(1);
+    expect(bagCalls.filter((arg) => !scopedNames.has(arg))).toEqual([]);
+    // A factory called in server.ts beside the bag gets the scoped handle too.
+    expect(serverFactoryCalls.filter((c) => !scopedNames.has(c.firstArg))).toEqual([]);
+    expect(bagParam).not.toBe("");
     expect(factoryCalls.length).toBeGreaterThanOrEqual(8);
-    expect(factoryCalls.filter((c) => !scopedNames.has(c.firstArg))).toEqual([]);
+    expect(factoryCalls.filter((c) => c.firstArg !== bagParam)).toEqual([]);
   });
 
   it("the bare client reaches only the boot check, the RLS warning, the readiness probe, the pool metrics, the handle and the shutdown", () => {
