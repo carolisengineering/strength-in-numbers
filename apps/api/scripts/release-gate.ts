@@ -12,15 +12,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { decideRelease, parseArImages, stagingStepOf, type CiRun } from "./lib/release-gate.js";
-
-function requireEnv(name: string): string {
-  const value = process.env[name];
-  if (!value) {
-    process.stderr.write(`release-gate: missing env ${name}\n`);
-    process.exit(1);
-  }
-  return value;
-}
+import { requireEnv } from "./lib/require-env.js";
 
 async function github<T>(path: string, token: string): Promise<T> {
   const res = await fetch(`https://api.github.com${path}`, {
@@ -40,9 +32,9 @@ function onMain(sha: string): boolean {
 }
 
 async function main(): Promise<void> {
-  const token = requireEnv("GITHUB_TOKEN");
-  const repo = requireEnv("GITHUB_REPOSITORY");
-  const images = parseArImages(JSON.parse(readFileSync(requireEnv("AR_IMAGES_JSON"), "utf8")) as unknown);
+  const token = requireEnv("release-gate", "GITHUB_TOKEN");
+  const repo = requireEnv("release-gate", "GITHUB_REPOSITORY");
+  const images = parseArImages(JSON.parse(readFileSync(requireEnv("release-gate", "AR_IMAGES_JSON"), "utf8")) as unknown);
   const requested = process.env.INPUT_SHA?.trim() || null;
 
   type Run = { id: number; head_sha: string; created_at: string };

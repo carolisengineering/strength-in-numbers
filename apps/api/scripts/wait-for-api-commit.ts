@@ -12,15 +12,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseTimeoutSeconds, waitForApiCommit } from "./lib/wait-for-api-commit.js";
-
-function requireEnv(name: string): string {
-  const value = process.env[name];
-  if (!value) {
-    process.stderr.write(`wait-for-api-commit: missing env ${name}\n`);
-    process.exit(1);
-  }
-  return value;
-}
+import { requireEnv } from "./lib/require-env.js";
 
 /** exit 0 → true, exit 1 → false, anything else → null. */
 function gitStatus(args: string[]): boolean | null {
@@ -49,8 +41,8 @@ async function fetchCommit(url: string): Promise<string | null> {
 }
 
 async function main(): Promise<void> {
-  const baseUrl = requireEnv("WAIT_BASE_URL");
-  const want = requireEnv("WAIT_COMMIT");
+  const baseUrl = requireEnv("wait-for-api-commit", "WAIT_BASE_URL");
+  const want = requireEnv("wait-for-api-commit", "WAIT_COMMIT");
   const timeoutMs = parseTimeoutSeconds(process.env.WAIT_TIMEOUT_S) * 1000;
   const outcome = await waitForApiCommit({ baseUrl, want, timeoutMs, intervalMs: 10_000, fetchCommit, isAncestor, now: Date.now, sleep });
   if (outcome.result === "match") {

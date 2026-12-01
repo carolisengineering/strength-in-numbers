@@ -14,6 +14,7 @@ import { GENEROUS_LIMITS, testConfig } from "../test/helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../test/helpers/fakes.js";
 import { startIntegrationDb } from "../test/integration/helpers.js";
 import { insertExercise, insertUser } from "../test/integration/records-helpers.js";
+import { percentile, timeRuns } from "./lib/bench.js";
 
 const WORKOUTS = 2000;
 const EXERCISES = 10;
@@ -75,17 +76,13 @@ try {
     return (res.json() as { exercises: unknown[] }).exercises.length;
   };
   for (let i = 0; i < WARMUP; i++) await once();
-  const t: number[] = [];
   let rows = 0;
-  for (let r = 0; r < RUNS; r++) {
-    const t0 = performance.now();
+  const t = await timeRuns(RUNS, async () => {
     rows = await once();
-    t.push(performance.now() - t0);
-  }
+  });
   // Spec 21.1: RLS hides rows rather than failing, and an empty usage list would be fast and measure nothing (minor 436).
   if (rows !== EXERCISES) throw new Error(`expected ${EXERCISES} usage entries, got ${rows}`);
-  t.sort((a, b) => a - b);
-  const pct = (p: number) => t[Math.min(t.length - 1, Math.ceil((p / 100) * t.length) - 1)]!;
+  const pct = (p: number) => percentile(t, p);
   process.stdout.write(
     `exercise usage over ${WORKOUTS} workouts × ${EXERCISES} exercises × ${SETS} sets (+${OTHER_USERS} users the same; seeded in ${seeded.toFixed(1)} s): ` +
       `${rows} entries, p50 ${pct(50).toFixed(1)} ms, p95 ${pct(95).toFixed(1)} ms, p99 ${pct(99).toFixed(1)} ms (${RUNS} runs)\n`,

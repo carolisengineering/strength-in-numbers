@@ -6,6 +6,8 @@
  *   push's own run tests it. The rule copies `apps/web/scripts/wait-for-commit.mjs`.
  * - **timeout:** neither within `timeoutMs`. `"dev"` or no commit never matches, and is never checked for ancestry.
  */
+import { FULL_SHA } from "./commit-sha.js";
+
 export interface WaitForApiCommitOptions {
   baseUrl: string;
   want: string;
@@ -24,7 +26,6 @@ export interface WaitForApiCommitResult {
   last: string | null;
 }
 
-const COMMIT_SHA = /^[0-9a-f]{40}$/;
 
 export async function waitForApiCommit(opts: WaitForApiCommitOptions): Promise<WaitForApiCommitResult> {
   const url = `${opts.baseUrl.replace(/\/+$/, "")}/healthz`;
@@ -38,7 +39,7 @@ export async function waitForApiCommit(opts: WaitForApiCommitOptions): Promise<W
       last = null;
     }
     if (last !== null && last === want) return { result: "match", last };
-    if (last !== null && COMMIT_SHA.test(last) && opts.isAncestor(want, last) === true) return { result: "superseded", last };
+    if (last !== null && FULL_SHA.test(last) && opts.isAncestor(want, last) === true) return { result: "superseded", last };
     if (opts.now() + opts.intervalMs > deadline) return { result: "timeout", last };
     await opts.sleep(opts.intervalMs);
   }
