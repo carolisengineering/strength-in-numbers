@@ -6,11 +6,8 @@ import { Spinner } from "../ui/Spinner";
 /**
  * Root layout gate (Spec 04.0 §5). Step 1: hold the whole route tree behind a
  * full-screen spinner until the Auth0 SDK finishes initialising — no route
- * content renders and no redirect fires while `isLoading`.
- *
- * Step 6 adds step 3 of §6.5 here: once `isAuthenticated`, run the `me` query
- * and gate the protected frame on its result (AC9 / AC10, needs the
- * QueryClientProvider that is not wired yet).
+ * content renders and no redirect fires while `isLoading`. The `me` gate (§6.5
+ * step 3) is `ProtectedLayout`'s.
  */
 export function BootstrapGate() {
   const { isLoading } = useAuth0();

@@ -9,7 +9,7 @@ import { Sheet } from "../../../ui/Sheet";
 import { SheetActions, sheetError, type SheetError } from "../../../ui/SheetActions";
 import { MODALITY_LABELS } from "../../catalog/labels";
 import { useCatalog } from "../../catalog/useCatalog";
-import { HevyError } from "../client/hevyErrors";
+import { HevyError, hevyKindOf } from "../client/hevyErrors";
 import { HEVY_TYPE_LABELS } from "../labels";
 import { useHevyMapping } from "../mapping/useHevyMapping";
 import { mappingErrorMessage, useMappingMutations } from "../mapping/useMappingMutations";
@@ -134,7 +134,7 @@ export function MatchForHevySheet({
         setChoice(id, null);
         setMode(id, "choose");
       } else {
-        const kind = err instanceof HevyError ? err.kind : "unexpected_reply";
+        const kind = hevyKindOf(err);
         if (kind === "server" || kind === "unexpected_reply") reportError(err, { source: "hevy-send", op: "create-template" });
         // Minor 259: Hevy may have made it; a second tap could make a second, so the card asks Hevy instead.
         if (mayHaveCreated(err)) setUnsure((u) => ({ ...u, [id]: draft }));
@@ -168,7 +168,7 @@ export function MatchForHevySheet({
       if (found) took(exercise, draft, found.id);
       else setUnsure((u) => ({ ...u, [id]: undefined }));
     } catch (err) {
-      const kind = err instanceof HevyError ? err.kind : "unexpected_reply";
+      const kind = hevyKindOf(err);
       setErrors((e) => ({ ...e, [id]: hevyFailureSentence(kind) }));
     } finally {
       creating.current.delete(id);
@@ -246,7 +246,7 @@ export function MatchForHevySheet({
                   {templates.isError && templates.data === undefined ? (
                     <div className={styles.row}>
                       <p className={styles.error} role="alert">
-                        {hevyFailureSentence(templates.error instanceof HevyError ? templates.error.kind : "unexpected_reply")}
+                        {hevyFailureSentence(hevyKindOf(templates.error))}
                       </p>
                       <Button variant="secondary" onClick={() => void templates.refetch()}>
                         {C.tryAgain}

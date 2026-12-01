@@ -156,16 +156,6 @@ export class ApiError extends Error {
     return this.status === 422;
   }
 
-  /** `401 unauthenticated` / `invalid-token`. */
-  isUnauthenticated(): boolean {
-    return this.status === 401;
-  }
-
-  /** `503 auth-unavailable` (retryable). */
-  isUnavailable(): boolean {
-    return this.status === 503;
-  }
-
   static fromProblem(problem: Problem, requestId: string, retryAfterMs: number | null = null): ApiError {
     return new ApiError({
       status: problem.status,

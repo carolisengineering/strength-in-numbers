@@ -1,5 +1,5 @@
 import type * as Core from "@sin/core";
-import type { HevyTemplate, HevyType } from "@sin/core";
+import type { Exercise, HevyTemplate, HevyType } from "@sin/core";
 import { describe, expect, it, vi } from "vitest";
 
 const core = vi.hoisted(() => ({ normalizeCalls: 0 }));
@@ -9,8 +9,15 @@ vi.mock("@sin/core", async (importOriginal) => {
 });
 
 import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
+import type { ExerciseFieldValues } from "../../catalog/ExerciseFields";
 import { NEW_NAME_REQUIRED } from "../../catalog/newExerciseName";
-import { chooseExisting, chooseNew, chooseSkip, decisionsOf, initialPairingCards, problemFor, setNewValue, setRule, validity } from "./pairingCards";
+import { decisionsOf, initialPairingCards, problemFor, setRule, validity, type PairingCard } from "./pairingCards";
+
+// The choices a card's controls make (the screen writes them in place); fixtures for problemFor / decisionsOf.
+const chooseExisting = (card: PairingCard, exercise: Exercise): PairingCard => ({ ...card, pickedId: exercise.id, selected: "picked" });
+const chooseNew = (card: PairingCard): PairingCard => ({ ...card, selected: "new" });
+const chooseSkip = (card: PairingCard): PairingCard => ({ ...card, selected: "skip" });
+const setNewValue = (card: PairingCard, newValue: ExerciseFieldValues): PairingCard => ({ ...card, newValue });
 
 const tpl = (id: string, title: string, type: HevyType | null = "weight_reps"): HevyTemplate =>
   ({ id, title, type, is_custom: true, primary_muscle_group: "chest", secondary_muscle_groups: [], equipment: "barbell" }) as HevyTemplate;

@@ -3,6 +3,8 @@ import { useMutation, useQueryClient, type UseMutationResult } from "@tanstack/r
 
 import { ApiError } from "../../../api";
 import { useApi } from "../../../auth/useApi";
+import { reportError } from "../../../observability/reportError";
+import { HevyError } from "../client/hevyErrors";
 import { HEVY_KEYS } from "../keys";
 import { MAPPING_OFFLINE, MAPPING_REJECTED, MAPPING_SAVE_FAILED, mappingRateLimited } from "../messages";
 
@@ -71,4 +73,20 @@ export function mappingErrorMessage(error: unknown, generic: string = MAPPING_SA
     return path ? `${MAPPING_REJECTED} (${path})` : MAPPING_REJECTED;
   }
   return generic;
+}
+
+/**
+ * A failed mapping write: report it when the failure is unexpected (`classifyMappingError` "other"), with static
+ * tags, and return the sentence the screen shows (`mappingErrorMessage`). `wrapNonError` reports a thrown non-Error
+ * as a static-message `HevyError` instead (the load sheet's save).
+ */
+export function reportMappingFailure(
+  err: unknown,
+  op: string,
+  options: { wrapNonError?: boolean; generic?: string } = {},
+): string {
+  if (classifyMappingError(err) === "other") {
+    reportError(options.wrapNonError && !(err instanceof Error) ? new HevyError("unexpected_reply") : err, { source: "hevy", op });
+  }
+  return options.generic === undefined ? mappingErrorMessage(err) : mappingErrorMessage(err, options.generic);
 }

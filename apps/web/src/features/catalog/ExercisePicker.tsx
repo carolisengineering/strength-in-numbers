@@ -30,8 +30,8 @@ export interface ExercisePickerProps {
  * first and the search field is deliberately not focused, so a returning
  * lifter sees their usual exercises before a keyboard covers them.
  *
- * Not mounted anywhere by Spec 06.0 — Spec 06.1 renders it from "Add
- * exercise", inside a `<CatalogProvider>`.
+ * Rendered inside a `<CatalogProvider>` (Spec 06.1's "Add exercise" and the
+ * other exercise pickers).
  */
 export function ExercisePicker({ open, onPick, onClose, allowCreate = true }: ExercisePickerProps) {
   const { state, visible, recents, refresh, recordPick } = useCatalog();

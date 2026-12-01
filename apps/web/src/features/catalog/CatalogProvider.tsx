@@ -15,9 +15,8 @@ export interface CatalogProviderProps {
 }
 
 /**
- * Creates the one catalog store for a signed-in user (Spec 06.0 §6.6, AC22).
- * Spec 06.0 ships this but does not mount it; Spec 06.1 places it under the
- * protected layout with `user.id`.
+ * Creates the one catalog store for a signed-in user (Spec 06.0 §6.6, AC22),
+ * mounted under the protected layout with `user.id` (Spec 06.1).
  *
  * `useApi()` returns a render-stable client, so the store is created once per
  * `userId` and survives re-renders.

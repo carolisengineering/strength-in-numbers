@@ -1,7 +1,6 @@
 import type { HevyPair } from "@sin/core";
 import { useMemo, useState } from "react";
 
-import { reportError } from "../../../observability/reportError";
 import { BackLink } from "../../../ui/BackLink";
 import { Button } from "../../../ui/Button";
 import { ConfirmDialog } from "../../../ui/ConfirmDialog";
@@ -34,7 +33,7 @@ import {
 } from "../messages";
 import { HEVY_PATH } from "../paths";
 import { useHevyMapping } from "../mapping/useHevyMapping";
-import { classifyMappingError, mappingErrorMessage, toPairInput, useMappingMutations } from "../mapping/useMappingMutations";
+import { reportMappingFailure, toPairInput, useMappingMutations } from "../mapping/useMappingMutations";
 import { groupPairings } from "./pairingGroups";
 import styles from "./PairingsScreen.module.css";
 import { useAnnouncement } from "../../../ui/useAnnouncement";
@@ -73,9 +72,7 @@ export function PairingsScreen() {
     patch.mutate(body, {
       onSuccess: () => announce(done),
       onError: (err) => {
-        const kind = classifyMappingError(err);
-        if (kind === "other") reportError(err, { source: "hevy", op: "mapping-patch" });
-        setFailure(mappingErrorMessage(err, PAIRINGS_PATCH_FAILED));
+        setFailure(reportMappingFailure(err, "mapping-patch", { generic: PAIRINGS_PATCH_FAILED }));
       },
     });
   }
