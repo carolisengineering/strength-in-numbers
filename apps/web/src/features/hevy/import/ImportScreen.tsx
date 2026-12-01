@@ -21,6 +21,7 @@ import { ReadingStep } from "./ReadingStep";
 import { RoutinePicksStep } from "./RoutinePicksStep";
 import { RunStep, WrapUpStep } from "./RunStep";
 import { useImportSession } from "./useImportSession";
+import { ImportStep } from "./ImportStep";
 import styles from "./ImportScreen.module.css";
 
 /** The steps from the run on (Spec 20.1 AC16–AC25). */
@@ -64,10 +65,7 @@ export function ImportScreen({ onRunStarted }: { onRunStarted?: () => void } = {
           <ReadingStep state={state} onCancel={session.cancel} onRetry={session.retryRead} headingRef={headingRef} />
         ) : null}
         {state.step === "preparing" ? (
-          <section className={styles.step} aria-labelledby="hevy-import-step">
-            <h2 className={styles.stepTitle} id="hevy-import-step" ref={headingRef} tabIndex={-1}>
-              {PREPARING}
-            </h2>
+          <ImportStep title={PREPARING} headingRef={headingRef}>
             {session.preparingFailed ? (
               <>
                 <p className={styles.failure} role="alert">
@@ -80,7 +78,7 @@ export function ImportScreen({ onRunStarted }: { onRunStarted?: () => void } = {
             ) : (
               <Spinner label={PREPARING} />
             )}
-          </section>
+          </ImportStep>
         ) : null}
         {state.step === "routines" ? (
           <RoutinePicksStep

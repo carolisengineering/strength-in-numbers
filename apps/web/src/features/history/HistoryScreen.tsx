@@ -6,7 +6,7 @@ import { Button } from "../../ui/Button";
 import { InlineNotice } from "../../ui/InlineNotice";
 import { Screen } from "../../ui/Screen";
 import { Spinner } from "../../ui/Spinner";
-import { useMe } from "../me/useMe";
+import { useUnitPreference } from "../me/useUnitPreference";
 import { classifyWorkoutError } from "../workouts/errors";
 import { reportUnexpected } from "../workouts/reportUnexpected";
 import { HistoryRow } from "./HistoryRow";
@@ -17,8 +17,7 @@ import styles from "./HistoryScreen.module.css";
 export function HistoryScreen() {
   const query = useHistoryList();
   const queryClient = useQueryClient();
-  const { data: me } = useMe();
-  const unitPreference = me?.unitPreference ?? "kg";
+  const unitPreference = useUnitPreference();
   // One silent reset per mount: a server that keeps answering 422 cannot become a request loop (AC17).
   const resetUsed = useRef(false);
   const resetting = isStaleCursor(query.error) && !resetUsed.current;

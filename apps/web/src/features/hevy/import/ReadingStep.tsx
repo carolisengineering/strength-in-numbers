@@ -1,4 +1,4 @@
-import { useEffect, useState, type Ref } from "react";
+import { type Ref } from "react";
 
 import { Button } from "../../../ui/Button";
 import { HevyKeyCard } from "../HevyKeyCard";
@@ -6,6 +6,8 @@ import { useTemplatesProgress } from "../mapping/templatesProgress";
 import { HEVY_COPY } from "../messages";
 import type { ImportState } from "./importSession";
 import { CANCEL, READ_FAILED, readFailedStage, READING_TITLE, readingLine, TRY_AGAIN } from "./messages";
+import { ImportStep } from "./ImportStep";
+import { useMounted } from "../../../ui/useMounted";
 import styles from "./ImportScreen.module.css";
 
 /**
@@ -25,18 +27,14 @@ export function ReadingStep({
 }) {
   const templates = useTemplatesProgress();
   // AC29: the live region is empty at first paint, so its first line is announced.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useMounted();
   const failure = state.readError;
   const p = state.progress;
   const live = p?.stage === "templates" && templates !== null ? { ...p, page: templates.page, pageCount: templates.pageCount } : p;
   const line = mounted && failure === null && live ? readingLine(live.stage, live.page, live.pageCount) : "";
 
   return (
-    <section className={styles.step} aria-labelledby="hevy-import-step">
-      <h2 className={styles.stepTitle} id="hevy-import-step" ref={headingRef} tabIndex={-1}>
-        {READING_TITLE}
-      </h2>
+    <ImportStep title={READING_TITLE} headingRef={headingRef}>
       <p className={styles.status} role="status">
         {line}
       </p>
@@ -86,6 +84,6 @@ export function ReadingStep({
           </div>
         </>
       )}
-    </section>
+    </ImportStep>
   );
 }

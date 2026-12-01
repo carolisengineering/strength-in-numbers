@@ -4,6 +4,8 @@
  * `message` is fixed text and the screen shows `HEVY_COPY[kind]`. React-free.
  */
 
+import { reportError } from "../../../observability/reportError";
+
 export type HevyErrorKind =
   | "bad_key"
   | "limit"
@@ -27,6 +29,20 @@ export class HevyError extends Error {
     this.status = opts.status ?? null;
     this.retryAfterMs = opts.retryAfterMs ?? null;
   }
+}
+
+/** What went wrong, as a kind: a `HevyError`'s own, and `unexpected_reply` for anything else that was thrown. */
+export function hevyKindOf(err: unknown): HevyErrorKind {
+  return err instanceof HevyError ? err.kind : "unexpected_reply";
+}
+
+/**
+ * §9: only the Hevy failures worth a look are reported (`server`, `unexpected_reply`), with static tags and the
+ * static-message error — a `HevyError`, never what was thrown when it is something else.
+ */
+export function reportHevyFailure(err: unknown, op: string): void {
+  const kind = hevyKindOf(err);
+  if (kind === "unexpected_reply" || kind === "server") reportError(err instanceof HevyError ? err : new HevyError(kind), { source: "hevy", op });
 }
 
 /** Hevy's error text for its custom-exercise cap (20.2 AC14); any other 403 is a key Hevy refused. */

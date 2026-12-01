@@ -6,7 +6,7 @@ import { usePane } from "../../ui/paneContext";
 import selection from "../../ui/selectedRow.module.css";
 import { Spinner } from "../../ui/Spinner";
 import { useCatalog } from "../catalog/useCatalog";
-import { useMe } from "../me/useMe";
+import { useUnitPreference } from "../me/useUnitPreference";
 import { groupByExercise, headlineText } from "../progress/exercises";
 import { useAllRecords } from "../records/queries";
 import { classifyWorkoutError } from "../workouts/errors";
@@ -27,8 +27,7 @@ export function RecordsView() {
   const { state: catalog } = useCatalog({ refresh: false });
   const selectedRow = selectedId === null ? undefined : catalog.rows.find((row) => row.id === selectedId);
   const selectedRoot = selectedRow ? lineageRootId(selectedRow) : selectedId;
-  const { data: me } = useMe();
-  const unitPreference = me?.unitPreference ?? "kg";
+  const unitPreference = useUnitPreference();
 
   useEffect(() => {
     if (query.error) reportUnexpected("load-progress-list", query.error);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type Ref } from "react";
+import { useMemo, type Ref } from "react";
 
 import { Button } from "../../../ui/Button";
 import type { ImportState } from "./importSession";
@@ -25,18 +25,13 @@ import {
   stoppedLine,
   STOPPING,
 } from "./messages";
+import { useMounted } from "../../../ui/useMounted";
+import { ImportStep } from "./ImportStep";
 import styles from "./ImportScreen.module.css";
 
 /** "Oct 2024": the month of the batch in flight, in the device zone. */
 export function batchMonth(iso: string, zone: string): string {
   return new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: zone }).format(new Date(iso));
-}
-
-/** AC29: a live region that is empty at first paint. */
-function useMounted() {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  return mounted;
 }
 
 /**
@@ -74,10 +69,7 @@ export function RunStep({
   const reason = run.stopReason;
 
   return (
-    <section className={styles.step} aria-labelledby="hevy-import-step">
-      <h2 className={styles.stepTitle} id="hevy-import-step" ref={headingRef} tabIndex={-1}>
-        {stopped ? STOPPED_TITLE : RUN_TITLE}
-      </h2>
+    <ImportStep title={stopped ? STOPPED_TITLE : RUN_TITLE} headingRef={headingRef}>
       <p className={`${styles.status} ${styles.runLine}`} role="status">
         {mounted && !stopped ? (
           <>
@@ -156,7 +148,7 @@ export function RunStep({
           ) : null}
         </>
       ) : null}
-    </section>
+    </ImportStep>
   );
 }
 
@@ -166,15 +158,12 @@ export function WrapUpStep({ state, headingRef }: { state: ImportState; headingR
   const routines = state.step === "routines_run";
   const p = state.routineProgress;
   return (
-    <section className={styles.step} aria-labelledby="hevy-import-step">
-      <h2 className={styles.stepTitle} id="hevy-import-step" ref={headingRef} tabIndex={-1}>
-        {routines ? ROUTINES_RUN_TITLE : RUN_TITLE}
-      </h2>
+    <ImportStep title={routines ? ROUTINES_RUN_TITLE : RUN_TITLE} headingRef={headingRef}>
       <p className={styles.status} role="status">
         {!mounted ? "" : routines ? (p === null ? "" : creatingRoutinesLine(p.done, p.total)) : FINISHING}
       </p>
       <progress className={styles.progress} aria-hidden="true" max={routines && p !== null && p.total > 0 ? p.total : undefined} value={routines && p !== null && p.total > 0 ? p.done : undefined} />
       <p className={styles.text}>{KEEP_TAB_OPEN}</p>
-    </section>
+    </ImportStep>
   );
 }

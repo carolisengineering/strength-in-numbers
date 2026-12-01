@@ -1,7 +1,6 @@
 import type { HevyTemplate } from "@sin/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { reportError } from "../../../observability/reportError";
 import { Button } from "../../../ui/Button";
 import { ConfirmDialog } from "../../../ui/ConfirmDialog";
 import { RadioChip } from "../../../ui/RadioChip";
@@ -9,7 +8,7 @@ import { Sheet } from "../../../ui/Sheet";
 import { SheetActions, sheetError, type SheetError } from "../../../ui/SheetActions";
 import { useCatalog } from "../../catalog/useCatalog";
 import { fold } from "../../catalog/visibility";
-import { HevyError } from "../client/hevyErrors";
+import { hevyKindOf } from "../client/hevyErrors";
 import {
   HEVY_COPY,
   MAPPING_LOADING,
@@ -29,7 +28,7 @@ import { useHevyClient } from "../useHevyClient";
 import { useHevyMapping } from "./useHevyMapping";
 import { useTemplatesProgress } from "./templatesProgress";
 import { useHevyTemplates } from "./useHevyTemplates";
-import { classifyMappingError, mappingErrorMessage, useMappingMutations, type PairInput } from "./useMappingMutations";
+import { reportMappingFailure, useMappingMutations, type PairInput } from "./useMappingMutations";
 import styles from "./PlaceholderSheet.module.css";
 
 export interface PlaceholderSheetProps {
@@ -99,9 +98,7 @@ export function PlaceholderSheet({ open, onClose }: PlaceholderSheetProps) {
       {
         onSuccess: () => onClose(),
         onError: (err) => {
-          const kind = classifyMappingError(err);
-          if (kind === "other") reportError(err, { source: "hevy", op: "mapping-patch" });
-          setFailure(sheetError(mappingErrorMessage(err)));
+          setFailure(sheetError(reportMappingFailure(err, "mapping-patch")));
         },
       },
     );
@@ -129,7 +126,7 @@ export function PlaceholderSheet({ open, onClose }: PlaceholderSheetProps) {
       ) : templates.isPending ? (
         <p role="status">{progress !== null ? readingTemplates(progress.page, progress.pageCount) : MAPPING_LOADING}</p>
       ) : templates.isError ? (
-        <p role="alert">{templates.error instanceof HevyError ? HEVY_COPY[templates.error.kind] : HEVY_COPY.unexpected_reply}</p>
+        <p role="alert">{HEVY_COPY[hevyKindOf(templates.error)]}</p>
       ) : (
         <div className={styles.body}>
           <input

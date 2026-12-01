@@ -1,8 +1,10 @@
-import { useEffect, useState, type Ref } from "react";
+import { type Ref } from "react";
 
 import { Button } from "../../../ui/Button";
 import type { ImportState } from "./importSession";
 import { BACK, CHECK_FAILED, CHECK_OFFLINE, CHECKING_TITLE, checkingLine, REPLY_NOT_UNDERSTOOD, TRY_AGAIN } from "./messages";
+import { ImportStep } from "./ImportStep";
+import { useMounted } from "../../../ui/useMounted";
 import styles from "./ImportScreen.module.css";
 
 /** Spec 20.1 AC11: the server dry run's progress, and its failures (a reply not understood offers only Back). */
@@ -18,15 +20,11 @@ export function CheckingStep({
   headingRef: Ref<HTMLHeadingElement>;
 }) {
   // AC29: the live region is empty at first paint.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useMounted();
   const p = state.checkProgress;
   const failure = state.summaryError;
   return (
-    <section className={styles.step} aria-labelledby="hevy-import-step">
-      <h2 className={styles.stepTitle} id="hevy-import-step" ref={headingRef} tabIndex={-1}>
-        {CHECKING_TITLE}
-      </h2>
+    <ImportStep title={CHECKING_TITLE} headingRef={headingRef}>
       <p className={styles.status} role="status">
         {mounted && failure === null && p !== null ? checkingLine(p.done, p.total) : ""}
       </p>
@@ -45,6 +43,6 @@ export function CheckingStep({
           {failure === "reply" ? null : <Button onClick={onRetry}>{TRY_AGAIN}</Button>}
         </div>
       ) : null}
-    </section>
+    </ImportStep>
   );
 }

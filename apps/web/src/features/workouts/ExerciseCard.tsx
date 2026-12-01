@@ -18,6 +18,7 @@ import type { SectionSegment } from "./sectionSegments";
 import styles from "./ExerciseCard.module.css";
 import { SetText, WarmupMark } from "./WarmupMark";
 import { useReportOpen } from "./useReportOpen";
+import { useSheetSession } from "../../ui/useSheetSession";
 
 export interface ExerciseCardProps {
   exercise: WorkoutExerciseDetail;
@@ -171,14 +172,14 @@ export function ExerciseCard({
   const [addSession, setAddSession] = useState(0);
   const [adding, setAdding] = useState(false);
   const setNote = useSetExerciseNote();
-  const [noteSheet, setNoteSheet] = useState<{ session: number; open: boolean } | null>(null);
-  const sheetOpen = editing !== null || adding || noteSheet?.open === true;
+  const noteSheet = useSheetSession();
+  const sheetOpen = editing !== null || adding || noteSheet.open;
   // Minors 711, 768: the screen counts this sheet as an overlay for as long as it's open, from before the paint.
   useReportOpen(sheetOpen, onOverlayChange);
   const noteSync = sync.get(exercise.id);
   const hasNote = Boolean(exercise.notes);
   function saveNote(notes: string | null) {
-    setNoteSheet((s) => s && { ...s, open: false }); // optimistic: the sheet never waits on the network
+    noteSheet.hide(); // optimistic: the sheet never waits on the network
     if (notes === (exercise.notes ?? null)) return; // unchanged: just close
     setNote.mutate({ id: exercise.id, notes });
   }
@@ -236,7 +237,7 @@ export function ExerciseCard({
             variant="secondary"
             data-note-action=""
             aria-label={`${hasNote ? "Edit" : "Add"} note for ${exercise.exerciseNameSnapshot}`}
-            onClick={() => setNoteSheet((s) => ({ session: (s?.session ?? 0) + 1, open: true }))}
+            onClick={() => noteSheet.show(true)}
           >
             {hasNote ? "Edit note" : "Add note"}
           </Button>
@@ -345,23 +346,23 @@ export function ExerciseCard({
         <EntryRow exercise={exercise} unitPreference={unitPreference} onGone={onGone} {...(onLogged ? { onLogged } : {})} {...(logExtra ? { logExtra } : {})} {...(restore ? { restore } : {})} {...(onRestoreDone ? { onRestoreDone } : {})} />
       ) : null}
 
-      {screenMode.kind === "edit" && noteSheet ? (
+      {screenMode.kind === "edit" && noteSheet.target !== null ? (
         <EditNoteSheet
-          key={noteSheet.session}
+          key={noteSheet.sessionKey}
           open={noteSheet.open}
           exercise={exercise}
-          onClose={() => setNoteSheet((s) => s && { ...s, open: false })}
+          onClose={noteSheet.hide}
           mode={screenMode}
         />
       ) : null}
-      {live && noteSheet ? (
+      {live && noteSheet.target !== null ? (
         <NoteSheet
-          key={noteSheet.session}
+          key={noteSheet.sessionKey}
           open={noteSheet.open}
           exerciseName={exercise.exerciseNameSnapshot}
           initial={exercise.notes}
           onSave={saveNote}
-          onClose={() => setNoteSheet((s) => s && { ...s, open: false })}
+          onClose={noteSheet.hide}
         />
       ) : null}
 

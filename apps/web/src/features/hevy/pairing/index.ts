@@ -2,14 +2,9 @@
 // The component file is PairingCardList.tsx: a PairingCards.tsx would collide with pairingCards.ts on case-insensitive disks.
 export { PairingCards, type PairingCardsProps } from "./PairingCardList";
 export {
-  chooseExisting,
-  chooseMatch,
-  chooseNew,
-  chooseSkip,
   decisionsOf,
   initialPairingCards,
   problemFor,
-  setNewValue,
   setRule,
   validity,
   type PairingCard,

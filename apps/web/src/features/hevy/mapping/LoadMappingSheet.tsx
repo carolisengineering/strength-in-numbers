@@ -2,12 +2,11 @@ import { normalizeExportAs, parseMappingCsv, sectionKey, type HevyMapping, type 
 import { isCancelledError, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 
-import { reportError } from "../../../observability/reportError";
 import { Button } from "../../../ui/Button";
 import { Sheet } from "../../../ui/Sheet";
 import { SheetActions, sheetError, type SheetError } from "../../../ui/SheetActions";
 import { useCatalog } from "../../catalog/useCatalog";
-import { HevyError } from "../client/hevyErrors";
+import { hevyKindOf, reportHevyFailure } from "../client/hevyErrors";
 import { HEVY_KEYS } from "../keys";
 import { TREATMENT_LABELS } from "../labels";
 import {
@@ -53,7 +52,7 @@ import { useHevyClient } from "../useHevyClient";
 import { applyRule, resolveLines, sectionRulesRemoved, willBeRemoved, willChange, type LeftOut, type ResolveNotice, type Resolved } from "./resolveLines";
 import { useTemplatesProgress } from "./templatesProgress";
 import { fetchHevyTemplates, type TemplatesRead } from "./useHevyTemplates";
-import { classifyMappingError, mappingErrorMessage, useMappingMutations } from "./useMappingMutations";
+import { reportMappingFailure, useMappingMutations } from "./useMappingMutations";
 import styles from "./LoadMappingSheet.module.css";
 
 const FIRST_PAGE = { page: 1, pageCount: 1 };
@@ -148,9 +147,8 @@ export function LoadMappingSheet({ open, current, onClose, onLoaded }: LoadMappi
       if (id !== readId.current) return;
       // A cancel from elsewhere (a key change removes the cached list) goes back to Choose, never stuck on Reading.
       if (isCancelledError(error)) return reset();
-      const failure = error instanceof HevyError ? error : new HevyError("unexpected_reply");
-      if (failure.kind === "unexpected_reply" || failure.kind === "server") reportError(failure, { source: "hevy", op: "templates" });
-      return setStep({ kind: "choose", errors: [HEVY_COPY[failure.kind]] });
+      reportHevyFailure(error, "templates");
+      return setStep({ kind: "choose", errors: [HEVY_COPY[hevyKindOf(error)]] });
     }
     if (id !== readId.current) return;
     setStep({ kind: "checking" });
@@ -166,9 +164,7 @@ export function LoadMappingSheet({ open, current, onClose, onLoaded }: LoadMappi
       reset();
       onLoaded(loaded(pairs.length));
     } catch (err) {
-      const kind = classifyMappingError(err);
-      const message = mappingErrorMessage(err);
-      if (kind === "other") reportError(err instanceof Error ? err : new HevyError("unexpected_reply"), { source: "hevy", op: "mapping-put" });
+      const message = reportMappingFailure(err, "mapping-put", { wrapNonError: true });
       setStep({ kind: "preview", resolved, error: sheetError(message) });
     }
   }

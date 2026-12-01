@@ -263,7 +263,7 @@ describe("AC11 — typed errors from problem+json", () => {
     expect(error.type).toBe("about:blank");
   });
 
-  it("exposes isUnavailable() for a 503 auth-unavailable problem", async () => {
+  it("a 503 auth-unavailable problem becomes an ApiError of that type", async () => {
     server.use(
       http.get(`${BASE_URL}/v1/me`, () =>
         problemResponse(
@@ -283,7 +283,7 @@ describe("AC11 — typed errors from problem+json", () => {
       .get("/v1/me")
       .catch((e: unknown) => e)) as ApiError;
 
-    expect(error.isUnavailable()).toBe(true);
+    expect(error.status).toBe(503);
     expect(error.type).toBe("auth-unavailable");
   });
 });

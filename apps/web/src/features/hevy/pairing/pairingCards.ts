@@ -111,12 +111,7 @@ export function initialPairingCards(needs: readonly PairingNeed[], visible: read
   });
 }
 
-export const chooseMatch = (card: PairingCard): PairingCard => ({ ...card, selected: "match" });
-export const chooseExisting = (card: PairingCard, exercise: Exercise): PairingCard => ({ ...card, pickedId: exercise.id, selected: "picked" });
-export const chooseNew = (card: PairingCard): PairingCard => ({ ...card, selected: "new" });
-export const chooseSkip = (card: PairingCard): PairingCard => ({ ...card, selected: "skip" });
 export const setRule = (card: PairingCard, rule: MeasureRule | null): PairingCard => ({ ...card, rule });
-export const setNewValue = (card: PairingCard, newValue: ExerciseFieldValues): PairingCard => ({ ...card, newValue });
 
 /** The SIN exercise id the card points at, or `undefined` for New / Skip. */
 function chosenId(card: PairingCard): string | null | undefined {

@@ -6,6 +6,7 @@ import { PairingCards } from "../pairing";
 import type { ImportAction, ImportState } from "./importSession";
 import { customExerciseRoom } from "./importNeeds";
 import { BACK, CONTINUE, createsLine, creatingLine, NAMES_TITLE } from "./messages";
+import { ImportStep } from "./ImportStep";
 import styles from "./ImportScreen.module.css";
 
 /**
@@ -39,10 +40,7 @@ export function NamesStep({
   );
 
   return (
-    <section className={styles.step} aria-labelledby="hevy-import-step">
-      <h2 className={styles.stepTitle} id="hevy-import-step" ref={headingRef} tabIndex={-1}>
-        {NAMES_TITLE}
-      </h2>
+    <ImportStep title={NAMES_TITLE} headingRef={headingRef}>
       <p className={styles.text}>{createsLine(creates, roomLeft)}</p>
       {state.namesError !== null ? (
         <p className={styles.failure} role="alert">
@@ -70,6 +68,6 @@ export function NamesStep({
           {CONTINUE}
         </Button>
       </div>
-    </section>
+    </ImportStep>
   );
 }

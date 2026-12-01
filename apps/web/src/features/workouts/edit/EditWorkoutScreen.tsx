@@ -17,7 +17,7 @@ import { Spinner } from "../../../ui/Spinner";
 import { VisuallyHidden } from "../../../ui/VisuallyHidden";
 import { ExercisePicker } from "../../catalog/ExercisePicker";
 import { useCatalog } from "../../catalog/useCatalog";
-import { useMe } from "../../me/useMe";
+import { useUnitPreference } from "../../me/useUnitPreference";
 import { LinkToggle } from "../../routines/LinkToggle";
 import { SupersetBracket } from "../../routines/SupersetBracket";
 import { classifyWorkoutError, isWorkoutGone } from "../errors";
@@ -61,6 +61,7 @@ import { resolveSectionFailure } from "../sections/resolveSectionFailure";
 import { useRevealMoved } from "../useRevealMoved";
 import { plural } from "../../../ui/text";
 import type { Banner } from "../messages";
+import { useSheetSession } from "../../../ui/useSheetSession";
 
 type StructureOp = Extract<EditOperation, "add-exercise" | "move-exercise" | "regroup" | "remove-exercise">;
 
@@ -243,8 +244,7 @@ function EditBody({
       deleteLock.current = false;
     }
   }
-  const { data: me } = useMe();
-  const unitPreference = me?.unitPreference ?? "kg";
+  const unitPreference = useUnitPreference();
   const segments = useMemo(() => sectionSegments(supersetRows(workout.exercises), workout.sections), [workout.exercises, workout.sections]);
   const mode = useMemo<EditScreenMode>(() => ({ kind: "edit", workoutId, report }), [workoutId, report]);
 
@@ -262,11 +262,11 @@ function EditBody({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pending, setPending] = useState<{ name: string } | null>(null);
   const [removing, setRemoving] = useState<WorkoutExerciseDetail | null>(null);
-  const [details, setDetails] = useState<{ session: number; open: boolean } | null>(null);
+  const details = useSheetSession();
   const detailsHeadingId = useId();
   // Spec 18.0 AC40: Change Time on the REST client, keyed EDIT_MUTATION_KEY (so Done waits); one sheet per opening.
   const retime = useChangeTime({ where: "edit", client: editClient, cacheKey: WORKOUT_KEYS.detail(workoutId) });
-  const [changeTime, setChangeTime] = useState<{ session: number; open: boolean } | null>(null);
+  const changeTime = useSheetSession();
   const sectionMutations = useEditSectionMutations(workoutId);
   // Spec 10.8 AC8: everything but Move and Superset waits for the screen's own structure writes and for a regroup that is saving.
   const ownBusy = add.isPending || remove.isPending || pending !== null || sectionMutations.pending;
@@ -541,7 +541,7 @@ function EditBody({
           <Button
             variant="secondary"
             disabled={writing || structureBusy}
-            onClick={() => setChangeTime((c) => ({ session: (c?.session ?? 0) + 1, open: true }))}
+            onClick={() => changeTime.show(true)}
           >
             Change time
           </Button>
@@ -555,7 +555,7 @@ function EditBody({
           {workout.title !== null && hasOwnTitle(workout) ? <WorkoutText text={workout.title} variant="title" /> : <p className={styles.empty}>{EDIT_COPY.details.noTitle}</p>}
           {workout.notes === null ? <p className={styles.empty}>{EDIT_COPY.details.noNotes}</p> : <WorkoutText text={workout.notes} variant="notes" />}
           <div>
-            <Button variant="secondary" onClick={() => setDetails((d) => ({ session: (d?.session ?? 0) + 1, open: true }))}>
+            <Button variant="secondary" onClick={() => details.show(true)}>
               {EDIT_COPY.details.edit}
             </Button>
           </div>
@@ -631,16 +631,16 @@ function EditBody({
           <VisuallyHidden key={announcement.count}>{announcement.text}</VisuallyHidden>
         </p>
 
-        {details ? (
-          <DetailsSheet key={details.session} open={details.open} workout={workout} onClose={() => setDetails((d) => d && { ...d, open: false })} mode={mode} />
+        {details.target !== null ? (
+          <DetailsSheet key={details.sessionKey} open={details.open} workout={workout} onClose={details.hide} mode={mode} />
         ) : null}
-        {changeTime ? (
+        {changeTime.target !== null ? (
           <ChangeTimeSheet
-            key={changeTime.session}
+            key={changeTime.sessionKey}
             open={changeTime.open}
             workout={workout}
             mutation={retime}
-            onClose={() => setChangeTime((c) => c && { ...c, open: false })}
+            onClose={changeTime.hide}
             onSaved={() => report({ type: "saved", announcement: EDIT_COPY.timeChanged })}
             onVanished={() => report({ type: "vanished" })}
           />

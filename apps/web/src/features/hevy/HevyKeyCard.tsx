@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "../../ui/Button";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
@@ -30,6 +30,7 @@ import { useHevyKey } from "./useHevyKey";
 import { useHevyUser } from "./useHevyUser";
 import { inQuietMinute, msUntilQuietChange } from "./client/pacer";
 import styles from "./HevyKeyCard.module.css";
+import { useAnnouncement } from "../../ui/useAnnouncement";
 
 const KEY_INPUT_ID = "hevy-key";
 
@@ -45,9 +46,9 @@ export function HevyKeyCard() {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState<"remember" | "visit" | null>(null);
-  const [announcement, setAnnouncement] = useState({ text: "", seq: 0, at: 0 });
+  const { text: announcementText, announce: announceStatus, ref: statusRef } = useAnnouncement();
+  const [announcedAt, setAnnouncedAt] = useState(0);
   const [confirmRemove, setConfirmRemove] = useState(false);
-  const statusRef = useRef<HTMLParagraphElement>(null);
 
   // Minor 199: while a save waits, re-check the quiet minute when it next starts or ends, not once per render.
   const [quiet, setQuiet] = useState(false);
@@ -67,11 +68,11 @@ export function HevyKeyCard() {
     };
   }, [busy]);
 
-  const announce = (text: string) => setAnnouncement((a) => ({ text, seq: a.seq + 1, at: Date.now() }));
-  // After the line has rendered its new text (and the form has unmounted), so focus lands on the words.
-  useEffect(() => {
-    if (announcement.seq > 0) statusRef.current?.focus();
-  }, [announcement.seq]);
+  // Say it on the status line and stamp when, so a later refusal of the stored key can take the line back (minor 171).
+  const announce = (text: string) => {
+    announceStatus(text);
+    setAnnouncedAt(Date.now());
+  };
 
   async function save(remember: boolean) {
     setBusy(remember ? "remember" : "visit");
@@ -100,7 +101,7 @@ export function HevyKeyCard() {
   const username = user.data?.data.username ?? user.data?.data.name ?? null;
   const userFailure = user.error instanceof HevyError ? (user.error.kind === "not_found" ? HEVY_COPY.bad_key : HEVY_COPY[user.error.kind]) : null;
   // Minor 171: whichever came last, an outcome this visit or Hevy refusing the stored key after it.
-  const statusText = userFailure !== null && (announcement.text === "" || user.errorUpdatedAt > announcement.at) ? userFailure : announcement.text;
+  const statusText = userFailure !== null && (announcementText === "" || user.errorUpdatedAt > announcedAt) ? userFailure : announcementText;
   // Minor 203: a refusal the status line is not showing (a newer outcome took it) stays named under the ending.
   const refusalUnderEnding = userFailure === HEVY_COPY.bad_key && statusText !== userFailure;
 

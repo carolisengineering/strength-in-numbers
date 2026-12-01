@@ -5,7 +5,7 @@ import { reportError } from "../../../observability/reportError";
 import { EXERCISE_LIMIT_MESSAGE } from "../../catalog/fieldErrors";
 import { classifyExerciseError } from "../../exercises/exerciseErrors";
 import type { PairInput } from "../mapping/useMappingMutations";
-import { classifyMappingError, mappingErrorMessage } from "../mapping/useMappingMutations";
+import { classifyMappingError, reportMappingFailure } from "../mapping/useMappingMutations";
 import { HEVY_COPY, MAPPING_OFFLINE, MAPPING_SAVE_FAILED, createFailed, mappingRateLimited } from "../messages";
 import type { PairingDecision } from "./pairingCards";
 
@@ -143,9 +143,7 @@ export async function savePairings(
     try {
       mapping = await deps.patchMapping({ upsert: pairs.slice(i, i + PAIR_BATCH_MAX) });
     } catch (error) {
-      const kind = classifyMappingError(error);
-      if (kind === "other") reportError(error, { source: "hevy", op: "mapping-patch" });
-      return { ok: false, message: mappingErrorMessage(error), stage: "pairs" };
+      return { ok: false, message: reportMappingFailure(error, "mapping-patch"), stage: "pairs" };
     }
   }
   return { ok: true, mapping: mapping ?? { pairs: [], sectionRules: [] } };

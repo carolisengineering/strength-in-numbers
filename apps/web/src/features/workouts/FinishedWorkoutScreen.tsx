@@ -11,7 +11,7 @@ import { InlineNotice } from "../../ui/InlineNotice";
 import { Screen } from "../../ui/Screen";
 import { Spinner } from "../../ui/Spinner";
 import { NotFound } from "../../screens/NotFound";
-import { useMe } from "../me/useMe";
+import { useUnitPreference } from "../me/useUnitPreference";
 import { HevyDeleteNote, HevyWorkoutSection } from "../hevy/send";
 import { PersonalRecordsBlock } from "../records/PersonalRecordsBlock";
 import { SupersetBracket } from "../routines/SupersetBracket";
@@ -122,7 +122,7 @@ export function FinishedWorkoutScreen({ section = "workouts", workoutId }: { sec
 }
 
 function Summary({ workout, endedAt, section }: { workout: WorkoutDetail; endedAt: string; section: SummarySection }) {
-  const { data: me } = useMe();
+  const unitPreference = useUnitPreference();
   const navigate = useNavigate();
   // Spec 06.7 AC24: "is it in the cloud" comes from the ops, never from `endedAt` (§6.11).
   const { waiting } = useWaitingFinish(workout.id);
@@ -186,8 +186,8 @@ function Summary({ workout, endedAt, section }: { workout: WorkoutDetail; endedA
       <SavedMessage workoutId={workout.id} endedAt={endedAt} waiting={waiting} tapped={tapped} />
       {/* Spec 17.6 AC21: records, stats, workout notes, exercises, the Hevy block, then the routine note. Spec 06.7 AC24:
           no records and no Hevy while the finish waits — the cloud doesn't have it yet. */}
-      {waiting ? null : <PersonalRecordsBlock workoutId={workout.id} unitPreference={me?.unitPreference ?? "kg"} workout={workout} section={section} />}
-      <FinishStats stats={finishStatsFor(workout, endedAt)} unitPreference={me?.unitPreference ?? "kg"} />
+      {waiting ? null : <PersonalRecordsBlock workoutId={workout.id} unitPreference={unitPreference} workout={workout} section={section} />}
+      <FinishStats stats={finishStatsFor(workout, endedAt)} unitPreference={unitPreference} />
       {workout.notes === null ? null : (
         <section className={styles.workoutNotes} aria-label="Workout notes">
           <p className={styles.notesLabel}>Notes</p>

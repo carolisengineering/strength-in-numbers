@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type Ref } from "react";
+import { useId, type Ref } from "react";
 import { ROUTINES_PER_USER_MAX } from "@sin/core";
 
 import { Button } from "../../../ui/Button";
@@ -18,6 +18,8 @@ import {
   TRY_AGAIN,
 } from "./messages";
 import { groupRoutines, pickAvailability, room, type PickAvailability, type PickContext, type RoutineGroup } from "./routinePicks";
+import { ImportStep } from "./ImportStep";
+import { useMounted } from "../../../ui/useMounted";
 import styles from "./ImportScreen.module.css";
 
 const REASON: Readonly<Record<Exclude<PickAvailability, "ok">, string>> = {
@@ -52,13 +54,9 @@ export function RoutinePicksStep({
   const groups = state.read === null ? [] : groupRoutines(state.read.folders, state.read.routines);
   const chosen = state.picks.picked.size;
   // Minor 242 (AC29): the live region is empty at first paint, so a count already there on Back is announced.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useMounted();
   return (
-    <section className={styles.step} aria-labelledby="hevy-import-step">
-      <h2 className={styles.stepTitle} id="hevy-import-step" ref={headingRef} tabIndex={-1}>
-        {ROUTINES_TITLE}
-      </h2>
+    <ImportStep title={ROUTINES_TITLE} headingRef={headingRef}>
       {routinesStatus === "pending" ? <Spinner /> : null}
       {routinesStatus === "error" ? (
         <>
@@ -88,7 +86,7 @@ export function RoutinePicksStep({
           {CONTINUE}
         </Button>
       </div>
-    </section>
+    </ImportStep>
   );
 }
 

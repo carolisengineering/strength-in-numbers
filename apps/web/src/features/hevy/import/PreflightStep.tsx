@@ -15,6 +15,7 @@ import {
   START,
 } from "./messages";
 import { StaleRecordsBanner } from "./StaleRecordsBanner";
+import { ImportStep } from "./ImportStep";
 import styles from "./ImportScreen.module.css";
 
 /** The device zone (D10: Hevy stores none, so the device decides). */
@@ -25,11 +26,7 @@ export function PreflightStep({ onStart, headingRef }: { onStart: () => void; he
   const me = useMe().data;
   const zone = deviceZone();
   return (
-    <section className={styles.step} aria-labelledby="hevy-import-step">
-      <StaleRecordsBanner />
-      <h2 className={styles.stepTitle} id="hevy-import-step" ref={headingRef} tabIndex={-1}>
-        {PREFLIGHT_TITLE}
-      </h2>
+    <ImportStep title={PREFLIGHT_TITLE} headingRef={headingRef} before={<StaleRecordsBanner />}>
       <p className={styles.text}>{PREFLIGHT_INTRO}</p>
       <ul className={styles.list}>
         <li>{PREFLIGHT_TIME}</li>
@@ -51,6 +48,6 @@ export function PreflightStep({ onStart, headingRef }: { onStart: () => void; he
       <div className={styles.actions}>
         <Button onClick={onStart}>{START}</Button>
       </div>
-    </section>
+    </ImportStep>
   );
 }

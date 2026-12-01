@@ -2,8 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 
 import { useSession } from "../../auth/useSession";
-import { reportError } from "../../observability/reportError";
-import { HevyError } from "./client/hevyErrors";
+import { hevyKindOf, reportHevyFailure } from "./client/hevyErrors";
 import { HEVY_KEYS } from "./keys";
 import { HEVY_KEY_SHAPE, hevyKeyStore } from "./keyStore";
 import { HEVY_COPY, KEY_NOT_PRO, KEY_SHAPE_ERROR } from "./messages";
@@ -44,9 +43,8 @@ export function useHevyKey() {
         queryClient.setQueryData(HEVY_KEYS.user(userId), info);
         return { ok: true, username: info.data.username ?? info.data.name ?? null, remembered };
       } catch (err) {
-        const kind = err instanceof HevyError ? err.kind : "unexpected_reply";
-        // §9: only the failures worth a look are reported, with static tags and the static-message error.
-        if (kind === "unexpected_reply" || kind === "server") reportError(err instanceof HevyError ? err : new HevyError(kind), { source: "hevy", op: "verify" });
+        const kind = hevyKindOf(err);
+        reportHevyFailure(err, "verify");
         // AC5: a 404 ("User not found") reads as a key Hevy did not accept.
         return { ok: false, message: kind === "not_found" ? HEVY_COPY.bad_key : HEVY_COPY[kind] };
       }

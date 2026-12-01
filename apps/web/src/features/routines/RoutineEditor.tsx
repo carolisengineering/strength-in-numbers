@@ -10,7 +10,7 @@ import { Field } from "../../ui/Field";
 import { InlineNotice } from "../../ui/InlineNotice";
 import { Screen } from "../../ui/Screen";
 import { useLeaveGuard } from "../../ui/useLeaveGuard";
-import { useSession } from "../../auth/useSession";
+import { useUnitPreference } from "../me/useUnitPreference";
 import { ExercisePicker } from "../catalog/ExercisePicker";
 import { EditorRow } from "./EditorRow";
 import { useExerciseLookup } from "./exerciseLookup";
@@ -55,6 +55,7 @@ import {
   type DraftIssue,
   type RoutineWriteInput,
 } from "./validateDraft";
+import { useSheetSession } from "../../ui/useSheetSession";
 
 export function RoutineEditorRoute({ mode }: { mode: "create" | "edit" }) {
   const { id = "" } = useParams();
@@ -158,16 +159,16 @@ export interface EditorStart {
 export function RoutineEditor({ routine, initial }: { routine: Routine | null; initial?: EditorStart }) {
   const [draft, dispatch] = useReducer(reduce, routine, (r) => (r ? draftFromRoutine(r) : (initial?.draft ?? initialDraft())));
   const navigate = useNavigate();
-  const { user } = useSession();
+  const unitPreference = useUnitPreference();
   const queryClient = useQueryClient();
   /** Opened from a screen one Back away: leave by going Back, so history stays [..., that screen]. */
   const back = cameFromBack(useLocation().state);
   const lookupExercise = useExerciseLookup();
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [sheet, setSheet] = useState<{ key: string; session: number; open: boolean } | null>(null);
-  const [sectionSheet, setSectionSheet] = useState<{ key: string; session: number; open: boolean } | null>(null);
-  const [addSheet, setAddSheet] = useState<{ session: number; open: boolean } | null>(null);
-  const [moveSheet, setMoveSheet] = useState<{ itemKey: string; session: number; open: boolean } | null>(null);
+  const itemSheet = useSheetSession<string>();
+  const sectionSheet = useSheetSession<string>();
+  const addSheet = useSheetSession();
+  const moveSheet = useSheetSession<string>();
   // The native <dialog> restores focus to its opener on close; after "Move to section" the opener's row has
   // moved to another list, so focus is set here AFTER the Sheet's own effect (child effects run first).
   const focusAfterSheet = useRef<string | null>(null);
@@ -347,7 +348,7 @@ export function RoutineEditor({ routine, initial }: { routine: Routine | null; i
       .filter(Boolean)
       .join(" ") || undefined;
   const cancelTo = routine ? routinePath(routine.id) : WORKOUTS_PATH;
-  const sheetItem = sheet ? draft.items.find((i) => i.key === sheet.key) : undefined;
+  const sheetItem = itemSheet.target !== null ? draft.items.find((i) => i.key === itemSheet.target) : undefined;
   const groups = draft.items.map((i) => i.supersetGroup);
   const looseCount = draft.items.filter((i) => i.sectionKey === null).length;
   const sectionBounds = (() => {
@@ -359,7 +360,7 @@ export function RoutineEditor({ routine, initial }: { routine: Routine | null; i
       return range;
     });
   })();
-  const sheetSection = sectionSheet ? draft.sections.find((s) => s.key === sectionSheet.key) : undefined;
+  const sheetSection = sectionSheet.target !== null ? draft.sections.find((s) => s.key === sectionSheet.target) : undefined;
   const sectionsAtCap = draft.sections.length >= ROUTINE_SECTIONS_MAX;
 
   function renderRow(index: number, start: number, end: number) {
@@ -389,7 +390,7 @@ export function RoutineEditor({ routine, initial }: { routine: Routine | null; i
             if (el) mainControls.current.set(item.key, el);
             else mainControls.current.delete(item.key);
           }}
-          onOpen={() => setSheet((s) => ({ key: item.key, session: (s?.session ?? 0) + 1, open: true }))}
+          onOpen={() => itemSheet.show(item.key)}
           onMoveUp={() => {
             pendingFocus.current = item.key;
             dispatch(actions.moveUp(item.key));
@@ -399,7 +400,7 @@ export function RoutineEditor({ routine, initial }: { routine: Routine | null; i
             dispatch(actions.moveDown(item.key));
           }}
           {...(draft.sections.length > 0
-            ? { onMoveToSection: () => setMoveSheet((s) => ({ itemKey: item.key, session: (s?.session ?? 0) + 1, open: true })) }
+            ? { onMoveToSection: () => moveSheet.show(item.key) }
             : {})}
           onRemove={() => {
             pendingFocus.current = draft.items[index + 1]?.key ?? "add";
@@ -481,7 +482,7 @@ export function RoutineEditor({ routine, initial }: { routine: Routine | null; i
                     if (el) mainControls.current.set(`section:${section.key}`, el);
                     else mainControls.current.delete(`section:${section.key}`);
                   }}
-                  onOpen={() => setSectionSheet((s) => ({ key: section.key, session: (s?.session ?? 0) + 1, open: true }))}
+                  onOpen={() => sectionSheet.show(section.key)}
                   onMoveUp={() => {
                     pendingFocus.current = `section:${section.key}`;
                     dispatch(actions.moveSectionUp(section.key));
@@ -519,7 +520,7 @@ export function RoutineEditor({ routine, initial }: { routine: Routine | null; i
           variant="secondary"
           disabled={sectionsAtCap}
           {...(sectionsAtCap ? { "aria-describedby": "routine-sections-cap" } : {})}
-          onClick={() => setAddSheet((s) => ({ session: (s?.session ?? 0) + 1, open: true }))}
+          onClick={() => addSheet.show(true)}
         >
           Add section
         </Button>
@@ -561,27 +562,27 @@ export function RoutineEditor({ routine, initial }: { routine: Routine | null; i
         }}
         onClose={() => setPickerOpen(false)}
       />
-      {sheet && sheetItem ? (
+      {itemSheet.target !== null && sheetItem ? (
         <ItemSheet
-          key={`item-${sheet.session}`}
-          open={sheet.open}
+          key={`item-${itemSheet.sessionKey}`}
+          open={itemSheet.open}
           title={lookupExercise(sheetItem.exerciseId).name}
           item={sheetItem}
           modality={lookupExercise(sheetItem.exerciseId).modality}
-          defaultUnit={user?.unitPreference ?? "kg"}
+          defaultUnit={unitPreference}
           fieldMessages={fieldMessagesFor(issues, sheetItem.key)}
           rowMessages={rowMessagesFor(issues, sheetItem.key)}
           onPlanned={(planned) => dispatch(actions.setPlanned(sheetItem.key, planned))}
           onDone={(targets, notes) => {
             dispatch(actions.setTargets(sheetItem.key, targets, notes));
-            setSheet((s) => s && { ...s, open: false });
+            itemSheet.hide();
           }}
-          onClose={() => setSheet((s) => s && { ...s, open: false })}
+          onClose={itemSheet.hide}
         />
       ) : null}
-      {sectionSheet && sheetSection ? (
+      {sectionSheet.target !== null && sheetSection ? (
         <SectionSheet
-          key={`section-${sectionSheet.session}`}
+          key={`section-${sectionSheet.sessionKey}`}
           open={sectionSheet.open}
           section={sheetSection}
           messages={sectionMessagesFor(issues, sheetSection.key)}
@@ -589,36 +590,36 @@ export function RoutineEditor({ routine, initial }: { routine: Routine | null; i
             dispatch(actions.renameSection(sheetSection.key, name));
             dispatch(actions.setSectionNotes(sheetSection.key, notes));
             dispatch(actions.setSectionTimer(sheetSection.key, timer));
-            setSectionSheet((s) => s && { ...s, open: false });
+            sectionSheet.hide();
           }}
-          onClose={() => setSectionSheet((s) => s && { ...s, open: false })}
+          onClose={sectionSheet.hide}
         />
       ) : null}
-      {addSheet ? (
+      {addSheet.target !== null ? (
         <AddSectionSheet
-          key={`add-${addSheet.session}`}
+          key={`add-${addSheet.sessionKey}`}
           open={addSheet.open}
           onAdd={(name) => {
             dispatch(actions.addSection(name));
             pendingFocus.current = "add-section";
-            setAddSheet((s) => s && { ...s, open: false });
+            addSheet.hide();
           }}
-          onClose={() => setAddSheet((s) => s && { ...s, open: false })}
+          onClose={addSheet.hide}
         />
       ) : null}
-      {moveSheet && draft.items.some((i) => i.key === moveSheet.itemKey) ? (
+      {moveSheet.target !== null && draft.items.some((i) => i.key === moveSheet.target) ? (
         <MoveToSectionSheet
-          key={`move-${moveSheet.session}`}
+          key={`move-${moveSheet.sessionKey}`}
           open={moveSheet.open}
-          title={`Move ${lookupExercise(draft.items.find((i) => i.key === moveSheet.itemKey)!.exerciseId).name}`}
-          current={draft.items.find((i) => i.key === moveSheet.itemKey)!.sectionKey}
+          title={`Move ${lookupExercise(draft.items.find((i) => i.key === moveSheet.target!)!.exerciseId).name}`}
+          current={draft.items.find((i) => i.key === moveSheet.target!)!.sectionKey}
           sections={draft.sections}
           onChoose={(sectionKey) => {
-            focusAfterSheet.current = moveSheet.itemKey;
-            dispatch(actions.moveItemToSection(moveSheet.itemKey, sectionKey));
-            setMoveSheet((s) => s && { ...s, open: false });
+            focusAfterSheet.current = moveSheet.target!;
+            dispatch(actions.moveItemToSection(moveSheet.target!, sectionKey));
+            moveSheet.hide();
           }}
-          onClose={() => setMoveSheet((s) => s && { ...s, open: false })}
+          onClose={moveSheet.hide}
         />
       ) : null}
       <ConfirmDialog

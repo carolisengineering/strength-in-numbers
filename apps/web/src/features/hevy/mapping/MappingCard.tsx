@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { ApiError } from "../../../api";
 import { reportError } from "../../../observability/reportError";
@@ -28,6 +28,7 @@ import { LoadMappingSheet } from "./LoadMappingSheet";
 import { PlaceholderSheet } from "./PlaceholderSheet";
 import { useHevyMapping } from "./useHevyMapping";
 import styles from "./MappingCard.module.css";
+import { useAnnouncement } from "../../../ui/useAnnouncement";
 
 
 /**
@@ -42,12 +43,7 @@ export function MappingCard() {
   const [loading, setLoading] = useState(false);
   const [choosingMarkers, setChoosingMarkers] = useState(false);
   const [downloading, setDownloading] = useState(false);
-  const [announcement, setAnnouncement] = useState({ text: "", seq: 0 });
-  const statusRef = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    if (announcement.seq > 0) statusRef.current?.focus();
-  }, [announcement.seq]);
-  const announce = (text: string) => setAnnouncement((a) => ({ text, seq: a.seq + 1 }));
+  const { text: announcementText, announce, ref: statusRef } = useAnnouncement();
 
   /** AC23: always the stored mapping as it is now (a fresh read), never a cached one. */
   async function download() {
@@ -108,7 +104,7 @@ export function MappingCard() {
         {REVIEW_PAIRINGS}
       </NavRow>
       <p className={styles.status} role="status" tabIndex={-1} ref={statusRef} data-testid="hevy-mapping-status">
-        {announcement.text}
+        {announcementText}
       </p>
       {/* Mounted only while open: it reads Hevy's template list, which no other part of the card needs. */}
       {choosingMarkers ? <PlaceholderSheet open onClose={() => setChoosingMarkers(false)} /> : null}

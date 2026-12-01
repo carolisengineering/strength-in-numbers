@@ -3,6 +3,7 @@ import { useState, type Ref } from "react";
 import { Button } from "../../../ui/Button";
 import { PlaceholderSheet } from "../mapping/PlaceholderSheet";
 import { CHOOSE_MARKERS, MARKERS_NEEDED, MARKERS_TITLE, SKIP } from "./messages";
+import { ImportStep } from "./ImportStep";
 import styles from "./ImportScreen.module.css";
 
 /**
@@ -13,10 +14,7 @@ import styles from "./ImportScreen.module.css";
 export function MarkersStep({ onDone, onSkip, headingRef }: { onDone: () => void; onSkip: () => void; headingRef: Ref<HTMLHeadingElement> }) {
   const [open, setOpen] = useState(false);
   return (
-    <section className={styles.step} aria-labelledby="hevy-import-step">
-      <h2 className={styles.stepTitle} id="hevy-import-step" ref={headingRef} tabIndex={-1}>
-        {MARKERS_TITLE}
-      </h2>
+    <ImportStep title={MARKERS_TITLE} headingRef={headingRef}>
       <p className={styles.text}>{MARKERS_NEEDED}</p>
       <div className={styles.actions}>
         <Button onClick={() => setOpen(true)}>{CHOOSE_MARKERS}</Button>
@@ -33,6 +31,6 @@ export function MarkersStep({ onDone, onSkip, headingRef }: { onDone: () => void
           }}
         />
       ) : null}
-    </section>
+    </ImportStep>
   );
 }

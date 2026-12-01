@@ -78,9 +78,7 @@ describe("ApiError", () => {
     expect(error.typeUrl).toBe(
       "https://strengthinnumbers.app/problems/auth-unavailable",
     );
-    expect(error.isUnavailable()).toBe(true);
     expect(error.isValidation()).toBe(false);
-    expect(error.isUnauthenticated()).toBe(false);
   });
 
   it("network() is a status-0 about:blank error flagged isNetworkError", () => {
