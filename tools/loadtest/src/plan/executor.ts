@@ -1,7 +1,7 @@
 import { SET_WORK_S } from "./constants.ts";
 import { finishBody, setBody, startBody } from "./payloads.ts";
 import { createRng } from "./rng.ts";
-import { nextActionOnStartConflict, type Action, type ReadName } from "./session.ts";
+import { OPEN_APP_READS_TABLE, nextActionOnStartConflict, type Action, type ReadName } from "./session.ts";
 import { routeName, type TagKey } from "./tags.ts";
 
 /**
@@ -41,15 +41,7 @@ export function newLifterState(opts: {
   };
 }
 
-const READ_PATHS: Record<ReadName, string> = {
-  me: "/v1/me",
-  exercises: "/v1/exercises",
-  muscle_groups: "/v1/muscle-groups",
-  equipment: "/v1/equipment",
-  routines: "/v1/routines",
-  workout_active: "/v1/workouts/active",
-  personal_records: "/v1/personal-records",
-};
+const READ_PATHS = Object.fromEntries(OPEN_APP_READS_TABLE.map((r) => [r.name, r.path])) as Record<ReadName, string>;
 
 function send(io: ExecutorIo, method: string, path: string, body?: unknown) {
   io.tag({ name: routeName(method, path) });
