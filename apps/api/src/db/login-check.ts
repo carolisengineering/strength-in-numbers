@@ -30,11 +30,13 @@ export class UnsafeDatabaseLoginError extends ConfigError {
   readonly reason: string;
 
   constructor(facts: LoginFacts, reason: string) {
-    super([reason]);
+    // The whole message is this one line (startupFailureMessage prints it alone). Never the URL, the host or a password.
+    super(
+      [reason],
+      `Refusing to start: the database login "${facts.role}" can bypass row-level security (${reason}). The API must connect as the restricted application login (see docs/runbooks/first-deploy.md, RLS rollout). Maintenance commands use OWNER_DATABASE_URL.`,
+    );
     this.facts = facts;
     this.reason = reason;
-    // The whole message is this one line (startupFailureMessage prints it alone). Never the URL, the host or a password.
-    this.message = `Refusing to start: the database login "${facts.role}" can bypass row-level security (${reason}). The API must connect as the restricted application login (see docs/runbooks/first-deploy.md, RLS rollout). Maintenance commands use OWNER_DATABASE_URL.`;
   }
 }
 
@@ -43,8 +45,7 @@ const LOGIN_REJECTED =
 
 export class DatabaseLoginRejectedError extends ConfigError {
   constructor() {
-    super([LOGIN_REJECTED]);
-    this.message = LOGIN_REJECTED;
+    super([LOGIN_REJECTED], LOGIN_REJECTED);
   }
 }
 
@@ -59,9 +60,8 @@ export class DatabaseMisconfiguredError extends ConfigError {
       kind === "missing-database"
         ? "Refusing to start: the database named in DATABASE_URL does not exist (docs/runbooks/first-deploy.md)."
         : "Refusing to start: DATABASE_URL is not a valid database URL.";
-    super([message]);
+    super([message], message);
     this.kind = kind;
-    this.message = message;
   }
 }
 
@@ -73,8 +73,7 @@ export class DatabaseMisconfiguredError extends ConfigError {
 export class DatabaseUnreachableError extends ConfigError {
   constructor(seconds: number, detail: string) {
     const message = `Refusing to start: could not reach the database within ${seconds} s (${detail}).`;
-    super([message]);
-    this.message = message;
+    super([message], message);
   }
 }
 

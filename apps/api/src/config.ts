@@ -14,8 +14,9 @@ export class ConfigError extends Error {
   override readonly name = "ConfigError";
   readonly issues: readonly string[];
 
-  constructor(issues: readonly string[]) {
-    super(`Invalid configuration:\n${issues.map((i) => `  - ${i}`).join("\n")}`);
+  /** `message`, when given, is the whole message (a startup refusal's one line); else the issues are listed. */
+  constructor(issues: readonly string[], message?: string) {
+    super(message ?? `Invalid configuration:\n${issues.map((i) => `  - ${i}`).join("\n")}`);
     this.issues = issues;
   }
 }
