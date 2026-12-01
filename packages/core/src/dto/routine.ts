@@ -5,8 +5,7 @@
  */
 import { z } from "zod";
 import { ExerciseIdSchema, RoutineIdSchema, RoutineItemIdSchema, RoutineSectionIdSchema } from "../ids.js";
-import { noControlChars } from "./exercise.js";
-import { noControlCharsExceptWhitespace } from "./workout.js";
+import { CONTROL_CHARS_MESSAGE, noControlChars, noControlCharsExceptWhitespace } from "./text.js";
 import { PLANNED_SETS_PER_ITEM_MAX, PlannedSetInputSchema, PlannedSetSchema } from "./planned-set.js";
 import { QUICK_LINE_KEYS } from "../plannedSets.js";
 import { RoutineSectionInputSchema, RoutineSectionSchema, ROUTINE_SECTIONS_MAX, SECTION_KEY_PATTERN } from "./routine-section.js";
@@ -39,7 +38,7 @@ export const RoutineItemInputSchema = z.strictObject({
     .string()
     .min(1)
     .max(ROUTINE_ITEM_NOTES_MAX)
-    .refine(noControlCharsExceptWhitespace, "control characters not allowed")
+    .refine(noControlCharsExceptWhitespace, CONTROL_CHARS_MESSAGE)
     .nullable()
     .optional(),
   /** Spec 09.1 — the row form. Send this OR the quick-line fields, never both (AC7, by key presence). */
@@ -56,12 +55,12 @@ const routineWriteBase = z.strictObject({
     .trim()
     .min(1)
     .max(ROUTINE_NAME_MAX)
-    .refine(noControlChars, "control characters not allowed"),
+    .refine(noControlChars, CONTROL_CHARS_MESSAGE),
   notes: z
     .string()
     .min(1)
     .max(ROUTINE_NOTES_MAX)
-    .refine(noControlCharsExceptWhitespace, "control characters not allowed")
+    .refine(noControlCharsExceptWhitespace, CONTROL_CHARS_MESSAGE)
     .nullable()
     .optional(),
   /** Spec 09.2 — the routine's whole section list (D6). NOT nullable; absent = none. */

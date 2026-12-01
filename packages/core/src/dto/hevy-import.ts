@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { WorkoutIdSchema } from "../ids.js";
-import { noControlChars } from "./exercise.js";
+import { CONTROL_CHARS_MESSAGE, noControlChars } from "./text.js";
 import { HEVY_ID_MAX, HEVY_TITLE_MAX } from "./hevy.js";
 import { HEVY_SET_TYPE_VALUES } from "../hevy/vocabulary.js";
 
@@ -83,9 +83,8 @@ export interface CodeCount<C extends string> {
   count: number;
 }
 
-const CONTROL_CHARS = "control characters not allowed";
 
-const hevyId = z.string().min(1).max(HEVY_ID_MAX).refine(noControlChars, CONTROL_CHARS);
+const hevyId = z.string().min(1).max(HEVY_ID_MAX).refine(noControlChars, CONTROL_CHARS_MESSAGE);
 const measure = z.number().finite().nullable();
 
 /** One Hevy set. */

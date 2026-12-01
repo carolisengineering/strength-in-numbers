@@ -6,8 +6,7 @@
  */
 import { z } from "zod";
 import { RoutineSectionIdSchema } from "../ids.js";
-import { noControlChars } from "./exercise.js";
-import { noControlCharsExceptWhitespace } from "./workout.js";
+import { CONTROL_CHARS_MESSAGE, noControlChars, noControlCharsExceptWhitespace } from "./text.js";
 import { SectionTimerInputSchema, SectionTimerSchema } from "./section-timer.js";
 
 export const ROUTINE_SECTIONS_MAX = 8;
@@ -21,14 +20,14 @@ export const SectionNameSchema = z
   .trim()
   .min(1)
   .max(SECTION_NAME_MAX)
-  .refine(noControlChars, "control characters not allowed");
+  .refine(noControlChars, CONTROL_CHARS_MESSAGE);
 
 /** A section's note: 1–2 000 characters; TAB / LF / CR allowed, no other control characters. */
 export const SectionNotesSchema = z
   .string()
   .min(1)
   .max(SECTION_NOTES_MAX)
-  .refine(noControlCharsExceptWhitespace, "control characters not allowed");
+  .refine(noControlCharsExceptWhitespace, CONTROL_CHARS_MESSAGE);
 
 /** One section in a POST/PUT body. Position is the array index; `key` is request-local and never stored. */
 export const RoutineSectionInputSchema = z.strictObject({

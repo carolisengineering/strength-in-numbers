@@ -7,7 +7,7 @@
 import { z } from "zod";
 import { MODALITY_VALUES, WORKOUT_SOURCE_VALUES } from "../enums.js";
 import { ExerciseIdSchema, RoutineIdSchema, WorkoutExerciseIdSchema, WorkoutIdSchema, WorkoutSectionIdSchema } from "../ids.js";
-import { noControlChars } from "./exercise.js";
+import { CONTROL_CHARS_MESSAGE, noControlChars, noControlCharsExceptWhitespace } from "./text.js";
 import { PersonalRecordSchema } from "./personal-record.js";
 import { PlannedSetSchema } from "./planned-set.js";
 import { SetEntrySchema } from "./set-entry.js";
@@ -34,27 +34,19 @@ export const NOT_WITH_ENDED_AT = "cannot be combined with endedAt";
 /** Spec 09.3 AC11 — `keepRoutine` only means something on a finish. */
 export const REQUIRES_FINISH = "requires endedAt";
 
-/** Like `noControlChars`, but permits TAB, LF, CR — notes are multi-line
- * prose, a title is a single line. Still rejects every other C0 char and DEL. */
-export const noControlCharsExceptWhitespace = (s: string): boolean => {
-  for (let i = 0; i < s.length; i += 1) {
-    const code = s.charCodeAt(i);
-    const isAllowedWhitespace = code === 0x09 || code === 0x0a || code === 0x0d;
-    if (!isAllowedWhitespace && (code <= 0x1f || code === 0x7f)) return false;
-  }
-  return true;
-};
+/** The text rule lives in `text.ts`; re-exported here for its existing importers and the barrel. */
+export { noControlCharsExceptWhitespace };
 
 const WorkoutTitle = z
   .string()
   .min(1)
   .max(WORKOUT_TITLE_MAX)
-  .refine(noControlChars, "control characters not allowed");
+  .refine(noControlChars, CONTROL_CHARS_MESSAGE);
 const WorkoutNotes = z
   .string()
   .min(1)
   .max(WORKOUT_NOTES_MAX)
-  .refine(noControlCharsExceptWhitespace, "control characters not allowed");
+  .refine(noControlCharsExceptWhitespace, CONTROL_CHARS_MESSAGE);
 
 // Minutes EAST of UTC (§6.3). Real-world offsets run UTC-12:00..UTC+14:00.
 const TzOffsetMinutes = z.number().int().min(-720).max(840);

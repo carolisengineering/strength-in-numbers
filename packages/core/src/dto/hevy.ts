@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { SECTION_NAME_MAX } from "./routine-section.js";
-import { noControlChars } from "./exercise.js";
+import { CONTROL_CHARS_MESSAGE, noControlChars } from "./text.js";
 import {
   HEVY_LINK_ORIGIN_VALUES,
   HEVY_PAIRS_MAX,
@@ -22,13 +22,12 @@ export const HEVY_TITLE_MAX = 200;
 export const HEVY_ID_MAX = 64;
 export const HEVY_PATCH_MAX = 200;
 
-const CONTROL_CHARS = "control characters not allowed";
 const SECTION_RULE_NAME = "must be 1 to 40 characters after trimming";
 const PATCH_EMPTY = "upsert or remove is required";
 const FINGERPRINT_FORMAT = "must be a v1 fingerprint";
 
-const hevyId = z.string().min(1).max(HEVY_ID_MAX).refine(noControlChars, CONTROL_CHARS);
-const hevyTitle = z.string().min(1).max(HEVY_TITLE_MAX).refine(noControlChars, CONTROL_CHARS);
+const hevyId = z.string().min(1).max(HEVY_ID_MAX).refine(noControlChars, CONTROL_CHARS_MESSAGE);
+const hevyTitle = z.string().min(1).max(HEVY_TITLE_MAX).refine(noControlChars, CONTROL_CHARS_MESSAGE);
 
 /** One pair as read (§5.2). */
 export const HevyPairSchema = z.object({
@@ -59,7 +58,7 @@ export const HevySectionRuleSchema = z.object({
   name: z
     .string()
     .refine((s) => s.trim().length >= 1 && s.trim().length <= SECTION_NAME_MAX, SECTION_RULE_NAME)
-    .refine(noControlChars, CONTROL_CHARS),
+    .refine(noControlChars, CONTROL_CHARS_MESSAGE),
   treatment: z.enum(SECTION_TREATMENT_VALUES),
 });
 

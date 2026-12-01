@@ -1,4 +1,5 @@
 import type { CodeCount } from "../dto/hevy-import.js";
+import { stripControls } from "../dto/text.js";
 import { WORKOUT_FUTURE_SKEW_MAX_MS, WORKOUT_START_EDIT_FLOOR } from "../dto/workout.js";
 import { localDateFor } from "../time.js";
 import { cutClusters } from "./clusterCut.js";
@@ -15,17 +16,6 @@ import { cutClusters } from "./clusterCut.js";
 export function cutCodePoints(text: string, max: number): { text: string; cut: boolean } {
   if (text.length <= max) return { text, cut: false };
   return { text: cutClusters(text, max).trimEnd(), cut: true };
-}
-
-const isControl = (code: number, keepWhitespace: boolean): boolean =>
-  (code <= 0x1f || code === 0x7f) && !(keepWhitespace && (code === 0x09 || code === 0x0a || code === 0x0d));
-
-function stripControls(raw: string, keepWhitespace: boolean): string {
-  let out = "";
-  for (let i = 0; i < raw.length; i += 1) {
-    if (!isControl(raw.charCodeAt(i), keepWhitespace)) out += raw[i];
-  }
-  return out;
 }
 
 function clean(raw: string | null, max: number, keepWhitespace: boolean): { value: string | null; cut: boolean } {

@@ -9,23 +9,12 @@
  * serializer treats each as a field allowlist (Spec 03.0 §6.5).
  */
 import { z } from "zod";
+import { CONTROL_CHARS_MESSAGE, noControlChars } from "./text.js";
 import { MODALITY_VALUES } from "../enums.js";
 import { ExerciseIdSchema, UserIdSchema } from "../ids.js";
 
-/**
- * True when `s` contains no C0 control character (code points 0x00-0x1F) and no
- * DEL (0x7F). A plain predicate — checked with char codes rather than a
- * control-character regex literal — so it can be reused outside Zod: the seed
- * input schema (Spec 03.1 §6.3) and the 03.2 custom-create endpoint both apply
- * it.
- */
-export const noControlChars = (s: string): boolean => {
-  for (let i = 0; i < s.length; i += 1) {
-    const code = s.charCodeAt(i);
-    if (code <= 0x1f || code === 0x7f) return false;
-  }
-  return true;
-};
+/** The text rule lives in `text.ts`; re-exported here for its existing importers and the barrel. */
+export { noControlChars };
 
 /** The longest catalog name, in characters: the schema's bound, the import's check and the name input's `maxLength`. */
 export const EXERCISE_NAME_MAX = 120;
@@ -40,7 +29,7 @@ export const CatalogName = z
   .string()
   .min(1)
   .max(EXERCISE_NAME_MAX)
-  .refine(noControlChars, "control characters not allowed");
+  .refine(noControlChars, CONTROL_CHARS_MESSAGE);
 
 /**
  * One catalog exercise. `isActive: false` rows are returned only in a
