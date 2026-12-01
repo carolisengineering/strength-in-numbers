@@ -288,7 +288,6 @@ export function seedDraft(args: {
 
 export type DraftAction =
   | { type: "edit"; field: keyof Omit<SetDraft, "attemptKey">; value: string }
-  | { type: "reset"; from: SetEntry | null; defaults: UnitDefaults }
   /** Spec 10.2 AC25: rebuild the draft for `sets` (an untouched draft following a count change). */
   | { type: "seed"; plannedSets: readonly PlannedSet[]; sets: readonly SetEntry[]; defaults: UnitDefaults }
   /** `plannedSets` / `sets` (the list BEFORE this set) let the next draft be the next planned row (AC24). */
@@ -304,8 +303,6 @@ export function createDraftReducer(newKey: () => string) {
     switch (action.type) {
       case "edit":
         return { ...state, [action.field]: action.value } as SetDraft;
-      case "reset":
-        return { ...draftFromSet(action.from, action.defaults, newKey()), rpe: "" }; // an entry-row draft: no hidden RPE
       case "rekey":
         return { ...state, attemptKey: newKey() };
       case "restore":

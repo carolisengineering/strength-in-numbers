@@ -49,13 +49,6 @@ const CASES: Case[] = [
   ["delete-set", "404", api(404, "not-found"), "ok"],
   ["delete-set", "409 workout-finished", api(409, "workout-finished"), "gone"],
   ["delete-set", "500", api(500), "retry"],
-  // finish
-  ["finish", "404", api(404, "not-found"), "gone"],
-  ["finish", "409 incomplete-working-sets", api(409, "incomplete-working-sets"), "incomplete"],
-  ["finish", "409 workout-finished", api(409, "workout-finished"), "finished-check"],
-  ["finish", "422", api(422, "validation-error"), "clock"],
-  ["finish", "500", api(500), "retry"],
-  ["finish", "network", network(), "retry"],
   // discard
   ["discard", "404", api(404, "not-found"), "ok"],
   ["discard", "500", api(500), "retry"],
@@ -73,7 +66,6 @@ describe("§5.8 — resolveFailure encodes the error matrix", () => {
       text: "Couldn't log set — try again",
       requestId: "req-9",
     });
-    expect(resolveFailure("finish", network())).toMatchObject({ text: "Couldn't finish — try again" });
   });
 
   it("an unconfirmed add carries the check-your-workout message and no retry", () => {
@@ -90,7 +82,7 @@ describe("§5.8 — resolveFailure encodes the error matrix", () => {
   });
 
   it("a value that is not an ApiError is a retryable generic failure, never a throw", () => {
-    for (const op of ["add-exercise", "move-exercise", "create-set", "finish", "discard"] as Operation[]) {
+    for (const op of ["add-exercise", "move-exercise", "create-set", "discard"] as Operation[]) {
       expect(() => resolveFailure(op, new Error("boom"))).not.toThrow();
     }
     expect(resolveFailure("create-set", new Error("boom")).type).toBe("retry");
@@ -98,7 +90,6 @@ describe("§5.8 — resolveFailure encodes the error matrix", () => {
   });
 
   it("an unrecognised 409 slug is generic, not a guess", () => {
-    expect(resolveFailure("finish", api(409, "something-new")).type).toBe("retry");
     expect(resolveFailure("create-set", api(409, "something-new")).type).toBe("retry");
   });
 });

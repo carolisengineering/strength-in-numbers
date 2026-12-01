@@ -9,7 +9,7 @@ import { decideTimerSave } from "./timerSave";
 import type { GroupCause } from "./useTimedGrouping";
 import type { SectionMutations } from "./sectionMutations";
 import type { SectionSheetErrors } from "./SectionSheet";
-import { resolveSectionFailure, type SectionOp } from "./resolveSectionFailure";
+import { resolveSectionFailure, type SectionFailureOp } from "./resolveSectionFailure";
 import { sheetError } from "../../../ui/SheetActions";
 
 export interface SectionBanner {
@@ -214,7 +214,7 @@ export function useSectionActions(deps: SectionActionDeps): SectionActions {
 
   /** The AC13 table. `inSheet`: the failure can show in the open sheet; `retry` re-runs the write. */
   async function fail(
-    op: SectionOp,
+    op: SectionFailureOp,
     error: unknown,
     ui: { inSheet: boolean; focus: FocusTarget; retry?: () => void; exerciseId?: string },
   ) {

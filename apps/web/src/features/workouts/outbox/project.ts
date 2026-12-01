@@ -1,13 +1,13 @@
 import {
+  LB_TO_KG,
   parseSetEntryId,
   toCanonicalMeters,
-  type SectionResult,
   type SetEntry,
-  type SetSectionResult,
   type WorkoutDetail,
   type WorkoutSection,
 } from "@sin/core";
 import { isFinishOp, isSectionOp, type CreateOp, type IdMap, type OpTarget, type OutboxOp, type SectionOp } from "./ops";
+import { asResult, sameResult } from "../result/resultDraft";
 
 export type RowSync = { state: "pending" } | { state: "failed"; opId: string; status: number };
 
@@ -18,8 +18,6 @@ export interface Projection {
 }
 
 type WorkoutExerciseDetail = WorkoutDetail["exercises"][number];
-
-const LB_TO_KG = 0.45359237;
 
 /** Does `row` hold the set `target` names? A row still shown under its client key matches its server id too. */
 export function matches(row: SetEntry, target: OpTarget, idMap: IdMap): boolean {
@@ -82,13 +80,8 @@ function newRow(op: CreateOp, exercise: WorkoutExerciseDetail, setNumber: number
   return withFields(blank, op.body, op.enqueuedAt);
 }
 
-/** Spec 10.7 AC38: a result body as the server stores it — every key present, `capped` false by default. */
-export function resultFromBody(body: SetSectionResult): SectionResult {
-  return { rounds: body.rounds ?? null, reps: body.reps ?? null, finishSeconds: body.finishSeconds ?? null, capped: body.capped ?? false };
-}
-
-const sameResult = (a: SectionResult | null, b: SectionResult | null): boolean =>
-  a === null || b === null ? a === b : a.rounds === b.rounds && a.reps === b.reps && a.finishSeconds === b.finishSeconds && a.capped === b.capped;
+/** Spec 10.7 AC38: a result body as the server stores it (`result/resultDraft.ts`'s `asResult`, under the name its tests import). */
+export const resultFromBody = asResult;
 
 /** One timer entry applied to its section; the same object back when nothing changes (so projection is reference-stable). */
 function withSectionOp(section: WorkoutSection, op: SectionOp): WorkoutSection {

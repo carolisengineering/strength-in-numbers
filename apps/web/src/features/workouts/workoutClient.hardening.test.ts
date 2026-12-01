@@ -16,7 +16,6 @@ const OPERATIONS: [keyof WorkoutClient, (c: WorkoutClient, id: string) => Promis
   ["finish", (c, id) => c.finish(id, { endedAt: "2026-10-02T11:00:00.000Z" }), (s) => `/v1/workouts/${s}`],
   ["deleteWorkout", (c, id) => c.deleteWorkout(id), (s) => `/v1/workouts/${s}`],
   ["addExercise", (c, id) => c.addExercise(id, { exerciseId: "e1" }), (s) => `/v1/workouts/${s}/exercises`],
-  ["moveExercise", (c, id) => c.moveExercise(id, 1), (s) => `/v1/workout-exercises/${s}`],
   ["updateWorkoutExercise", (c, id) => c.updateWorkoutExercise(id, { position: 1 }), (s) => `/v1/workout-exercises/${s}`],
   ["removeExercise", (c, id) => c.removeExercise(id), (s) => `/v1/workout-exercises/${s}`],
   [

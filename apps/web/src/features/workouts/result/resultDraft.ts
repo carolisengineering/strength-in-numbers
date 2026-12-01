@@ -166,13 +166,15 @@ export function validateDraft(timer: SectionTimer, draft: ResultDraft): DraftErr
   return errors;
 }
 
-const asResult = (body: SetSectionResult): SectionResult => ({
+/** A result body as the server stores it — every key present, `capped` false by default (Spec 10.7 AC38). */
+export const asResult = (body: SetSectionResult): SectionResult => ({
   rounds: body.rounds ?? null,
   reps: body.reps ?? null,
   finishSeconds: body.finishSeconds ?? null,
   capped: body.capped ?? false,
 });
-const sameResult = (a: SectionResult | null, b: SectionResult | null) =>
+/** Two results equal by value; `null` equals only `null`. */
+export const sameResult = (a: SectionResult | null, b: SectionResult | null) =>
   a === null || b === null ? a === b : a.rounds === b.rounds && a.reps === b.reps && a.finishSeconds === b.finishSeconds && a.capped === b.capped;
 
 /**

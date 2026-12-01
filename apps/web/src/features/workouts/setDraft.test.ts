@@ -243,12 +243,6 @@ describe("AC10 — attempt key lifecycle", () => {
     expect(next.rpe).toBe("");
     expect(next.weightUnit).toBe("lb");
   });
-
-  it("reset re-initialises from a set (or empty) with a fresh key", () => {
-    const reduce = createDraftReducer(() => "fresh");
-    const next = reduce(base({ weight: "99" }), { type: "reset", from: null, defaults: unitDefaultsFor("lb") });
-    expect(next).toMatchObject({ weight: "", weightUnit: "lb", distanceUnit: "mi", attemptKey: "fresh" });
-  });
 });
 
 describe("draftFieldForPath — a server field path names an input", () => {

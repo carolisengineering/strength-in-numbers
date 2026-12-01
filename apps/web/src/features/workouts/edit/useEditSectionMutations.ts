@@ -11,7 +11,7 @@ import {
 } from "./useEditMutations";
 
 /** A section response is the whole truth for its row (Spec 10.6 D11): replace or append it, then keep position order. */
-function withSection(detail: WorkoutDetail, section: WorkoutSection): WorkoutDetail {
+function upsertSection(detail: WorkoutDetail, section: WorkoutSection): WorkoutDetail {
   const others = detail.sections.filter((s) => s.id !== section.id);
   return { ...detail, sections: [...others, section].sort((a, b) => a.position - b.position) };
 }
@@ -41,7 +41,7 @@ export function useEditSectionMutations(workoutId: string): SectionMutations {
     ...guarded,
     mutationFn: (body: CreateWorkoutSection) => client.addSection(workoutId, body),
     onSuccess: (section: WorkoutSection) => {
-      writeDetail(queryClient, workoutId, (d) => withSection(d, section));
+      writeDetail(queryClient, workoutId, (d) => upsertSection(d, section));
       editSucceeded(queryClient, "section_added");
     },
   });
@@ -50,7 +50,7 @@ export function useEditSectionMutations(workoutId: string): SectionMutations {
     ...guarded,
     mutationFn: ({ id, body }: { id: string; body: UpdateWorkoutSection }) => client.updateSection(id, body),
     onSuccess: (section: WorkoutSection, { body }) => {
-      writeDetail(queryClient, workoutId, (d) => withSection(d, section));
+      writeDetail(queryClient, workoutId, (d) => upsertSection(d, section));
       // Spec 10.7 AC26: the server's enum (09.5 D21) — a body that changes the timer is a timer change.
       editSucceeded(queryClient, body.timer !== undefined ? "section_timer_changed" : "section_changed");
     },

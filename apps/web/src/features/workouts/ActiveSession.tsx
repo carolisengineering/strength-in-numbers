@@ -85,6 +85,7 @@ import {
 import styles from "./ActiveSession.module.css";
 import { useRevealMoved } from "./useRevealMoved";
 import { plural } from "../../ui/text";
+import type { Banner } from "./messages";
 
 export interface ActiveSessionProps {
   workout: WorkoutDetail;
@@ -100,15 +101,8 @@ export interface ActiveSessionProps {
   onGone: (options?: { refetched?: boolean; unconfirmed?: boolean }) => void;
 }
 
-interface Banner {
-  tone: "info" | "warning" | "error";
-  text: string;
-  requestId?: string | null;
-  retry?: () => void;
-}
-
 /** A structure write, finish or discard that failed at the network (Spec 06.2 AC15). */
-const OFFLINE_MESSAGE = "You're offline — try again when you have signal";
+const OFFLINE_MESSAGE = EDIT_COPY.offline;
 const SECTION_LIMIT_ID = "session-section-limit";
 const EMPTY_IDS: ReadonlySet<string> = new Set();
 /** Spec 10.7 AC39: a timed section's heading tag. */

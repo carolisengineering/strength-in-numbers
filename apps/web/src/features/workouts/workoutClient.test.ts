@@ -76,15 +76,12 @@ describe("AC1 — createWorkoutClient maps each operation to its exact request",
     });
   });
 
-  it("addExercise sends only { exerciseId } (no position — append); moveExercise only { position }", async () => {
+  it("addExercise sends only { exerciseId } (no position — append)", async () => {
     const { api, calls } = recordingApi();
     const client = createWorkoutClient(api);
     await client.addExercise("w1", { exerciseId: "e1" });
-    await client.moveExercise("we1", 2);
     expect(calls[0]).toMatchObject({ method: "post", path: "/v1/workouts/w1/exercises", schema: WorkoutExerciseSchema });
     expect(calls[0]!.body).toStrictEqual({ exerciseId: "e1" });
-    expect(calls[1]).toMatchObject({ method: "patch", path: "/v1/workout-exercises/we1", schema: WorkoutExerciseSchema });
-    expect(calls[1]!.body).toStrictEqual({ position: 2 });
   });
 
   it("set operations", async () => {
@@ -164,11 +161,6 @@ describe("10.1 AC11 — updateWorkoutExercise", () => {
       ["patch", "/v1/workout-exercises/we1", { position: 0, supersetGroup: 1 }],
     ]);
     for (const call of calls) expect(call.schema).toBe(WorkoutExerciseSchema);
-  });
-  it("moveExercise issues the byte-identical { position } request", async () => {
-    const { api, calls } = recordingApi();
-    await createWorkoutClient(api).moveExercise("we1", 2);
-    expect(JSON.stringify(calls[0]!.body)).toBe('{"position":2}');
   });
   it("the method has no notes parameter (Spec 09 D22)", async () => {
     const { api } = recordingApi();

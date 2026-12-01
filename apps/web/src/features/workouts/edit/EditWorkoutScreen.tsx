@@ -60,19 +60,13 @@ import { useResultActions } from "../result/useResultActions";
 import { resolveSectionFailure } from "../sections/resolveSectionFailure";
 import { useRevealMoved } from "../useRevealMoved";
 import { plural } from "../../../ui/text";
+import type { Banner } from "../messages";
 
 type StructureOp = Extract<EditOperation, "add-exercise" | "move-exercise" | "regroup" | "remove-exercise">;
 
 const NO_FLAGS: ReadonlySet<string> = new Set();
 const SECTION_LIMIT_ID = "edit-section-limit";
 
-/** The screen's one banner: a warning (a missing set or exercise) or a failure with an optional Try again. */
-interface Banner {
-  readonly text: string;
-  readonly tone: "warning" | "error";
-  readonly requestId?: string | null;
-  readonly retry?: () => void;
-}
 const noop = () => {};
 
 /** `lowerId`: the exercise the tapped toggle names below `upperId`; a tap is dropped if the cache no longer has it there. */

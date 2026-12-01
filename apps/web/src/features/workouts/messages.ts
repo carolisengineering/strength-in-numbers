@@ -40,3 +40,11 @@ export function unsavedMessage({ sets, notes, timerEntries = 0, workouts = 0 }: 
 /** Spec 10.5 AC11 / AC20: the one-off line and checkbox in both Finish dialogs (straight single quotes). */
 export const KEEP_IN_ROUTINES = "Keep it in my routines";
 export const oneOffFinishLine = (name: string): string => `'${name}' is a one-off: it leaves your routines when you finish.`;
+
+/** A screen's one banner: a notice, a warning or a failure, with an optional request id and Try again (live and edit screens). */
+export interface Banner {
+  readonly tone: "info" | "warning" | "error";
+  readonly text: string;
+  readonly requestId?: string | null;
+  readonly retry?: () => void;
+}
