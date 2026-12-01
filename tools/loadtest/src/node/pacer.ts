@@ -8,6 +8,9 @@ export interface Clock {
  * Spaces requests at least `gapMs` apart by start time: the CLI's API calls (`polite.ts`), Auth0 tokens
  * (`tokens-auth0.ts`) and Auth0 management calls (`setup-accounts.ts`). The first turn never waits. Each caller keeps
  * its own retry loop, cap and backoff.
+ *
+ * Turns must not overlap: two `turn()` calls in flight at once both read the same next time and go together. All
+ * three callers await each request before the next, as the code before the Pacer did.
  */
 export class Pacer {
   #nextAt = -Infinity;
