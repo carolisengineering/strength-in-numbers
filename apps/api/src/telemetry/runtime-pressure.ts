@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { Meter } from "@opentelemetry/api";
 import { exportErrorText } from "./diag.js";
+import { INSTRUMENTS } from "./metrics.js";
 
 /**
  * Spec 13.3 §6.2 — the API process's CPU use, and (where the platform reports it) the time the container was
@@ -35,7 +36,7 @@ export function registerRuntimePressureMetrics(meter: Meter, deps: RuntimePressu
   const readCpuStat = deps.readCpuStat ?? (() => readFileSync(CGROUP_CPU_STAT, "utf8"));
 
   meter
-    .createObservableCounter("sin.process.cpu.time", { unit: "s", description: "API process CPU time, by mode" })
+    .createObservableCounter(INSTRUMENTS.processCpu, { unit: "s", description: "API process CPU time, by mode" })
     .addCallback((result) => {
       try {
         const { user, system } = cpuUsage();
@@ -55,7 +56,7 @@ export function registerRuntimePressureMetrics(meter: Meter, deps: RuntimePressu
   if (!available) return { throttling: false };
 
   meter
-    .createObservableCounter("sin.container.cpu.throttled", {
+    .createObservableCounter(INSTRUMENTS.cpuThrottled, {
       unit: "s",
       description: "Time the container was throttled by its CPU quota (cgroup v2)",
     })

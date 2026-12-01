@@ -18,6 +18,7 @@ import { assertMeasuringAsApp, benchLoginLine } from "./lib/bench-login.js";
 import { rebuildRecords } from "../src/records/rebuild.js";
 import { startIntegrationDb } from "../test/integration/helpers.js";
 import { insertExercise, insertUser, logWorkout } from "../test/integration/records-helpers.js";
+import { percentile, timeRuns } from "./lib/bench.js";
 
 const HISTORY_SESSIONS = 100; // ~2 years at one session a week
 const EXERCISES = 6;
@@ -63,12 +64,11 @@ try {
     await repo.updateWorkout(user, workoutId, { endedAt: new Date(sessionAt(n).getTime() + 3_600_000).toISOString() });
     timings.push(performance.now() - t0);
   }
-  const report = (label: string, samples: number[]) => {
-    samples.sort((a, b) => a - b);
-    const pct = (p: number) => samples[Math.min(samples.length - 1, Math.ceil((p / 100) * samples.length) - 1)]!;
+  const report = (label: string, samples: readonly number[]) => {
+    const pct = (p: number) => percentile(samples, p);
     process.stdout.write(
       `${label} latency over ${RUNS} runs, ${HISTORY_SESSIONS}+ sessions × ${EXERCISES} exercises × ${SETS} sets: ` +
-        `p50 ${pct(50).toFixed(1)} ms, p99 ${pct(99).toFixed(1)} ms, max ${samples.at(-1)!.toFixed(1)} ms\n`,
+        `p50 ${pct(50).toFixed(1)} ms, p99 ${pct(99).toFixed(1)} ms, max ${Math.max(...samples).toFixed(1)} ms\n`,
     );
   };
   report("finish", timings);
@@ -96,16 +96,13 @@ try {
     }
     await rebuildRecords(db.prisma, pino({ level: "silent" }), { userId: lister });
     const records = createPersonalRecordRepository(scoped);
-    const reads: number[] = [];
     let bytes = 0;
     let rows = 0;
-    for (let r = 0; r < RUNS; r++) {
-      const t0 = performance.now();
+    const reads = await timeRuns(RUNS, async () => {
       const listed = await records.list(lister, {});
       bytes = Buffer.byteLength(JSON.stringify({ records: listed.map(toPersonalRecordDto) }));
-      reads.push(performance.now() - t0);
       rows = listed.length;
-    }
+    });
     report(`GET /v1/personal-records unfiltered (${rows} rows, ${(bytes / 1024).toFixed(0)} KiB)`, reads);
   }
 } finally {

@@ -8,12 +8,11 @@
  * missing or unclean (the output names each problem), or anything fails. The password is never printed, logged or put
  * in an error message.
  */
-import { realpathSync } from "node:fs";
 import { createInterface } from "node:readline";
-import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
 import { APP_ROLE, appRoleProblems, setAppRoleLogin, type AppRoleReport } from "./app-role.js";
 import { isLocalHost, redacted, resolveOwnerUrl } from "./owner-url.js";
+import { isRunDirectly, ownerRefusalLine, withOwnedClient } from "../cli-support.js";
 
 export const MIN_PASSWORD_LENGTH = 12;
 
@@ -79,7 +78,7 @@ export async function main(
   }
   const owner = resolveOwnerUrl(env);
   if (!owner.ok) {
-    io.err(owner.detail === undefined ? `${owner.error}\n` : `${owner.error}: ${owner.detail}\n`);
+    io.err(`${ownerRefusalLine(owner)}\n`);
     return 1;
   }
 
@@ -107,27 +106,25 @@ export async function main(
   const secrets = [password, ...owner.secrets];
   const url = owner.url;
 
-  const owned = deps.makePrisma === undefined;
-  let prisma: PrismaClient | undefined;
   try {
-    prisma = deps.makePrisma ? deps.makePrisma(url) : new PrismaClient({ datasourceUrl: url });
-    const report = await setAppRoleLogin(prisma, password);
-    io.out(describeReport(report));
-    const problems = appRoleProblems(report);
-    if (problems.length > 0) {
-      io.err(`${APP_ROLE} is not clean: ${problems.join("; ")}\n`);
-      return 1;
-    }
-    return 0;
+    // A client that fails to build is still reported by the catch below, redacted.
+    return await withOwnedClient((u) => new PrismaClient({ datasourceUrl: u }), url, deps, async (prisma) => {
+      const report = await setAppRoleLogin(prisma, password);
+      io.out(describeReport(report));
+      const problems = appRoleProblems(report);
+      if (problems.length > 0) {
+        io.err(`${APP_ROLE} is not clean: ${problems.join("; ")}\n`);
+        return 1;
+      }
+      return 0;
+    });
   } catch (err) {
     io.err(`db:app-role failed: ${redacted(err, secrets)}\n`);
     return 1;
-  } finally {
-    if (owned) await prisma?.$disconnect();
   }
 }
 
 // Run when invoked directly (`node dist/db/app-role-cli.js`, or via scripts/db-app-role.ts).
-if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
+if (isRunDirectly(import.meta.url)) {
   process.exitCode = await main(process.argv.slice(2), process.env);
 }

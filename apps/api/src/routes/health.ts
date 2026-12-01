@@ -14,9 +14,7 @@ import { problemResponse } from "../errors/problem.js";
  */
 
 class NotReadyError extends AppError {
-  readonly status = 503;
-  readonly slug = "not-ready";
-  readonly title = "Not ready";
+  static override readonly problem = { status: 503, slug: "not-ready", title: "Not ready" } as const;
   readonly publicDetail = "The service is not ready to accept requests.";
 }
 

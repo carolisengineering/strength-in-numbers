@@ -18,10 +18,23 @@ interface AppErrorOptions {
   readonly cause?: unknown;
 }
 
+/** What a problem response says about an error class: fixed per class, so the OpenAPI document reads it without an instance. */
+export interface ProblemStatic {
+  readonly status: number;
+  readonly slug: string;
+  readonly title: string;
+}
+
 export abstract class AppError extends Error {
-  abstract readonly status: number;
-  abstract readonly slug: string;
-  abstract readonly title: string;
+  /** Each subclass states its problem once, statically; the constructor copies it onto the instance. */
+  declare static readonly problem: ProblemStatic;
+
+  // Own fields of every instance (the serializer and tests read them off instances; a prototype getter would vanish from
+  // a spread or `JSON.stringify`). `declare`d, so they are assigned in the constructor, after `name` and `fieldErrors`,
+  // keeping the own-key order a logged error has always had.
+  declare readonly status: number;
+  declare readonly slug: string;
+  declare readonly title: string;
   /** Generic, client-facing detail. Never derived from internal state. */
   abstract readonly publicDetail: string;
 
@@ -31,13 +44,18 @@ export abstract class AppError extends Error {
     super(internalMessage, options?.cause !== undefined ? { cause: options.cause } : undefined);
     this.name = new.target.name;
     this.fieldErrors = options?.fieldErrors;
+    // A class that forgot its own `problem` would otherwise inherit the base's empty declaration and fail obscurely on
+    // its first throw (the compiler can't require a static): say which class, at once.
+    if (!Object.hasOwn(new.target, "problem")) throw new TypeError(`${new.target.name} has no static \`problem\` of its own`);
+    const { status, slug, title } = (new.target as unknown as { problem: ProblemStatic }).problem;
+    this.status = status;
+    this.slug = slug;
+    this.title = title;
   }
 }
 
 export class UnauthenticatedError extends AppError {
-  readonly status = 401;
-  readonly slug = "unauthenticated";
-  readonly title = "Unauthenticated";
+  static override readonly problem = { status: 401, slug: "unauthenticated", title: "Unauthenticated" } as const;
   readonly publicDetail = "Authentication is required to access this resource.";
 
   constructor(internal = "missing or malformed Authorization header") {
@@ -46,9 +64,7 @@ export class UnauthenticatedError extends AppError {
 }
 
 export class InvalidTokenError extends AppError {
-  readonly status = 401;
-  readonly slug = "invalid-token";
-  readonly title = "Invalid token";
+  static override readonly problem = { status: 401, slug: "invalid-token", title: "Invalid token" } as const;
   readonly publicDetail =
     "The access token failed validation or is missing required claims.";
 
@@ -58,9 +74,7 @@ export class InvalidTokenError extends AppError {
 }
 
 export class AuthUnavailableError extends AppError {
-  readonly status = 503;
-  readonly slug = "auth-unavailable";
-  readonly title = "Authentication temporarily unavailable";
+  static override readonly problem = { status: 503, slug: "auth-unavailable", title: "Authentication temporarily unavailable" } as const;
   readonly publicDetail =
     "Unable to validate credentials right now. Please retry shortly.";
 
@@ -70,9 +84,7 @@ export class AuthUnavailableError extends AppError {
 }
 
 export class AccountDeletedError extends AppError {
-  readonly status = 403;
-  readonly slug = "account-deleted";
-  readonly title = "Account deleted";
+  static override readonly problem = { status: 403, slug: "account-deleted", title: "Account deleted" } as const;
   readonly publicDetail = "This account has been deleted.";
 
   constructor(internal = "user row has deleted_at set") {
@@ -81,9 +93,7 @@ export class AccountDeletedError extends AppError {
 }
 
 export class ValidationError extends AppError {
-  readonly status = 422;
-  readonly slug = "validation-error";
-  readonly title = "Validation error";
+  static override readonly problem = { status: 422, slug: "validation-error", title: "Validation error" } as const;
   readonly publicDetail = "The request body failed validation.";
 
   constructor(
@@ -95,9 +105,7 @@ export class ValidationError extends AppError {
 }
 
 export class PayloadTooLargeError extends AppError {
-  readonly status = 413;
-  readonly slug = "payload-too-large";
-  readonly title = "Payload too large";
+  static override readonly problem = { status: 413, slug: "payload-too-large", title: "Payload too large" } as const;
   readonly publicDetail = "The request body exceeds the maximum allowed size.";
 
   constructor(internal = "request body over the configured byte limit") {
@@ -106,9 +114,7 @@ export class PayloadTooLargeError extends AppError {
 }
 
 export class UnsupportedMediaTypeError extends AppError {
-  readonly status = 415;
-  readonly slug = "unsupported-media-type";
-  readonly title = "Unsupported media type";
+  static override readonly problem = { status: 415, slug: "unsupported-media-type", title: "Unsupported media type" } as const;
   readonly publicDetail = "The request's Content-Type is not supported.";
 
   constructor(internal = "unsupported or missing Content-Type") {
@@ -117,9 +123,7 @@ export class UnsupportedMediaTypeError extends AppError {
 }
 
 export class BadRequestError extends AppError {
-  readonly status = 400;
-  readonly slug = "bad-request";
-  readonly title = "Bad request";
+  static override readonly problem = { status: 400, slug: "bad-request", title: "Bad request" } as const;
   readonly publicDetail = "The request could not be understood.";
 
   constructor(internal = "malformed request") {
@@ -128,9 +132,7 @@ export class BadRequestError extends AppError {
 }
 
 export class NotFoundError extends AppError {
-  readonly status = 404;
-  readonly slug = "not-found";
-  readonly title = "Not found";
+  static override readonly problem = { status: 404, slug: "not-found", title: "Not found" } as const;
   readonly publicDetail = "The requested resource was not found.";
 
   constructor(internal = "resource not found") {
@@ -139,9 +141,7 @@ export class NotFoundError extends AppError {
 }
 
 export class InternalError extends AppError {
-  readonly status = 500;
-  readonly slug = "internal";
-  readonly title = "Internal server error";
+  static override readonly problem = { status: 500, slug: "internal", title: "Internal server error" } as const;
   readonly publicDetail = "An unexpected error occurred.";
 
   constructor(internal = "unhandled error", options?: { cause?: unknown }) {
@@ -150,9 +150,7 @@ export class InternalError extends AppError {
 }
 
 export class CustomExerciseLimitError extends AppError {
-  readonly status = 409;
-  readonly slug = "exercise-limit-reached";
-  readonly title = "Custom exercise limit reached";
+  static override readonly problem = { status: 409, slug: "exercise-limit-reached", title: "Custom exercise limit reached" } as const;
   readonly publicDetail =
     "You have reached the maximum number of custom exercises.";
 
@@ -166,27 +164,22 @@ export class CustomExerciseLimitError extends AppError {
  * measures. The two modalities ride along for the route's log line only — never in the detail or the message (#57).
  */
 export class ExerciseTypeLockedError extends AppError {
-  readonly status = 409;
-  readonly slug = "exercise-type-locked";
-  readonly title = "Exercise type locked";
+  static override readonly problem = { status: 409, slug: "exercise-type-locked", title: "Exercise type locked" } as const;
   readonly publicDetail =
     "This exercise already has logged sets, so its type can only change to one that logs the same measures. Create a new exercise instead.";
 
   readonly fromModality: Modality | null;
   readonly toModality: Modality | null;
 
-  /** Optional only so the OpenAPI problem list can instantiate it (`ProblemClass` is `new () => AppError`). */
-  constructor(fromModality?: Modality, toModality?: Modality) {
+  constructor(fromModality: Modality, toModality: Modality) {
     super("type change refused: the exercise lineage has logged sets and the types log different measures");
-    this.fromModality = fromModality ?? null;
-    this.toModality = toModality ?? null;
+    this.fromModality = fromModality;
+    this.toModality = toModality;
   }
 }
 
 export class ExerciseRetiredError extends AppError {
-  readonly status = 409;
-  readonly slug = "exercise-retired";
-  readonly title = "Exercise retired";
+  static override readonly problem = { status: 409, slug: "exercise-retired", title: "Exercise retired" } as const;
   readonly publicDetail =
     "This exercise has been retired and can no longer be modified.";
 
@@ -200,9 +193,7 @@ export class ExerciseRetiredError extends AppError {
 }
 
 export class ExerciseImmutableError extends AppError {
-  readonly status = 403;
-  readonly slug = "exercise-immutable";
-  readonly title = "Exercise immutable";
+  static override readonly problem = { status: 403, slug: "exercise-immutable", title: "Exercise immutable" } as const;
   readonly publicDetail = "This is a global exercise and cannot be deleted.";
 
   constructor(internal = "target exercise is a global row") {
@@ -211,9 +202,7 @@ export class ExerciseImmutableError extends AppError {
 }
 
 export class ExerciseImmutableUseForkError extends AppError {
-  readonly status = 409;
-  readonly slug = "exercise-immutable-use-fork";
-  readonly title = "Exercise immutable — use fork";
+  static override readonly problem = { status: 409, slug: "exercise-immutable-use-fork", title: "Exercise immutable — use fork" } as const;
   readonly publicDetail =
     "This is a global exercise and cannot be edited directly. Fork it first.";
 
@@ -223,9 +212,7 @@ export class ExerciseImmutableUseForkError extends AppError {
 }
 
 export class ExerciseAlreadyOwnedError extends AppError {
-  readonly status = 409;
-  readonly slug = "exercise-already-owned";
-  readonly title = "Exercise already owned";
+  static override readonly problem = { status: 409, slug: "exercise-already-owned", title: "Exercise already owned" } as const;
   readonly publicDetail =
     "You already own this exercise. Edit it directly instead of forking.";
 
@@ -241,9 +228,7 @@ export class ExerciseAlreadyOwnedError extends AppError {
  * clamping would silently skip every write made after a restore.
  */
 export class SyncTokenExpiredError extends AppError {
-  readonly status = 410;
-  readonly slug = "sync-token-expired";
-  readonly title = "Sync token expired";
+  static override readonly problem = { status: 410, slug: "sync-token-expired", title: "Sync token expired" } as const;
   readonly publicDetail =
     "This sync token is no longer valid. Discard your cached catalog and pull it fresh.";
 
@@ -256,9 +241,7 @@ export class SyncTokenExpiredError extends AppError {
  * non-null `endedAt`) against a workout that is already finished. The client's Finish recovery
  * path reads it as "my first finish landed"; child writes no longer raise it. */
 export class WorkoutFinishedError extends AppError {
-  readonly status = 409;
-  readonly slug = "workout-finished";
-  readonly title = "Workout finished";
+  static override readonly problem = { status: 409, slug: "workout-finished", title: "Workout finished" } as const;
   readonly publicDetail = "This workout has already been finished.";
 
   constructor(internal = "target workout has ended_at set") {
@@ -269,13 +252,10 @@ export class WorkoutFinishedError extends AppError {
 /** Spec 07.4 §5.2 / AC10 — a finished-workout delete would leave the workout with no sets. No
  * extension member; `workoutId` is internal (for the `workout_edit_refused` log line only). */
 export class WorkoutWouldBeEmptyError extends AppError {
-  readonly status = 409;
-  readonly slug = "workout-would-be-empty";
-  readonly title = "Workout would have no sets";
+  static override readonly problem = { status: 409, slug: "workout-would-be-empty", title: "Workout would have no sets" } as const;
   readonly publicDetail = "This would leave the workout with no sets. Delete the whole workout instead.";
 
-  // Defaulted: the OpenAPI problem lists construct every error class with no arguments.
-  constructor(readonly workoutId: string = "") {
+  constructor(readonly workoutId: string) {
     super("finished workout would have no sets");
   }
 }
@@ -284,9 +264,7 @@ export class WorkoutWouldBeEmptyError extends AppError {
  * The body carries no workout id (no problem+json extension member); the
  * client recovers via GET /v1/workouts/active. */
 export class WorkoutInProgressExistsError extends AppError {
-  readonly status = 409;
-  readonly slug = "workout-in-progress-exists";
-  readonly title = "Workout already in progress";
+  static override readonly problem = { status: 409, slug: "workout-in-progress-exists", title: "Workout already in progress" } as const;
   readonly publicDetail =
     "You already have a workout in progress. Resume or discard it first.";
 
@@ -300,9 +278,7 @@ export class WorkoutInProgressExistsError extends AppError {
  * the body carries no set or exercise id (the same no-id-leak convention as
  * WorkoutInProgressExistsError). */
 export class IncompleteWorkingSetsError extends AppError {
-  readonly status = 409;
-  readonly slug = "incomplete-working-sets";
-  readonly title = "Working sets incomplete";
+  static override readonly problem = { status: 409, slug: "incomplete-working-sets", title: "Working sets incomplete" } as const;
   readonly publicDetail =
     "One or more working sets are missing required data and must be completed or removed before finishing this workout.";
 
@@ -314,9 +290,7 @@ export class IncompleteWorkingSetsError extends AppError {
 /** Spec 09 §5 — the caller already has a routine with this name (case-insensitive,
  * `routine_user_name_key`). Decided by the unique index, never a read-then-write. */
 export class RoutineNameTakenError extends AppError {
-  readonly status = 409;
-  readonly slug = "routine-name-taken";
-  readonly title = "Routine name taken";
+  static override readonly problem = { status: 409, slug: "routine-name-taken", title: "Routine name taken" } as const;
   readonly publicDetail = "A routine with this name already exists.";
 
   constructor(internal = "routine_user_name_key: caller already has a routine with this name") {
@@ -326,9 +300,7 @@ export class RoutineNameTakenError extends AppError {
 
 /** Spec 09 §5 / D6 — the caller has ROUTINES_PER_USER_MAX routines. */
 export class RoutineLimitError extends AppError {
-  readonly status = 409;
-  readonly slug = "routine-limit";
-  readonly title = "Routine limit reached";
+  static override readonly problem = { status: 409, slug: "routine-limit", title: "Routine limit reached" } as const;
   readonly publicDetail = "You have reached the maximum number of routines.";
 
   constructor(internal = "per-user routine cap exceeded") {
@@ -338,9 +310,7 @@ export class RoutineLimitError extends AppError {
 
 /** Spec 09.4 AC5 — the workout already has ROUTINE_SECTIONS_MAX sections. */
 export class WorkoutSectionLimitError extends AppError {
-  readonly status = 409;
-  readonly slug = "workout-section-limit";
-  readonly title = "Workout section limit reached";
+  static override readonly problem = { status: 409, slug: "workout-section-limit", title: "Workout section limit reached" } as const;
   readonly publicDetail = "A workout can have at most 8 sections.";
 
   constructor(internal = "per-workout section cap exceeded") {
@@ -350,9 +320,7 @@ export class WorkoutSectionLimitError extends AppError {
 
 /** Spec 09.5 AC14 / AC16 — the section has no timer that takes this write (untimed, or a Set Timer's result). */
 export class SectionTimerMismatchError extends AppError {
-  readonly status = 409;
-  readonly slug = "section-timer-mismatch";
-  readonly title = "Section timer mismatch";
+  static override readonly problem = { status: 409, slug: "section-timer-mismatch", title: "Section timer mismatch" } as const;
   readonly publicDetail = "This section's timer doesn't take that.";
 
   constructor(internal = "section timer does not take this write") {
@@ -362,9 +330,7 @@ export class SectionTimerMismatchError extends AppError {
 
 /** Spec 09.5 AC13 — a timer change would clear recorded round times or a result, and `discardResult` was not sent. */
 export class SectionResultExistsError extends AppError {
-  readonly status = 409;
-  readonly slug = "section-result-exists";
-  readonly title = "Section result exists";
+  static override readonly problem = { status: 409, slug: "section-result-exists", title: "Section result exists" } as const;
   readonly publicDetail = "Changing the timer would clear the recorded times and result. Send discardResult to confirm.";
 
   constructor(internal = "timer change over recorded data without discardResult") {
@@ -383,9 +349,7 @@ export interface RateLimitSource {
 /** Spec 05.2 §5 — one of the three limit layers rejected the request. The
  * error contract sets `Retry-After` from `retryAfterSeconds`. */
 export class RateLimitedError extends AppError {
-  readonly status = 429;
-  readonly slug = "rate-limited";
-  readonly title = "Too many requests";
+  static override readonly problem = { status: 429, slug: "rate-limited", title: "Too many requests" } as const;
   readonly publicDetail: string;
   readonly retryAfterSeconds: number;
   readonly source: RateLimitSource;
@@ -403,9 +367,7 @@ export class RateLimitedError extends AppError {
 // Spec 19.0 §5.5: the Hevy link problems (owner-only, unpublished routes).
 
 export class HevySendInProgressError extends AppError {
-  readonly status = 409;
-  readonly slug = "hevy-send-in-progress";
-  readonly title = "Send in progress";
+  static override readonly problem = { status: 409, slug: "hevy-send-in-progress", title: "Send in progress" } as const;
   readonly publicDetail = "This workout is already being sent to Hevy. Try again in a moment.";
 
   constructor(internal = "a fresh hevy_link claim exists") {
@@ -414,9 +376,7 @@ export class HevySendInProgressError extends AppError {
 }
 
 export class HevyWorkoutNotFinishedError extends AppError {
-  readonly status = 409;
-  readonly slug = "hevy-workout-not-finished";
-  readonly title = "Workout not finished";
+  static override readonly problem = { status: 409, slug: "hevy-workout-not-finished", title: "Workout not finished" } as const;
   readonly publicDetail = "Only a finished workout can be sent to Hevy.";
 
   constructor(internal = "workout.ended_at IS NULL") {
@@ -425,9 +385,7 @@ export class HevyWorkoutNotFinishedError extends AppError {
 }
 
 export class HevyNoClaimError extends AppError {
-  readonly status = 409;
-  readonly slug = "hevy-no-claim";
-  readonly title = "No send in progress";
+  static override readonly problem = { status: 409, slug: "hevy-no-claim", title: "No send in progress" } as const;
   readonly publicDetail = "There is no send in progress for this workout.";
 
   constructor(internal = "no hevy_link claim to complete") {
@@ -436,9 +394,7 @@ export class HevyNoClaimError extends AppError {
 }
 
 export class HevyLinkConflictError extends AppError {
-  readonly status = 409;
-  readonly slug = "hevy-link-conflict";
-  readonly title = "Already linked";
+  static override readonly problem = { status: 409, slug: "hevy-link-conflict", title: "Already linked" } as const;
   readonly publicDetail = "This workout is already linked to a different Hevy workout.";
 
   constructor(internal = "hevy_link holds another hevy_workout_id") {
@@ -447,9 +403,7 @@ export class HevyLinkConflictError extends AppError {
 }
 
 export class HevyIdInUseError extends AppError {
-  readonly status = 409;
-  readonly slug = "hevy-id-in-use";
-  readonly title = "Hevy workout already linked";
+  static override readonly problem = { status: 409, slug: "hevy-id-in-use", title: "Hevy workout already linked" } as const;
   readonly publicDetail = "That Hevy workout is already linked to another workout.";
 
   constructor(internal = "(user_id, hevy_workout_id) already linked") {

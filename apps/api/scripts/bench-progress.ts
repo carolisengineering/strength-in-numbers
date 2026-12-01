@@ -8,6 +8,7 @@ import { createScopedDb } from "../src/db/scoped.js";
 import { assertMeasuringAsApp, benchLoginLine } from "./lib/bench-login.js";
 import { startIntegrationDb } from "../test/integration/helpers.js";
 import { insertExercise, insertUser, logWorkout } from "../test/integration/records-helpers.js";
+import { percentile, timeRuns } from "./lib/bench.js";
 
 const SESSIONS = 200; // ~2 years at two sessions a week
 const RUNS = 50;
@@ -32,14 +33,10 @@ try {
   const repo = createPersonalRecordRepository(createScopedDb(db.app));
   // Spec 21.1: RLS hides rows rather than failing, and an empty series would be fast and measure nothing.
   if (JSON.stringify(await repo.getProgressSeries(user, bench, {})).length < 1_000) throw new Error("the progress series came back empty");
-  const t: number[] = [];
-  for (let r = 0; r < RUNS; r++) {
-    const t0 = performance.now();
+  const t = await timeRuns(RUNS, async () => {
     await repo.getProgressSeries(user, bench, {});
-    t.push(performance.now() - t0);
-  }
-  t.sort((a, b) => a - b);
-  const pct = (p: number) => t[Math.min(t.length - 1, Math.ceil((p / 100) * t.length) - 1)]!;
+  });
+  const pct = (p: number) => percentile(t, p);
   process.stdout.write(
     `progress series over ${SESSIONS} sessions (4 sets, 5 noise exercises): p50 ${pct(50).toFixed(1)} ms, p99 ${pct(99).toFixed(1)} ms\n`,
   );

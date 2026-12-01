@@ -12,6 +12,7 @@ import {
   ValidationError,
   type AppError,
 } from "../errors/app-error.js";
+import type { ProblemStatic } from "../errors/app-error.js";
 import { PROBLEM_BASE_URL } from "../errors/problem.js";
 import { HTTP_METHODS, type OpenApiDocument } from "./optional-body.js";
 
@@ -37,8 +38,8 @@ import { HTTP_METHODS, type OpenApiDocument } from "./optional-body.js";
  * emitted exactly as written.
  */
 
-/** An `AppError` subclass constructible with no arguments — every domain error is. */
-export type ProblemClass = new () => AppError;
+/** An `AppError` subclass: the document reads its static `problem` and never constructs it. */
+export type ProblemClass = (abstract new (...args: never[]) => AppError) & { readonly problem: ProblemStatic };
 
 declare module "fastify" {
   interface FastifyContextConfig {
@@ -65,29 +66,24 @@ interface ProblemDescriptor {
   title: string;
 }
 
-const descriptorOf = (error: AppError): ProblemDescriptor => ({
-  status: error.status,
-  slug: error.slug,
-  title: error.title,
+// The class's own static `problem`, the same object every instance copies, so the document can never disagree with it.
+const descriptorOf = (Class: ProblemClass): ProblemDescriptor => ({
+  status: Class.problem.status,
+  slug: Class.problem.slug,
+  title: Class.problem.title,
 });
 
-// Read status / slug / title off real instances so the document can never
-// disagree with the class. The constructor arguments are placeholders — only
-// the class's fixed fields are read.
 const EVERY_V1_OPERATION: readonly ProblemDescriptor[] = [
-  new UnauthenticatedError(),
-  new InvalidTokenError("openapi placeholder"),
-  new AccountDeletedError(),
-  new InternalError(),
-  new AuthUnavailableError("openapi placeholder"),
+  UnauthenticatedError,
+  InvalidTokenError,
+  AccountDeletedError,
+  InternalError,
+  AuthUnavailableError,
   // Spec 05.2: every /v1 route is behind the per-IP limit, writes also per-user.
-  new RateLimitedError(),
+  RateLimitedError,
 ].map(descriptorOf);
-const HAS_INPUT: readonly ProblemDescriptor[] = [new ValidationError([])].map(descriptorOf);
-const HAS_BODY: readonly ProblemDescriptor[] = [
-  new PayloadTooLargeError(),
-  new UnsupportedMediaTypeError(),
-].map(descriptorOf);
+const HAS_INPUT: readonly ProblemDescriptor[] = [ValidationError].map(descriptorOf);
+const HAS_BODY: readonly ProblemDescriptor[] = [PayloadTooLargeError, UnsupportedMediaTypeError].map(descriptorOf);
 
 /** The parts of a Fastify `RouteOptions` this module reads. */
 export interface ProblemRouteLike {
@@ -161,7 +157,7 @@ export function problemGroupsFor(route: ProblemRouteLike): ProblemGroup[] | unde
     ...EVERY_V1_OPERATION,
     ...(hasInput ? HAS_INPUT : []),
     ...(hasBody ? HAS_BODY : []),
-    ...declared.map((ProblemError) => descriptorOf(new ProblemError())),
+    ...declared.map(descriptorOf),
   ]);
 }
 

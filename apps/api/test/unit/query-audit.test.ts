@@ -2,20 +2,9 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import {
-  MODEL_DELEGATES,
-  TIES,
-  UNSAFE_ALLOWLIST,
-  anchorsOf,
-  checkAudit,
-  extractStatements,
-  fingerprint,
-  parseAudit,
-  hasUserPredicate,
-  sanityIssues,
-  writeAudit,
-  type Source,
-} from "../../scripts/lib/query-extract.js";
+import { TIES, anchorsOf, checkAudit, parseAudit, writeAudit } from "../../scripts/lib/query-audit-doc.js";
+import { MODEL_DELEGATES, UNSAFE_ALLOWLIST, extractStatements, fingerprint, type Source } from "../../scripts/lib/query-extract.js";
+import { hasUserPredicate, sanityIssues } from "../../scripts/lib/query-sanity.js";
 import { AUDIT_PATH, readSources } from "../../scripts/query-audit.js";
 
 /** Spec 21.0 §6.6, AC19, AC20, AC28, AC30 — the query extractor and the audit's staleness check. */

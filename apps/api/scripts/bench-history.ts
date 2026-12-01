@@ -13,6 +13,7 @@ import { createScopedDb } from "../src/db/scoped.js";
 import { assertMeasuringAsApp, benchLoginLine } from "./lib/bench-login.js";
 import { startIntegrationDb } from "../test/integration/helpers.js";
 import { insertExercise, insertUser, logWorkout } from "../test/integration/records-helpers.js";
+import { percentile, timeRuns } from "./lib/bench.js";
 
 const SESSIONS = 200; // ~2 years at two sessions a week
 const EXERCISES = 6;
@@ -60,14 +61,10 @@ try {
   if (deep.items.length !== 150 || deep.next === null) throw new Error(`expected 150 visible workouts and a next page, got ${deep.items.length}`);
   const deepCursor = deep.next;
   const time = async (cursor?: string) => {
-    const t: number[] = [];
-    for (let r = 0; r < RUNS; r++) {
-      const t0 = performance.now();
+    const t = await timeRuns(RUNS, async () => {
       await repo.listFinishedWorkouts(user, { limit: 50, cursor });
-      t.push(performance.now() - t0);
-    }
-    t.sort((a, b) => a - b);
-    const pct = (p: number) => t[Math.min(t.length - 1, Math.ceil((p / 100) * t.length) - 1)]!;
+    });
+    const pct = (p: number) => percentile(t, p);
     return `p50 ${pct(50).toFixed(1)} ms, p95 ${pct(95).toFixed(1)} ms, p99 ${pct(99).toFixed(1)} ms`;
   };
   process.stdout.write(

@@ -3,6 +3,7 @@ import { metrics } from "@opentelemetry/api";
 import { MeterProvider } from "@opentelemetry/sdk-metrics";
 import { buildViews, METRIC_NAMES } from "../../../src/telemetry/views.js";
 import {
+  INSTRUMENTS,
   recordSetLogged,
   recordWorkoutFinished,
   recordWorkoutStarted,
@@ -124,5 +125,14 @@ describe("Spec 13.3 AC9 — pool Views keep only their attribute", () => {
     expect(await metricPoints(reader, METRIC_NAMES.dbPoolLimit)).toEqual([{ attributes: {}, value: 8 }]);
     expect(await metricPoints(reader, METRIC_NAMES.dbPoolWaitSeconds)).toEqual([{ attributes: {}, value: 0.5 }]);
     expect(await metricPoints(reader, METRIC_NAMES.dbPoolWaits)).toEqual([{ attributes: {}, value: 4 }]);
+  });
+});
+
+/** Refactor PR 4 — the sin.* instruments are named once; each must have a `keep` View, or it would export nothing. */
+describe("INSTRUMENTS — every sin.* instrument is kept", () => {
+  it("has a keep View (a renamed stream) for every instrument name in the table", () => {
+    const kept = new Map(buildViews().filter((v) => v.instrumentName !== "*").map((v) => [v.instrumentName, v.name]));
+    for (const name of Object.values(INSTRUMENTS)) expect(kept.get(name), name).toMatch(/^sin_/);
+    expect(Object.values(INSTRUMENTS)).toHaveLength(11);
   });
 });

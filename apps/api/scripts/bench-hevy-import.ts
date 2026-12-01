@@ -14,6 +14,7 @@ import { assertMeasuringAsApp, benchLoginLine } from "./lib/bench-login.js";
 import { startIntegrationDb } from "../test/integration/helpers.js";
 import { seedPairs } from "../test/integration/hevy-import-helpers.js";
 import { insertExercise, insertUser } from "../test/integration/records-helpers.js";
+import { percentile } from "./lib/bench.js";
 
 const SEEDED = 1_500;
 const IMPORTED = 1_500;
@@ -106,11 +107,10 @@ try {
   // Spec 21.1: RLS hides rows rather than failing, and a finish that rebuilt nothing would be fast and measure nothing (minor 436).
   if (!finish.recomputed || finish.rootCount === 0) throw new Error("the finish rebuilt no records: the recompute was not measured");
 
-  batches.sort((a, b) => a - b);
-  const pct = (p: number) => batches[Math.min(batches.length - 1, Math.ceil((p / 100) * batches.length) - 1)]!;
+  const pct = (p: number) => percentile(batches, p);
   process.stdout.write(
     `import: ${batches.length} batches of ${HEVY_IMPORT_BATCH_MAX} (${EXERCISES} exercises × ${SETS} sets) over ${SEEDED} seeded workouts: ` +
-      `p50 ${pct(50).toFixed(1)} ms, p95 ${pct(95).toFixed(1)} ms, max ${batches.at(-1)!.toFixed(1)} ms\n` +
+      `p50 ${pct(50).toFixed(1)} ms, p95 ${pct(95).toFixed(1)} ms, max ${Math.max(...batches).toFixed(1)} ms\n` +
       `matched: ${matched} of ${IMPORTED} as duplicates (matched-link transactions)\n` +
       `finish: ${finishMs.toFixed(1)} ms (recomputed ${finish.recomputed}, ${finish.rootCount} roots)\n`,
   );

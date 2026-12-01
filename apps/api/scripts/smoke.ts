@@ -15,23 +15,15 @@
  * Any non-conforming result exits non-zero and fails the pipeline.
  */
 import { checkCommit, checkCorsPreflight } from "./lib/smoke-checks.js";
+import { requireEnv } from "./lib/require-env.js";
 
-const BASE = requireEnv("SMOKE_BASE_URL").replace(/\/$/, "");
-const TOKEN_URL = requireEnv("AUTH0_TOKEN_URL");
-const CLIENT_ID = requireEnv("AUTH0_M2M_CLIENT_ID");
-const CLIENT_SECRET = requireEnv("AUTH0_M2M_CLIENT_SECRET");
-const AUDIENCE = requireEnv("AUTH0_M2M_AUDIENCE");
+const BASE = requireEnv("smoke", "SMOKE_BASE_URL").replace(/\/$/, "");
+const TOKEN_URL = requireEnv("smoke", "AUTH0_TOKEN_URL");
+const CLIENT_ID = requireEnv("smoke", "AUTH0_M2M_CLIENT_ID");
+const CLIENT_SECRET = requireEnv("smoke", "AUTH0_M2M_CLIENT_SECRET");
+const AUDIENCE = requireEnv("smoke", "AUTH0_M2M_AUDIENCE");
 const EXPECT_COMMIT = process.env.EXPECT_COMMIT || undefined;
 const WEB_ORIGIN = process.env.SMOKE_WEB_ORIGIN?.replace(/\/+$/, "") || undefined;
-
-function requireEnv(name: string): string {
-  const v = process.env[name];
-  if (!v) {
-    process.stderr.write(`smoke: missing env ${name}\n`);
-    process.exit(1);
-  }
-  return v;
-}
 
 function assert(cond: boolean, msg: string): void {
   if (!cond) {

@@ -8,12 +8,10 @@
  * argument, `--skip-grace` without `--user`, a `--user` target that was not
  * purged (or, in a dry run, not listed), or any account that failed.
  */
-import { realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
 import { pino } from "pino";
-import { isUserId } from "@sin/core";
 import { resolveOwnerUrl } from "../db/owner-url.js";
+import { isRunDirectly, logOwnerRefusal, parseUserFlag, withOwnedClient } from "../cli-support.js";
 import { runPurge, type PurgeOptions } from "./purge.js";
 import { errorClass } from "../util.js";
 
@@ -40,13 +38,11 @@ export function parsePurgeArgs(argv: readonly string[]): PurgeArgs {
       skipGrace = true;
       continue;
     }
-    let value: string | undefined;
-    if (arg === "--user") value = argv[++i];
-    else if (arg.startsWith("--user=")) value = arg.slice("--user=".length);
-    else return { ok: false, error: `unrecognized argument: ${arg} (${USAGE})` };
-    if (userId !== undefined) return { ok: false, error: "--user given more than once" };
-    if (value === undefined || !isUserId(value)) return { ok: false, error: "--user needs a user id (uuid)" };
-    userId = value;
+    if (arg !== "--user" && !arg.startsWith("--user=")) return { ok: false, error: `unrecognized argument: ${arg} (${USAGE})` };
+    const user = parseUserFlag(argv, i, userId !== undefined);
+    if (!user.ok) return user;
+    userId = user.userId;
+    i = user.next;
   }
   if (skipGrace && userId === undefined) return { ok: false, error: "--skip-grace requires --user" };
   return { ok: true, options: { confirm, skipGrace, ...(userId !== undefined ? { userId } : {}) } };
@@ -60,9 +56,7 @@ export async function main(
   const log = pino({ level: env.LOG_LEVEL ?? "info" });
   const owner = resolveOwnerUrl(env);
   if (!owner.ok) {
-    // `fields`, never `{ err }`: a malformed URL's TypeError carries the raw string in an enumerable `input`.
-    if (owner.fields) log.error(owner.fields, owner.error);
-    else log.error(owner.error);
+    logOwnerRefusal(log, owner);
     return 1;
   }
   const args = parsePurgeArgs(argv);
@@ -72,21 +66,19 @@ export async function main(
   }
   const url = owner.url;
 
-  const owned = deps.makePrisma === undefined;
-  const prisma = deps.makePrisma ? deps.makePrisma(url) : new PrismaClient({ datasourceUrl: url });
-  try {
-    const summary = await runPurge(prisma, log, args.options);
-    return summary.failed > 0 || summary.targetMissed ? 1 : 0;
-  } catch (err) {
-    // The class only: a Prisma connect/auth message can name the DB user and host.
-    log.error({ error_class: errorClass(err) }, "account purge failed");
-    return 1;
-  } finally {
-    if (owned) await prisma.$disconnect();
-  }
+  return withOwnedClient((u) => new PrismaClient({ datasourceUrl: u }), url, deps, async (prisma) => {
+    try {
+      const summary = await runPurge(prisma, log, args.options);
+      return summary.failed > 0 || summary.targetMissed ? 1 : 0;
+    } catch (err) {
+      // The class only: a Prisma connect/auth message can name the DB user and host.
+      log.error({ error_class: errorClass(err) }, "account purge failed");
+      return 1;
+    }
+  });
 }
 
 // Run when invoked directly (`node dist/account/purge-cli.js`, or via scripts/purge-accounts.ts).
-if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
+if (isRunDirectly(import.meta.url)) {
   process.exitCode = await main(process.argv.slice(2), process.env);
 }
