@@ -5,7 +5,7 @@ import { applyEditedCaches } from "../../records/cache";
 import { mergeWorkout } from "../edit/editCache";
 import { EDIT_MUTATION_KEY } from "../edit/useEditMutations";
 import { WORKOUT_KEYS } from "../queries";
-import { guardReads, rereadIfStale } from "../readGuard";
+import { guardedBy } from "../readGuard";
 import type { WorkoutClient, WorkoutUpdate } from "../workoutClient";
 import { changedGroups, daysBack } from "./changeTime";
 
@@ -44,8 +44,7 @@ export function useChangeTime(target: ChangeTimeTarget): UseMutationResult<Updat
     mutationFn: ({ workout, patch }) => client.updateWorkout(workout.id, patch),
     // As the edit hooks (#154): a read in flight, or one started while the save is pending, may answer from
     // before it; the key is read once more when the save settles.
-    onMutate: () => guardReads(queryClient, cacheKey),
-    onSettled: (_data, _error, _vars, guard) => rereadIfStale(queryClient, cacheKey, guard),
+    ...guardedBy(queryClient, () => cacheKey),
     onSuccess: (updated, { workout, patch }, guard) => {
       track("workout_retimed", {
         where,

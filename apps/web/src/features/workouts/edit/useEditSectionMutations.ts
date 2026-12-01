@@ -2,13 +2,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { CreateWorkoutSection, UpdateWorkoutSection, WorkoutDetail, WorkoutSection } from "@sin/core";
 import { ignoreNotFound } from "../../../api";
 import { WORKOUT_KEYS, useEditWorkoutClient } from "../queries";
-import { rereadUntilLanded, type ReadGuard } from "../readGuard";
+import { guardedBy, rereadUntilLanded, type ReadGuard } from "../readGuard";
 import type { SectionMutations } from "../sections/sectionMutations";
 import {
   EDIT_MUTATION_KEY,
   editSucceeded,
-  guardDetailReads,
-  rereadDetailIfStale,
   writeDetail,
 } from "./useEditMutations";
 
@@ -31,10 +29,7 @@ export function useEditSectionMutations(workoutId: string): SectionMutations {
   const client = useEditWorkoutClient();
   const queryClient = useQueryClient();
   const base = { mutationKey: EDIT_MUTATION_KEY, networkMode: "always", retry: false } as const;
-  const guarded = {
-    onMutate: () => guardDetailReads(queryClient, workoutId),
-    onSettled: (_d: unknown, _e: unknown, _v: unknown, guard: ReadGuard | undefined) => rereadDetailIfStale(queryClient, workoutId, guard),
-  };
+  const guarded = guardedBy(queryClient, () => WORKOUT_KEYS.detail(workoutId));
   /** A structure write's own re-read follows the commit, so it replaces the guard's (which `finish` then stops). */
   const reread = (guard: ReadGuard | undefined) => {
     guard?.finish();
