@@ -5,11 +5,10 @@
  */
 import type { Secrets } from "./env.ts";
 import { auth0ErrorCode, callSignal, retryAfterWaitMs } from "./http-limits.ts";
+import { Pacer, type Clock } from "./pacer.ts";
 
-export interface Auth0Deps {
+export interface Auth0Deps extends Clock {
   fetchFn: typeof fetch;
-  sleep(ms: number): Promise<void>;
-  now(): number;
   /** Minor 587: one line for each `Retry-After` wait. */
   log(line: string): void;
 }
@@ -83,18 +82,13 @@ function hours(s: number): string {
 export async function auth0Tokens(emails: string[], s: Secrets, deps: Auth0Deps, opts: Auth0Opts): Promise<string[]> {
   const perSecond = opts.perSecond ?? 2;
   const maxAttempts = opts.maxAttempts ?? 5;
-  const gapMs = 1000 / perSecond;
-  let lastStart: number | undefined;
+  const pacer = new Pacer(1000 / perSecond, deps);
   const tokens: string[] = [];
 
   for (const [i, email] of emails.entries()) {
     let token: string | undefined;
     for (let n = 1; token === undefined; n += 1) {
-      if (lastStart !== undefined) {
-        const wait = lastStart + gapMs - deps.now();
-        if (wait > 0) await deps.sleep(wait);
-      }
-      lastStart = deps.now();
+      await pacer.turn();
       const result = await attempt(email, s, deps.fetchFn);
       if ("token" in result) {
         token = result.token;
