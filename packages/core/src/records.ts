@@ -159,8 +159,9 @@ export function setRecordValueMilli(recordType: RecordType, s: RecordSet): numbe
       return estimate1rm(w, reps);
     }
     default: {
+      // Compile time: a record type with no case fails here. Run time: an unchecked cast is refused, not returned.
       const unhandled: never = recordType;
-      return unhandled;
+      throw new Error(`setRecordValueMilli: no rule for record type ${String(unhandled)}`);
     }
   }
 }
