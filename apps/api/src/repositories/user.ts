@@ -1,4 +1,3 @@
-
 /**
  * User repository contract (Spec 01 §3, §6.3).
  *

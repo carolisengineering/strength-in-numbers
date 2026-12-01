@@ -67,8 +67,6 @@ import { listFinishedWorkouts as listFinishedWorkoutsQuery } from "./workout-his
 import { groupBy, isoDate } from "../util.js";
 import { workoutExerciseMissing, workoutMissing } from "./not-found.js";
 
-/** The structure writes' not-found errors (§5's 404-not-403 rule). */
-
 /**
  * Prisma-backed WorkoutRepository (Spec 05.0 §6, "Wiring points"). Raw SQL
  * throughout, mirroring `exercise.prisma.ts`: the partial unique index, the
@@ -280,8 +278,6 @@ async function finishedPatch(
     oneOff: "none",
   };
 }
-
-/** A client the detail read runs on: the acting user's scoped client, or a transaction's (Spec 19.0's begin reads in its own). */
 
 /** The detail's exercises; user-filtered itself (Spec 21.0 §6.7 #5). Exported for the weak-spot test. */
 export async function loadExercises(db: RawClient, actingUserId: string, workoutId: string): Promise<WorkoutExerciseRecord[]> {

@@ -30,7 +30,6 @@ import type {
  * cascade takes them, so a concurrent delete can never deadlock against us.
  */
 
-
 /** Every full-row read. `numeric` columns cast to float8 so they arrive as JS
  * numbers, not Prisma `Decimal`s. */
 export const SET_ENTRY_COLUMNS = Prisma.sql`

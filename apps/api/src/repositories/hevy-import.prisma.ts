@@ -34,8 +34,6 @@ import { isRawUniqueViolation, rawSqlState } from "./pg-errors.js";
 import { assertSetMeasuresValid } from "./set-writes.js";
 import { readWorkoutDetail } from "./workout.prisma.js";
 
-/** A transaction or the client itself: the reads run on either. */
-
 /**
  * Spec 19.1 §6.1: what one import request reads once — the mapping, the exercises it names, the user's unit. Every
  * statement is scoped to `userId`.
