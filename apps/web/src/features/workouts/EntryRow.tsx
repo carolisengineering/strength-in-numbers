@@ -9,7 +9,7 @@ import { reportUnexpected } from "./reportUnexpected";
 import { resolveFailure } from "./sessionErrors";
 import { RestReadout } from "./RestReadout";
 import { SetFields, type DraftEditField } from "./SetFields";
-import { createDraftReducer, draftFieldForPath, parseDraft, seedDraft, setValuesKey, unitDefaultsFor, type DraftField } from "./setDraft";
+import { createDraftReducer, parseDraft, seedDraft, setValuesKey, splitSetFieldErrors, unitDefaultsFor, type DraftField } from "./setDraft";
 import { setListed } from "./undoOffer";
 import { useCreateSet } from "./useWorkoutMutations";
 import { useRestSlotPlacement } from "./useRestSlotPlacement";
@@ -200,16 +200,10 @@ export function EntryRow({ exercise, unitPreference, onGone, onLogged, logExtra,
       if (action.type === "gone") {
         onGone(action.reason);
       } else if (action.type === "fields") {
-        const matched: Partial<Record<DraftField, string>> = {};
-        let unmatched: string | null = null;
-        for (const { path, message } of action.fieldErrors) {
-          const field = draftFieldForPath(path);
-          if (field) matched[field] ??= message;
-          else unmatched ??= message;
-        }
+        const { matched, unmatched } = splitSetFieldErrors(action.fieldErrors);
         setServerErrors(matched);
-        if (unmatched !== null || Object.keys(matched).length === 0) {
-          setFormError({ text: unmatched ?? "Couldn't log set — check the values and try again" });
+        if (unmatched.length > 0 || Object.keys(matched).length === 0) {
+          setFormError({ text: unmatched[0] ?? "Couldn't log set — check the values and try again" });
         }
       } else {
         setFormError({ text: action.type === "retry" ? action.text : "Couldn't log set — try again" });

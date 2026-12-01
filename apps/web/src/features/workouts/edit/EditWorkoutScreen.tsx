@@ -28,7 +28,7 @@ import { formatLocalDate, formatStartedAt } from "../format";
 import { WORKOUT_KEYS, useEditWorkoutClient, useEditableWorkout } from "../queries";
 import { reportUnexpected } from "../reportUnexpected";
 import { ScreenModeContext, type EditOutcome, type EditScreenMode } from "../screenMode";
-import { sectionSegments } from "../sectionSegments";
+import { sectionSegments, segmentSlots } from "../sectionSegments";
 import { SessionSection, segmentCapLine } from "../SessionSectionHeading";
 import { NewExercisesLine } from "../sections/NewExercisesLine";
 import { SECTION_COPY } from "../sections/sectionCopy";
@@ -59,24 +59,18 @@ import { isTimerMismatch } from "../result/timerMismatch";
 import { useResultActions } from "../result/useResultActions";
 import { resolveSectionFailure } from "../sections/resolveSectionFailure";
 import { useRevealMoved } from "../useRevealMoved";
+import { plural } from "../../../ui/text";
+import type { Banner } from "../messages";
 
 type StructureOp = Extract<EditOperation, "add-exercise" | "move-exercise" | "regroup" | "remove-exercise">;
 
 const NO_FLAGS: ReadonlySet<string> = new Set();
 const SECTION_LIMIT_ID = "edit-section-limit";
 
-/** The screen's one banner: a warning (a missing set or exercise) or a failure with an optional Try again. */
-interface Banner {
-  readonly text: string;
-  readonly tone: "warning" | "error";
-  readonly requestId?: string | null;
-  readonly retry?: () => void;
-}
 const noop = () => {};
 
 /** `lowerId`: the exercise the tapped toggle names below `upperId`; a tap is dropped if the cache no longer has it there. */
 type RegroupRequest = { type: "move"; id: string; direction: "up" | "down" } | { type: "toggleLink"; upperId: string; lowerId: string };
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Spec 06.7 AC24: a workout whose finish is waiting can't be edited yet: its route goes to the summary. */
 export function EditWorkoutScreen({ section }: { section: SummarySection }) {
@@ -284,7 +278,7 @@ function EditBody({
   useLayoutEffect(() => {
     const next = new Map<string, { slots: SessionSlot[]; start: number }>();
     for (const segment of segments) {
-      const slots = segment.rows.map((r) => ({ id: r.exercise.id, group: r.exercise.supersetGroup }));
+      const slots = segmentSlots(segment);
       for (const row of segment.rows) next.set(row.exercise.id, { slots, start: segment.start });
     }
     plannerRef.current = next;
@@ -489,7 +483,7 @@ function EditBody({
   function renderRow(row: SupersetRow, k: number, segment: SectionSegment) {
     const { exercise, bracket, line, label, linkedBelow } = row;
     const below = segment.rows[k + 1]?.exercise;
-    const slots: SessionSlot[] = segment.rows.map((r) => ({ id: r.exercise.id, group: r.exercise.supersetGroup }));
+    const slots: SessionSlot[] = segmentSlots(segment);
     const refusal = canLinkRule(slots, k);
     return (
       <Fragment key={exercise.id}>

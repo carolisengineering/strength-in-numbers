@@ -172,6 +172,24 @@ export function draftFieldForPath(path: string): DraftField | null {
 }
 
 /**
+ * A 422's field errors sorted for a set form: each known path's first message on its input (`draftFieldForPath`), and
+ * every other message, in order, for the form's own line. The three set forms share it; each keeps its own fallback.
+ */
+export function splitSetFieldErrors(fieldErrors: readonly { path: string; message: string }[]): {
+  matched: Partial<Record<DraftField, string>>;
+  unmatched: string[];
+} {
+  const matched: Partial<Record<DraftField, string>> = {};
+  const unmatched: string[] = [];
+  for (const { path, message } of fieldErrors) {
+    const field = draftFieldForPath(path);
+    if (field) matched[field] ??= message;
+    else unmatched.push(message);
+  }
+  return { matched, unmatched };
+}
+
+/**
  * Only what changed, for `PATCH /v1/sets/{id}`; `null` when nothing did (the caller sends no request).
  * Never RPE: nothing on screen can change it (Spec 17.1 Phase A), so an edit must never send it — not even
  * `null` when a stored value fails to round-trip through the draft's text.
@@ -270,7 +288,6 @@ export function seedDraft(args: {
 
 export type DraftAction =
   | { type: "edit"; field: keyof Omit<SetDraft, "attemptKey">; value: string }
-  | { type: "reset"; from: SetEntry | null; defaults: UnitDefaults }
   /** Spec 10.2 AC25: rebuild the draft for `sets` (an untouched draft following a count change). */
   | { type: "seed"; plannedSets: readonly PlannedSet[]; sets: readonly SetEntry[]; defaults: UnitDefaults }
   /** `plannedSets` / `sets` (the list BEFORE this set) let the next draft be the next planned row (AC24). */
@@ -286,8 +303,6 @@ export function createDraftReducer(newKey: () => string) {
     switch (action.type) {
       case "edit":
         return { ...state, [action.field]: action.value } as SetDraft;
-      case "reset":
-        return { ...draftFromSet(action.from, action.defaults, newKey()), rpe: "" }; // an entry-row draft: no hidden RPE
       case "rekey":
         return { ...state, attemptKey: newKey() };
       case "restore":

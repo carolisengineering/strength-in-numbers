@@ -9,7 +9,6 @@ export type Operation =
   /** Spec 10.3: a queued exercise-note edit. */
   | "update-note"
   | "delete-set"
-  | "finish"
   | "discard"
   /** Spec 10.1: link / unlink / block move — one or more PATCHes from `planSessionChange`. */
   | "regroup";
@@ -29,11 +28,7 @@ export type FailureAction =
   | { type: "unconfirmed"; text: string; requestId: string | null }
   | { type: "fields"; fieldErrors: readonly FieldError[]; requestId: string | null }
   /** A manual retry is safe and offered. */
-  | { type: "retry"; text: string; requestId: string | null }
-  | { type: "clock"; requestId: string | null }
-  | { type: "incomplete" }
-  /** Finish 409 workout-finished: fetch the workout; `endedAt` set means our own finish succeeded. */
-  | { type: "finished-check" };
+  | { type: "retry"; text: string; requestId: string | null };
 
 const RETRY_TEXT: Record<Operation, string> = {
   "add-exercise": "Couldn't add that exercise — try again",
@@ -43,7 +38,6 @@ const RETRY_TEXT: Record<Operation, string> = {
   "update-set": "Couldn't save the set — try again",
   "update-note": "Couldn't save the note — try again",
   "delete-set": "Couldn't delete the set — try again",
-  finish: "Couldn't finish — try again",
   discard: "Couldn't discard the workout — try again",
   regroup: "Couldn't change the superset — try again",
 };
@@ -61,7 +55,8 @@ export function resolveFailure(op: Operation, error: unknown): FailureAction {
   const { kind, requestId, fieldErrors } = classifyWorkoutError(error, { op });
   const retry: FailureAction = { type: "retry", text: RETRY_TEXT[op], requestId };
   // The `workout-finished` → gone rows below are rollback-only since 07.4 (Spec 18.0 AC26): no live write
-  // can meet `workout-finished` unless the API is rolled back. The finish row's check is not affected.
+  // can meet `workout-finished` unless the API is rolled back. Finish is an outbox op (Spec 06.7) and never
+  // resolves here.
   const finished: FailureAction = { type: "gone", reason: "finished" };
 
   switch (op) {
@@ -91,10 +86,5 @@ export function resolveFailure(op: Operation, error: unknown): FailureAction {
       if (kind === "not-found") return { type: "gone", reason: "gone" };
       if (kind === "workout-finished") return finished;
       return kind === "validation" ? { type: "fields", fieldErrors, requestId } : retry;
-    case "finish":
-      if (kind === "not-found") return { type: "gone", reason: "gone" };
-      if (kind === "incomplete-working-sets") return { type: "incomplete" };
-      if (kind === "workout-finished") return { type: "finished-check" };
-      return kind === "validation" ? { type: "clock", requestId } : retry;
   }
 }

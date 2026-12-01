@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../../api";
 import { SECTION_COPY, rateLimited } from "./sectionCopy";
-import { resolveSectionFailure, type SectionOp } from "./resolveSectionFailure";
+import { resolveSectionFailure, type SectionFailureOp } from "./resolveSectionFailure";
 
 const api = (
   status: number,
@@ -17,8 +17,8 @@ const api = (
   });
 const network = () => ApiError.network("req-9", new Error("down"));
 const OFFLINE = "You're offline";
-const resolve = (op: SectionOp, error: unknown) => resolveSectionFailure(op, error, { offlineText: OFFLINE });
-const OPS: SectionOp[] = ["add-section", "update-section", "remove-section", "set-section"];
+const resolve = (op: SectionFailureOp, error: unknown) => resolveSectionFailure(op, error, { offlineText: OFFLINE });
+const OPS: SectionFailureOp[] = ["add-section", "update-section", "remove-section", "set-section"];
 
 describe("10.6 AC13 — resolveSectionFailure", () => {
   it.each(OPS)("%s: a network error is offline with the given text, not reported", (op) => {
@@ -123,7 +123,7 @@ describe("10.6 AC13 — resolveSectionFailure", () => {
 });
 
 describe("10.6 AC13 — a 422 on a move or a remove is not a field error", () => {
-  it.each<SectionOp>(["set-section", "remove-section"])("%s 422 → the op's retry text", (op) => {
+  it.each<SectionFailureOp>(["set-section", "remove-section"])("%s 422 → the op's retry text", (op) => {
     const failure = resolve(op, api(422, "validation-error", { errors: [{ path: "sectionId", message: "x" }] }));
     expect(failure).toMatchObject({ type: "retry", text: op === "set-section" ? SECTION_COPY.moveFailed : SECTION_COPY.removeFailed });
   });

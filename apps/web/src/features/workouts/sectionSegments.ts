@@ -1,4 +1,4 @@
-import { groupBySection, type RoundTime, type SectionResult, type SectionTimer, type WorkoutSection } from "@sin/core";
+import { groupBySection, type RoundTime, type SectionResult, type SectionTimer, type SessionSlot, type WorkoutSection } from "@sin/core";
 import type { SupersetRow } from "./supersetRows";
 
 export const OTHER_EXERCISES_HEADING = "Other exercises";
@@ -26,6 +26,11 @@ export interface SectionSegment {
   readonly start: number;
   /** Spec 10.7 AC19: only on a timed real section's FIRST segment (`editable`); `null` everywhere else. */
   readonly timing: SectionTiming | null;
+}
+
+/** A segment's rows as the slots the superset rules plan from: each exercise's id and stored group, in order. */
+export function segmentSlots(segment: { readonly rows: readonly SupersetRow[] }): SessionSlot[] {
+  return segment.rows.map((r) => ({ id: r.exercise.id, group: r.exercise.supersetGroup }));
 }
 
 interface Draft {

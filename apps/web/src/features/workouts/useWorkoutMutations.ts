@@ -27,7 +27,7 @@ import type { RestStores } from "./restStore";
 import { useRestStores } from "./useRestTimer";
 import { withExerciseNotes, withSetRemoved, withSetUpserted } from "./cache";
 import { WORKOUT_KEYS, useWorkoutClient } from "./queries";
-import { guardReads, rereadIfStale, type ReadGuard, rereadUntilLanded } from "./readGuard";
+import { guardedBy, rereadUntilLanded } from "./readGuard";
 import { reportUnexpected } from "./reportUnexpected";
 import { markDeletedHere } from "./summaryEntry";
 import type { FinishOutcome } from "./workoutClient";
@@ -49,17 +49,6 @@ export const SET_MUTATION_KEY = ["workouts", "set"] as const;
 export function useIsSetWritePending(): boolean {
   return useIsMutating({ mutationKey: SET_MUTATION_KEY }) > 0;
 }
-
-/**
- * Before a set write, cancel any in-flight read of the active workout so a stale response cannot land on top of the
- * write and erase it (§6.2, AC11), and watch for a read that starts while it is pending (#154). Either is re-read
- * once the write settles: an interrupted one may have been the follow-up refetch of an add / move / remove, which
- * `refetchQueries` swallows the cancellation of — the new card would then never appear until the next focus.
- * Not awaited: logging must not wait.
- */
-const guardActiveReads = (queryClient: QueryClient): Promise<ReadGuard> => guardReads(queryClient, WORKOUT_KEYS.active);
-const rereadActiveIfStale = (queryClient: QueryClient, guard: ReadGuard | undefined): void =>
-  rereadIfStale(queryClient, WORKOUT_KEYS.active, guard);
 
 // ---- workout lifecycle ---------------------------------------------------------------------------
 
@@ -232,9 +221,11 @@ export function useCreateSet(): UseMutationResult<SetEntry, Error, CreateSetVars
     mutationKey: SET_MUTATION_KEY,
     networkMode: "always",
     mutationFn: ({ workoutExerciseId, body }) => client.createSet(workoutExerciseId, body),
-    // Stop an in-flight refetch landing on top of the write and erasing it (§6.2, AC11).
-    onMutate: () => guardActiveReads(queryClient),
-    onSettled: (_data, _error, _variables, guard) => rereadActiveIfStale(queryClient, guard),
+    // Stop an in-flight refetch landing on top of the write and erasing it (§6.2, AC11), and re-read once it settles
+    // if a read was interrupted or started meanwhile (#154): an interrupted one may have been the follow-up refetch of
+    // an add / move / remove, which `refetchQueries` swallows the cancellation of. Not awaited: logging must not wait.
+    // The other set and note writes below spread the same guard.
+    ...guardedBy(queryClient, () => WORKOUT_KEYS.active),
     onSuccess: (set, { modality, msToLog, edited }) => {
       queryClient.setQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active, (d) => (d ? withSetUpserted(d, set) : d));
       track("set_logged", { modality, setType: set.setType, edited, msToLog });
@@ -253,8 +244,7 @@ export function useUpdateSet(): UseMutationResult<
     mutationKey: SET_MUTATION_KEY,
     networkMode: "always",
     mutationFn: ({ id, body }) => client.updateSet(id, body),
-    onMutate: () => guardActiveReads(queryClient),
-    onSettled: (_data, _error, _variables, guard) => rereadActiveIfStale(queryClient, guard),
+    ...guardedBy(queryClient, () => WORKOUT_KEYS.active),
     onSuccess: (set, { modality }) => {
       queryClient.setQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active, (d) => (d ? withSetUpserted(d, set) : d));
       track("set_edited", { modality });
@@ -269,8 +259,7 @@ export function useDeleteSet(): UseMutationResult<void, Error, { id: string; mod
     mutationKey: SET_MUTATION_KEY,
     networkMode: "always",
     mutationFn: ({ id }) => ignoreNotFound(() => client.deleteSet(id)),
-    onMutate: () => guardActiveReads(queryClient),
-    onSettled: (_data, _error, _variables, guard) => rereadActiveIfStale(queryClient, guard),
+    ...guardedBy(queryClient, () => WORKOUT_KEYS.active),
     onSuccess: (_void, { id, modality, viaUndo }) => {
       queryClient.setQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active, (d) => (d ? withSetRemoved(d, id) : d));
       track("set_deleted", { modality, viaUndo: viaUndo ?? false });
@@ -289,8 +278,7 @@ export function useSetExerciseNote(): UseMutationResult<WorkoutExercise, Error, 
   return useMutation({
     networkMode: "always",
     mutationFn: ({ id, notes }) => client.setExerciseNote(id, notes),
-    onMutate: () => guardActiveReads(queryClient),
-    onSettled: (_data, _error, _variables, guard) => rereadActiveIfStale(queryClient, guard),
+    ...guardedBy(queryClient, () => WORKOUT_KEYS.active),
     onSuccess: (exercise) => {
       queryClient.setQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active, (d) => (d ? withExerciseNotes(d, exercise) : d));
     },

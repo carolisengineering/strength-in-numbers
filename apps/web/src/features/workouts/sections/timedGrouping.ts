@@ -1,5 +1,5 @@
 import { timedGroupRange, type SessionSlot, type WorkoutDetail } from "@sin/core";
-import { sectionSegments } from "../sectionSegments";
+import { sectionSegments, segmentSlots } from "../sectionSegments";
 import { supersetRows } from "../supersetRows";
 
 /** Spec 10.7 §6.4: what made a section's grouping worth checking — it became timed (or changed format), or one exercise came in. */
@@ -26,7 +26,7 @@ export function resumeTarget(detail: WorkoutDetail, sectionId: string, ids: read
   if (ids.length < 2) return null;
   for (const segment of sectionSegments(supersetRows(detail.exercises), detail.sections)) {
     if (segment.sectionId !== sectionId) continue;
-    const slots = segment.rows.map((r) => ({ id: r.exercise.id, group: r.exercise.supersetGroup }));
+    const slots = segmentSlots(segment);
     const from = slots.findIndex((s) => s.id === ids[0]);
     if (from < 0) continue;
     const to = from + ids.length - 1;
@@ -53,7 +53,7 @@ export function timedRegroupTargets(detail: WorkoutDetail, sectionId: string, tr
   for (const segment of sectionSegments(supersetRows(detail.exercises), detail.sections)) {
     if (segment.sectionId !== sectionId) continue;
     if (trigger !== "fill" && !segment.rows.some((r) => r.exercise.id === trigger.join)) continue;
-    const slots = segment.rows.map((r) => ({ id: r.exercise.id, group: r.exercise.supersetGroup }));
+    const slots = segmentSlots(segment);
     const range = timedGroupRange(slots, trigger);
     if (range !== null) targets.push({ slots, start: segment.start, from: range.from, to: range.to });
   }

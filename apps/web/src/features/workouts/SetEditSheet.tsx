@@ -12,7 +12,7 @@ import { SetSheetActions } from "./SetSheetActions";
 import {
   createDraftReducer,
   diffForPatch,
-  draftFieldForPath,
+  splitSetFieldErrors,
   draftForEdit,
   parseDraft,
   unitDefaultsFor,
@@ -124,16 +124,10 @@ function EditForm({
       onClose();
       onGone(action.reason);
     } else if (action.type === "fields") {
-      const matched: Partial<Record<DraftField, string>> = {};
-      let unmatched: string | null = null;
-      for (const { path, message } of action.fieldErrors) {
-        const field = draftFieldForPath(path);
-        if (field) matched[field] ??= message;
-        else unmatched ??= message;
-      }
+      const { matched, unmatched } = splitSetFieldErrors(action.fieldErrors);
       setServerErrors(matched);
-      if (unmatched !== null || Object.keys(matched).length === 0) {
-        setFormError(sheetError(unmatched ?? "Couldn't save the set — check the values and try again"));
+      if (unmatched.length > 0 || Object.keys(matched).length === 0) {
+        setFormError(sheetError(unmatched[0] ?? "Couldn't save the set — check the values and try again"));
       }
     } else if (action.type === "retry") {
       setFormError(sheetError(action.text));

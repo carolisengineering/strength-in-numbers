@@ -35,6 +35,24 @@ export function rereadIfStale(queryClient: QueryClient, queryKey: QueryKey, guar
 }
 
 /**
+ * `guardReads` and `rereadIfStale` as a mutation's `onMutate` / `onSettled`, to spread into `useMutation`. `keyOf`
+ * names the cached workout from the variables (`() => WORKOUT_KEYS.active` for a fixed key); the guard is the
+ * mutation's context.
+ */
+export function guardedBy<V>(
+  queryClient: QueryClient,
+  keyOf: (variables: V) => QueryKey,
+): {
+  onMutate: (variables: V) => Promise<ReadGuard>;
+  onSettled: (data: unknown, error: Error | null, variables: V, guard: ReadGuard | undefined) => void;
+} {
+  return {
+    onMutate: (variables) => guardReads(queryClient, keyOf(variables)),
+    onSettled: (_data, _error, variables, guard) => rereadIfStale(queryClient, keyOf(variables), guard),
+  };
+}
+
+/**
  * A structure write (a section remove or move) changes other rows, so it re-reads the workout and resolves only
  * once the answer has landed (Spec 10.6 §6.4). A set write started meanwhile cancels that read (its `guardReads`);
  * ask again, up to three times, rather than resolve on the old list (#158). A read that fails is not retried, and

@@ -41,7 +41,6 @@ export function fakeClient(overrides: Partial<WorkoutClient> = {}): WorkoutClien
     deleteWorkout: unexpected("deleteWorkout"),
     addExercise: unexpected("addExercise"),
     updateWorkoutExercise: unexpected("updateWorkoutExercise"),
-    moveExercise: unexpected("moveExercise"),
     removeExercise: unexpected("removeExercise"),
     createSet: unexpected("createSet"),
     updateSet: unexpected("updateSet"),

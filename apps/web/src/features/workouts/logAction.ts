@@ -3,6 +3,7 @@ import { formatClock, type Modality } from "@sin/core";
 
 import { formatCount } from "./format";
 import { parseDraft, type SetDraft } from "./setDraft";
+import { noSubscribe } from "../../ui/noSubscribe";
 
 /**
  * Spec 17.1 §6.6: the bar button's visible text. Mirrors `formatSet`'s core: the weight unit is appended only when it
@@ -92,9 +93,8 @@ export function createLogActionStore(): LogActionStore {
 
 export const LogActionContext = createContext<LogActionStore | null>(null);
 
-const NO_SUBSCRIBE = () => () => {};
 const NO_SNAPSHOT = () => null;
 
 export function useLogAction(store: LogActionStore | null): LogAction | null {
-  return useSyncExternalStore(store?.subscribe ?? NO_SUBSCRIBE, store?.getSnapshot ?? NO_SNAPSHOT);
+  return useSyncExternalStore(store?.subscribe ?? noSubscribe, store?.getSnapshot ?? NO_SNAPSHOT);
 }

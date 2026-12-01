@@ -1,18 +1,18 @@
 import { Button } from "../../../ui/Button";
 import styles from "./SyncStatus.module.css";
+import { joinList, plural } from "../../../ui/text";
 
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /**
  * "2 sets", "2 sets and 1 note", or "2 sets, 1 note and 3 timer entries" (Spec 10.7 AC39) — sets-only reads exactly as
  * in Spec 06.2, and every one- or two-part line as in 10.3.
  */
 const what = (sets: number, notes: number, timer = 0) => {
   const parts = [
-    sets > 0 ? count(sets, "set", "sets") : null,
-    notes > 0 ? count(notes, "note", "notes") : null,
-    timer > 0 ? count(timer, "timer entry", "timer entries") : null,
+    sets > 0 ? plural(sets, "set", "sets") : null,
+    notes > 0 ? plural(notes, "note", "notes") : null,
+    timer > 0 ? plural(timer, "timer entry", "timer entries") : null,
   ].filter((p): p is string => p !== null);
-  return parts.length <= 2 ? parts.join(" and ") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)!}`;
+  return joinList(parts);
 };
 
 export interface SyncStatusProps {

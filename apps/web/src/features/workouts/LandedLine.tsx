@@ -8,9 +8,9 @@ import type { LandedStore } from "./outbox/landedStore";
 import { summaryEntryState } from "./summaryEntry";
 import { markLandedShown } from "./useLandedLeave";
 import styles from "./WaitingFinishCard.module.css";
+import { noSubscribe } from "../../ui/noSubscribe";
 
 const NONE: readonly never[] = [];
-const noSubscribe = () => () => {};
 
 /**
  * Spec 06.7 AC27, AC28, §6.9, D12, D18: the one-time "saved" line above the Start screen — a workout that landed while

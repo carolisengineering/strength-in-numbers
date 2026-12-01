@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
-import { OTHER_EXERCISES_HEADING, sectionSegments } from "./sectionSegments";
+import { OTHER_EXERCISES_HEADING, sectionSegments, segmentSlots } from "./sectionSegments";
 import { supersetRows } from "./supersetRows";
 
 type Sec = { name: string; notes?: string | null };
@@ -125,5 +125,23 @@ describe("10.6 AC1 — sectionSegments carries sectionId and editable", () => {
     const { segments } = segs([ex("a")], []);
     expect(segments).toHaveLength(1);
     expect(segments[0]).toMatchObject({ sectionId: null, editable: false });
+  });
+});
+
+/** Refactor PR 3a — a segment's rows as the slots the superset rules plan from. */
+describe("segmentSlots", () => {
+  it("gives each row's exercise id and stored group, in order", () => {
+    const detail = makeWorkoutDetail({
+      sections: [],
+      exercises: [
+        { ...ex("a"), supersetGroup: 3 },
+        { ...ex("b"), supersetGroup: null },
+      ],
+    });
+    const [segment] = sectionSegments(supersetRows(detail.exercises), detail.sections);
+    expect(segmentSlots(segment!)).toEqual([
+      { id: detail.exercises[0]!.id, group: 3 },
+      { id: detail.exercises[1]!.id, group: null },
+    ]);
   });
 });

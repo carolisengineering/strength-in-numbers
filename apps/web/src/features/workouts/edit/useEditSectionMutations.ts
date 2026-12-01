@@ -2,18 +2,16 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { CreateWorkoutSection, UpdateWorkoutSection, WorkoutDetail, WorkoutSection } from "@sin/core";
 import { ignoreNotFound } from "../../../api";
 import { WORKOUT_KEYS, useEditWorkoutClient } from "../queries";
-import { rereadUntilLanded, type ReadGuard } from "../readGuard";
+import { guardedBy, rereadUntilLanded, type ReadGuard } from "../readGuard";
 import type { SectionMutations } from "../sections/sectionMutations";
 import {
   EDIT_MUTATION_KEY,
   editSucceeded,
-  guardDetailReads,
-  rereadDetailIfStale,
   writeDetail,
 } from "./useEditMutations";
 
 /** A section response is the whole truth for its row (Spec 10.6 D11): replace or append it, then keep position order. */
-function withSection(detail: WorkoutDetail, section: WorkoutSection): WorkoutDetail {
+function upsertSection(detail: WorkoutDetail, section: WorkoutSection): WorkoutDetail {
   const others = detail.sections.filter((s) => s.id !== section.id);
   return { ...detail, sections: [...others, section].sort((a, b) => a.position - b.position) };
 }
@@ -31,10 +29,7 @@ export function useEditSectionMutations(workoutId: string): SectionMutations {
   const client = useEditWorkoutClient();
   const queryClient = useQueryClient();
   const base = { mutationKey: EDIT_MUTATION_KEY, networkMode: "always", retry: false } as const;
-  const guarded = {
-    onMutate: () => guardDetailReads(queryClient, workoutId),
-    onSettled: (_d: unknown, _e: unknown, _v: unknown, guard: ReadGuard | undefined) => rereadDetailIfStale(queryClient, workoutId, guard),
-  };
+  const guarded = guardedBy(queryClient, () => WORKOUT_KEYS.detail(workoutId));
   /** A structure write's own re-read follows the commit, so it replaces the guard's (which `finish` then stops). */
   const reread = (guard: ReadGuard | undefined) => {
     guard?.finish();
@@ -46,7 +41,7 @@ export function useEditSectionMutations(workoutId: string): SectionMutations {
     ...guarded,
     mutationFn: (body: CreateWorkoutSection) => client.addSection(workoutId, body),
     onSuccess: (section: WorkoutSection) => {
-      writeDetail(queryClient, workoutId, (d) => withSection(d, section));
+      writeDetail(queryClient, workoutId, (d) => upsertSection(d, section));
       editSucceeded(queryClient, "section_added");
     },
   });
@@ -55,7 +50,7 @@ export function useEditSectionMutations(workoutId: string): SectionMutations {
     ...guarded,
     mutationFn: ({ id, body }: { id: string; body: UpdateWorkoutSection }) => client.updateSection(id, body),
     onSuccess: (section: WorkoutSection, { body }) => {
-      writeDetail(queryClient, workoutId, (d) => withSection(d, section));
+      writeDetail(queryClient, workoutId, (d) => upsertSection(d, section));
       // Spec 10.7 AC26: the server's enum (09.5 D21) — a body that changes the timer is a timer change.
       editSucceeded(queryClient, body.timer !== undefined ? "section_timer_changed" : "section_changed");
     },

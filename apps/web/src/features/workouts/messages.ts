@@ -1,4 +1,5 @@
 import type { Unsaved } from "./logoutGuard";
+import { joinList, plural } from "../../ui/text";
 
 // Spec 06.7 AC33: the offline-finish copy lives in its own file and is re-exported here, the workouts copy file.
 export * from "./outbox/finishMessages";
@@ -12,8 +13,6 @@ export const MESSAGES = {
   stay: "Stay",
   signOutAnyway: "Sign out anyway",
 } as const;
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function unsavedMessage({ sets, notes, timerEntries = 0, workouts = 0 }: Unsaved): string {
   if (sets === 0 && notes === 0 && timerEntries === 0 && workouts === 0) return "Some changes haven't saved. If you sign out now they'll be lost.";
@@ -30,7 +29,7 @@ export function unsavedMessage({ sets, notes, timerEntries = 0, workouts = 0 }: 
     ...(notes > 0 ? [plural(notes, "note", "notes")] : []),
     ...(timerEntries > 0 ? [plural(timerEntries, "timer entry", "timer entries")] : []),
   ];
-  const subject = parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)!}`;
+  const subject = joinList(parts);
   const single = sets + notes + timerEntries + workouts === 1;
   return single
     ? `${subject} hasn't saved. If you sign out now it'll be lost.`
@@ -40,3 +39,11 @@ export function unsavedMessage({ sets, notes, timerEntries = 0, workouts = 0 }: 
 /** Spec 10.5 AC11 / AC20: the one-off line and checkbox in both Finish dialogs (straight single quotes). */
 export const KEEP_IN_ROUTINES = "Keep it in my routines";
 export const oneOffFinishLine = (name: string): string => `'${name}' is a one-off: it leaves your routines when you finish.`;
+
+/** A screen's one banner: a notice, a warning or a failure, with an optional request id and Try again (live and edit screens). */
+export interface Banner {
+  readonly tone: "info" | "warning" | "error";
+  readonly text: string;
+  readonly requestId?: string | null;
+  readonly retry?: () => void;
+}

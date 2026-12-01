@@ -76,7 +76,6 @@ export interface WorkoutClient {
   addExercise(workoutId: string, body: { exerciseId: string }): Promise<WorkoutExercise>;
   /** Spec 10.1 AC11: exactly the keys given go on the wire. No `notes` — a regroup must never overwrite a note copied from the routine (Spec 09 D22). */
   updateWorkoutExercise(id: string, body: WorkoutExercisePatch): Promise<WorkoutExercise>;
-  moveExercise(id: string, position: number): Promise<WorkoutExercise>;
   removeExercise(id: string): Promise<void>;
   createSet(workoutExerciseId: string, body: CreateSet, options?: SendOptions): Promise<SetEntry>;
   updateSet(id: string, body: UpdateSet, options?: SendOptions): Promise<SetEntry>;
@@ -151,7 +150,6 @@ export function createWorkoutClient(
       if (body.supersetGroup !== undefined) wire.supersetGroup = body.supersetGroup;
       return api.patch(`/v1/workout-exercises/${seg(id)}`, wire, WorkoutExerciseSchema);
     },
-    moveExercise: (id, position) => client.updateWorkoutExercise(id, { position }),
     removeExercise: async (id) => {
       await api.delete(`/v1/workout-exercises/${seg(id)}`);
     },

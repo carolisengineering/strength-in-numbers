@@ -4,7 +4,7 @@ import type { TimerFieldErrors } from "../../sectionTimer/timerFields";
 import { timerErrorsFromServer } from "../../sectionTimer/timerServerErrors";
 import { SECTION_COPY, rateLimited } from "./sectionCopy";
 
-export type SectionOp = "add-section" | "update-section" | "remove-section" | "set-section";
+export type SectionFailureOp = "add-section" | "update-section" | "remove-section" | "set-section";
 
 export type SectionFailure =
   | { type: "offline"; text: string }
@@ -35,7 +35,7 @@ const RETRY_TEXT = {
  * `reportUnexpected` (an unknown kind that is not a rate limit).
  */
 export function resolveSectionFailure(
-  op: SectionOp,
+  op: SectionFailureOp,
   error: unknown,
   options: { offlineText: string },
 ): SectionFailure & { report: boolean } {

@@ -12,8 +12,7 @@ import { summaryEntryState } from "../workouts/summaryEntry";
 import { hasOwnTitle } from "../workouts/WorkoutText";
 import { historyBadgeText } from "./historyCopy";
 import styles from "./HistoryScreen.module.css";
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+import { plural } from "../../ui/text";
 
 /** One finished workout (Spec 08.0 AC11, AC12): three lines, the whole row one link; never notes. The
  * first line ends with the workout's title (Spec 18.0 AC56), else the routine name (Spec 10.1 AC25). */
