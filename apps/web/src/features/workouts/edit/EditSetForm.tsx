@@ -9,7 +9,7 @@ import { SetSheetActions } from "../SetSheetActions";
 import {
   createDraftReducer,
   diffForPatch,
-  draftFieldForPath,
+  splitSetFieldErrors,
   draftForEdit,
   parseDraft,
   seedDraft,
@@ -95,15 +95,9 @@ export function EditSetForm({ target, modality, exerciseName, unitPreference, on
     const failure = resolveEditFailure(op, error);
     switch (failure.type) {
       case "fields": {
-        const matched: Partial<Record<DraftField, string>> = {};
-        let unmatched: string | null = null;
-        for (const { path, message } of failure.fieldErrors) {
-          const field = draftFieldForPath(path);
-          if (field) matched[field] ??= message;
-          else unmatched ??= message;
-        }
+        const { matched, unmatched } = splitSetFieldErrors(failure.fieldErrors);
         setServerErrors(matched);
-        if (unmatched !== null || Object.keys(matched).length === 0) setFormError(sheetError(unmatched ?? failure.fallback));
+        if (unmatched.length > 0 || Object.keys(matched).length === 0) setFormError(sheetError(unmatched[0] ?? failure.fallback));
         return;
       }
       case "message":
