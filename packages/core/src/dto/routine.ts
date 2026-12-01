@@ -72,9 +72,8 @@ const routineWriteBase = z.strictObject({
 });
 type RoutineWriteBase = z.infer<typeof routineWriteBase>;
 
-/** The cross-item rules, shared by the PUT and POST bodies. */
-function refineRoutineDocument<T extends RoutineWriteBase>(doc: T, ctx: z.RefinementCtx<T>): void {
-  // Per item: reps both-or-neither, low ≤ high (§6.2 step 2).
+/** Per item: reps both-or-neither, low ≤ high (§6.2 step 2). */
+function repIssues<T extends RoutineWriteBase>(doc: T, ctx: z.RefinementCtx<T>): void {
   doc.items.forEach((it, i) => {
     const low = it.targetRepsLow ?? null;
     const high = it.targetRepsHigh ?? null;
@@ -98,7 +97,10 @@ function refineRoutineDocument<T extends RoutineWriteBase>(doc: T, ctx: z.Refine
       });
     }
   });
-  // Spec 09.1 AC7 / AC4: one form per item; per-row pair rules.
+}
+
+/** Spec 09.1 AC7 / AC4: one form per item; per-row pair rules. */
+function formIssues<T extends RoutineWriteBase>(doc: T, ctx: z.RefinementCtx<T>): void {
   doc.items.forEach((it, i) => {
     if (it.sets === undefined) return;
     if (QUICK_LINE_KEYS.some((k) => Object.hasOwn(it, k))) {
@@ -127,7 +129,10 @@ function refineRoutineDocument<T extends RoutineWriteBase>(doc: T, ctx: z.Refine
       }
     });
   });
-  // Across items: every distinct group has 2..8 members (D9).
+}
+
+/** Across items: every distinct group has 2..8 members (D9). */
+function supersetIssues<T extends RoutineWriteBase>(doc: T, ctx: z.RefinementCtx<T>): void {
   const members = new Map<number, number[]>();
   doc.items.forEach((it, i) => {
     const g = it.supersetGroup ?? null;
@@ -152,7 +157,10 @@ function refineRoutineDocument<T extends RoutineWriteBase>(doc: T, ctx: z.Refine
       });
     }
   }
-  // Spec 09.2 AC5–AC8. Keys resolve through a Map: `constructor` / `__proto__` match the key pattern.
+}
+
+/** Spec 09.2 AC5–AC8. Keys resolve through a Map: `constructor` / `__proto__` match the key pattern. */
+function sectionIssues<T extends RoutineWriteBase>(doc: T, ctx: z.RefinementCtx<T>): void {
   const keyIndex = new Map<string, number>();
   (doc.sections ?? []).forEach((s, j) => {
     if (keyIndex.has(s.key)) {
@@ -193,6 +201,14 @@ function refineRoutineDocument<T extends RoutineWriteBase>(doc: T, ctx: z.Refine
       message: "a superset can't span sections",
     });
   }
+}
+
+/** The cross-item rules, shared by the PUT and POST bodies. The order is the order of issues in a 422 body. */
+function refineRoutineDocument<T extends RoutineWriteBase>(doc: T, ctx: z.RefinementCtx<T>): void {
+  repIssues(doc, ctx);
+  formIssues(doc, ctx);
+  supersetIssues(doc, ctx);
+  sectionIssues(doc, ctx);
 }
 
 /** PUT /v1/routines/{id} body — the whole routine, replaced as one (D2). Never carries the one-off mark (09.3 AC5). */
