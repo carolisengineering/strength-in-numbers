@@ -2,7 +2,7 @@
  * Spec 09.2 §5 — routine section DTOs. `key` is request-local: it names a section inside one
  * POST/PUT body so items can reference it before any row id exists (whole-document replace,
  * Spec 09 D2). It is never stored and never returned. The workout-side `WorkoutSectionSchema`
- * lives in `dto/workout.ts` (this file imports from it; the reverse would be an import cycle).
+ * lives in `dto/workout.ts`.
  */
 import { z } from "zod";
 import { RoutineSectionIdSchema } from "../ids.js";

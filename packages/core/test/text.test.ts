@@ -20,7 +20,7 @@ describe("isControlCode", () => {
     [0x20, false, false],
     [0x7f, true, true],
     [0x80, false, false],
-  ])("0x%s: a control in a name %s, in a note %s", (code, inName, inNote) => {
+  ])("code %i: a control in a name %s, in a note %s", (code, inName, inNote) => {
     expect(isControlCode(code, false)).toBe(inName);
     expect(isControlCode(code, true)).toBe(inNote);
   });

@@ -41,7 +41,6 @@ export function cleanNotes(raw: string | null, max: number): { value: string | n
   return clean(raw, max, true);
 }
 
-
 /**
  * AC2: the stored times, or `ok: false` when the end is before the start, either does not parse, the start is before
  * the floor, or the end is more than `WORKOUT_FUTURE_SKEW_MAX_MS` after `now` (inclusive bound).

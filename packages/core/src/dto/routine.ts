@@ -17,6 +17,7 @@ export const ROUTINE_ITEM_NOTES_MAX = 500;
 export const ROUTINES_PER_USER_MAX = 50;
 export const ROUTINE_ITEMS_MAX = 30;
 export const SUPERSET_GROUP_MEMBERS_MAX = 8;
+/** The largest superset group number, on a routine item and on a workout exercise alike (one rule for both). */
 export const SUPERSET_GROUP_VALUE_MAX = 99;
 /** Spec 09.3 — a one-off expires this many days after it is created (the server adds `× 24` hours). */
 export const ROUTINE_ONE_OFF_DAYS = 14;

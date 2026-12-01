@@ -8,7 +8,7 @@ import type { HevyPair } from "./types.js";
 
 /**
  * Spec 19.1: what the workout and routine translators share. Internal: the barrel re-exports only the two context
- * types, through `importWorkout.ts`.
+ * types and `assignSupersets`, through `importWorkout.ts`.
  */
 
 /** What the import knows about one of the caller's SIN exercises. */
