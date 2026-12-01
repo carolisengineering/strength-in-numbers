@@ -6,7 +6,8 @@
 import { readFileSync, readdirSync, statSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { UNSAFE_ALLOWLIST, checkAudit, extractStatements, parseAudit, writeAudit, type Source } from "./lib/query-extract.js";
+import { checkAudit, parseAudit, writeAudit } from "./lib/query-audit-doc.js";
+import { UNSAFE_ALLOWLIST, extractStatements, type Source } from "./lib/query-extract.js";
 
 export const API_ROOT = fileURLToPath(new URL("..", import.meta.url));
 export const AUDIT_PATH = join(API_ROOT, "..", "..", "docs", "security", "query-audit.md");
