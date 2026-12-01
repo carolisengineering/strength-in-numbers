@@ -366,7 +366,7 @@ Twelve deferred minors that could spoil, stall or leak a secret in a staging run
 - **589** Management API errors carry Auth0's fixed error code (`errorCode`, then `error`), never its message.
 - **588** `k6 version` must run before any token is fetched (exit 2 with "k6 isn't installed or isn't on PATH").
 - **586** k6 gets only `PATH`, `HOME`, `TMPDIR` and the tool's own variables (`node/k6-env.ts`); since 605 also the proxy and CA variables.
-- **577, 580** k6 refuses at init when `LOADTEST_LIFTER_COUNT`, a lifter variable or `LOADTEST_RUN_NONCE` is missing or bad, naming the variable and never quoting its value. (Since minor 581, a lifter variable is checked at its VU's first iteration instead; see below.)
+- **577, 580** k6 refuses at init when `LOADTEST_LIFTER_COUNT`, a lifter variable or `LOADTEST_RUN_NONCE` is missing or bad, naming the variable and never quoting its value. (Since minor 581, a lifter variable is checked at its VU's first iteration instead; see below.) Since refactor PR 2a (2026-12-01), the other six inputs the CLI writes (`LOADTEST_TARGET`, `LOADTEST_BASE_URL`, `LOADTEST_TYPE`, `LOADTEST_PUSH`, `LOADTEST_SCHEDULE`, `LOADTEST_SUMMARY_PATH`) are required the same way, with no defaults; `src/plan/k6Inputs.ts` is their one writer and reader.
 - **593** The redactor also learns each value's JSON-escaped form, and the Management token.
 - **364** Cleanup stops with an error, naming the account by number, when a workout it deleted is still listed; the run records `cleanup: failed` and prints the hand-cleanup command as before.
 - **583** A gym result file that can't be read, or whose `flags` lack `steps` / `holdScale`, is a push-gate refusal, not a crash.
