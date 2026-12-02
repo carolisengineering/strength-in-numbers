@@ -226,7 +226,7 @@ describe("08.0 AC23 — History and the records block, accessibly", () => {
 
   it.each([
     ["../../ui/LinkRow.module.css", ".row"],
-    ["../history/HistoryScreen.module.css", ".emptyLink"],
+    ["../../ui/EmptyState.module.css", ".emptyLink"],
   ])("%s %s carries min-height: var(--tap-target-min)", (file, selector) => {
     expect(hasTapTarget(file, selector)).toBe(true);
   });
@@ -283,7 +283,7 @@ describe("08.1 AC25 / 18.2 AC5 — Exercises screens, accessibly", () => {
 
   it.each([
     ["../../ui/LinkRow.module.css", ".row"],
-    ["../exercises/RecordsView.module.css", ".emptyLink"],
+    ["../../ui/EmptyState.module.css", ".emptyLink"],
     ["../progress/ExerciseProgressBody.module.css", ".session"],
   ])("%s %s carries min-height: var(--tap-target-min)", (file, selector) => {
     expect(hasTapTarget(file, selector)).toBe(true);

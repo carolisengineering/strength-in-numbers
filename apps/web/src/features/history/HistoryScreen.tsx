@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router";
 import { reportError } from "../../observability/reportError";
 import { Button } from "../../ui/Button";
+import { EmptyState } from "../../ui/EmptyState";
 import { InlineNotice } from "../../ui/InlineNotice";
 import { RowList } from "../../ui/RowList";
 import { Screen } from "../../ui/Screen";
@@ -65,12 +65,7 @@ export function HistoryScreen() {
         </InlineNotice>
       ) : null}
       {rows.length === 0 ? (
-        <div className={styles.empty}>
-          <p>No finished workouts yet</p>
-          <Link className={styles.emptyLink} to="/app/workouts">
-            Go to Workouts
-          </Link>
-        </div>
+        <EmptyState text="No finished workouts yet" to="/app/workouts" linkText="Go to Workouts" />
       ) : (
         <RowList label="Finished workouts">
           {rows.map((workout) => (

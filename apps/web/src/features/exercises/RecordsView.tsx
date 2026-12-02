@@ -1,5 +1,5 @@
 import { lineageRootId } from "@sin/core";
-import { Link } from "react-router";
+import { EmptyState } from "../../ui/EmptyState";
 import { InlineNotice } from "../../ui/InlineNotice";
 import { LinkRow } from "../../ui/LinkRow";
 import { usePane } from "../../ui/paneContext";
@@ -50,12 +50,7 @@ export function RecordsView() {
         </InlineNotice>
       ) : null}
       {entries.length === 0 ? (
-        <div className={styles.empty}>
-          <p>No records yet — finish a workout to see your progress</p>
-          <Link className={styles.emptyLink} to="/app/workouts">
-            Go to Workouts
-          </Link>
-        </div>
+        <EmptyState text="No records yet — finish a workout to see your progress" to="/app/workouts" linkText="Go to Workouts" />
       ) : (
         <RowList label="Exercises">
           {entries.map((entry) => {
