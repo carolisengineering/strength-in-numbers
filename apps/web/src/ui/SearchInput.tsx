@@ -9,7 +9,7 @@ export interface SearchInputProps {
   className?: string;
 }
 
-/** A search box that narrows a list (All exercises, the exercise picker, the Hevy markers and pairings). */
+/** A search box that narrows a list; a caller's class adds only its own layout. */
 export function SearchInput({ label, value, onChange, className }: SearchInputProps) {
   return (
     <input
