@@ -22,7 +22,7 @@ import { applyDeletedCaches, removeWhenUnobserved } from "../records/cache";
 import { useDraftStores } from "./drafts/DraftStoreContext";
 import { useOutbox } from "./outbox/OutboxContext";
 import { waitingFinishOf, withQueuedFinish } from "./outbox/finish";
-import { isFinishOp, type FinishMeta, type OutboxOp } from "./outbox/ops";
+import { isFinishOp, opsOfWorkout, type FinishMeta, type OutboxOp } from "./outbox/ops";
 import type { RestStores } from "./restStore";
 import { useRestStores } from "./useRestTimer";
 import { withExerciseNotes, withSetRemoved, withSetUpserted } from "./cache";
@@ -117,7 +117,7 @@ export function useDiscardUnsentWorkout(): (workoutId: string) => void {
   // Minor 631: one function while the stores stay the same, so a prop or an effect dependency doesn't churn.
   return useCallback(
     (workoutId: string) => {
-      const ops = outbox?.getState().ops.filter((o) => o.workoutId === workoutId) ?? [];
+      const ops = opsOfWorkout(outbox?.getState().ops ?? [], workoutId);
       if (ops.length === 0) return;
       const setCount = ops.find(isFinishOp)?.meta.setCount ?? 0;
       outbox?.dropWorkout(workoutId);

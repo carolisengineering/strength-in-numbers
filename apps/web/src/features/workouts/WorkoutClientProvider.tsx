@@ -16,7 +16,7 @@ import { createRestStores } from "./restStore";
 import { RestStoresContext } from "./useRestTimer";
 import { createOutbox, type Outbox } from "./outbox/outbox";
 import { OutboxContext } from "./outbox/OutboxContext";
-import { isFinishOp, type NoteOp, type OutboxOp, type SectionOp } from "./outbox/ops";
+import { isOrphanedOp, type NoteOp, type OutboxOp, type SectionOp } from "./outbox/ops";
 import { project } from "./outbox/project";
 import { createQueuedWorkoutClient } from "./outbox/queuedWorkoutClient";
 import { EditWorkoutClientContext, WORKOUT_KEYS, WorkoutClientContext } from "./queries";
@@ -163,9 +163,7 @@ export function WorkoutClientProvider({ userId, storage, children }: WorkoutClie
           // re-read shows the workout without that exercise, the write has nothing left to land on: discard it, unless a
           // finish waits on the workout (Spec 06.7 AC6: then the lifter must see what didn't save).
           // Read before returning: right after this callback the outbox marks a waiting finish failed, blocked by this op.
-          const finishWaits =
-            notFound && outbox.getState().ops.some((o) => isFinishOp(o) && o.workoutId === op.workoutId && o.status !== "failed");
-          if (notFound && !finishWaits && "workoutExerciseId" in op) {
+          if (notFound && isOrphanedOp(op, outbox.getState())) {
             void reread.then(() => {
               const active = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
               if (active?.id !== op.workoutId) return;
