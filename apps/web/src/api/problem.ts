@@ -99,6 +99,9 @@ export function parseRetryAfter(value: string | null): number | null {
   return Math.min(Number(value.trim()) * 1000, RETRY_AFTER_CAP_MS);
 }
 
+/** The title of the error a lost session (no token) rejects with; status 0, not a network error. */
+export const SESSION_EXPIRED_TITLE = "Session expired";
+
 export interface ApiErrorInit {
   readonly status: number;
   readonly type: string;
@@ -156,6 +159,11 @@ export class ApiError extends Error {
     return this.status === 422;
   }
 
+  /** The lost-session failure (`ApiError.sessionExpired`): status 0, not a network error, known by its title. */
+  isSessionExpired(): boolean {
+    return this.status === 0 && !this.isNetworkError && this.title === SESSION_EXPIRED_TITLE;
+  }
+
   static fromProblem(problem: Problem, requestId: string, retryAfterMs: number | null = null): ApiError {
     return new ApiError({
       status: problem.status,
@@ -180,6 +188,58 @@ export class ApiError extends Error {
       requestId,
       isNetworkError: true,
       cause,
+    });
+  }
+
+  /** No access token could be had: a lost session (`createApiClient`'s token step, AC12). */
+  static sessionExpired(requestId: string, cause: unknown): ApiError {
+    return new ApiError({
+      status: 0,
+      type: "about:blank",
+      title: SESSION_EXPIRED_TITLE,
+      detail: "Could not obtain an access token.",
+      requestId,
+      isNetworkError: false,
+      cause,
+    });
+  }
+
+  /** A request body `JSON.stringify` refused (BigInt, circular ref). */
+  static unserializable(requestId: string, cause: unknown): ApiError {
+    return new ApiError({
+      status: 0,
+      type: "about:blank",
+      title: "Invalid request body",
+      detail: "The request body could not be serialized to JSON.",
+      requestId,
+      isNetworkError: false,
+      cause,
+    });
+  }
+
+  /** A 2xx response whose body is not what the call expects (a proxy or captive-portal page). */
+  static malformed(status: number, requestId: string, detail: string, cause?: unknown): ApiError {
+    return new ApiError({
+      status,
+      type: "about:blank",
+      title: "Malformed response",
+      detail,
+      requestId,
+      isNetworkError: false,
+      ...(cause !== undefined ? { cause } : {}),
+    });
+  }
+
+  /** A non-2xx response with no problem body. */
+  static http(response: Response, requestId: string, retryAfterMs: number | null): ApiError {
+    return new ApiError({
+      status: response.status,
+      type: "about:blank",
+      title: response.statusText || "Request failed",
+      detail: `The server responded with ${response.status}.`,
+      requestId,
+      isNetworkError: false,
+      retryAfterMs,
     });
   }
 }

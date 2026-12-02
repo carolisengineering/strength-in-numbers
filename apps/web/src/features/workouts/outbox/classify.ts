@@ -1,5 +1,5 @@
 import { RETIME_MESSAGES } from "@sin/core";
-import { ApiError, SESSION_EXPIRED_TITLE } from "../../../api";
+import { ApiError } from "../../../api";
 import type { OpFailure, OutboxOp } from "./ops";
 
 /** `reconcile` (Spec 06.7 AC3): a finish met `409 workout-finished`; the outbox re-reads the workout to decide. */
@@ -36,7 +36,7 @@ export function classify(
   if (kind === "finish") {
     // Minor 617: a lost session (a double 401, or no token at all) is about to sign the lifter out; the forced sign-out
     // keeps the file (AC9), so the finish waits for the same lifter instead of failing in memory.
-    if (status === 401 || (status === 0 && error.title === SESSION_EXPIRED_TITLE)) return "retry";
+    if (status === 401 || error.isSessionExpired()) return "retry";
     // Spec 06.7 AC3: a replay of a finish the server already applied (or another device's finish) is reconciled by a read.
     if (status === 409 && error.type === "workout-finished") return "reconcile";
     if (status === 422 && isFutureEndedAt(error)) return "retry";
@@ -59,10 +59,10 @@ export function isNetworkFailure(error: unknown): boolean {
   return error instanceof ApiError && error.isNetworkError;
 }
 
-/** The session-expired failure (status 0, known only by its title) gets its own `type`, so a stored op can tell it apart (minor 633). */
+/** The session-expired failure (`ApiError.isSessionExpired`: status 0, known by its title) gets its own `type`, so a stored op can tell it apart (minor 633). */
 export function failureOf(error: unknown): OpFailure {
   if (error instanceof ApiError) {
-    const type = error.status === 0 && error.title === SESSION_EXPIRED_TITLE ? "session-expired" : error.type;
+    const type = error.isSessionExpired() ? "session-expired" : error.type;
     return { status: error.status, type, requestId: error.requestId };
   }
   return { status: 0, type: "unknown", requestId: null };

@@ -1,4 +1,5 @@
 import { ApiError } from "../api/problem";
+import { isAccountDeleted } from "../features/account/accountDeleted";
 import { AccountDeletedConfirmation } from "../features/account/AccountDeletedConfirmation";
 import { useAccountDeletion } from "../features/account/useDeleteAccount";
 import { CatalogProvider } from "../features/catalog/CatalogProvider";
@@ -44,11 +45,7 @@ export function ProtectedLayout() {
 
   if (query.isError) {
     const { error } = query;
-    if (
-      error instanceof ApiError &&
-      error.status === 403 &&
-      error.type === "account-deleted"
-    ) {
+    if (isAccountDeleted(error)) {
       return <AccountDeleted />;
     }
     return (

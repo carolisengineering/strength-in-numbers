@@ -6,6 +6,7 @@ import {
 } from "@sin/core";
 import { useId, useMemo, useState, type FormEvent } from "react";
 
+import { placeFieldErrors } from "../../api/fieldErrors";
 import { ApiError } from "../../api/problem";
 import { useSession } from "../../auth/useSession";
 import { Button } from "../../ui/Button";
@@ -118,16 +119,9 @@ function ProfileForm({ me }: { me: Me }) {
       onSuccess: () => setSaved(true),
       onError: (error) => {
         if (error instanceof ApiError && error.isValidation()) {
-          const next: Partial<Record<FieldName, string>> = {};
-          const unplaced: string[] = [];
-          for (const { path, message } of error.errors) {
-            if (isFieldName(path)) next[path] ??= message;
-            else unplaced.push(message);
-          }
-          setFieldErrors(next);
-          if (unplaced.length > 0 || error.errors.length === 0) {
-            setFormError(unplaced.join(" ") || "Some of these values were not accepted.");
-          }
+          const placed = placeFieldErrors(error.errors, (path) => (isFieldName(path) ? path : null));
+          setFieldErrors(placed.fieldErrors);
+          if (placed.formError !== null) setFormError(placed.formError);
           return;
         }
         const requestId = error instanceof ApiError ? error.requestId : undefined;

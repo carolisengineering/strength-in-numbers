@@ -1,4 +1,5 @@
-import { ApiError } from "../../api";
+import { ApiError, type ProblemFieldError } from "../../api";
+import { classifyApiError } from "../../api/classifyError";
 
 export type WorkoutErrorKind =
   | "not-found"
@@ -18,10 +19,7 @@ export type WorkoutErrorKind =
   | "server"
   | "unknown";
 
-export interface FieldError {
-  readonly path: string;
-  readonly message: string;
-}
+export type FieldError = ProblemFieldError;
 
 export interface ClassifiedError {
   readonly kind: WorkoutErrorKind;
@@ -31,43 +29,27 @@ export interface ClassifiedError {
   readonly op: string | null;
 }
 
-const NO_FIELDS: readonly FieldError[] = [];
-
-function classified(kind: WorkoutErrorKind, op: string | null, error?: ApiError): ClassifiedError {
-  return { kind, op, requestId: error?.requestId ?? null, fieldErrors: error?.errors ?? NO_FIELDS };
-}
+/** The workout 409 slugs (Spec 06.1 §5.8 and after); any other 409 is `unknown`. */
+const WORKOUT_CONFLICTS: ReadonlySet<string> = new Set<WorkoutErrorKind>([
+  "workout-in-progress-exists",
+  "workout-finished",
+  "workout-would-be-empty",
+  "incomplete-working-sets",
+  "exercise-retired",
+  "workout-section-limit",
+  "section-result-exists",
+]);
 
 /**
- * Maps every error the workout screen can meet to one kind (Spec 06.1 §5.8). The problem slug
- * (`ApiError.type`) decides a 409 — never the title or detail text. Never throws.
+ * Maps every error the workout screen can meet to one kind (Spec 06.1 §5.8): `classifyApiError`'s generic kinds, plus
+ * the workout 409 slugs. The problem slug (`ApiError.type`) decides a 409 — never the title or detail text. Never throws.
  */
 export function classifyWorkoutError(error: unknown, context?: { op: string }): ClassifiedError {
   const op = context?.op ?? null;
-  if (!(error instanceof ApiError)) return classified("unknown", op);
-  if (error.isNetworkError) return classified("network", op, error);
-  switch (error.status) {
-    case 401:
-      return classified("unauthenticated", op, error);
-    case 404:
-      return classified("not-found", op, error);
-    case 422:
-      return classified("validation", op, error);
-    case 409:
-      switch (error.type) {
-        case "workout-in-progress-exists":
-        case "workout-finished":
-        case "workout-would-be-empty":
-        case "incomplete-working-sets":
-        case "exercise-retired":
-        case "workout-section-limit":
-        case "section-result-exists":
-          return classified(error.type, op, error);
-        default:
-          return classified("unknown", op, error);
-      }
-    default:
-      return error.status >= 500 ? classified("server", op, error) : classified("unknown", op, error);
+  if (error instanceof ApiError && !error.isNetworkError && error.status === 409 && WORKOUT_CONFLICTS.has(error.type)) {
+    return { kind: error.type as WorkoutErrorKind, op, requestId: error.requestId, fieldErrors: error.errors };
   }
+  return { ...classifyApiError(error), op };
 }
 
 /**

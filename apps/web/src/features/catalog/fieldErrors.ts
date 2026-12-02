@@ -1,3 +1,4 @@
+import { placeFieldErrors } from "../../api/fieldErrors";
 import type { ApiError } from "../../api/problem";
 import type { ExerciseFieldName } from "./ExerciseFields";
 
@@ -19,15 +20,14 @@ export function mapExerciseFieldErrors(error: ApiError): {
   formError: string | undefined;
   openDetails: boolean;
 } {
-  const fieldErrors: Partial<Record<ExerciseFieldName, string>> = {};
-  const unplaced: string[] = [];
-  for (const { path, message } of error.errors) {
+  const { fieldErrors, formError } = placeFieldErrors(error.errors, (path) => {
     // The API joins nested paths with "." (`secondaryMuscleIds.0`).
     const field = path.split(".")[0] ?? "";
-    if (isFieldName(field)) fieldErrors[field] ??= message;
-    else unplaced.push(message);
-  }
-  const formError =
-    unplaced.length > 0 || error.errors.length === 0 ? unplaced.join(" ") || "Some of these values were not accepted." : undefined;
-  return { fieldErrors, formError, openDetails: DETAIL_FIELDS.some((field) => fieldErrors[field] !== undefined) };
+    return isFieldName(field) ? field : null;
+  });
+  return {
+    fieldErrors,
+    formError: formError ?? undefined,
+    openDetails: DETAIL_FIELDS.some((field) => fieldErrors[field] !== undefined),
+  };
 }

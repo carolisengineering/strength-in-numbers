@@ -1,12 +1,12 @@
 import type { Exercise, UpdateExercise } from "@sin/core";
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
+import { reportUnexpected } from "../../observability/reportUnexpected";
 import { track } from "../../observability/track";
 import { useCatalogStore } from "../catalog/CatalogProvider";
 import { PROGRESS_KEYS } from "../progress/queries";
 import { RECORDS_KEYS } from "../records/queries";
-import { reportUnexpected, type ReportOp } from "../workouts/reportUnexpected";
-import { classifyExerciseError } from "./exerciseErrors";
+import { classifyExerciseError, type ExercisesOp } from "./exerciseErrors";
 import { EXERCISE_KEYS } from "./keys";
 
 /**
@@ -19,8 +19,8 @@ export function applyExerciseCaches(queryClient: QueryClient, opts: { deletedId?
   if (opts.deletedId !== undefined) queryClient.removeQueries({ queryKey: EXERCISE_KEYS.routines(opts.deletedId) });
 }
 
-const reportIfUnknown = (op: ReportOp) => (error: unknown) => {
-  if (classifyExerciseError(error) === "unknown") reportUnexpected(op, error);
+const reportIfUnknown = (op: ExercisesOp) => (error: unknown) => {
+  if (classifyExerciseError(error) === "unknown") reportUnexpected("exercises", op, error);
 };
 
 /*

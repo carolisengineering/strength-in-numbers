@@ -110,8 +110,8 @@ export function isLostSession(cause: unknown, online: boolean = browserOnline())
   return code !== "timeout";
 }
 
-/** Title of the `ApiError` thrown when no token can be had (a lost session); callers match on it. */
-export const SESSION_EXPIRED_TITLE = "Session expired";
+/** Title of the `ApiError` thrown when no token can be had (a lost session); `ApiError.isSessionExpired` matches on it. */
+export { SESSION_EXPIRED_TITLE } from "./problem";
 
 export function createApiClient(options: CreateApiClientOptions): ApiClient {
   const { baseUrl, appEnv, getToken, onAuthLost } = options;
@@ -130,15 +130,7 @@ export function createApiClient(options: CreateApiClientOptions): ApiClient {
       // No token — a lost session (cold cache `missing_refresh_token`, or a
       // rotation-reuse failure). AC12.
       onAuthLost();
-      throw new ApiError({
-        status: 0,
-        type: "about:blank",
-        title: SESSION_EXPIRED_TITLE,
-        detail: "Could not obtain an access token.",
-        requestId,
-        isNetworkError: false,
-        cause,
-      });
+      throw ApiError.sessionExpired(requestId, cause);
     }
 
     const headers = new Headers({
@@ -156,15 +148,7 @@ export function createApiClient(options: CreateApiClientOptions): ApiClient {
         // A non-serializable body (BigInt, circular ref). `ApiError` is the one
         // type every client call rejects with, so surface it as one rather than
         // a raw TypeError the UI's `instanceof ApiError` branches would miss.
-        throw new ApiError({
-          status: 0,
-          type: "about:blank",
-          title: "Invalid request body",
-          detail: "The request body could not be serialized to JSON.",
-          requestId,
-          isNetworkError: false,
-          cause,
-        });
+        throw ApiError.unserializable(requestId, cause);
       }
     }
 
@@ -205,15 +189,7 @@ export function createApiClient(options: CreateApiClientOptions): ApiClient {
         /* ignore */
       }
     }
-    return new ApiError({
-      status: response.status,
-      type: "about:blank",
-      title: response.statusText || "Request failed",
-      detail: `The server responded with ${response.status}.`,
-      requestId,
-      isNetworkError: false,
-      retryAfterMs,
-    });
+    return ApiError.http(response, requestId, retryAfterMs);
   }
 
   /**
@@ -258,15 +234,7 @@ export function createApiClient(options: CreateApiClientOptions): ApiClient {
       try {
         data = await response.json();
       } catch (cause) {
-        throw new ApiError({
-          status: response.status,
-          type: "about:blank",
-          title: "Malformed response",
-          detail: "The server returned a 2xx response that was not valid JSON.",
-          requestId,
-          isNetworkError: false,
-          cause,
-        });
+        throw ApiError.malformed(response.status, requestId, "The server returned a 2xx response that was not valid JSON.", cause);
       }
     }
 
@@ -307,14 +275,7 @@ export function createApiClient(options: CreateApiClientOptions): ApiClient {
       } catch {
         /* ignore */
       }
-      throw new ApiError({
-        status: response.status,
-        type: "about:blank",
-        title: "Malformed response",
-        detail: "The server returned a 2xx response that was not JSON.",
-        requestId,
-        isNetworkError: false,
-      });
+      throw ApiError.malformed(response.status, requestId, "The server returned a 2xx response that was not JSON.");
     }
 
     let blob: Blob;

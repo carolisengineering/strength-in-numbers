@@ -7,8 +7,8 @@ import { InlineNotice } from "../../ui/InlineNotice";
 import { Screen } from "../../ui/Screen";
 import { Spinner } from "../../ui/Spinner";
 import { useUnitPreference } from "../me/useUnitPreference";
-import { classifyWorkoutError } from "../workouts/errors";
-import { reportUnexpected } from "../workouts/reportUnexpected";
+import { classifyApiError } from "../../api/classifyError";
+import { reportUnexpected } from "../../observability/reportUnexpected";
 import { HistoryRow } from "./HistoryRow";
 import { HISTORY_KEYS, flattenHistory, isStaleCursor, useHistoryList } from "./queries";
 import styles from "./HistoryScreen.module.css";
@@ -33,7 +33,7 @@ export function HistoryScreen() {
       }
       return;
     }
-    reportUnexpected("load-history", query.error);
+    reportUnexpected("history", "load-history", query.error);
   }, [query.error, queryClient]);
 
   // Retrying a dead cursor can only fail again: a stale-cursor error restarts from page 1 instead.
@@ -42,7 +42,7 @@ export function HistoryScreen() {
 
   if (query.isPending || resetting) return <Spinner label="Loading your history…" />;
 
-  const failure = query.error ? classifyWorkoutError(query.error, { op: "load-history" }) : null;
+  const failure = query.error ? classifyApiError(query.error) : null;
 
   if (query.data === undefined) {
     return (
