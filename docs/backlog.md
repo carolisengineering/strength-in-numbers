@@ -878,3 +878,31 @@ layout, since media-query `rem` stays at 16 px), which does get the larger text.
 **Done looks like:** the guard admits an iPad (a reliable test for iPadOS Safari, still failing closed on a Mac), the
 harness's desktop pass gains a config at 135% text on the tablet and pane widths with no findings, and the iPad is
 checked by hand at the slider's top step.
+
+## BL-41
+
+**The screenshot harness is slow, and two runs never match byte for byte.**
+
+**Status: Open.** Raised by Carol on 2026-12-02 during refactor PR 8a's screens comparison.
+
+**What is wrong:** `pnpm --filter @sin/web run screens` (`apps/web/scripts/screens/capture.mjs`) runs in one browser,
+one step after another: the four theme × viewport combinations, then `zoomPass`, then `desktopPass`, about 1,900 PNGs.
+Several of its 38 fixed waits are real time and repeat in each combination: 9 s for the sign-out guard
+(`SYNC_WAIT_MS` is 8 s), 3 s, 1.5 s, and five 700 ms waits past the log bar's double-tap window. A no-behavior-change
+PR runs it twice (its base and the branch) and byte-compares the shots. Live clocks, timers and the sync spinner draw
+differently on every run, so about 260 PNGs differ between two runs of the same code, and each comparison has to sort
+that noise from a real change by hand (refactor PR 7b: 265; PR 8a: 258).
+
+**Why deferred:** the harness works; this is a speed and signal improvement, and it is new work.
+
+**Done looks like:**
+1. **Reuse the base run.** A run is kept under the git tree hash of what it draws (`git rev-parse HEAD:apps/web`, plus
+   `packages/`), and a comparison skips the base run when a kept run matches. Most PRs start from a main whose web tree
+   an earlier run already captured, so this roughly halves a comparison.
+2. **A fake clock.** The harness installs Playwright's controlled clock (`page.clock`) and fast-forwards the waits that
+   wait on the app's own timers (the sign-out guard, the double-tap window, the rest timer). Waits on the browser
+   itself (layout, scrolling, focus) stay real. Clocks, timers and the spinner then draw the same on every run, so two
+   runs of the same code produce no differing PNGs, and a clean refactor's comparison is zero files.
+3. **Optional, only if 1 and 2 aren't enough:** run the four combinations and the zoom and desktop passes in parallel
+   contexts or processes. A layout check that measures timing could flake under CPU contention, so this needs a few
+   trial runs first.
