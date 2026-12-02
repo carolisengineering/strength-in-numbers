@@ -109,7 +109,7 @@ describe("20.2 AC23 — the switch", () => {
     renderHevyScreen();
     const box = await screen.findByRole("checkbox", { name: LABEL });
     expect(box.closest("label")).not.toBeNull();
-    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "AutoPushSetting.module.css"), "utf8");
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../ui/CheckboxSetting.module.css"), "utf8");
     expect(css).toMatch(/\.row\s*\{[^}]*min-height:\s*var\(--tap-target-min\)/);
   });
 });

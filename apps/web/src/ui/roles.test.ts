@@ -43,10 +43,8 @@ const SIGNAL_ALLOWED = [
   "ui/RadioChip.module.css",
   // Spec 17.7 AC13: a pressed Warm-up is a selection, as a Segmented's checked option is.
   "features/workouts/WarmupToggle.module.css",
-  // #108: the checked "Keep screen on during workouts" box is a selection, like Theme beside it.
-  "features/me/KeepAwakeSetting.module.css",
-  // Spec 20.2 AC23: the checked auto-push box is a selection, like Keep screen on.
-  "features/hevy/AutoPushSetting.module.css",
+  // #108 and Spec 20.2 AC23: a checked device setting is a selection, like Theme beside it.
+  "ui/CheckboxSetting.module.css",
   // Spec 17.8 AC8: "Ready" is the "do this next" state of the current-set panel, the same role as EntryRow (17.1 D12).
   "features/workouts/RestReadout.module.css",
   // Spec 17.12 AC19: a selected list row is a selection, as a checked chip is.

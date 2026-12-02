@@ -1,4 +1,4 @@
-/* #108: one checkbox row under Theme, with the same muted hint. */
+/* #108 and Spec 20.2 AC23: one checkbox row with a muted hint (Keep screen on under Theme; auto-push on the Hevy screen). */
 .setting {
   display: flex;
   flex-direction: column;
@@ -14,6 +14,7 @@
   cursor: pointer;
 }
 
+/* #108: where the browser can't keep the screen on, the row is muted. Auto-push is never disabled. */
 .row:has(.box:disabled) {
   color: var(--color-muted);
   cursor: default;
