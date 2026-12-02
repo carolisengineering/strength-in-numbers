@@ -1,0 +1,71 @@
+import type { StorageAdapter } from "./storage";
+
+/** What a read found. Each store decides what to report and what to do about it; this file never reports. */
+export type ReadResult<T> =
+  | { kind: "absent" }
+  | { kind: "value"; value: T }
+  /** Bad JSON, or a value the parse refused or threw on. The key is already removed; `removeError` is set when that remove threw. */
+  | { kind: "unreadable"; removeError?: unknown }
+  /** The storage read itself threw. */
+  | { kind: "blocked"; error: unknown };
+
+export type WriteResult = { ok: true } | { ok: false; error: unknown };
+
+/**
+ * One stored JSON file under one key: read, check, remove a bad value, write. The mechanics only (refactor PR 7a):
+ * it keeps no flag and never reports, so each store keeps its own reporting, once-flag, other-user and retry rules.
+ * `W` is what is written, when it differs from what the parse returns (the outbox's parse also counts skipped ops).
+ */
+export class StoredFile<T, W = T> {
+  constructor(
+    private readonly storage: StorageAdapter,
+    private readonly key: string,
+    private readonly parse: (json: unknown) => T | null,
+  ) {}
+
+  read(): ReadResult<T> {
+    let raw: string | null;
+    try {
+      raw = this.storage.get(this.key);
+    } catch (error) {
+      return { kind: "blocked", error };
+    }
+    if (raw === null) return { kind: "absent" };
+    let value: T | null;
+    try {
+      value = this.parse(JSON.parse(raw));
+    } catch {
+      value = null;
+    }
+    if (value !== null) return { kind: "value", value };
+    try {
+      this.storage.remove(this.key);
+    } catch (removeError) {
+      return { kind: "unreadable", removeError };
+    }
+    return { kind: "unreadable" };
+  }
+
+  /** `null` removes the key. */
+  write(value: W | null): WriteResult {
+    try {
+      if (value === null) this.storage.remove(this.key);
+      else this.storage.set(this.key, JSON.stringify(value));
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error };
+    }
+  }
+}
+
+/** Remove the value under `key` when it belongs to `workoutId`. Every error is swallowed: an unreadable value is left for the next store built to drop. */
+export function clearIfWorkout(storage: StorageAdapter, key: string, workoutId: string): void {
+  try {
+    const raw = storage.get(key);
+    if (raw === null) return;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed === "object" && parsed !== null && (parsed as { workoutId?: unknown }).workoutId === workoutId) storage.remove(key);
+  } catch {
+    // Unreadable or blocked: nothing to clear here.
+  }
+}

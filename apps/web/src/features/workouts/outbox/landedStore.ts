@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { reportError } from "../../../observability/reportError";
 import type { StorageAdapter } from "../../../storage/storage";
+import { StoredFile } from "../../../storage/storedFile";
 
 /** Spec 06.7 §4: under the `sin:workout:` prefix, so every sign-out clears it. */
 export const LANDED_KEY = "sin:workout:landed";
@@ -16,6 +17,11 @@ const LandedItemSchema = z.object({
 export type LandedItem = z.infer<typeof LandedItemSchema>;
 
 const LandedFileSchema = z.object({ v: z.literal(1), userId: z.string(), items: z.array(LandedItemSchema) });
+type LandedFile = z.infer<typeof LandedFileSchema>;
+const parseLandedFile = (json: unknown): LandedFile | null => {
+  const parsed = LandedFileSchema.safeParse(json);
+  return parsed.success ? parsed.data : null;
+};
 
 export interface LandedStore {
   /** Newest first. */
@@ -50,38 +56,33 @@ export function createLandedStore({ storage, userId, report: reportDep }: Landed
     report(error);
   };
   const listeners = new Set<() => void>();
+  const stored = new StoredFile(storage, LANDED_KEY, parseLandedFile);
 
   const drop = () => {
-    try {
-      storage.remove(LANDED_KEY);
-    } catch (error) {
-      reportOnce(error);
-    }
+    const removed = stored.write(null);
+    if (!removed.ok) reportOnce(removed.error);
   };
 
   /** The stored entries, or `null` when storage can't be read. */
   function read(): LandedItem[] | null {
-    let raw: string | null;
-    try {
-      raw = storage.get(LANDED_KEY);
-    } catch (error) {
-      reportOnce(error);
-      return null;
+    const result = stored.read();
+    switch (result.kind) {
+      case "blocked":
+        reportOnce(result.error);
+        return null;
+      case "absent":
+        return [];
+      case "unreadable":
+        // Already removed by the read; a failed remove is reported, as before.
+        if ("removeError" in result) reportOnce(result.removeError);
+        return [];
+      case "value":
+        if (result.value.userId !== userId) {
+          drop();
+          return [];
+        }
+        return result.value.items;
     }
-    if (raw === null) return [];
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      drop();
-      return [];
-    }
-    const file = LandedFileSchema.safeParse(parsed);
-    if (!file.success || file.data.userId !== userId) {
-      drop();
-      return [];
-    }
-    return file.data.items;
   }
 
   let items: LandedItem[] = read() ?? [];
@@ -107,14 +108,13 @@ export function createLandedStore({ storage, userId, report: reportDep }: Landed
 
   function write(next: LandedItem[]): void {
     items = next;
-    try {
-      if (next.length === 0) storage.remove(LANDED_KEY);
-      else storage.set(LANDED_KEY, JSON.stringify({ v: 1, userId, items: next }));
+    const written = stored.write(next.length === 0 ? null : { v: 1, userId, items: next });
+    if (written.ok) {
       writable = true; // the file holds this tab's entries again (minor 712)
       removedUnwritten.clear();
-    } catch (error) {
+    } else {
       writable = false;
-      reportOnce(error);
+      reportOnce(written.error);
     }
     for (const listener of [...listeners]) listener();
   }

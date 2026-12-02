@@ -13,6 +13,7 @@ import { reportError } from "../../../observability/reportError";
 import { track } from "../../../observability/track";
 import { LEGACY_OUTBOX_FILE, OUTBOX_FILE_PREFIX } from "../../../storage/clearUserData";
 import { watchExternalWrites, type StorageAdapter } from "../../../storage/storage";
+import { StoredFile } from "../../../storage/storedFile";
 import type { SendOptions, WorkoutClient } from "../workoutClient";
 import { backoffMs, classify, failureOf, lostSession } from "./classify";
 import {
@@ -39,6 +40,9 @@ import {
 export const outboxKey = (userId: string): string => `${OUTBOX_FILE_PREFIX}${userId}`;
 /** The single file of releases before 06.7: read once, for adoption into the per-user key, and never written again. */
 export const LEGACY_OUTBOX_KEY = LEGACY_OUTBOX_FILE;
+type ParsedOutbox = NonNullable<ReturnType<typeof parseOutboxFile>>;
+/** What `persist` writes: the parse's `skipped` count never reaches the file. */
+type OutboxFileBody = { v: 1; userId: string; ops: readonly OutboxOp[]; idMap: IdMap };
 /** Spec 06.7 AC5: a send that has not answered by now is a network failure (retried with the backoff). */
 export const SEND_TIMEOUT_MS = 20_000;
 /** An op that takes longer than this from enqueue to the server is tracked (`set_sync_delayed`). */
@@ -215,39 +219,29 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
   };
 
   const key = outboxKey(userId);
+  const ownFile = new StoredFile<ParsedOutbox, OutboxFileBody>(storage, key, parseOutboxFile);
+  const legacyFile = new StoredFile<ParsedOutbox, OutboxFileBody>(storage, LEGACY_OUTBOX_KEY, parseOutboxFile);
 
   /** Read and parse one file: `"absent"`, or `"bad"` when unreadable (reported, and the unreadable value removed: nobody can use it). */
-  function readFile(fileKey: string): NonNullable<ReturnType<typeof parseOutboxFile>> | "absent" | "bad" {
-    let raw: string | null;
-    try {
-      raw = storage.get(fileKey);
-    } catch (error) {
-      reportStorage(error);
+  function readFile(file: StoredFile<ParsedOutbox, OutboxFileBody>): ParsedOutbox | "absent" | "bad" {
+    const read = file.read();
+    if (read.kind === "blocked") {
+      reportStorage(read.error);
       return "bad";
     }
-    if (raw === null) return "absent";
-    let parsed: ReturnType<typeof parseOutboxFile>;
-    try {
-      parsed = parseOutboxFile(JSON.parse(raw));
-    } catch {
-      parsed = null;
-    }
-    if (parsed === null) {
+    if (read.kind === "absent") return "absent";
+    if (read.kind === "unreadable") {
+      // Already removed by the read; a failed remove is ignored either way (the value is not read again).
       reportError(new Error("unreadable outbox"), { source: "workout-storage" });
-      try {
-        storage.remove(fileKey);
-      } catch {
-        // Ignored either way: the value is not read again.
-      }
       return "bad";
     }
     // Spec 10.7 AC66: ops of a kind this bundle doesn't know are left out (the next persist drops them); said once,
     // statically — never their contents or how many.
-    if (parsed.skipped > 0) reportError(new Error("outbox ops of an unknown kind skipped"), { source: "workout-storage" });
-    return parsed;
+    if (read.value.skipped > 0) reportError(new Error("outbox ops of an unknown kind skipped"), { source: "workout-storage" });
+    return read.value;
   }
 
-  const ownOps = (parsed: NonNullable<ReturnType<typeof parseOutboxFile>>): { ops: readonly OutboxOp[]; idMap: IdMap } => ({
+  const ownOps = (parsed: ParsedOutbox): { ops: readonly OutboxOp[]; idMap: IdMap } => ({
     ops: parsed.ops
       .filter((op) => op.userId === userId)
       .map((op) => (op.status === "sending" ? { ...op, status: "queued" as const, attempted: true } : requeueLost(op, Date.now()))),
@@ -260,10 +254,10 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
    * and nothing merges. A corrupt file drops that key only.
    */
   function load(): { ops: readonly OutboxOp[]; idMap: IdMap } {
-    const own = readFile(key);
+    const own = readFile(ownFile);
     if (own === "bad") return EMPTY;
     if (own !== "absent") return own.userId === userId ? ownOps(own) : EMPTY;
-    const legacy = readFile(LEGACY_OUTBOX_KEY);
+    const legacy = readFile(legacyFile);
     if (legacy === "bad" || legacy === "absent" || legacy.userId !== userId) return EMPTY;
     const adopted = ownOps(legacy);
     try {
@@ -281,12 +275,9 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
 
   function persist(): void {
     if (!storageOk || state.conflict) return;
-    try {
-      if (state.ops.length === 0 && Object.keys(state.idMap).length === 0) storage.remove(key);
-      else storage.set(key, JSON.stringify({ v: 1, userId, ops: state.ops, idMap: state.idMap }));
-    } catch (error) {
-      reportStorage(error);
-    }
+    const empty = state.ops.length === 0 && Object.keys(state.idMap).length === 0;
+    const written = ownFile.write(empty ? null : { v: 1, userId, ops: state.ops, idMap: state.idMap });
+    if (!written.ok) reportStorage(written.error);
   }
 
   function set(next: Partial<OutboxState>, save = true): void {

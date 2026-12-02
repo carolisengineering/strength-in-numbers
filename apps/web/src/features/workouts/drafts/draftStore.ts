@@ -2,6 +2,7 @@ import { z } from "zod";
 import { DISTANCE_UNIT_VALUES, SET_TYPE_VALUES, WEIGHT_UNIT_VALUES } from "@sin/core";
 import { reportError } from "../../../observability/reportError";
 import type { StorageAdapter } from "../../../storage/storage";
+import { clearIfWorkout, StoredFile } from "../../../storage/storedFile";
 
 /** Under the existing `sin:workout:` prefix, so logout and a lost session already clear it (Spec 06.5 §4). */
 export const DRAFTS_KEY = "sin:workout:drafts";
@@ -29,6 +30,11 @@ const DraftFileSchema = z.object({
   workoutId: z.string(),
   byExercise: z.record(z.string(), DraftFieldsSchema),
 });
+type DraftFile = z.infer<typeof DraftFileSchema>;
+const parseDraftFile = (json: unknown): DraftFile | null => {
+  const parsed = DraftFileSchema.safeParse(json);
+  return parsed.success ? parsed.data : null;
+};
 
 export interface DraftStore {
   get(workoutExerciseId: string): DraftFields | undefined;
@@ -68,41 +74,30 @@ export function createDraftStore(deps: DraftStoreDeps): DraftStore {
   const byExercise = new Map<string, DraftFields>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
+  const file = new StoredFile(storage, DRAFTS_KEY, parseDraftFile);
 
   function dropStored(): void {
-    try {
-      storage.remove(DRAFTS_KEY);
-    } catch {
-      // Ignored either way: the value is not read again.
-    }
+    file.write(null); // a failed remove is ignored either way: the value is not read again
   }
 
   function load(): void {
-    let raw: string | null;
-    try {
-      raw = storage.get(DRAFTS_KEY);
-    } catch (error) {
-      reportOnce(error);
+    const read = file.read();
+    if (read.kind === "blocked") {
+      reportOnce(read.error);
       return;
     }
-    if (raw === null) return;
-    let parsed: ReturnType<typeof DraftFileSchema.safeParse> | null;
-    try {
-      parsed = DraftFileSchema.safeParse(JSON.parse(raw));
-    } catch {
-      parsed = null;
-    }
-    if (!parsed?.success) {
+    if (read.kind === "absent") return;
+    if (read.kind === "unreadable") {
+      // Already removed by the read (a failed remove is ignored, as before).
       reportOnce(new Error("unreadable drafts"));
-      dropStored();
       return;
     }
     // The normal stale case, so silent: another user, or a workout that is no longer this one.
-    if (parsed.data.userId !== userId || parsed.data.workoutId !== workoutId) {
+    if (read.value.userId !== userId || read.value.workoutId !== workoutId) {
       dropStored();
       return;
     }
-    for (const [id, fields] of Object.entries(parsed.data.byExercise)) byExercise.set(id, fields);
+    for (const [id, fields] of Object.entries(read.value.byExercise)) byExercise.set(id, fields);
   }
   load();
 
@@ -113,12 +108,8 @@ export function createDraftStore(deps: DraftStoreDeps): DraftStore {
 
   function write(): void {
     clearTimer();
-    try {
-      if (byExercise.size === 0) storage.remove(DRAFTS_KEY);
-      else storage.set(DRAFTS_KEY, JSON.stringify({ v: 1, userId, workoutId, byExercise: Object.fromEntries(byExercise) }));
-    } catch (error) {
-      reportOnce(error);
-    }
+    const written = file.write(byExercise.size === 0 ? null : { v: 1, userId, workoutId, byExercise: Object.fromEntries(byExercise) });
+    if (!written.ok) reportOnce(written.error);
   }
 
   function schedule(): void {
@@ -176,16 +167,7 @@ export function createDraftStore(deps: DraftStoreDeps): DraftStore {
 
 /** Remove the stored value when it belongs to `workoutId`, without building a store (which would drop another workout's value). */
 export function clearWorkoutDrafts(storage: StorageAdapter, workoutId: string): void {
-  try {
-    const raw = storage.get(DRAFTS_KEY);
-    if (raw === null) return;
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed === "object" && parsed !== null && (parsed as { workoutId?: unknown }).workoutId === workoutId) {
-      storage.remove(DRAFTS_KEY);
-    }
-  } catch {
-    // Unreadable: the next store built for a workout drops it and reports.
-  }
+  clearIfWorkout(storage, DRAFTS_KEY, workoutId); // unreadable: the next store built for a workout drops it and reports
 }
 
 export interface DraftStores {
