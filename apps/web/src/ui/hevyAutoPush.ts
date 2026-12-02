@@ -1,6 +1,6 @@
-import { useSyncExternalStore } from "react";
-
-import { localStorageAdapter, watchExternalWrites, type StorageAdapter } from "../storage/storage";
+import type { StorageAdapter } from "../storage/storage";
+import { DevicePreference, type PreferenceCodec } from "./devicePreference";
+import { usePreference } from "./usePreference";
 
 /**
  * Spec 20.2 AC23: "Send each workout to Hevy when I finish it" — off by default, a per-device preference like
@@ -9,36 +9,27 @@ import { localStorageAdapter, watchExternalWrites, type StorageAdapter } from ".
  */
 export const HEVY_AUTO_PUSH_KEY = "sin:pref:hevy-auto-push";
 
+/** Off unless "on" is stored; off removes the key. */
+const codec: PreferenceCodec<boolean> = { parse: (raw) => raw === "on", format: (on) => (on ? "on" : null) };
+
 /**
- * A choice the device's storage refused (private mode, a full quota): it holds for this page view, so the switch and
- * what auto-push does agree. `null` once a write succeeds. Only for the device's own storage, not a passed adapter.
+ * The device's own preference. A choice its storage refused (private mode, a full quota) is held there for this page
+ * view, so the switch and what auto-push does agree; a successful write clears it. Its listeners are this tab's readers
+ * of the choice (minor 264). A passed adapter gets a throwaway instance: it never reads or sets that hold, and its write
+ * tells no listener.
  */
-let unsaved: boolean | null = null;
+const device = new DevicePreference(HEVY_AUTO_PUSH_KEY, codec);
+const instanceFor = (storage?: StorageAdapter): DevicePreference<boolean> =>
+  storage === undefined ? device : new DevicePreference(HEVY_AUTO_PUSH_KEY, codec, storage);
 
 /** The stored choice; anything unreadable or unknown means off. Never throws. */
 export function isHevyAutoPushOn(storage?: StorageAdapter): boolean {
-  if (storage === undefined && unsaved !== null) return unsaved;
-  try {
-    return (storage ?? localStorageAdapter()).get(HEVY_AUTO_PUSH_KEY) === "on";
-  } catch {
-    return false;
-  }
+  return instanceFor(storage).read();
 }
-
-/** This tab's readers of the device's choice (minor 264). Only a write to the device's own storage tells them. */
-const listeners = new Set<() => void>();
 
 /** Store a choice; off removes the key. A failed write holds for this page view only. */
 export function setHevyAutoPush(on: boolean, storage?: StorageAdapter): void {
-  try {
-    const store = storage ?? localStorageAdapter();
-    if (on) store.set(HEVY_AUTO_PUSH_KEY, "on");
-    else store.remove(HEVY_AUTO_PUSH_KEY);
-    if (storage === undefined) unsaved = null;
-  } catch {
-    if (storage === undefined) unsaved = on;
-  }
-  if (storage === undefined) listeners.forEach((l) => l());
+  instanceFor(storage).write(on);
 }
 
 /**
@@ -46,18 +37,10 @@ export function setHevyAutoPush(on: boolean, storage?: StorageAdapter): void {
  * is what storage now holds, so it replaces a choice this page view kept after a refused write.
  */
 export function subscribeHevyAutoPush(listener: () => void): () => void {
-  listeners.add(listener);
-  const unwatch = watchExternalWrites(HEVY_AUTO_PUSH_KEY, () => {
-    unsaved = null;
-    listener();
-  });
-  return () => {
-    listeners.delete(listener);
-    unwatch();
-  };
+  return device.subscribe(listener);
 }
 
 /** The device's choice, following every change (the switch, and what the workout screen shows with it). */
 export function useHevyAutoPushOn(): boolean {
-  return useSyncExternalStore(subscribeHevyAutoPush, () => isHevyAutoPushOn());
+  return usePreference(device);
 }

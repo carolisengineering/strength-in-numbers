@@ -1,4 +1,5 @@
-import { localStorageAdapter, type StorageAdapter } from "../storage/storage";
+import type { StorageAdapter } from "../storage/storage";
+import { DevicePreference, type PreferenceCodec } from "./devicePreference";
 
 /**
  * The Light / Dark / System preference (Spec 17.0 §6.1, D14, D15). React-free so `bootstrap()` can apply it
@@ -36,22 +37,24 @@ function syncThemeColor(pref: ThemePreference): void {
   for (const meta of metas) meta.content = forced ?? meta.dataset.osContent!;
 }
 
+/** Only a forced theme is stored; System removes the key. */
+const codec: PreferenceCodec<ThemePreference> = {
+  parse: (raw) => (isForced(raw) ? raw : "system"),
+  format: (pref) => (isForced(pref) ? pref : null),
+};
+
 /**
- * A choice the device's storage refused (private mode, a full quota): it holds for this page view, so Profile shows
- * the theme the page shows. `null` once a write succeeds, and at boot. Only for the device's own storage, not a passed
- * adapter (as `hevyAutoPush.ts`).
+ * The device's own preference. A choice its storage refused (private mode, a full quota) is held there for this page
+ * view, so Profile shows the theme the page shows; a successful write clears it. A passed adapter gets a throwaway
+ * instance, so it never reads or sets that hold (as `hevyAutoPush.ts`).
  */
-let unsaved: ThemePreference | null = null;
+const device = new DevicePreference(THEME_KEY, codec);
+const instanceFor = (storage?: StorageAdapter): DevicePreference<ThemePreference> =>
+  storage === undefined ? device : new DevicePreference(THEME_KEY, codec, storage);
 
 /** The stored choice (or a held one, above); anything unreadable or unknown means System. Never throws. */
 export function readThemePreference(storage?: StorageAdapter): ThemePreference {
-  if (storage === undefined && unsaved !== null) return unsaved;
-  try {
-    const value = (storage ?? localStorageAdapter()).get(THEME_KEY);
-    return isForced(value) ? value : "system";
-  } catch {
-    return "system";
-  }
+  return instanceFor(storage).read();
 }
 
 /** Re-apply the stored choice. The first statement of `bootstrap()`, before React mounts (AC23). */
@@ -65,17 +68,10 @@ export function applyStoredTheme(storage?: StorageAdapter): void {
  */
 export function setThemePreference(pref: ThemePreference, storage?: StorageAdapter): void {
   apply(pref);
-  try {
-    const store = storage ?? localStorageAdapter();
-    if (isForced(pref)) store.set(THEME_KEY, pref);
-    else store.remove(THEME_KEY);
-    if (storage === undefined) unsaved = null;
-  } catch {
-    if (storage === undefined) unsaved = pref;
-  }
+  instanceFor(storage).write(pref);
 }
 
 /** Forget a held choice, so one test file's refused write never reaches the next (called from the web test setup). */
 export function resetThemeForTests(): void {
-  unsaved = null;
+  device.resetForTests();
 }
