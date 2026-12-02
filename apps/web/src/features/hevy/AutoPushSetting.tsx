@@ -1,9 +1,7 @@
-import { useId } from "react";
-
+import { CheckboxSetting } from "../../ui/CheckboxSetting";
 import { setHevyAutoPush, useHevyAutoPushOn } from "../../ui/hevyAutoPush";
 import { HEVY_SEND_COPY } from "./send/messages";
 import { useHevyKey } from "./useHevyKey";
-import styles from "./AutoPushSetting.module.css";
 
 /**
  * Spec 20.2 AC23: "Send each workout to Hevy when I finish it". A per-device setting like Keep screen on: stored on
@@ -13,7 +11,6 @@ import styles from "./AutoPushSetting.module.css";
 export function AutoPushSetting() {
   const { hasKey } = useHevyKey();
   const on = useHevyAutoPushOn();
-  const helpId = useId();
 
   if (!hasKey) return null;
 
@@ -21,15 +18,5 @@ export function AutoPushSetting() {
     setHevyAutoPush(!on);
   }
 
-  return (
-    <div className={styles.setting}>
-      <label className={styles.row}>
-        <input type="checkbox" className={styles.box} checked={on} aria-describedby={helpId} onChange={toggle} />
-        <span>{HEVY_SEND_COPY.autoPushLabel}</span>
-      </label>
-      <p id={helpId} className={styles.hint}>
-        {HEVY_SEND_COPY.autoPushHelp}
-      </p>
-    </div>
-  );
+  return <CheckboxSetting label={HEVY_SEND_COPY.autoPushLabel} hint={HEVY_SEND_COPY.autoPushHelp} checked={on} onChange={toggle} />;
 }

@@ -1,7 +1,7 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 
+import { CheckboxSetting } from "../../ui/CheckboxSetting";
 import { readKeepAwake, setKeepAwake, wakeLockSupported } from "../../ui/keepAwake";
-import styles from "./KeepAwakeSetting.module.css";
 
 /**
  * "Keep screen on during workouts" (#108). Like Theme, a per-device setting: it applies at the next workout
@@ -11,7 +11,6 @@ import styles from "./KeepAwakeSetting.module.css";
 export function KeepAwakeSetting() {
   const supported = wakeLockSupported();
   const [on, setOn] = useState(() => readKeepAwake());
-  const hintId = useId();
 
   function toggle() {
     setOn(!on);
@@ -19,14 +18,12 @@ export function KeepAwakeSetting() {
   }
 
   return (
-    <div className={styles.setting}>
-      <label className={styles.row}>
-        <input type="checkbox" className={styles.box} checked={supported && on} disabled={!supported} aria-describedby={hintId} onChange={toggle} />
-        <span>Keep screen on during workouts</span>
-      </label>
-      <p id={hintId} className={styles.hint}>
-        {supported ? "Applies on this device." : "Not available in this browser."}
-      </p>
-    </div>
+    <CheckboxSetting
+      label="Keep screen on during workouts"
+      hint={supported ? "Applies on this device." : "Not available in this browser."}
+      checked={supported && on}
+      disabled={!supported}
+      onChange={toggle}
+    />
   );
 }

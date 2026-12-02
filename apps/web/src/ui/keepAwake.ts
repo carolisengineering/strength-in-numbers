@@ -1,4 +1,5 @@
-import { localStorageAdapter, type StorageAdapter } from "../storage/storage";
+import type { StorageAdapter } from "../storage/storage";
+import { DevicePreference, type PreferenceCodec } from "./devicePreference";
 
 /**
  * "Keep screen on during workouts" (#108): on by default, a per-device preference like the theme. The key lives
@@ -6,38 +7,31 @@ import { localStorageAdapter, type StorageAdapter } from "../storage/storage";
  */
 export const KEEP_AWAKE_KEY = "sin:pref:keep-awake";
 
+/** On unless "off" is stored; on removes the key. */
+const codec: PreferenceCodec<boolean> = { parse: (raw) => raw !== "off", format: (on) => (on ? null : "off") };
+
 /**
- * A choice the device's storage refused (private mode, a full quota): it holds for this page view, so the workout
- * screen does what the setting shows. `null` once a write succeeds. Only for the device's own storage, not a passed
- * adapter (as `hevyAutoPush.ts`).
+ * The device's own preference. A choice its storage refused (private mode, a full quota) is held there for this page
+ * view, so the workout screen does what the setting shows; a successful write clears it. A passed adapter gets a
+ * throwaway instance, so it never reads or sets that hold (as `hevyAutoPush.ts`).
  */
-let unsaved: boolean | null = null;
+const device = new DevicePreference(KEEP_AWAKE_KEY, codec);
+const instanceFor = (storage?: StorageAdapter): DevicePreference<boolean> =>
+  storage === undefined ? device : new DevicePreference(KEEP_AWAKE_KEY, codec, storage);
 
 /** The stored choice; anything unreadable or unknown means on. Never throws. */
 export function readKeepAwake(storage?: StorageAdapter): boolean {
-  if (storage === undefined && unsaved !== null) return unsaved;
-  try {
-    return (storage ?? localStorageAdapter()).get(KEEP_AWAKE_KEY) !== "off";
-  } catch {
-    return true;
-  }
+  return instanceFor(storage).read();
 }
 
 /** Store a choice; on removes the key. A failed write holds for this page view only. */
 export function setKeepAwake(on: boolean, storage?: StorageAdapter): void {
-  try {
-    const store = storage ?? localStorageAdapter();
-    if (on) store.remove(KEEP_AWAKE_KEY);
-    else store.set(KEEP_AWAKE_KEY, "off");
-    if (storage === undefined) unsaved = null;
-  } catch {
-    if (storage === undefined) unsaved = on;
-  }
+  instanceFor(storage).write(on);
 }
 
 /** Forget a held choice, so one test file's refused write never reaches the next (called from the web test setup). */
 export function resetKeepAwakeForTests(): void {
-  unsaved = null;
+  device.resetForTests();
 }
 
 /** Whether this browser can hold a screen wake lock (the Screen Wake Lock API). */
