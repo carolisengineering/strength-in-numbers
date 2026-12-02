@@ -1,8 +1,9 @@
 import { lineageRootId } from "@sin/core";
 import { Link } from "react-router";
 import { InlineNotice } from "../../ui/InlineNotice";
+import { LinkRow } from "../../ui/LinkRow";
 import { usePane } from "../../ui/paneContext";
-import selection from "../../ui/selectedRow.module.css";
+import { RowList } from "../../ui/RowList";
 import { Spinner } from "../../ui/Spinner";
 import { useCatalog } from "../catalog/useCatalog";
 import { useUnitPreference } from "../me/useUnitPreference";
@@ -56,26 +57,21 @@ export function RecordsView() {
           </Link>
         </div>
       ) : (
-        <ul className={styles.list} aria-label="Exercises">
+        <RowList label="Exercises">
           {entries.map((entry) => {
             const selected = selectedId !== null && (entry.exerciseId === selectedId || entry.exerciseId === selectedRoot);
             return (
               <li key={entry.exerciseId}>
-                <Link
-                  className={selected ? `${styles.row} ${selection.selected}` : styles.row}
-                  to={exercisePath(entry.exerciseId)}
-                  state={FROM_RECORDS}
-                  aria-current={selected ? "page" : undefined}
-                >
+                <LinkRow to={exercisePath(entry.exerciseId)} state={FROM_RECORDS} selected={selected}>
                   <span className={styles.name} data-row-title="">
                     {entry.name}
                   </span>
                   <span className={styles.meta}>{headlineText(entry, unitPreference)}</span>
-                </Link>
+                </LinkRow>
               </li>
             );
           })}
-        </ul>
+        </RowList>
       )}
     </>
   );

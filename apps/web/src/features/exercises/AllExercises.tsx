@@ -1,12 +1,13 @@
 import type { Exercise } from "@sin/core";
 import { memo, useContext, useEffect, useMemo, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 
 import { Button } from "../../ui/Button";
 import { InlineNotice } from "../../ui/InlineNotice";
+import { LinkRow } from "../../ui/LinkRow";
 import { usePane } from "../../ui/paneContext";
-import selection from "../../ui/selectedRow.module.css";
 import { Sheet } from "../../ui/Sheet";
+import { RowList } from "../../ui/RowList";
 import { Spinner } from "../../ui/Spinner";
 import { CreateExerciseForm } from "../catalog/CreateExerciseForm";
 import { useEquipment, useMuscleGroups } from "../catalog/referenceData";
@@ -39,16 +40,12 @@ const ExerciseListRow = memo(function ExerciseListRow({
 }) {
   return (
     <li>
-      <Link
-        className={selected ? `${styles.row} ${selection.selected}` : styles.row}
-        to={exercisePath(id)}
-        aria-current={selected ? "page" : undefined}
-      >
+      <LinkRow to={exercisePath(id)} selected={selected}>
         <span className={styles.name} data-row-title="">
           {name}
         </span>
         <span className={styles.meta}>{meta}</span>
-      </Link>
+      </LinkRow>
     </li>
   );
 });
@@ -158,7 +155,7 @@ function ExerciseList({ onSearch }: { onSearch: () => void }) {
           </Button>
         </div>
       ) : (
-        <ul className={styles.list} aria-label={EXERCISES_COPY.listLabel}>
+        <RowList label={EXERCISES_COPY.listLabel}>
           {shown.map((item) => (
             <ExerciseListRow
               key={item.row.id}
@@ -168,7 +165,7 @@ function ExerciseList({ onSearch }: { onSearch: () => void }) {
               selected={item.row.id === selectedId}
             />
           ))}
-        </ul>
+        </RowList>
       )}
       <Sheet open={creating} title={EXERCISES_COPY.newExerciseSheet} onClose={() => setCreating(false)}>
         {creating ? (

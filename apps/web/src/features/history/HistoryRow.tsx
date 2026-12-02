@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
-import { Link, useLocation, useMatch } from "react-router";
+import { useLocation, useMatch } from "react-router";
 import type { UnitPreference, WorkoutSummary } from "@sin/core";
 import { TrophyIcon } from "../../ui/icons";
+import { LinkRow } from "../../ui/LinkRow";
 import { usePane } from "../../ui/paneContext";
-import selection from "../../ui/selectedRow.module.css";
 import { formatVolumeKg } from "../units/format";
 import { historyTimedLines } from "../sectionTimer/timedSectionLine";
 import { timedMore } from "../sectionTimer/timerCopy";
@@ -40,12 +40,11 @@ export function HistoryRow({ workout, unitPreference }: { workout: WorkoutSummar
   const { pathname } = useLocation();
 
   return (
-    <Link
+    <LinkRow
       ref={ref}
-      className={selected ? `${styles.row} ${selection.selected}` : styles.row}
       to={`/app/history/${encodeURIComponent(workout.id)}`}
       state={summaryEntryState(pathname, "/app/history")}
-      aria-current={selected ? "page" : undefined}
+      selected={selected}
     >
       <span className={styles.top} data-row-title="">
         <span className={styles.date}>{formatLocalDate(workout.localDate)}</span>
@@ -74,6 +73,6 @@ export function HistoryRow({ workout, unitPreference }: { workout: WorkoutSummar
         </span>
       ))}
       {timed.more > 0 ? <span className={styles.timedMore}>{timedMore(timed.more)}</span> : null}
-    </Link>
+    </LinkRow>
   );
 }

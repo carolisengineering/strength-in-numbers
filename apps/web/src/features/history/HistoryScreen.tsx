@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { reportError } from "../../observability/reportError";
 import { Button } from "../../ui/Button";
 import { InlineNotice } from "../../ui/InlineNotice";
+import { RowList } from "../../ui/RowList";
 import { Screen } from "../../ui/Screen";
 import { Spinner } from "../../ui/Spinner";
 import { useUnitPreference } from "../me/useUnitPreference";
@@ -71,13 +72,13 @@ export function HistoryScreen() {
           </Link>
         </div>
       ) : (
-        <ul className={styles.list} aria-label="Finished workouts">
+        <RowList label="Finished workouts">
           {rows.map((workout) => (
             <li key={workout.id}>
               <HistoryRow workout={workout} unitPreference={unitPreference} />
             </li>
           ))}
-        </ul>
+        </RowList>
       )}
       {query.isFetchNextPageError ? (
         <InlineNotice
