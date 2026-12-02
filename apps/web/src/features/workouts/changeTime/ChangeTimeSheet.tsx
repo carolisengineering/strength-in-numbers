@@ -121,7 +121,6 @@ export function ChangeTimeSheet({ open, workout: latest, mutation, onClose, onSa
       min={0}
       max={max}
       step={1}
-      className={styles.input}
       value={form[key]}
       onChange={(e) => {
         setUnreadable((u) => ({ ...u, [key]: e.target.validity.badInput }));
@@ -141,7 +140,6 @@ export function ChangeTimeSheet({ open, workout: latest, mutation, onClose, onSa
               type="date"
               min={bounds.min}
               max={bounds.max}
-              className={styles.input}
               value={form.day}
               onChange={(e) => change("day", e.target.value)}
             />
@@ -149,7 +147,7 @@ export function ChangeTimeSheet({ open, workout: latest, mutation, onClose, onSa
         </Field>
         <Field id="change-time-time" label="Started at" {...(errors.time ? { error: errors.time } : {})}>
           {(control) => (
-            <input {...control} type="time" className={styles.input} value={form.time} onChange={(e) => change("time", e.target.value)} />
+            <input {...control} type="time" value={form.time} onChange={(e) => change("time", e.target.value)} />
           )}
         </Field>
         <fieldset className={styles.took}>

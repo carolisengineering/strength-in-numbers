@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../../ui/Button";
 import { ConfirmDialog } from "../../../ui/ConfirmDialog";
 import { RadioChip } from "../../../ui/RadioChip";
+import { SearchInput } from "../../../ui/SearchInput";
 import { Sheet } from "../../../ui/Sheet";
 import { SheetActions, sheetError, type SheetError } from "../../../ui/SheetActions";
 import { useCatalog } from "../../catalog/useCatalog";
@@ -129,14 +130,7 @@ export function PlaceholderSheet({ open, onClose }: PlaceholderSheetProps) {
         <p role="alert">{HEVY_COPY[hevyKindOf(templates.error)]}</p>
       ) : (
         <div className={styles.body}>
-          <input
-            className={styles.search}
-            type="search"
-            aria-label={SEARCH_HEVY_EXERCISES}
-            placeholder={`${SEARCH_HEVY_EXERCISES}…`}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
+          <SearchInput label={SEARCH_HEVY_EXERCISES} value={query} onChange={setQuery} />
           {group(MARKER_WARMUP, warmup, setWarmup, "hevy-marker-warmup", workout)}
           {group(MARKER_WORKOUT, workout, setWorkout, "hevy-marker-workout", warmup)}
           {/* Spec 17.10 AC15: Save markers only once there is something to save. */}

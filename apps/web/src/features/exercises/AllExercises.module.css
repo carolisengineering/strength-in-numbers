@@ -34,15 +34,10 @@
   align-self: stretch;
 }
 
+/* The search box's look is ui/SearchInput's; here, only its share of the row. */
 .search {
   flex: 1;
   min-width: 0;
-  min-height: var(--tap-target-min);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
-  color: var(--color-text);
 }
 
 .count {

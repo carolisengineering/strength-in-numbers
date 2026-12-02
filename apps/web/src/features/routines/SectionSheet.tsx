@@ -64,7 +64,6 @@ export function SectionSheet({ open, section, messages = {}, onDone, onClose }: 
           {(control) => (
             <input
               {...control}
-              className={styles.input}
               autoComplete="off"
               value={name}
               onChange={(e) => {
@@ -78,7 +77,6 @@ export function SectionSheet({ open, section, messages = {}, onDone, onClose }: 
           {(control) => (
             <textarea
               {...control}
-              className={styles.input}
               rows={4}
               value={notes}
               onChange={(e) => {

@@ -88,10 +88,10 @@ export function DetailsSheet({ open, workout, onClose, mode }: { open: boolean; 
     <Sheet open={open} title={EDIT_COPY.details.heading} onClose={onClose} dismissible={!save.isPending}>
       <form id={formId} className={styles.form} noValidate onSubmit={(event) => void submit(event)}>
         <Field id="workout-title" label={EDIT_COPY.details.title} hint={`${Array.from(form.title).length} / ${WORKOUT_TITLE_MAX}`} {...(errors.title ? { error: errors.title } : {})}>
-          {(control) => <input {...control} type="text" className={styles.input} value={form.title} onChange={(e) => change("title", e.target.value)} />}
+          {(control) => <input {...control} type="text" value={form.title} onChange={(e) => change("title", e.target.value)} />}
         </Field>
         <Field id="workout-notes" label={EDIT_COPY.details.notes} hint={`${Array.from(form.notes).length} / ${WORKOUT_NOTES_MAX}`} {...(errors.notes ? { error: errors.notes } : {})}>
-          {(control) => <textarea {...control} className={styles.input} rows={6} value={form.notes} onChange={(e) => change("notes", e.target.value)} />}
+          {(control) => <textarea {...control} rows={6} value={form.notes} onChange={(e) => change("notes", e.target.value)} />}
         </Field>
       </form>
       <SheetActions

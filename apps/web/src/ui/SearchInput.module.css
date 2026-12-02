@@ -1,0 +1,9 @@
+/* No width (each caller sets its own layout) and no font-size (controls inherit the body's through reset.css). */
+.search {
+  min-height: var(--tap-target-min);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+}

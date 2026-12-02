@@ -5,6 +5,7 @@ import { BackLink } from "../../../ui/BackLink";
 import { Button } from "../../../ui/Button";
 import { ConfirmDialog } from "../../../ui/ConfirmDialog";
 import { Screen } from "../../../ui/Screen";
+import { SearchInput } from "../../../ui/SearchInput";
 import { useCatalog } from "../../catalog/useCatalog";
 import { searchByName } from "../../catalog/visibility";
 import { HEVY_TYPE_LABELS, RULE_BADGES } from "../labels";
@@ -105,14 +106,7 @@ export function PairingsScreen() {
       {mapping.isError ? <p role="alert">{MAPPING_LOAD_FAILED}</p> : null}
       {groups !== null ? (
         <div className={styles.body}>
-          <input
-            className={styles.search}
-            type="search"
-            aria-label={SEARCH_EXERCISES}
-            placeholder={`${SEARCH_EXERCISES}…`}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
+          <SearchInput label={SEARCH_EXERCISES} value={query} onChange={setQuery} />
           {failure !== null ? <p role="alert">{failure}</p> : null}
           {groups.loading.length > 0 ? <p className={styles.muted}>{PAIRINGS_LOADING}</p> : null}
           {groups.exercises.length + groups.deleted.length + groups.skipped.length + groups.placeholders.length + groups.loading.length === 0 ? (

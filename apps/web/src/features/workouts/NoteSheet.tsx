@@ -44,7 +44,7 @@ export function NoteSheet({ open, exerciseName, initial, onSave, onClose, saving
       >
         {/* The count is a hint; the error is its own text, so the count is never the only cue (AC37). */}
         <Field id="exercise-note" label="Note" hint={`${Array.from(text).length} / ${EXERCISE_NOTE_MAX}`} {...(error ? { error } : {})}>
-          {(control) => <textarea {...control} className={styles.input} rows={5} value={text} onChange={(e) => setText(e.target.value)} />}
+          {(control) => <textarea {...control} rows={5} value={text} onChange={(e) => setText(e.target.value)} />}
         </Field>
       </form>
       {/* Spec 17.10: Cancel is the row's; `dismissible` latches it, as it does Close. A failed save shows in the row, so

@@ -171,7 +171,7 @@ export function PlanRowList({ rows, showReps, showWeight, unit, fallbackUnit, er
                   </div>
                   {showReps ? (
                     <Field id={id("reps")} label={`Set ${n} reps`} error={repsError}>
-                      {(control) => <input {...control} type="text" inputMode="text" autoComplete="off" className={styles.input} value={row.reps} onChange={(e) => {
+                      {(control) => <input {...control} type="text" inputMode="text" autoComplete="off" value={row.reps} onChange={(e) => {
                           shown.edit(`${row.key}:reps`);
                           onField(row.key, { reps: e.target.value });
                         }} />}
@@ -180,7 +180,7 @@ export function PlanRowList({ rows, showReps, showWeight, unit, fallbackUnit, er
                   {showWeight ? (
                     <div className={styles.withUnit}>
                       <Field id={id("weight")} label={`Set ${n} weight`} error={weightError}>
-                        {(control) => <input {...control} type="text" inputMode="decimal" autoComplete="off" className={styles.input} value={row.weight} onChange={(e) => {
+                        {(control) => <input {...control} type="text" inputMode="decimal" autoComplete="off" value={row.weight} onChange={(e) => {
                           shown.edit(`${row.key}:weight`);
                           onField(row.key, { weight: e.target.value });
                         }} />}

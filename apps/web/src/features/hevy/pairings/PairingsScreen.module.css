@@ -57,15 +57,6 @@
   font-size: var(--font-size-sm);
 }
 
-.search {
-  min-height: var(--tap-target-min);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-  border: thin solid var(--color-border);
-  background: var(--color-surface);
-  color: var(--color-text);
-}
-
 .status {
   margin: 0;
   outline: none;

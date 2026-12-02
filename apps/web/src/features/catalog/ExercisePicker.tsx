@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { track } from "../../observability/track";
 import { Button } from "../../ui/Button";
+import { SearchInput } from "../../ui/SearchInput";
 import { Select } from "../../ui/Select";
 import { Sheet } from "../../ui/Sheet";
 import { Spinner } from "../../ui/Spinner";
@@ -116,14 +117,7 @@ export function ExercisePicker({ open, onPick, onClose, allowCreate = true }: Ex
 
     return (
       <div className={styles.picker}>
-        <input
-          type="search"
-          className={styles.search}
-          aria-label="Search exercises"
-          placeholder="Search exercises…"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
+        <SearchInput label="Search exercises" className={styles.search} value={search} onChange={setSearch} />
 
         {muscles.data && equipment.data ? (
           <div className={styles.filters}>
