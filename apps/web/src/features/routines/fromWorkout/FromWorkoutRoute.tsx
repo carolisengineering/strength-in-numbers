@@ -4,13 +4,13 @@ import { useParams } from "react-router";
 
 import { NotFound } from "../../../screens/NotFound";
 import { monthDayText } from "../../../ui/dateText";
+import { useReportedFailure } from "../../../observability/useReportedFailure";
 import { InlineNotice } from "../../../ui/InlineNotice";
 import { Screen } from "../../../ui/Screen";
 import { useCatalog } from "../../catalog/useCatalog";
 import { newestCopyOf } from "../../exercises/resolveExercise";
 import { classifyWorkoutError } from "../../workouts/errors";
 import { useWorkoutDetail } from "../../workouts/queries";
-import { reportUnexpected } from "../../workouts/reportUnexpected";
 import { OTHER_EXERCISES_HEADING } from "../../workouts/sectionSegments";
 import { LOAD_ONE_FAILED } from "../messages";
 import { useRoutines } from "../queries";
@@ -77,9 +77,7 @@ function FromWorkoutLoader({ workoutId }: { workoutId: string }) {
   // later (a refetch, a workout deleted on another device). Leaving is the editor's own guard.
   const [start, setStart] = useState<EditorStartData | null>(null);
 
-  useEffect(() => {
-    if (detail.error) reportUnexpected("load-workout", detail.error);
-  }, [detail.error]);
+  useReportedFailure(detail, "workouts", "load-workout");
 
   const workout = detail.data;
   // The workout as the server has it now: never a cached copy with its refresh still in flight, paused or failed.

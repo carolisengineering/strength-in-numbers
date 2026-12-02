@@ -1,11 +1,9 @@
-import { useEffect } from "react";
 import type { UnitPreference, WorkoutDetail } from "@sin/core";
-import { InlineNotice } from "../../ui/InlineNotice";
-import { classifyApiError } from "../../api/classifyError";
-import { reportUnexpected } from "../../observability/reportUnexpected";
+import { useReportedFailure } from "../../observability/useReportedFailure";
 import { FirstTimeLines } from "./FirstTimeLines";
 import { useWorkoutRecords } from "./queries";
 import { buildRecordLedger, firstsNeedExplaining, type LedgerSection } from "./recordLedger";
+import { RecordsLoadFailure } from "./RecordsLoadFailure";
 import { RecordLedgerPanel } from "./RecordLedgerPanel";
 import { useCollapseToggle } from "./useCollapseToggle";
 import styles from "./PersonalRecordsBlock.module.css";
@@ -23,9 +21,7 @@ export function PersonalRecordsBlock({ workoutId, unitPreference, workout, secti
   // lines explain the estimate only while the panel shows none (minor 600).
   const collapse = useCollapseToggle();
 
-  useEffect(() => {
-    if (query.error) reportUnexpected("records", "load-records", query.error);
-  }, [query.error]);
+  const { requestId } = useReportedFailure(query, "records", "load-records");
 
   if (query.isPending) return null;
   const ledger = buildRecordLedger({ records: query.data ?? [], workout, pref: unitPreference, section });
@@ -33,11 +29,7 @@ export function PersonalRecordsBlock({ workoutId, unitPreference, workout, secti
 
   return (
     <div className={styles.block}>
-      {query.isError ? (
-        <InlineNotice tone="error" requestId={classifyApiError(query.error).requestId} actionLabel="Try again" onAction={() => void query.refetch()}>
-          Couldn't load records
-        </InlineNotice>
-      ) : null}
+      <RecordsLoadFailure query={query} requestId={requestId} />
       {ledger.heading === null ? null : <RecordLedgerPanel heading={ledger.heading} lifts={ledger.lifts} collapse={collapse} />}
       {ledger.firsts.length === 0 ? null : <FirstTimeLines lines={ledger.firsts} explain={firstsNeedExplaining(ledger, collapse.expanded)} />}
     </div>

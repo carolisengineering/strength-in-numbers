@@ -6,9 +6,7 @@ import { InlineNotice } from "../../ui/InlineNotice";
 import { Screen } from "../../ui/Screen";
 import { Spinner } from "../../ui/Spinner";
 import { ActiveSession } from "./ActiveSession";
-import { classifyWorkoutError } from "./errors";
 import { WORKOUT_KEYS, useActiveWorkout } from "./queries";
-import { reportUnexpected } from "./reportUnexpected";
 import { RoutinesSection } from "../routines/RoutinesSection";
 import { StartWorkout } from "./StartWorkout";
 import { GoneWorkoutCard } from "./GoneWorkoutCard";
@@ -22,6 +20,7 @@ import { useWorkoutsNotices } from "./workoutsNotices";
 import { useDraftStores } from "./drafts/DraftStoreContext";
 import { useRestStores } from "./useRestTimer";
 import { track } from "../../observability/track";
+import { useReportedFailure } from "../../observability/useReportedFailure";
 
 export const GONE_NOTICE = "That workout was already finished or removed.";
 export const REFRESH_FAILED_NOTICE = "Couldn't refresh your workout — showing the last copy we have.";
@@ -134,9 +133,7 @@ export function WorkoutsScreen() {
     goneId === null ? null : active.data?.id === goneId ? STALE_NOTICE : GONE_NOTICE;
   const shownNotice = goneNotice ?? notice;
 
-  useEffect(() => {
-    if (active.error) reportUnexpected("load-active", active.error);
-  }, [active.error]);
+  const { requestId: activeRequestId } = useReportedFailure(active, "workouts", "load-active");
 
   const waitingCard = finishing.waiting && finishing.op !== undefined && finishing.op !== null && finishing.op.workoutId !== tapping;
   // A refused finish whose workout the server no longer has live is gone (AC30); still live, it reopens (AC29).
@@ -175,10 +172,9 @@ export function WorkoutsScreen() {
   // phone back from another app on a flaky connection) leaves the last good copy in `data`; replacing
   // the session with an error would unmount it and discard every unlogged draft.
   if (active.isError && active.data === undefined) {
-    const { requestId } = classifyWorkoutError(active.error, { op: "load-active" });
     return (
       <Screen title="Workouts" hideTitle>
-        <InlineNotice tone="error" requestId={requestId} actionLabel="Try again" onAction={() => void active.refetch()}>
+        <InlineNotice tone="error" requestId={activeRequestId} actionLabel="Try again" onAction={() => void active.refetch()}>
           Couldn't load your workout.
         </InlineNotice>
       </Screen>

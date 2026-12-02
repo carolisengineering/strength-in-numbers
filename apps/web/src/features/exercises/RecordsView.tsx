@@ -1,5 +1,4 @@
 import { lineageRootId } from "@sin/core";
-import { useEffect } from "react";
 import { Link } from "react-router";
 import { InlineNotice } from "../../ui/InlineNotice";
 import { usePane } from "../../ui/paneContext";
@@ -9,8 +8,7 @@ import { useCatalog } from "../catalog/useCatalog";
 import { useUnitPreference } from "../me/useUnitPreference";
 import { groupByExercise, headlineText } from "../progress/exercises";
 import { useAllRecords } from "../records/queries";
-import { classifyApiError } from "../../api/classifyError";
-import { reportUnexpected } from "../../observability/reportUnexpected";
+import { useReportedFailure } from "../../observability/useReportedFailure";
 import { exercisePath, FROM_RECORDS } from "./paths";
 import styles from "./RecordsView.module.css";
 
@@ -29,17 +27,13 @@ export function RecordsView() {
   const selectedRoot = selectedRow ? lineageRootId(selectedRow) : selectedId;
   const unitPreference = useUnitPreference();
 
-  useEffect(() => {
-    if (query.error) reportUnexpected("progress", "load-progress-list", query.error);
-  }, [query.error]);
+  const { requestId } = useReportedFailure(query, "progress", "load-progress-list");
 
   if (query.isPending) return <Spinner label="Loading your progress…" />;
 
-  const failure = query.error ? classifyApiError(query.error) : null;
-
   if (query.data === undefined) {
     return (
-      <InlineNotice tone="error" requestId={failure?.requestId ?? null} actionLabel="Try again" onAction={() => void query.refetch()}>
+      <InlineNotice tone="error" requestId={requestId} actionLabel="Try again" onAction={() => void query.refetch()}>
         Couldn't load your progress
       </InlineNotice>
     );
@@ -50,7 +44,7 @@ export function RecordsView() {
   return (
     <>
       {query.isRefetchError ? (
-        <InlineNotice tone="error" requestId={failure?.requestId ?? null} actionLabel="Try again" onAction={() => void query.refetch()}>
+        <InlineNotice tone="error" requestId={requestId} actionLabel="Try again" onAction={() => void query.refetch()}>
           Couldn't refresh your progress
         </InlineNotice>
       ) : null}

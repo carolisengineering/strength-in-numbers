@@ -13,7 +13,7 @@ import { useEquipment, useMuscleGroups } from "../catalog/referenceData";
 import { useCatalog } from "../catalog/useCatalog";
 import { searchByName } from "../catalog/visibility";
 import { ProgressClockContext } from "../progress/queries";
-import { reportUnexpected } from "../../observability/reportUnexpected";
+import { useReportedFailure } from "../../observability/useReportedFailure";
 import styles from "./AllExercises.module.css";
 import { metaLine } from "./exerciseRows";
 import { useExercisesTitle } from "./exercisesTitle";
@@ -98,9 +98,7 @@ function ExerciseList({ onSearch }: { onSearch: () => void }) {
   const { query, setQuery } = useExercisesLayoutState();
   const [creating, setCreating] = useState(false);
 
-  useEffect(() => {
-    if (usage.error) reportUnexpected("exercises", "load-exercise-usage", usage.error);
-  }, [usage.error]);
+  useReportedFailure(usage, "exercises", "load-exercise-usage");
 
   const shown = useMemo(() => {
     const kept = new Set<Exercise>(searchByName(rows.map((r) => r.row), query));

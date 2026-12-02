@@ -5,8 +5,7 @@ import { InlineNotice } from "../../ui/InlineNotice";
 import { useUnitPreference } from "../me/useUnitPreference";
 import { useExerciseRecords } from "../records/queries";
 import { RecordsSection } from "../records/RecordsSection";
-import { classifyApiError } from "../../api/classifyError";
-import { reportUnexpected } from "../../observability/reportUnexpected";
+import { useReportedFailure } from "../../observability/useReportedFailure";
 import { ChoiceGroup } from "./ChoiceGroup";
 import { formatLocalDateWithYear } from "./dates";
 import { LineChart } from "./LineChart";
@@ -46,9 +45,7 @@ export function ExerciseProgressBody({ exerciseId }: { exerciseId: string }) {
     if (series.data && !series.isPlaceholderData) lastShown.current = { range, series: series.data };
   }, [series.data, series.isPlaceholderData, range]);
 
-  useEffect(() => {
-    if (series.error) reportUnexpected("progress", "load-progress-series", series.error);
-  }, [series.error]);
+  const { requestId } = useReportedFailure(series, "progress", "load-progress-series");
 
   const view: { range: Range; series: ProgressSeries } | null =
     series.data && !series.isPlaceholderData
@@ -57,19 +54,19 @@ export function ExerciseProgressBody({ exerciseId }: { exerciseId: string }) {
         ? (lastShown.current ?? { range, series: series.data })
         : lastShown.current;
 
-  const failure = series.error ? classifyApiError(series.error) : null;
+  const failed = Boolean(series.error);
   const available = availableMetrics(view?.series);
   const metric = resolveMetric(chosen, available);
   const points = pointsFor(view?.series, metric, pref);
   const selected = points.find((p) => p.id === selectedId) ?? points.at(-1);
   // A shown range that differs from the chosen one is always announced: a status while it loads, the notice once it fails.
-  const busy = view !== null && view.range !== range && !failure;
+  const busy = view !== null && view.range !== range && !failed;
   const retry = () => void series.refetch();
 
   let chartArea;
   if (!view) {
-    chartArea = failure ? (
-      <InlineNotice tone="error" requestId={failure.requestId} actionLabel="Try again" onAction={retry}>
+    chartArea = failed ? (
+      <InlineNotice tone="error" requestId={requestId} actionLabel="Try again" onAction={retry}>
         Couldn't load this chart
       </InlineNotice>
     ) : (
@@ -79,12 +76,12 @@ export function ExerciseProgressBody({ exerciseId }: { exerciseId: string }) {
     );
   } else {
     const notice =
-      failure && view.range !== range ? (
-        <InlineNotice tone="error" requestId={failure.requestId} actionLabel="Try again" onAction={retry}>
+      failed && view.range !== range ? (
+        <InlineNotice tone="error" requestId={requestId} actionLabel="Try again" onAction={retry}>
           Couldn't load {rangeLabel(range)}
         </InlineNotice>
       ) : series.isRefetchError ? (
-        <InlineNotice tone="error" requestId={failure?.requestId ?? null} actionLabel="Try again" onAction={retry}>
+        <InlineNotice tone="error" requestId={requestId} actionLabel="Try again" onAction={retry}>
           Couldn't refresh this chart
         </InlineNotice>
       ) : null;

@@ -7,6 +7,7 @@ import type { WorkoutDetail } from "@sin/core";
 import { BackLink } from "../../ui/BackLink";
 import { Button } from "../../ui/Button";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
+import { useReportedFailure } from "../../observability/useReportedFailure";
 import { InlineNotice } from "../../ui/InlineNotice";
 import { Screen } from "../../ui/Screen";
 import { Spinner } from "../../ui/Spinner";
@@ -70,9 +71,7 @@ export function FinishedWorkoutScreen({ section = "workouts", workoutId }: { sec
     landed?.clearWorkout(id);
   }, [landed, id]);
 
-  useEffect(() => {
-    if (detail.error) reportUnexpected("load-workout", detail.error);
-  }, [detail.error]);
+  useReportedFailure(detail, "workouts", "load-workout");
 
   // The finish flow leaves the active entry in place so the Workouts screen keeps its session until
   // the route changes (Spec 06.4 D1). Here no observer of it is mounted, so it can go. Only if it is
