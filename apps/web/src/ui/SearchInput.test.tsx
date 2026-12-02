@@ -6,13 +6,12 @@ import { describe, expect, it, vi } from "vitest";
 import { SearchInput } from "./SearchInput";
 import styles from "./SearchInput.module.css";
 
-function Controlled({ onChange, className }: { onChange: (value: string) => void; className?: string }) {
+function Controlled({ onChange }: { onChange: (value: string) => void }) {
   const [value, setValue] = useState("");
   return (
     <SearchInput
       label="Search exercises"
       value={value}
-      className={className}
       onChange={(next) => {
         setValue(next);
         onChange(next);
