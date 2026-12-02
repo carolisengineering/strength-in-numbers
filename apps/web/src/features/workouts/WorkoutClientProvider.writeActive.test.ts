@@ -110,7 +110,7 @@ describe("refactor 8a — writeActiveAndReproject, the provider's one synced-wri
     vi.spyOn(queryClient, "cancelQueries").mockImplementation(async (filters) => {
       calls.push("cancel");
       await cancel(filters);
-      calls.push("cancelled");
+      calls.push("canceled");
     });
     const setData = queryClient.setQueryData.bind(queryClient);
     vi.spyOn(queryClient, "setQueryData").mockImplementation(((key: never, updater: never) => {
@@ -122,7 +122,7 @@ describe("refactor 8a — writeActiveAndReproject, the provider's one synced-wri
 
     writeActiveAndReproject(queryClient, fakeOutbox(calls), workout.id, (d) => d, false);
     await flush();
-    expect(calls).toEqual(["isFetching", "cancel", "cancelled", "setQueryData", "getState", "setQueryData done"]);
+    expect(calls).toEqual(["isFetching", "cancel", "canceled", "setQueryData", "getState", "setQueryData done"]);
   });
 });
 
