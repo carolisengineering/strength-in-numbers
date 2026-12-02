@@ -8,6 +8,7 @@ import { LinkRow } from "../../ui/LinkRow";
 import { usePane } from "../../ui/paneContext";
 import { Sheet } from "../../ui/Sheet";
 import { RowList } from "../../ui/RowList";
+import { SearchInput } from "../../ui/SearchInput";
 import { Spinner } from "../../ui/Spinner";
 import { CreateExerciseForm } from "../catalog/CreateExerciseForm";
 import { useEquipment, useMuscleGroups } from "../catalog/referenceData";
@@ -126,14 +127,12 @@ function ExerciseList({ onSearch }: { onSearch: () => void }) {
       ) : null}
       {/* Minor 665 (owner, 2026-11-21): in the 20rem list pane, + New exercise wraps under the field. */}
       <div className={slot === "list" ? styles.searchRowStacked : styles.searchRow} data-stacked={slot === "list" ? "" : undefined}>
-        <input
-          type="search"
+        <SearchInput
+          label={EXERCISES_COPY.searchLabel}
           className={styles.search}
-          aria-label={EXERCISES_COPY.searchLabel}
-          placeholder={`${EXERCISES_COPY.searchLabel}…`}
           value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
+          onChange={(value) => {
+            setQuery(value);
             onSearch();
           }}
         />
