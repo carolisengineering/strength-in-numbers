@@ -1,0 +1,184 @@
+import { QueryClient } from "@tanstack/react-query";
+import type { WorkoutDetail } from "@sin/core";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
+import type { Outbox, OutboxState } from "./outbox/outbox";
+import type { CreateOp, NoteOp, RoundOp } from "./outbox/ops";
+import { WORKOUT_KEYS } from "./queries";
+import { applyNoteSynced, applySectionSynced, applySynced, writeActiveAndReproject } from "./WorkoutClientProvider";
+
+const EMPTY: OutboxState = { ops: [], idMap: {}, online: true, conflict: false, durable: true };
+
+function fakeOutbox(calls: string[] = []): Outbox & { getState: ReturnType<typeof vi.fn> } {
+  const getState = vi.fn(() => {
+    calls.push("getState");
+    return EMPTY;
+  });
+  return { getState } as unknown as Outbox & { getState: ReturnType<typeof vi.fn> };
+}
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const clients: QueryClient[] = [];
+afterEach(() => {
+  for (const c of clients.splice(0)) c.clear();
+});
+
+function setup(workout: WorkoutDetail | null) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  clients.push(queryClient);
+  queryClient.setQueryData(WORKOUT_KEYS.active, workout);
+  const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+  return { queryClient, invalidate };
+}
+
+/** A read of `active` held open until the test lets it go (it never does: the helper cancels it). */
+function startHeldRead(queryClient: QueryClient) {
+  void queryClient.fetchQuery({ queryKey: WORKOUT_KEYS.active, queryFn: () => new Promise<WorkoutDetail | null>(() => {}) }).catch(() => {});
+}
+
+const common = (workoutId: string) => ({ id: "op1", workoutId, userId: "u", status: "queued" as const, attempted: true, attempts: 1, nextAttemptAt: 0, enqueuedAt: 0 });
+
+describe("refactor 8a — writeActiveAndReproject, the provider's one synced-write skeleton", () => {
+  it("cancels a read in flight before the write, and re-reads after it", async () => {
+    const workout = makeWorkoutDetail({ exercises: [{ modality: "weight_reps" }] });
+    const { queryClient, invalidate } = setup(workout);
+    const calls: string[] = [];
+    const cancel = vi.spyOn(queryClient, "cancelQueries");
+    startHeldRead(queryClient);
+    expect(queryClient.isFetching({ queryKey: WORKOUT_KEYS.active })).toBe(1);
+
+    const write = vi.fn((d: WorkoutDetail) => {
+      calls.push("write");
+      return { ...d, title: "Written" };
+    });
+    writeActiveAndReproject(queryClient, fakeOutbox(calls), workout.id, write, false);
+    expect(cancel).toHaveBeenCalledWith({ queryKey: WORKOUT_KEYS.active });
+    expect(write).not.toHaveBeenCalled(); // the write waits for the cancel
+    await flush();
+
+    expect(queryClient.getQueryData<WorkoutDetail>(WORKOUT_KEYS.active)?.title).toBe("Written");
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: WORKOUT_KEYS.active });
+    expect(calls).toEqual(["write", "getState"]);
+  });
+
+  it("with nothing in flight and alsoReread false, writes and does not re-read", async () => {
+    const workout = makeWorkoutDetail();
+    const { queryClient, invalidate } = setup(workout);
+    writeActiveAndReproject(queryClient, fakeOutbox(), workout.id, (d) => ({ ...d, title: "Written" }), false);
+    await flush();
+    expect(queryClient.getQueryData<WorkoutDetail>(WORKOUT_KEYS.active)?.title).toBe("Written");
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+
+  it("with alsoReread true, re-reads even with nothing in flight", async () => {
+    const workout = makeWorkoutDetail();
+    const { queryClient, invalidate } = setup(workout);
+    writeActiveAndReproject(queryClient, fakeOutbox(), workout.id, (d) => d, true);
+    await flush();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: WORKOUT_KEYS.active });
+  });
+
+  it("returns another workout's cached detail untouched, and an empty cache as it is", async () => {
+    const other = makeWorkoutDetail();
+    const { queryClient } = setup(other);
+    const outbox = fakeOutbox();
+    const write = vi.fn((d: WorkoutDetail) => d);
+    writeActiveAndReproject(queryClient, outbox, "not-the-cached-workout", write, false);
+    await flush();
+    expect(queryClient.getQueryData(WORKOUT_KEYS.active)).toBe(other);
+    expect(write).not.toHaveBeenCalled();
+    expect(outbox.getState).not.toHaveBeenCalled();
+
+    queryClient.setQueryData(WORKOUT_KEYS.active, null);
+    writeActiveAndReproject(queryClient, outbox, other.id, write, false);
+    await flush();
+    expect(queryClient.getQueryData(WORKOUT_KEYS.active)).toBeNull();
+  });
+
+  it("reads the outbox inside the cache updater, after the cancel resolves", async () => {
+    const workout = makeWorkoutDetail();
+    const { queryClient } = setup(workout);
+    const calls: string[] = [];
+    const isFetching = queryClient.isFetching.bind(queryClient);
+    vi.spyOn(queryClient, "isFetching").mockImplementation((filters) => {
+      calls.push("isFetching");
+      return isFetching(filters);
+    });
+    const cancel = queryClient.cancelQueries.bind(queryClient);
+    vi.spyOn(queryClient, "cancelQueries").mockImplementation(async (filters) => {
+      calls.push("cancel");
+      await cancel(filters);
+      calls.push("cancelled");
+    });
+    const setData = queryClient.setQueryData.bind(queryClient);
+    vi.spyOn(queryClient, "setQueryData").mockImplementation(((key: never, updater: never) => {
+      calls.push("setQueryData");
+      const out = setData(key, updater);
+      calls.push("setQueryData done");
+      return out;
+    }) as never);
+
+    writeActiveAndReproject(queryClient, fakeOutbox(calls), workout.id, (d) => d, false);
+    await flush();
+    expect(calls).toEqual(["isFetching", "cancel", "cancelled", "setQueryData", "getState", "setQueryData done"]);
+  });
+});
+
+describe("refactor 8a Review Focus 3 — each caller's extra re-read condition", () => {
+  it("a note synced with exercise null (a 404 'done') re-reads active with no read in flight", async () => {
+    const workout = makeWorkoutDetail({ exercises: [{ modality: "weight_reps" }] });
+    const { queryClient, invalidate } = setup(workout);
+    const op: NoteOp = { ...common(workout.id), workoutExerciseId: workout.exercises[0]!.id, kind: "note", body: { notes: "x" } };
+    applyNoteSynced(queryClient, fakeOutbox(), op, null);
+    await flush();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: WORKOUT_KEYS.active });
+  });
+
+  it("a note synced with the server's exercise writes its notes and does not re-read", async () => {
+    const workout = makeWorkoutDetail({ exercises: [{ modality: "weight_reps" }] });
+    const { queryClient, invalidate } = setup(workout);
+    const exercise = { ...workout.exercises[0]!, notes: "From the server" };
+    const op: NoteOp = { ...common(workout.id), workoutExerciseId: exercise.id, kind: "note", body: { notes: "From the server" } };
+    applyNoteSynced(queryClient, fakeOutbox(), op, exercise);
+    await flush();
+    expect(queryClient.getQueryData<WorkoutDetail>(WORKOUT_KEYS.active)?.exercises[0]?.notes).toBe("From the server");
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+
+  it("a section synced with gone re-reads with no read in flight; one synced with its section doesn't", async () => {
+    const workout = makeWorkoutDetail({ sections: [{ name: "Finisher" }] });
+    const sectionId = workout.sections[0]!.id;
+    const op: RoundOp = { ...common(workout.id), sectionId, kind: "round", round: 1, body: { seconds: 60 } };
+
+    const gone = setup(workout);
+    applySectionSynced(gone.queryClient, fakeOutbox(), op, null, true);
+    await flush();
+    expect(gone.invalidate).toHaveBeenCalledWith({ queryKey: WORKOUT_KEYS.active });
+
+    const kept = setup(workout);
+    applySectionSynced(kept.queryClient, fakeOutbox(), op, { ...workout.sections[0]!, name: "Renamed" }, false);
+    await flush();
+    expect(kept.queryClient.getQueryData<WorkoutDetail>(WORKOUT_KEYS.active)?.sections[0]?.name).toBe("Renamed");
+    expect(kept.invalidate).not.toHaveBeenCalled();
+  });
+
+  it("a set synced with nothing in flight writes the server's row and does not re-read", async () => {
+    const workout = makeWorkoutDetail({ exercises: [{ modality: "weight_reps" }] });
+    const { queryClient, invalidate } = setup(workout);
+    const workoutExerciseId = workout.exercises[0]!.id;
+    const row = makeSet({ workoutExerciseId, reps: 12 });
+    const op: CreateOp = {
+      ...common(workout.id),
+      workoutExerciseId,
+      kind: "create",
+      target: { clientGeneratedId: "k1" },
+      body: { clientGeneratedId: "k1", weight: 60, weightUnit: "kg", reps: 12, isComplete: true },
+    };
+    applySynced(queryClient, fakeOutbox(), op, row);
+    await flush();
+    expect(queryClient.getQueryData<WorkoutDetail>(WORKOUT_KEYS.active)?.exercises[0]?.sets.map((s) => s.id)).toEqual([row.id]);
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+});
