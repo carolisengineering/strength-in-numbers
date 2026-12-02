@@ -189,7 +189,7 @@ export function ItemSheet({
         {plan === null ? (
           <>
             <Field id="item-sets" label="Sets" error={shown.of("sets")}>
-              {(control) => <input {...control} className={styles.input} inputMode="numeric" value={sets} onChange={(e) => {
+              {(control) => <input {...control} inputMode="numeric" value={sets} onChange={(e) => {
                     // Trap 5: Weight's "Enter the number of sets…" is fixed by editing Sets.
                     shown.edit("sets", ...(shown.of("weight") === WEIGHT_NEEDS_SETS ? (["weight"] as const) : []));
                     setSets(e.target.value);
@@ -197,7 +197,7 @@ export function ItemSheet({
             </Field>
             {showReps ? (
               <Field id="item-reps" label="Reps" hint="8 or 8-10" error={shown.of("reps")}>
-                {(control) => <input {...control} className={styles.input} inputMode="text" value={reps} onChange={(e) => {
+                {(control) => <input {...control} inputMode="text" value={reps} onChange={(e) => {
                     shown.edit("reps");
                     setReps(e.target.value);
                   }} />}
@@ -206,7 +206,7 @@ export function ItemSheet({
             {showWeight ? (
               <div className={styles.weight}>
                 <Field id="item-weight" label="Weight" error={shown.of("weight")}>
-                  {(control) => <input {...control} className={styles.input} inputMode="decimal" autoComplete="off" value={weight} onChange={(e) => {
+                  {(control) => <input {...control} inputMode="decimal" autoComplete="off" value={weight} onChange={(e) => {
                     shown.edit("weight");
                     setWeight(e.target.value);
                   }} />}
@@ -244,13 +244,13 @@ export function ItemSheet({
           </>
         )}
         <Field id="item-rest" label="Rest" hint="m:ss, like 1:30" error={shown.of("rest")}>
-          {(control) => <input {...control} className={styles.input} inputMode="text" value={rest} onChange={(e) => {
+          {(control) => <input {...control} inputMode="text" value={rest} onChange={(e) => {
             shown.edit("rest");
             setRest(e.target.value);
           }} />}
         </Field>
         <Field id="item-notes" label="Notes" error={shown.of("notes")}>
-          {(control) => <textarea {...control} className={styles.input} rows={3} value={notes} onChange={(e) => {
+          {(control) => <textarea {...control} rows={3} value={notes} onChange={(e) => {
             shown.edit("notes");
             setNotes(e.target.value);
           }} />}

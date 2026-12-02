@@ -43,7 +43,7 @@ export function AddSectionSheet({ open, onAdd, onClose }: AddSectionSheetProps) 
           }}
         >
           <Field id="section-new-name" label="Name" {...(error ? { error } : {})}>
-            {(control) => <input {...control} className={styles.input} autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />}
+            {(control) => <input {...control} autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />}
           </Field>
         </form>
         <SheetActions

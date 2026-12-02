@@ -1,3 +1,5 @@
+/* Kept on purpose: Spec 10.4 AC30's snapshot records this class. Remove it when that snapshot is next regenerated for a
+   real markup change (minor 826). */
 .input {
   width: 100%;
   min-height: var(--tap-target-min);
