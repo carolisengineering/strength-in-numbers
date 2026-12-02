@@ -3,6 +3,7 @@ import { RoutineItemInputSchema } from "@sin/core";
 
 import { reportError } from "../../observability/reportError";
 import type { StorageAdapter } from "../../storage/storage";
+import { clearIfWorkout, StoredFile } from "../../storage/storedFile";
 import { remainingSeconds, type RestTimer } from "./restTimer";
 
 /** Under the existing `sin:workout:` prefix, so logout and its write block already cover it (Spec 17.1 AC47, AC51). */
@@ -19,6 +20,11 @@ const RestFileSchema = z.object({
   startedAt: z.number(),
   durationS: z.number().int().min(1).refine((d) => restBound.safeParse(d).success),
 });
+type RestFile = z.infer<typeof RestFileSchema>;
+const parseRestFile = (json: unknown): RestFile | null => {
+  const parsed = RestFileSchema.safeParse(json);
+  return parsed.success ? parsed.data : null;
+};
 
 export interface RestStore {
   get(): RestTimer | null;
@@ -52,33 +58,23 @@ export function createRestStore(deps: RestStoreDeps): RestStore {
     report(error);
   };
   const listeners = new Set<() => void>();
+  const file = new StoredFile(storage, REST_KEY, parseRestFile);
 
   function drop(): void {
-    try {
-      storage.remove(REST_KEY);
-    } catch {
-      // Ignored: the value is not read again.
-    }
+    file.write(null); // a failed remove is ignored: the value is not read again
   }
 
   function load(): RestTimer | null {
-    let raw: string | null;
-    try {
-      raw = storage.get(REST_KEY);
-    } catch (error) {
-      reportOnce(error);
+    const read = file.read();
+    if (read.kind === "blocked") {
+      reportOnce(read.error);
       return null;
     }
-    if (raw === null) return null;
-    let parsed: ReturnType<typeof RestFileSchema.safeParse> | null;
-    try {
-      parsed = RestFileSchema.safeParse(JSON.parse(raw));
-    } catch {
-      parsed = null;
-    }
-    const data = parsed?.success ? parsed.data : null;
-    // Stale or tampered values are the normal case, so silent: another user, another workout, a moved clock.
-    if (data === null || data.userId !== userId || data.workoutId !== workoutId || data.startedAt > now() + FUTURE_TOLERANCE_MS) {
+    // Stale or tampered values are the normal case, so silent: unreadable (already removed), another user, another
+    // workout, a moved clock.
+    if (read.kind !== "value") return null;
+    const data = read.value;
+    if (data.userId !== userId || data.workoutId !== workoutId || data.startedAt > now() + FUTURE_TOLERANCE_MS) {
       drop();
       return null;
     }
@@ -93,12 +89,8 @@ export function createRestStore(deps: RestStoreDeps): RestStore {
   let timer = load();
 
   function persist(): void {
-    try {
-      if (timer === null) storage.remove(REST_KEY);
-      else storage.set(REST_KEY, JSON.stringify({ v: 1, userId, workoutId, startedAt: timer.startedAt, durationS: timer.durationS }));
-    } catch (error) {
-      reportOnce(error);
-    }
+    const written = file.write(timer === null ? null : { v: 1, userId, workoutId, startedAt: timer.startedAt, durationS: timer.durationS });
+    if (!written.ok) reportOnce(written.error);
   }
 
   function emit(): void {
@@ -130,14 +122,7 @@ export function createRestStore(deps: RestStoreDeps): RestStore {
 
 /** Remove the stored value when it belongs to `workoutId`, without building a store. */
 export function clearWorkoutRest(storage: StorageAdapter, workoutId: string): void {
-  try {
-    const raw = storage.get(REST_KEY);
-    if (raw === null) return;
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed === "object" && parsed !== null && (parsed as { workoutId?: unknown }).workoutId === workoutId) storage.remove(REST_KEY);
-  } catch {
-    // Unreadable: the next store built drops it.
-  }
+  clearIfWorkout(storage, REST_KEY, workoutId); // unreadable: the next store built drops it
 }
 
 export interface RestStores {
