@@ -1,5 +1,6 @@
 import type { PersonalRecord, UnitPreference } from "@sin/core";
 
+import { RowList } from "../../ui/RowList";
 import { VisuallyHidden } from "../../ui/VisuallyHidden";
 import { FIRST_RECORD, recordParts } from "./labels";
 import styles from "./RecordRows.module.css";
@@ -20,7 +21,7 @@ export function RecordRows({
   id?: string;
 }) {
   return (
-    <ul id={id} className={styles.list}>
+    <RowList id={id}>
       {records.map((record) => {
         const parts = recordParts(record, unitPreference);
         return (
@@ -37,6 +38,6 @@ export function RecordRows({
           </li>
         );
       })}
-    </ul>
+    </RowList>
   );
 }

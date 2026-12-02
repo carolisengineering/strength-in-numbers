@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router";
 import { reportError } from "../../observability/reportError";
 import { Button } from "../../ui/Button";
+import { EmptyState } from "../../ui/EmptyState";
 import { InlineNotice } from "../../ui/InlineNotice";
+import { RowList } from "../../ui/RowList";
 import { Screen } from "../../ui/Screen";
 import { Spinner } from "../../ui/Spinner";
 import { useUnitPreference } from "../me/useUnitPreference";
@@ -64,20 +65,15 @@ export function HistoryScreen() {
         </InlineNotice>
       ) : null}
       {rows.length === 0 ? (
-        <div className={styles.empty}>
-          <p>No finished workouts yet</p>
-          <Link className={styles.emptyLink} to="/app/workouts">
-            Go to Workouts
-          </Link>
-        </div>
+        <EmptyState text="No finished workouts yet" to="/app/workouts" linkText="Go to Workouts" />
       ) : (
-        <ul className={styles.list} aria-label="Finished workouts">
+        <RowList label="Finished workouts">
           {rows.map((workout) => (
             <li key={workout.id}>
               <HistoryRow workout={workout} unitPreference={unitPreference} />
             </li>
           ))}
-        </ul>
+        </RowList>
       )}
       {query.isFetchNextPageError ? (
         <InlineNotice

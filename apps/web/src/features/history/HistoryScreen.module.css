@@ -1,25 +1,3 @@
-.list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* The whole row is the tap target (Spec 08.0 AC11). */
-.row {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-height: var(--tap-target-min);
-  padding: var(--card-pad-block) var(--card-pad-inline);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-text);
-  text-decoration: none;
-}
-
 /* Spec 07.6 AC15: three items — the day, the routine name or title, the record badge. The line wraps only when the day
    and the badge can't share it (large text); the badge then sits under the day, at the right. */
 .top {
@@ -50,19 +28,6 @@
   display: flex;
   justify-content: center;
   margin-top: var(--space-3);
-}
-
-.empty {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.emptyLink {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--tap-target-min);
-  color: var(--color-signal);
 }
 
 /* Spec 07.6 AC15: the day is always whole. */

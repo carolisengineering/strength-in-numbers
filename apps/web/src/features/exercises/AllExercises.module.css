@@ -60,28 +60,6 @@
   clip-path: inset(50%);
 }
 
-.list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* The whole row is the tap target (AC11), as on the Records view. */
-.row {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-height: var(--tap-target-min);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-text);
-  text-decoration: none;
-}
-
 .name {
   overflow-wrap: anywhere;
 }

@@ -1,16 +1,15 @@
 import { lineageRootId } from "@sin/core";
-import { useEffect } from "react";
-import { Link } from "react-router";
+import { EmptyState } from "../../ui/EmptyState";
 import { InlineNotice } from "../../ui/InlineNotice";
+import { LinkRow } from "../../ui/LinkRow";
 import { usePane } from "../../ui/paneContext";
-import selection from "../../ui/selectedRow.module.css";
+import { RowList } from "../../ui/RowList";
 import { Spinner } from "../../ui/Spinner";
 import { useCatalog } from "../catalog/useCatalog";
 import { useUnitPreference } from "../me/useUnitPreference";
 import { groupByExercise, headlineText } from "../progress/exercises";
 import { useAllRecords } from "../records/queries";
-import { classifyApiError } from "../../api/classifyError";
-import { reportUnexpected } from "../../observability/reportUnexpected";
+import { useReportedFailure } from "../../observability/useReportedFailure";
 import { exercisePath, FROM_RECORDS } from "./paths";
 import styles from "./RecordsView.module.css";
 
@@ -29,17 +28,13 @@ export function RecordsView() {
   const selectedRoot = selectedRow ? lineageRootId(selectedRow) : selectedId;
   const unitPreference = useUnitPreference();
 
-  useEffect(() => {
-    if (query.error) reportUnexpected("progress", "load-progress-list", query.error);
-  }, [query.error]);
+  const { requestId } = useReportedFailure(query, "progress", "load-progress-list");
 
   if (query.isPending) return <Spinner label="Loading your progress…" />;
 
-  const failure = query.error ? classifyApiError(query.error) : null;
-
   if (query.data === undefined) {
     return (
-      <InlineNotice tone="error" requestId={failure?.requestId ?? null} actionLabel="Try again" onAction={() => void query.refetch()}>
+      <InlineNotice tone="error" requestId={requestId} actionLabel="Try again" onAction={() => void query.refetch()}>
         Couldn't load your progress
       </InlineNotice>
     );
@@ -50,38 +45,28 @@ export function RecordsView() {
   return (
     <>
       {query.isRefetchError ? (
-        <InlineNotice tone="error" requestId={failure?.requestId ?? null} actionLabel="Try again" onAction={() => void query.refetch()}>
+        <InlineNotice tone="error" requestId={requestId} actionLabel="Try again" onAction={() => void query.refetch()}>
           Couldn't refresh your progress
         </InlineNotice>
       ) : null}
       {entries.length === 0 ? (
-        <div className={styles.empty}>
-          <p>No records yet — finish a workout to see your progress</p>
-          <Link className={styles.emptyLink} to="/app/workouts">
-            Go to Workouts
-          </Link>
-        </div>
+        <EmptyState text="No records yet — finish a workout to see your progress" to="/app/workouts" linkText="Go to Workouts" />
       ) : (
-        <ul className={styles.list} aria-label="Exercises">
+        <RowList label="Exercises">
           {entries.map((entry) => {
             const selected = selectedId !== null && (entry.exerciseId === selectedId || entry.exerciseId === selectedRoot);
             return (
               <li key={entry.exerciseId}>
-                <Link
-                  className={selected ? `${styles.row} ${selection.selected}` : styles.row}
-                  to={exercisePath(entry.exerciseId)}
-                  state={FROM_RECORDS}
-                  aria-current={selected ? "page" : undefined}
-                >
+                <LinkRow to={exercisePath(entry.exerciseId)} state={FROM_RECORDS} selected={selected}>
                   <span className={styles.name} data-row-title="">
                     {entry.name}
                   </span>
                   <span className={styles.meta}>{headlineText(entry, unitPreference)}</span>
-                </Link>
+                </LinkRow>
               </li>
             );
           })}
-        </ul>
+        </RowList>
       )}
     </>
   );

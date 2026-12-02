@@ -1,0 +1,12 @@
+/* The whole row is the tap target (Specs 08.0 AC11, 08.1 AC11, 18.2 AC11). */
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: var(--tap-target-min);
+  padding: var(--card-pad-block) var(--card-pad-inline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+}

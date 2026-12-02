@@ -19,7 +19,6 @@ const SIGNAL_ALLOWED = [
   "app/AppShell.module.css",
   "features/progress/ChoiceGroup.module.css",
   "features/progress/LineChart.module.css",
-  "features/exercises/RecordsView.module.css",
   "features/progress/ExerciseProgressBody.module.css",
   "features/routines/RoutinesSection.module.css",
   // Issue #98: the shared "‹ Back to …" text link (interactive), as on FinishedWorkoutScreen.
@@ -31,7 +30,9 @@ const SIGNAL_ALLOWED = [
   "features/catalog/ExerciseFields.module.css",
   // Spec 10.4 AC28: "Go to the first one" beside a disabled Continue is an interactive text link.
   "features/routines/import/ImportNames.module.css",
-  "features/history/HistoryScreen.module.css",
+  // Refactor PR 6a: the empty History and Records views' link to Workouts is interactive, moved from those screens'
+  // stylesheets (which no longer name a teal token, so they left this list).
+  "ui/EmptyState.module.css",
   "features/workouts/FinishedWorkoutScreen.module.css",
   "features/workouts/RestLine.module.css",
   // Spec 17.1 D12: the current-set panel (signal-soft ground, teal set label) is the "do this next" surface.
@@ -89,9 +90,9 @@ describe("AC12 — panels separate by tint, not outline", () => {
     ["features/workouts/ExerciseCard.module.css", ".card"],
     ["features/records/PersonalRecordsBlock.module.css", ".block"],
     ["features/records/RecordLedgerPanel.module.css", ".panel"],
-    ["features/history/HistoryScreen.module.css", ".row"],
+    // Refactor PR 6a: History's and the Records list's rows (and All exercises') are one LinkRow.
+    ["ui/LinkRow.module.css", ".row"],
     ["features/workouts/RoutineNotePanel.module.css", ".panel"],
-    ["features/exercises/RecordsView.module.css", ".row"],
     ["features/progress/ExerciseProgressBody.module.css", ".session"],
     ["features/routines/RoutinesSection.module.css", ".row"],
     ["features/routines/RoutineEditor.module.css", ".card"],

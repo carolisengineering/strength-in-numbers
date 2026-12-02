@@ -4,6 +4,7 @@ import { Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { ROUTINE_SECTIONS_MAX, canLinkRule, type Exercise, type SessionOp, type SessionPatch, type SessionSlot, type WorkoutDetail, type WorkoutExerciseDetail } from "@sin/core";
 
 import { track } from "../../../observability/track";
+import { useReportedFailure } from "../../../observability/useReportedFailure";
 import { useWaitingFinish } from "../useWaitingFinish";
 import { deletedHere, isFromHome, isFromIndex, isFromSummary } from "../summaryEntry";
 import { NotFound } from "../../../screens/NotFound";
@@ -100,9 +101,7 @@ function EditWorkoutBody({ section }: { section: SummarySection }) {
     track("workout_edit_opened", { section });
   }, [section]);
 
-  useEffect(() => {
-    if (detail.error) reportUnexpected("load-workout", detail.error);
-  }, [detail.error]);
+  useReportedFailure(detail, "workouts", "load-workout");
 
   // Once the workout is gone it stays gone: no write is attempted afterwards (AC20).
   const onVanished = useCallback(() => setVanished(true), []);

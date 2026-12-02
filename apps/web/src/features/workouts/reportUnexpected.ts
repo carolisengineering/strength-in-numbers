@@ -2,7 +2,7 @@ import { reportError } from "../../observability/reportError";
 import { classifyWorkoutError } from "./errors";
 import type { Operation } from "./sessionErrors";
 
-/** The write operations of §5.8 (and Spec 10.6's section writes) plus the workout reads and the start, all static names. Other features report through `observability/reportUnexpected` with their own source. */
+/** The write operations of §5.8 (and Spec 10.6's section writes) plus the start, all static names. A workout read reports through `observability/useReportedFailure` (refactor PR 6a); `load-active` / `load-workout` stay here only until deferred minor 887 drops them, and other features report through `observability/reportUnexpected` with their own source. */
 export type ReportOp = Operation | "finish" | "update-details" | "change-time" | "start-workout" | "load-active" | "load-workout" | "add-section" | "update-section" | "remove-section" | "set-section" | "log-result" | "log-result-edit";
 
 /**

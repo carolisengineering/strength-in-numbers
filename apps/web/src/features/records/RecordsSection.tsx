@@ -1,11 +1,10 @@
-import { useEffect, useId } from "react";
+import { useId } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { PersonalRecord, UnitPreference } from "@sin/core";
 import { Button } from "../../ui/Button";
-import { InlineNotice } from "../../ui/InlineNotice";
-import { classifyApiError } from "../../api/classifyError";
-import { reportUnexpected } from "../../observability/reportUnexpected";
+import { useReportedFailure } from "../../observability/useReportedFailure";
 import { sortRecords } from "./labels";
+import { RecordsLoadFailure } from "./RecordsLoadFailure";
 import styles from "./PersonalRecordsBlock.module.css";
 import { RecordRows } from "./RecordRows";
 import { recordsToShow, REPS_AT_WEIGHT_SHOWN } from "./repsAtWeightRows";
@@ -30,9 +29,7 @@ export function RecordsSection({
   // 07.5 AC39: local and never stored, like the ledger's (17.6 AC11).
   const { expanded, toggle, buttonRef } = useCollapseToggle();
 
-  useEffect(() => {
-    if (query.error) reportUnexpected("records", "load-records", query.error);
-  }, [query.error]);
+  const { requestId } = useReportedFailure(query, "records", "load-records");
 
   if (query.isPending) return null;
   // A failed refresh keeps the records already shown; the notice sits beside them.
@@ -45,16 +42,7 @@ export function RecordsSection({
       <h2 className={styles.heading} id={headingId}>
         Personal records
       </h2>
-      {query.isError ? (
-        <InlineNotice
-          tone="error"
-          requestId={classifyApiError(query.error).requestId}
-          actionLabel="Try again"
-          onAction={() => void query.refetch()}
-        >
-          Couldn't load records
-        </InlineNotice>
-      ) : null}
+      <RecordsLoadFailure query={query} requestId={requestId} />
       {shown.length > 0 ? <RecordRows id={listId} records={shown} unitPreference={unitPreference} /> : null}
       {weights > REPS_AT_WEIGHT_SHOWN ? (
         <Button ref={buttonRef} variant="secondary" aria-expanded={expanded} aria-controls={listId} onClick={toggle}>
