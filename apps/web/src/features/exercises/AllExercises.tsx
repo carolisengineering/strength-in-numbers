@@ -13,7 +13,7 @@ import { useEquipment, useMuscleGroups } from "../catalog/referenceData";
 import { useCatalog } from "../catalog/useCatalog";
 import { searchByName } from "../catalog/visibility";
 import { ProgressClockContext } from "../progress/queries";
-import { reportUnexpected } from "../workouts/reportUnexpected";
+import { reportUnexpected } from "../../observability/reportUnexpected";
 import styles from "./AllExercises.module.css";
 import { metaLine } from "./exerciseRows";
 import { useExercisesTitle } from "./exercisesTitle";
@@ -99,7 +99,7 @@ function ExerciseList({ onSearch }: { onSearch: () => void }) {
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
-    if (usage.error) reportUnexpected("load-exercise-usage", usage.error);
+    if (usage.error) reportUnexpected("exercises", "load-exercise-usage", usage.error);
   }, [usage.error]);
 
   const shown = useMemo(() => {

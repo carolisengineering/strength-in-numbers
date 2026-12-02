@@ -1,8 +1,8 @@
 import { useEffect } from "react";
 import type { UnitPreference, WorkoutDetail } from "@sin/core";
 import { InlineNotice } from "../../ui/InlineNotice";
-import { classifyWorkoutError } from "../workouts/errors";
-import { reportUnexpected } from "../workouts/reportUnexpected";
+import { classifyApiError } from "../../api/classifyError";
+import { reportUnexpected } from "../../observability/reportUnexpected";
 import { FirstTimeLines } from "./FirstTimeLines";
 import { useWorkoutRecords } from "./queries";
 import { buildRecordLedger, firstsNeedExplaining, type LedgerSection } from "./recordLedger";
@@ -24,7 +24,7 @@ export function PersonalRecordsBlock({ workoutId, unitPreference, workout, secti
   const collapse = useCollapseToggle();
 
   useEffect(() => {
-    if (query.error) reportUnexpected("load-records", query.error);
+    if (query.error) reportUnexpected("records", "load-records", query.error);
   }, [query.error]);
 
   if (query.isPending) return null;
@@ -34,7 +34,7 @@ export function PersonalRecordsBlock({ workoutId, unitPreference, workout, secti
   return (
     <div className={styles.block}>
       {query.isError ? (
-        <InlineNotice tone="error" requestId={classifyWorkoutError(query.error, { op: "load-records" }).requestId} actionLabel="Try again" onAction={() => void query.refetch()}>
+        <InlineNotice tone="error" requestId={classifyApiError(query.error).requestId} actionLabel="Try again" onAction={() => void query.refetch()}>
           Couldn't load records
         </InlineNotice>
       ) : null}

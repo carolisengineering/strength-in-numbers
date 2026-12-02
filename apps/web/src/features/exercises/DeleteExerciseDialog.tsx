@@ -5,7 +5,7 @@ import { Button } from "../../ui/Button";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { Spinner } from "../../ui/Spinner";
 import { useCatalog } from "../catalog/useCatalog";
-import { reportUnexpected } from "../workouts/reportUnexpected";
+import { reportUnexpected } from "../../observability/reportUnexpected";
 import styles from "./DeleteExerciseDialog.module.css";
 import { classifyExerciseError } from "./exerciseErrors";
 import { EXERCISES_COPY } from "./messages";
@@ -32,7 +32,7 @@ export function DeleteExerciseDialog({ open, row, busy, onCancel, onConfirm }: D
     row.forkedFromExerciseId === null ? undefined : (state.rows.find((r) => r.id === row.forkedFromExerciseId)?.name ?? null);
 
   useEffect(() => {
-    if (routines.error && classifyExerciseError(routines.error) === "unknown") reportUnexpected("load-exercise-routines", routines.error);
+    if (routines.error && classifyExerciseError(routines.error) === "unknown") reportUnexpected("exercises", "load-exercise-routines", routines.error);
   }, [routines.error]);
 
   const list = routines.data;

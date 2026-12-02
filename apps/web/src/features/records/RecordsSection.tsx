@@ -3,8 +3,8 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import type { PersonalRecord, UnitPreference } from "@sin/core";
 import { Button } from "../../ui/Button";
 import { InlineNotice } from "../../ui/InlineNotice";
-import { classifyWorkoutError } from "../workouts/errors";
-import { reportUnexpected } from "../workouts/reportUnexpected";
+import { classifyApiError } from "../../api/classifyError";
+import { reportUnexpected } from "../../observability/reportUnexpected";
 import { sortRecords } from "./labels";
 import styles from "./PersonalRecordsBlock.module.css";
 import { RecordRows } from "./RecordRows";
@@ -31,7 +31,7 @@ export function RecordsSection({
   const { expanded, toggle, buttonRef } = useCollapseToggle();
 
   useEffect(() => {
-    if (query.error) reportUnexpected("load-records", query.error);
+    if (query.error) reportUnexpected("records", "load-records", query.error);
   }, [query.error]);
 
   if (query.isPending) return null;
@@ -48,7 +48,7 @@ export function RecordsSection({
       {query.isError ? (
         <InlineNotice
           tone="error"
-          requestId={classifyWorkoutError(query.error, { op: "load-records" }).requestId}
+          requestId={classifyApiError(query.error).requestId}
           actionLabel="Try again"
           onAction={() => void query.refetch()}
         >

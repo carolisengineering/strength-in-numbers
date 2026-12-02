@@ -9,8 +9,8 @@ import { useCatalog } from "../catalog/useCatalog";
 import { useUnitPreference } from "../me/useUnitPreference";
 import { groupByExercise, headlineText } from "../progress/exercises";
 import { useAllRecords } from "../records/queries";
-import { classifyWorkoutError } from "../workouts/errors";
-import { reportUnexpected } from "../workouts/reportUnexpected";
+import { classifyApiError } from "../../api/classifyError";
+import { reportUnexpected } from "../../observability/reportUnexpected";
 import { exercisePath, FROM_RECORDS } from "./paths";
 import styles from "./RecordsView.module.css";
 
@@ -30,12 +30,12 @@ export function RecordsView() {
   const unitPreference = useUnitPreference();
 
   useEffect(() => {
-    if (query.error) reportUnexpected("load-progress-list", query.error);
+    if (query.error) reportUnexpected("progress", "load-progress-list", query.error);
   }, [query.error]);
 
   if (query.isPending) return <Spinner label="Loading your progress…" />;
 
-  const failure = query.error ? classifyWorkoutError(query.error, { op: "load-progress-list" }) : null;
+  const failure = query.error ? classifyApiError(query.error) : null;
 
   if (query.data === undefined) {
     return (

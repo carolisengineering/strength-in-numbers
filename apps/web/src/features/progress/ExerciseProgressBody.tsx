@@ -5,8 +5,8 @@ import { InlineNotice } from "../../ui/InlineNotice";
 import { useUnitPreference } from "../me/useUnitPreference";
 import { useExerciseRecords } from "../records/queries";
 import { RecordsSection } from "../records/RecordsSection";
-import { classifyWorkoutError } from "../workouts/errors";
-import { reportUnexpected } from "../workouts/reportUnexpected";
+import { classifyApiError } from "../../api/classifyError";
+import { reportUnexpected } from "../../observability/reportUnexpected";
 import { ChoiceGroup } from "./ChoiceGroup";
 import { formatLocalDateWithYear } from "./dates";
 import { LineChart } from "./LineChart";
@@ -47,7 +47,7 @@ export function ExerciseProgressBody({ exerciseId }: { exerciseId: string }) {
   }, [series.data, series.isPlaceholderData, range]);
 
   useEffect(() => {
-    if (series.error) reportUnexpected("load-progress-series", series.error);
+    if (series.error) reportUnexpected("progress", "load-progress-series", series.error);
   }, [series.error]);
 
   const view: { range: Range; series: ProgressSeries } | null =
@@ -57,7 +57,7 @@ export function ExerciseProgressBody({ exerciseId }: { exerciseId: string }) {
         ? (lastShown.current ?? { range, series: series.data })
         : lastShown.current;
 
-  const failure = series.error ? classifyWorkoutError(series.error, { op: "load-progress-series" }) : null;
+  const failure = series.error ? classifyApiError(series.error) : null;
   const available = availableMetrics(view?.series);
   const metric = resolveMetric(chosen, available);
   const points = pointsFor(view?.series, metric, pref);

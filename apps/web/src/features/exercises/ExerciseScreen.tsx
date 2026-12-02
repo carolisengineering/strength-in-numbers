@@ -12,7 +12,7 @@ import { ExerciseProgressBody } from "../progress/ExerciseProgressBody";
 import { groupByExercise } from "../progress/exercises";
 import { useSeries } from "../progress/queries";
 import { useExerciseRecords } from "../records/queries";
-import { classifyWorkoutError } from "../workouts/errors";
+import { classifyApiError } from "../../api/classifyError";
 import { DeleteExerciseDialog } from "./DeleteExerciseDialog";
 import { ExerciseActions } from "./ExerciseActions";
 import { ExerciseDetails } from "./ExerciseDetails";
@@ -121,7 +121,7 @@ export function ExerciseScreen({ exerciseId }: { exerciseId: string }) {
     </p>
   );
 
-  const gone = series.data === undefined && series.error ? classifyWorkoutError(series.error).kind : null;
+  const gone = series.data === undefined && series.error ? classifyApiError(series.error).kind : null;
   if (gone === "not-found" || gone === "validation") return <NotFound />;
 
   // The state goes along, so a Records row that lands on a copy still offers "Back to Records".

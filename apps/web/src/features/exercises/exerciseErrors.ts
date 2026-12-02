@@ -2,6 +2,9 @@ import { ApiError } from "../../api/problem";
 import { EXERCISE_LIMIT_MESSAGE } from "../catalog/fieldErrors";
 import { EXERCISES_COPY } from "./messages";
 
+/** The exercises feature's report operations, all static names (the source is `"exercises"`). */
+export type ExercisesOp = "load-exercise-usage" | "update-exercise" | "fork-exercise" | "delete-exercise" | "load-exercise-routines";
+
 export type ExerciseErrorKind =
   | "type-locked"
   | "limit"

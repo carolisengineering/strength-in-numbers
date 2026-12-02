@@ -46,23 +46,9 @@ describe("AC35 — reportError is for failures nobody can act on and nobody pred
   });
 });
 
+// Refactor PR 5: other features' operations report through observability/reportUnexpected with their own source;
+// that file's scan checks each call against the fix PR's table.
 describe("refactor fix PR — the source is the feature that owns the operation (minor 823)", () => {
-  it.each([
-    ["load-history", "history"],
-    ["load-records", "records"],
-    ["load-progress-list", "progress"],
-    ["load-progress-series", "progress"],
-    ["load-exercise-usage", "exercises"],
-    ["update-exercise", "exercises"],
-    ["fork-exercise", "exercises"],
-    ["delete-exercise", "exercises"],
-    ["load-exercise-routines", "exercises"],
-  ] as const)("%s reports under %s", (op, source) => {
-    const error = api(409, "something-new");
-    reportUnexpected(op, error);
-    expect(observability.reportError).toHaveBeenCalledWith(error, { source, op });
-  });
-
   it.each(["load-workout", "regroup", "create-set"] as const)("%s, a workouts operation, still reports under workouts", (op) => {
     const error = api(409, "something-new");
     reportUnexpected(op, error);

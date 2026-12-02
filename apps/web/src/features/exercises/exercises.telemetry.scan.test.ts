@@ -33,6 +33,11 @@ describe("18.2 AC53 — telemetry carries counts and booleans only", () => {
       .filter((s) => s.path.startsWith("features/exercises/"))
       .flatMap((s) => [...s.text.matchAll(/report(?:Unexpected|Error)\(([^)]*)\)/g)].map((m) => m[1]!.trim()));
     expect(reports.length).toBeGreaterThan(0);
-    for (const args of reports) expect(args).toMatch(/^(?:"[a-z-]+"|op), (?:\w+\.)?error$/);
+    // Refactor PR 5: the shared reporter takes the source first: "exercises", or "progress" for the Records list's read
+    // (RecordsView, the tag the fix PR gave load-progress-list).
+    const STATIC_OP = /^(?:"(?:exercises|progress)", )?(?:"[a-z-]+"|op), (?:\w+\.)?error$/;
+    for (const args of reports) expect(args).toMatch(STATIC_OP);
+    expect('"exercises", name, error').not.toMatch(STATIC_OP);
+    expect('"history", "load-history", error').not.toMatch(STATIC_OP);
   });
 });
