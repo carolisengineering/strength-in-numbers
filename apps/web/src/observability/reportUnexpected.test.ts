@@ -28,7 +28,7 @@ describe("refactor PR 5 — reportUnexpected reports what the generic classifier
     expect(observability.reportError).toHaveBeenCalledWith(error, { source: "history", op: "load-history" });
   });
 
-  it("reports an unrecognised problem", () => {
+  it("reports an unrecognized problem", () => {
     const error = api(409, "something-new");
     reportUnexpected("exercises", "delete-exercise", error);
     expect(observability.reportError).toHaveBeenCalledWith(error, { source: "exercises", op: "delete-exercise" });
