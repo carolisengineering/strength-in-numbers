@@ -1,27 +1,18 @@
-import { useEffect, useId, useMemo, useReducer, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, type FormEvent } from "react";
 import type { Modality, SetEntry } from "@sin/core";
 
 import { formatSet } from "../format";
 import { reportUnexpected } from "../reportUnexpected";
 import type { EditScreenMode } from "../screenMode";
-import { SetFields, type DraftEditField } from "../SetFields";
+import { SetFields } from "../SetFields";
 import { SetSheetActions } from "../SetSheetActions";
-import {
-  createDraftReducer,
-  diffForPatch,
-  splitSetFieldErrors,
-  draftForEdit,
-  parseDraft,
-  seedDraft,
-  unitDefaultsFor,
-  type DraftField,
-} from "../setDraft";
-import { useDeleteConfirm } from "../useDeleteConfirm";
+import { diffForPatch, draftForEdit, seedDraft, unitDefaultsFor } from "../setDraft";
+import { useSetSheetForm } from "../useSetSheetForm";
 import styles from "../SetEditSheet.module.css";
 import { EDIT_COPY } from "./editCopy";
 import { resolveEditFailure } from "./editFailure";
 import { useEditCreateSet, useEditDeleteSet, useEditUpdateSet } from "./useEditMutations";
-import { sheetError, type SheetError } from "../../../ui/SheetActions";
+import { sheetError } from "../../../ui/SheetActions";
 
 export type EditSetTarget =
   | { readonly kind: "edit"; readonly set: SetEntry }
@@ -41,9 +32,6 @@ export interface EditSetFormProps {
 
 type SetOperation = "create-set" | "update-set" | "delete-set";
 
-// Typing never re-mints the key: only a new opening of the sheet does (the form is keyed per opening).
-const reduceDraft = createDraftReducer(() => crypto.randomUUID());
-
 /**
  * Spec 18.0 AC6–AC8: the set sheet's body on the edit screen. Pessimistic: it closes only on the server's
  * answer, and every failure stays here with the typed values (AC14–AC16). Add mode copies the last set forward
@@ -60,16 +48,15 @@ export function EditSetForm({ target, modality, exerciseName, unitPreference, on
   // Unmounting (a success closes the sheet) leaves the next opening dismissible.
   useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
   const defaults = unitDefaultsFor(unitPreference, modality);
-  const [draft, dispatch] = useReducer(reduceDraft, undefined, () =>
-    target.kind === "add"
-      ? seedDraft({ plannedSets: [], sets: target.sets, defaults, attemptKey: crypto.randomUUID() })
-      : draftForEdit(target.set, defaults),
-  );
-  const [serverErrors, setServerErrors] = useState<Partial<Record<DraftField, string>>>({});
-  const [formError, setFormError] = useState<SheetError | null>(null);
+  // Typing never re-mints the key: only a new opening of the sheet does (the form is keyed per opening).
+  const { draft, errors, onChange, formError, setFormError, applyServerErrors, confirm, formId, parsed } = useSetSheetForm({
+    initialDraft: () =>
+      target.kind === "add"
+        ? seedDraft({ plannedSets: [], sets: target.sets, defaults, attemptKey: crypto.randomUUID() })
+        : draftForEdit(target.set, defaults),
+    modality,
+  });
   const inFlight = useRef(false);
-  const confirm = useDeleteConfirm();
-  const formId = useId();
   // The sheet can be closed while a write is in flight: a late answer must not close a sheet opened since.
   const mounted = useRef(true);
   useEffect(
@@ -81,23 +68,13 @@ export function EditSetForm({ target, modality, exerciseName, unitPreference, on
   const close = () => {
     if (mounted.current) onClose();
   };
-  const parsed = useMemo(() => parseDraft(modality, draft), [modality, draft]);
-  const errors: Partial<Record<DraftField, string>> = { ...(parsed.ok ? {} : parsed.errors), ...serverErrors };
-
-  function onChange(field: DraftEditField, value: string) {
-    setServerErrors({});
-    setFormError(null);
-    dispatch({ type: "edit", field, value });
-  }
 
   function failed(op: SetOperation, error: unknown) {
     reportUnexpected(op, error);
     const failure = resolveEditFailure(op, error);
     switch (failure.type) {
       case "fields": {
-        const { matched, unmatched } = splitSetFieldErrors(failure.fieldErrors);
-        setServerErrors(matched);
-        if (unmatched.length > 0 || Object.keys(matched).length === 0) setFormError(sheetError(unmatched[0] ?? failure.fallback));
+        applyServerErrors(failure.fieldErrors, failure.fallback);
         return;
       }
       case "message":

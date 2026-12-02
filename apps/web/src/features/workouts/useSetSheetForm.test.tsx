@@ -1,0 +1,99 @@
+import { act, renderHook } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import { makeSet } from "../../test/workoutFixtures";
+import { EDIT_COPY } from "./edit/editCopy";
+import { draftForEdit, unitDefaultsFor } from "./setDraft";
+import { useSetSheetForm } from "./useSetSheetForm";
+
+const LIVE_FALLBACK = "Couldn't save the set — check the values and try again";
+const EDIT_FALLBACK = EDIT_COPY.fieldsFallback["update-set"];
+
+function renderForm(overrides: Record<string, unknown> = {}) {
+  const set = makeSet(overrides);
+  const initialDraft = vi.fn(() => draftForEdit(set, unitDefaultsFor("kg", "weight_reps")));
+  const rendered = renderHook(() => useSetSheetForm({ initialDraft, modality: "weight_reps" }));
+  return { ...rendered, initialDraft };
+}
+
+describe("refactor 8a — useSetSheetForm, the set sheets' shared form state", () => {
+  it("starts from initialDraft, called once", () => {
+    const { result, rerender, initialDraft } = renderForm();
+    rerender();
+    expect(initialDraft).toHaveBeenCalledTimes(1);
+    expect(result.current.draft.weight).toBe("60");
+    expect(result.current.draft.reps).toBe("8");
+    expect(result.current.parsed.ok).toBe(true);
+    expect(result.current.errors).toEqual({});
+    expect(result.current.formError).toBeNull();
+  });
+
+  it("shows a missing required field in errors, from parseDraft", () => {
+    const { result } = renderForm();
+    act(() => result.current.onChange("reps", ""));
+    expect(result.current.draft.reps).toBe("");
+    expect(result.current.parsed.ok).toBe(false);
+    expect(result.current.errors.reps).toEqual(expect.any(String));
+  });
+
+  it("returns the delete confirm and a form id", () => {
+    const { result } = renderForm();
+    expect(result.current.confirm.confirming).toBe(false);
+    expect(typeof result.current.confirm.failed).toBe("function");
+    expect(result.current.formId).toEqual(expect.any(String));
+    expect(result.current.formId.length).toBeGreaterThan(0);
+  });
+
+  describe("Review Focus 1 — a server 422", () => {
+    it("puts a known path on its field and the first unknown message on the form", () => {
+      const { result } = renderForm();
+      act(() =>
+        result.current.applyServerErrors(
+          [
+            { path: "body.weight", message: "Too heavy" },
+            { path: "body.mystery", message: "First unknown" },
+            { path: "body.other", message: "Second unknown" },
+          ],
+          LIVE_FALLBACK,
+        ),
+      );
+      expect(result.current.errors.weight).toBe("Too heavy");
+      expect(result.current.formError?.text).toBe("First unknown");
+    });
+
+    it("a known path alone sets no form error", () => {
+      const { result } = renderForm();
+      act(() => result.current.applyServerErrors([{ path: "reps", message: "Too many" }], LIVE_FALLBACK));
+      expect(result.current.errors.reps).toBe("Too many");
+      expect(result.current.formError).toBeNull();
+    });
+
+    it.each([
+      ["live", LIVE_FALLBACK],
+      ["edit", EDIT_FALLBACK],
+    ])("with no field errors, the %s form shows its own fallback", (_name, fallback) => {
+      const { result } = renderForm();
+      act(() => result.current.applyServerErrors([], fallback));
+      expect(result.current.errors).toEqual({});
+      expect(result.current.formError?.text).toBe(fallback);
+    });
+  });
+
+  it("Review Focus 2 — an edit after a server error clears the field messages and the form error, and still edits", () => {
+    const { result } = renderForm();
+    act(() =>
+      result.current.applyServerErrors(
+        [
+          { path: "weight", message: "Too heavy" },
+          { path: "mystery", message: "Unknown" },
+        ],
+        LIVE_FALLBACK,
+      ),
+    );
+    act(() => result.current.setFormError({ text: "Also this" }));
+    act(() => result.current.onChange("weight", "70"));
+    expect(result.current.errors).toEqual({});
+    expect(result.current.formError).toBeNull();
+    expect(result.current.draft.weight).toBe("70");
+  });
+});

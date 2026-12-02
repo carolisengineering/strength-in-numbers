@@ -1,4 +1,4 @@
-import { useId, useMemo, useReducer, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import type { Modality, SetEntry } from "@sin/core";
 
 import { Sheet } from "../../ui/Sheet";
@@ -7,23 +7,13 @@ import { formatSet } from "./format";
 import { useScreenMode } from "./screenMode";
 import { reportUnexpected } from "./reportUnexpected";
 import { resolveFailure } from "./sessionErrors";
-import { SetFields, type DraftEditField } from "./SetFields";
+import { SetFields } from "./SetFields";
 import { SetSheetActions } from "./SetSheetActions";
-import {
-  createDraftReducer,
-  diffForPatch,
-  splitSetFieldErrors,
-  draftForEdit,
-  parseDraft,
-  unitDefaultsFor,
-  type DraftField,
-} from "./setDraft";
-import { useDeleteConfirm } from "./useDeleteConfirm";
+import { diffForPatch, draftForEdit, unitDefaultsFor } from "./setDraft";
+import { useSetSheetForm } from "./useSetSheetForm";
 import { useDeleteSet, useUpdateSet } from "./useWorkoutMutations";
 import styles from "./SetEditSheet.module.css";
-import { sheetError, type SheetError } from "../../ui/SheetActions";
-
-const reduceDraft = createDraftReducer(() => "edit"); // an edit has no idempotency key to mint
+import { sheetError } from "../../ui/SheetActions";
 
 export interface SetEditSheetProps {
   /** The set being edited, or `null` while the sheet is closed. */
@@ -99,23 +89,11 @@ function EditForm({
 }: Omit<SetEditSheetProps, "adding"> & { set: SetEntry }) {
   const update = useUpdateSet();
   const del = useDeleteSet();
-  const [draft, dispatch] = useReducer(reduceDraft, undefined, () => draftForEdit(set, unitDefaultsFor(unitPreference, modality)));
-  const [serverErrors, setServerErrors] = useState<Partial<Record<DraftField, string>>>({});
-  const [formError, setFormError] = useState<SheetError | null>(null);
+  const { draft, errors, onChange, formError, setFormError, applyServerErrors, confirm, formId, parsed } = useSetSheetForm({
+    initialDraft: () => draftForEdit(set, unitDefaultsFor(unitPreference, modality)),
+    modality,
+  });
   const inFlight = useRef(false);
-  const confirm = useDeleteConfirm();
-  const formId = useId();
-  const parsed = useMemo(() => parseDraft(modality, draft), [modality, draft]);
-
-  // Everything is shown here, not only touched fields: someone opening a set flagged "Needs data"
-  // has come to fix exactly what is missing.
-  const errors: Partial<Record<DraftField, string>> = { ...(parsed.ok ? {} : parsed.errors), ...serverErrors };
-
-  function onChange(field: DraftEditField, value: string) {
-    setServerErrors({});
-    setFormError(null);
-    dispatch({ type: "edit", field, value });
-  }
 
   function failed(op: "update-set" | "delete-set", error: unknown) {
     reportUnexpected(op, error);
@@ -124,11 +102,7 @@ function EditForm({
       onClose();
       onGone(action.reason);
     } else if (action.type === "fields") {
-      const { matched, unmatched } = splitSetFieldErrors(action.fieldErrors);
-      setServerErrors(matched);
-      if (unmatched.length > 0 || Object.keys(matched).length === 0) {
-        setFormError(sheetError(unmatched[0] ?? "Couldn't save the set — check the values and try again"));
-      }
+      applyServerErrors(action.fieldErrors, "Couldn't save the set — check the values and try again");
     } else if (action.type === "retry") {
       setFormError(sheetError(action.text));
     }
