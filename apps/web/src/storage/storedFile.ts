@@ -14,8 +14,9 @@ export type WriteResult = { ok: true } | { ok: false; error: unknown };
 /**
  * One stored JSON file under one key: read, check, remove a bad value, write. The mechanics only (refactor PR 7a):
  * it keeps no flag and never reports, so each store keeps its own reporting, once-flag, other-user and retry rules.
+ * `W` is what is written, when it differs from what the parse returns (the outbox's parse also counts skipped ops).
  */
-export class StoredFile<T> {
+export class StoredFile<T, W = T> {
   constructor(
     private readonly storage: StorageAdapter,
     private readonly key: string,
@@ -46,7 +47,7 @@ export class StoredFile<T> {
   }
 
   /** `null` removes the key. */
-  write(value: T | null): WriteResult {
+  write(value: W | null): WriteResult {
     try {
       if (value === null) this.storage.remove(this.key);
       else this.storage.set(this.key, JSON.stringify(value));
