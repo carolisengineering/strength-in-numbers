@@ -1,9 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import { QueryClient } from "@tanstack/react-query";
 import type { WorkoutDetail } from "@sin/core";
 import { memoryStorageAdapter } from "../../storage/storage";
@@ -18,6 +14,7 @@ import { project } from "./outbox/project";
 import { createQueuedWorkoutClient } from "./outbox/queuedWorkoutClient";
 import { WORKOUT_KEYS } from "./queries";
 import { applyQueuedFinish } from "./useWorkoutMutations";
+import { observability } from "../../test/observabilityStub";
 
 const ENDED = "2026-11-08T10:15:00.000Z";
 const META: FinishMeta = { startedAt: "2026-11-08T09:00:00.000Z", exerciseCount: 1, setCount: 1, endedEarly: false, unloggedPlannedSets: 0, hadPlannedDuration: false };
@@ -40,7 +37,6 @@ const finishOf = (workout: WorkoutDetail, status: FinishOp["status"]): FinishOp 
 
 afterEach(() => {
   __resetFinishListeners();
-  observability.track.mockReset();
 });
 
 describe("06.7 AC15 — nothing treats a waiting workout as in the cloud (applyQueuedFinish, data half)", () => {

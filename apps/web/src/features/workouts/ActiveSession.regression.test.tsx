@@ -1,24 +1,13 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 import { localStorageAdapter } from "../../storage/storage";
 import { card, logButton, makeCurrent, showOptions } from "../../test/sessionHelpers";
 import { makeSet } from "../../test/workoutFixtures";
 import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { DRAFTS_KEY } from "./drafts/draftStore";
 import { stubOnline } from "../../test/onlineStub";
+import { auth } from "../../test/authStub";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();

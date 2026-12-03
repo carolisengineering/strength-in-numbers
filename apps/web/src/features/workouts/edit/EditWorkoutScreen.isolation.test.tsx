@@ -1,22 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { onlineManager } from "@tanstack/react-query";
 import { USER_ID } from "../../../test/catalogHarness";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../../observability/reportError", () => ({ reportError: observability.reportError }));
+import { afterEach, describe, expect, it } from "vitest";
 
 import { localStorageAdapter } from "../../../storage/storage";
 import { makeSet, makeWorkoutDetail } from "../../../test/workoutFixtures";
@@ -28,9 +13,9 @@ import { outboxKey } from "../outbox/outbox";
 import { WORKOUT_KEYS } from "../queries";
 import { REST_KEY } from "../restStore";
 import { stubOnline } from "../../../test/onlineStub";
+import { auth } from "../../../test/authStub";
 
 afterEach(() => {
-  observability.track.mockReset();
   cleanupApp();
 });
 const online = stubOnline();
