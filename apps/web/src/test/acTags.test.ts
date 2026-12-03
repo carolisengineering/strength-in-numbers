@@ -26,6 +26,14 @@ describe("describeTitles", () => {
     ]);
   });
 
+  it("gives up at once on a title that never closes, however many backslashes follow", () => {
+    // Spelled in two pieces so the scans that read this file don't see an opener here.
+    const unclosed = "describe" + '("x ' + "a\\b".repeat(26);
+    const started = performance.now();
+    expect(describeTitles([unclosed])).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(250);
+  });
+
   it("reads every source in order, with space before the title", () => {
     expect(describeTitles(['describe(\n  "a", () => {}); describe("b", () => {});', "describe( 'c', () => {})"])).toEqual(["a", "b", "c"]);
   });

@@ -5,9 +5,10 @@
 
 /**
  * A describe title in any quote. The other two quote marks may appear inside it (minor 419), it may run over lines
- * (minor 759), and an escaped quote of its own kind does not end it.
+ * (minor 759), and an escaped quote of its own kind does not end it. A backslash is read only as the start of an
+ * escape, so a title that never closes fails at once instead of trying every split of the backslashes after it.
  */
-const TITLE = /describe\(\s*(["'`])((?:\\[\s\S]|(?!\1)[\s\S])*)\1/g;
+const TITLE = /describe\(\s*(["'`])((?:\\[\s\S]|(?!\1)[^\\])*)\1/g;
 
 /** Every `describe(` first argument's text in `sources`, in order. */
 export function describeTitles(sources: Iterable<string>): string[] {
