@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { describeTitles, taggedCriteria } from "./test/acTags";
+
 const web = import.meta.glob(["./**/*.test.ts", "./**/*.test.tsx", "!./acTags.06-7.test.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 /**
@@ -11,12 +13,7 @@ const CRITERIA = Array.from({ length: 35 }, (_, i) => i + 1);
 describe("06.7 AC41 — every behavioral criterion has a committed, tagged test", () => {
   // This checks tags, not how well a tagged test covers its AC.
   it("each listed AC appears in a describe title that names Spec 06.7", () => {
-    const tagged = new Set<number>();
-    for (const source of Object.values(web)) {
-      for (const title of source.matchAll(/describe\(\s*(["'`])((?:(?!\1)[\s\S])*06\.7(?:(?!\1)[\s\S])*)\1/g)) {
-        for (const ac of title[2]!.matchAll(/AC(\d+)/g)) tagged.add(Number(ac[1]));
-      }
-    }
+    const tagged = taggedCriteria("06.7", describeTitles(Object.values(web)), "mentions");
     expect(CRITERIA.filter((n) => !tagged.has(n))).toEqual([]);
   });
 });
