@@ -9,7 +9,6 @@ import { readKeepAwake } from "../../ui/keepAwake";
 import { Button } from "../../ui/Button";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { InlineNotice } from "../../ui/InlineNotice";
-import { ActionBar } from "../../ui/ActionBar";
 import { Screen } from "../../ui/Screen";
 import { VisuallyHidden } from "../../ui/VisuallyHidden";
 import { ExercisePicker } from "../catalog/ExercisePicker";
@@ -28,7 +27,7 @@ import { useChangeTime } from "./changeTime/useChangeTime";
 import { formatStartedAt } from "./format";
 import { LogActionContext, createLogActionStore } from "./logAction";
 import { EndEarlyDialog } from "./EndEarlyDialog";
-import { LogBarButton, type BarAction } from "./LogBarButton";
+import type { BarAction } from "./LogBarButton";
 import { findIncompleteWorkingSets } from "./incomplete";
 import { isNetworkFailure } from "./outbox/classify";
 import { useOutbox, useOutboxState } from "./outbox/OutboxContext";
@@ -56,6 +55,7 @@ import { SectionDialogs } from "./sections/SectionDialogs";
 import { useSectionActions } from "./sections/useSectionActions";
 import { useSectionMutations } from "./sections/useSectionMutations";
 import { sectionSegments, segmentSlots, type SectionSegment } from "./sectionSegments";
+import { SessionBar } from "./SessionBar";
 import { SessionClock } from "./SessionClock";
 import { collapsedSummary } from "./summaryLine";
 import { supersetRows, type SupersetRow } from "./supersetRows";
@@ -71,7 +71,7 @@ import { rereadFresh } from "./readGuard";
 import { RetryingLine } from "./RetryingLine";
 import { useTimedGrouping } from "./sections/useTimedGrouping";
 import { useKeepScreenAwake } from "./useKeepScreenAwake";
-import { confirmationLine, notSavedYet, statusLineText, undoName } from "./undoOffer";
+import { notSavedYet } from "./undoOffer";
 import { useUndoLastLog } from "./useUndoLastLog";
 import { revealStep, type RevealGate } from "./revealGate";
 import { useToday } from "./useToday";
@@ -964,35 +964,13 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
         onShowFailed={firstFailed ? showFailed : null}
       />
 
-      <ActionBar data-testid="session-bar" data-session-bar="" className={styles.sessionBar}>
-        {/* Spec 17.4 AC10, AC11: one line, always reserved, so a message never moves the button under a thumb. Spec 17.5 AC2: Undo shares that line. */}
-        {/* Minor 426: left-aligned from the offer through the undo's own line, so the text doesn't jump on the tap. */}
-        <div className={styles.statusRow} {...(undo.offer || undo.undoText !== null ? { "data-undo": "" } : {})}>
-          <p className={styles.sessionStatus} data-testid="session-status" data-session-status="">
-            {statusLineText({
-              undo: undo.undoText,
-              messages: [
-                totalSets === 0 ? "Log at least one set to finish" : null,
-                lockedText ?? notSavedYet(unsavedKinds),
-              ].filter((message) => message !== null),
-              confirmation: undo.offer ? confirmationLine(undo.offer.row.setNumber, undo.offer.value) : null,
-            })}
-          </p>
-          {undo.offer ? (
-            <Button
-              variant="secondary"
-              className={styles.undo}
-              aria-label={undoName(undo.offer.row.setNumber, undo.offer.value, undo.offer.exerciseName)}
-              // A pointer tap never takes focus from Log (AC13).
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={undo.undo}
-            >
-              Undo
-            </Button>
-          ) : null}
-        </div>
-        <LogBarButton action={barAction} />
-      </ActionBar>
+      <SessionBar
+        undo={undo}
+        totalSets={totalSets}
+        lockedText={lockedText}
+        unsavedKinds={unsavedKinds}
+        barAction={barAction}
+      />
 
       <SectionDialogs
         actions={sectionActions}
