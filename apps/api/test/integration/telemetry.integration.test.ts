@@ -22,6 +22,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 13.0 telemetry against real Postg
   let h: TelemetryHarness;
   let app: FastifyInstance;
   let base: string;
+  // Its own copy, not build-test-app's: importing that module loads the app before telemetry starts.
   const BEARER = { authorization: "Bearer test-token", "content-type": "application/json" };
 
   beforeAll(async () => {

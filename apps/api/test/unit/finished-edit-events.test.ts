@@ -1,22 +1,15 @@
 // Spec 07.4 AC32 — `workout_edited` / `workout_edit_refused` log lines for finished-workout edits.
-import type { FastifyBaseLogger, FastifyInstance } from "fastify";
-import { pino } from "pino";
+import type { FastifyInstance } from "fastify";
 import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
-import { buildTestApp } from "../helpers/build-test-app.js";
+import { buildTestApp, BEARER } from "../helpers/build-test-app.js";
 import { FakeExerciseRepository, FakeWorkoutRepository, makeExerciseRecord } from "../helpers/fakes.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
-const BEARER = { authorization: "Bearer test-token" };
 const STARTED_AT = new Date(Date.now() - 60 * 60 * 1000).toISOString();
 const ENDED_AT = new Date(Date.now() - 30 * 60 * 1000).toISOString();
 const SECRET_TITLE = "Secret Title 4242";
 const SECRET_NOTE = "private note 4242";
-
-function capturingLogger(): { logger: FastifyBaseLogger; lines: Record<string, unknown>[] } {
-  const lines: Record<string, unknown>[] = [];
-  const logger: FastifyBaseLogger = pino({ level: "debug" }, { write: (s: string) => lines.push(JSON.parse(s)) });
-  return { logger, lines };
-}
 
 /** A finished workout with one card holding one complete working set, plus the captured log lines. */
 async function finishedSetup() {

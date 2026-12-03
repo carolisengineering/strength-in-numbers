@@ -10,11 +10,10 @@ import type { FastifyInstance } from "fastify";
 import { buildApp } from "../../src/app.js";
 import { checkDatabaseReady } from "../../src/db.js";
 import { createUserRepository } from "../../src/repositories/user.prisma.js";
-import { testConfig } from "../helpers/build-test-app.js";
+import { testConfig, BEARER } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
 import { shouldRunIntegration, startIntegrationDb, appRepositories, type AppIntegrationDb } from "./helpers.js";
 
-const BEARER = { authorization: "Bearer test-token" };
 const JSON_HEADERS = { ...BEARER, "content-type": "application/json" };
 
 describe.skipIf(!shouldRunIntegration())(

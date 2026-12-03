@@ -1,29 +1,8 @@
 // apps/api/test/unit/workout-repository-delete-exercise.test.ts
 import { describe, expect, it } from "vitest";
-import type { PrismaClient } from "@prisma/client";
 import { uuidv7 } from "uuidv7";
 import { NotFoundError, WorkoutWouldBeEmptyError } from "../../src/errors/app-error.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { FakeExerciseRepository } from "../helpers/fakes.js";
-
-class ScriptedPrisma {
-  calls: { sql: string }[] = [];
-  private queue: Array<() => unknown[]> = [];
-  queueRows(rows: unknown[]): void {
-    this.queue.push(() => rows);
-  }
-  $queryRaw = (strings: TemplateStringsArray): Promise<unknown[]> => {
-    this.calls.push({ sql: strings.join("?") });
-    const next = this.queue.shift();
-    if (!next) throw new Error("ScriptedPrisma: no queued response");
-    return Promise.resolve(next());
-  };
-  $executeRaw = (strings: TemplateStringsArray): Promise<number> => {
-    this.calls.push({ sql: strings.join("?") });
-    return Promise.resolve(0);
-  };
-  $transaction = async <T>(fn: (tx: this) => Promise<T>): Promise<T> => fn(this);
-}
+import { ScriptedPrisma, workoutRepoOver } from "../helpers/scripted-prisma.js";
 
 const ownedRow = (overrides: Record<string, unknown> = {}) => ({
   id: uuidv7(),
@@ -37,7 +16,7 @@ const ownedRow = (overrides: Record<string, unknown> = {}) => ({
 describe("AC15 — deleteWorkoutExercise ownership", () => {
   it("a malformed id is NotFoundError with no query issued", async () => {
     const stub = new ScriptedPrisma();
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
     await expect(repo.deleteWorkoutExercise(uuidv7(), "bad-id")).rejects.toBeInstanceOf(
       NotFoundError,
     );
@@ -47,7 +26,7 @@ describe("AC15 — deleteWorkoutExercise ownership", () => {
   it("an absent row or another user's parent workout is NotFoundError", async () => {
     const stub = new ScriptedPrisma();
     stub.queueRows([]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
     await expect(repo.deleteWorkoutExercise(uuidv7(), uuidv7())).rejects.toBeInstanceOf(
       NotFoundError,
     );
@@ -65,7 +44,7 @@ describe("AC9 (amended by 07.4) — deleteWorkoutExercise on a finished parent",
     stub.queueRows([{ n: 5 }]); // the workout's set count (guard)
     stub.queueRows([{ root_id: uuidv7() }]); // rootOfWorkoutExercise, before the DELETE
     stub.queueRows([]); // recompute loader
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
     const result = await repo.deleteWorkoutExercise(row.user_id, row.id);
     expect(result.finishedEdit).toMatchObject({ recordsRecomputed: true, rootCount: 1 });
     expect(stub.calls[1]!.sql).toContain("pg_advisory_xact_lock");
@@ -82,7 +61,7 @@ describe("AC9 (amended by 07.4) — deleteWorkoutExercise on a finished parent",
     stub.queueRows([{ position: 0 }]);
     stub.queueRows([{ n: 3, has_working: true }]);
     stub.queueRows([{ n: 3 }]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
     await expect(repo.deleteWorkoutExercise(row.user_id, row.id)).rejects.toBeInstanceOf(WorkoutWouldBeEmptyError);
     expect(stub.calls.some((c) => c.sql.includes('DELETE FROM "workout_exercise"'))).toBe(false);
   });
@@ -94,7 +73,7 @@ describe("AC11 — deleteWorkoutExercise closes the gap", () => {
     stub.queueRows([row]); // phase 1
     stub.queueRows([{ ended_at: null }]); // FOR SHARE
     stub.queueRows([{ position: 1 }]); // FOR UPDATE target re-fetch
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     await repo.deleteWorkoutExercise(row.user_id, row.id);
 
@@ -109,7 +88,7 @@ describe("AC11 — deleteWorkoutExercise closes the gap", () => {
     stub.queueRows([row]);
     stub.queueRows([{ ended_at: null }]);
     stub.queueRows([]); // FOR UPDATE target re-fetch: gone
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     await expect(repo.deleteWorkoutExercise(row.user_id, row.id)).rejects.toBeInstanceOf(
       NotFoundError,
@@ -124,7 +103,7 @@ describe("AC13 — statement order: lock is its own statement, FOR SHARE is sepa
     stub.queueRows([row]); // phase 1
     stub.queueRows([{ ended_at: null }]); // FOR SHARE
     stub.queueRows([{ position: 1 }]); // FOR UPDATE target re-fetch
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     await repo.deleteWorkoutExercise(row.user_id, row.id);
 

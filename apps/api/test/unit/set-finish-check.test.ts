@@ -1,28 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { PrismaClient } from "@prisma/client";
 import { uuidv7 } from "uuidv7";
 import { IncompleteWorkingSetsError, ValidationError } from "../../src/errors/app-error.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { FakeExerciseRepository } from "../helpers/fakes.js";
-
-class ScriptedPrisma {
-  calls: string[] = [];
-  private queue: unknown[] = [];
-  queue_(v: unknown): this {
-    this.queue.push(v);
-    return this;
-  }
-  private next(strings: TemplateStringsArray): unknown {
-    this.calls.push(strings.join("?"));
-    if (this.queue.length === 0) throw new Error(`ScriptedPrisma: no queued response for: ${strings.join("?")}`);
-    return this.queue.shift();
-  }
-  $queryRaw = (strings: TemplateStringsArray): Promise<unknown> => Promise.resolve(this.next(strings));
-  $executeRaw = (strings: TemplateStringsArray): Promise<unknown> => Promise.resolve(this.next(strings));
-  $transaction = async <T>(fn: (tx: this) => Promise<T>): Promise<T> => fn(this);
-}
-const repoOver = (stub: ScriptedPrisma) =>
-  createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+import { QueuedPrisma, workoutRepoOver } from "../helpers/scripted-prisma.js";
 
 const workoutRow = (o: Record<string, unknown> = {}) => ({
   id: uuidv7(),
@@ -44,12 +23,12 @@ const ENDED = "2026-09-15T11:00:00.000Z";
 describe("AC13 — the finish runs the integrity check after the lock, before the UPDATE", () => {
   it("a working set missing reps ⇒ IncompleteWorkingSetsError and no UPDATE", async () => {
     const w = workoutRow();
-    const stub = new ScriptedPrisma()
+    const stub = new QueuedPrisma()
       .queue_(1) // Spec 07.0 D9: PR advisory lock ($executeRaw) is the first statement of a finish
       .queue_([]) // Spec 09.3 §6.2: then the one-off routine lock — this workout has none
       .queue_([w])
       .queue_([{ modality_snapshot: "weight_reps", reps: null, weight: 100, distance: null, duration_s: null }]);
-    await expect(repoOver(stub).updateWorkout(w.user_id, w.id, { endedAt: ENDED })).rejects.toBeInstanceOf(
+    await expect(workoutRepoOver(stub).updateWorkout(w.user_id, w.id, { endedAt: ENDED })).rejects.toBeInstanceOf(
       IncompleteWorkingSetsError,
     );
     expect(stub.calls[0]).toContain("pg_advisory_xact_lock");
@@ -60,7 +39,7 @@ describe("AC13 — the finish runs the integrity check after the lock, before th
   });
   it("all working sets complete ⇒ the finish proceeds", async () => {
     const w = workoutRow();
-    const stub = new ScriptedPrisma()
+    const stub = new QueuedPrisma()
       .queue_(1) // Spec 07.0 D9: PR advisory lock ($executeRaw) is the first statement of a finish
       .queue_([]) // Spec 09.3 §6.2: then the one-off routine lock — this workout has none
       .queue_([w])
@@ -69,23 +48,23 @@ describe("AC13 — the finish runs the integrity check after the lock, before th
       .queue_([{ n: 1 }])
       .queue_(1) // 07.4 AC25 (amended): the finish's set-time clamp ($executeRaw)
       .queue_([]); // Spec 07.0: touched lineage roots — none
-    const r = await repoOver(stub).updateWorkout(w.user_id, w.id, { endedAt: ENDED });
+    const r = await workoutRepoOver(stub).updateWorkout(w.user_id, w.id, { endedAt: ENDED });
     expect(r.workout.endedAt).toEqual(new Date(ENDED));
   });
   it("05.0's own endedAt checks still run first: endedAt < startedAt is ValidationError with no set query", async () => {
     const w = workoutRow();
     // PR lock, the one-off routine lock (Spec 09.3: none here), then the row lock read
-    const stub = new ScriptedPrisma().queue_(1).queue_([]).queue_([w]);
+    const stub = new QueuedPrisma().queue_(1).queue_([]).queue_([w]);
     await expect(
-      repoOver(stub).updateWorkout(w.user_id, w.id, { endedAt: "2026-09-15T09:00:00.000Z" }),
+      workoutRepoOver(stub).updateWorkout(w.user_id, w.id, { endedAt: "2026-09-15T09:00:00.000Z" }),
     ).rejects.toBeInstanceOf(ValidationError);
     expect(stub.calls).toHaveLength(3);
     expect(stub.calls.some((s) => s.includes("set_entry"))).toBe(false);
   });
   it("a title-only PATCH (not a finish) never runs the integrity query", async () => {
     const w = workoutRow();
-    const stub = new ScriptedPrisma().queue_([w]).queue_([{ ...w, title: "x" }]).queue_([{ n: 0 }]);
-    await repoOver(stub).updateWorkout(w.user_id, w.id, { title: "x" });
+    const stub = new QueuedPrisma().queue_([w]).queue_([{ ...w, title: "x" }]).queue_([{ n: 0 }]);
+    await workoutRepoOver(stub).updateWorkout(w.user_id, w.id, { title: "x" });
     expect(stub.calls.some((s) => s.includes("set_entry"))).toBe(false);
   });
 });
@@ -93,7 +72,7 @@ describe("AC13 — the finish runs the integrity check after the lock, before th
 describe("AC14 — non-working sets are never inspected", () => {
   it("the query filters to set_type = 'working'", async () => {
     const w = workoutRow();
-    const stub = new ScriptedPrisma()
+    const stub = new QueuedPrisma()
       .queue_(1) // Spec 07.0 D9: PR advisory lock ($executeRaw) is the first statement of a finish
       .queue_([]) // Spec 09.3 §6.2: then the one-off routine lock — this workout has none
       .queue_([w])
@@ -102,7 +81,7 @@ describe("AC14 — non-working sets are never inspected", () => {
       .queue_([{ n: 0 }])
       .queue_(1) // 07.4 AC25 (amended): the finish's set-time clamp ($executeRaw)
       .queue_([]); // Spec 07.0: touched lineage roots — none
-    await repoOver(stub).updateWorkout(w.user_id, w.id, { endedAt: ENDED });
+    await workoutRepoOver(stub).updateWorkout(w.user_id, w.id, { endedAt: ENDED });
     expect(stub.calls[3]).toMatch(/WHERE .*se\.set_type = 'working'/s); // after the PR, one-off and row locks
   });
 });
@@ -145,12 +124,12 @@ describe("AC12 — detail reads attach each exercise's sets, ordered", () => {
       created_at: w.created_at,
       updated_at: w.updated_at,
     });
-    const stub = new ScriptedPrisma()
+    const stub = new QueuedPrisma()
       .queue_([w])
       .queue_([we(we1, 0), we(we2, 1)])
       .queue_([set(we1, 1), set(we1, 3)])
       .queue_([{ routine_notes_snapshot: null, sections: [] }]);
-    const detail = await repoOver(stub).getWorkoutById(w.user_id, w.id);
+    const detail = await workoutRepoOver(stub).getWorkoutById(w.user_id, w.id);
     expect(detail.exercises[0]!.sets.map((s) => s.setNumber)).toEqual([1, 3]);
     expect(detail.exercises[1]!.sets).toEqual([]);
     expect(stub.calls[2]).toContain("ORDER BY workout_exercise_id, set_number");

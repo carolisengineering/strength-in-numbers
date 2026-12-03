@@ -1,9 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { buildTestApp } from "../helpers/build-test-app.js";
+import { buildTestApp, BEARER } from "../helpers/build-test-app.js";
 import { FakeExerciseRepository, FakeUserRepository, fakeVerifier, makeUser } from "../helpers/fakes.js";
 import { InvalidTokenError } from "../../src/errors/app-error.js";
 
-const BEARER = { authorization: "Bearer test-token" };
 const JSON_HEADERS = { ...BEARER, "content-type": "application/json" };
 
 const validCreateBody = {

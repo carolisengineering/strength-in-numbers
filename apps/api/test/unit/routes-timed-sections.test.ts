@@ -5,10 +5,9 @@ import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { WorkoutSectionSchema } from "@sin/core";
 import { CORS_METHODS } from "../../src/plugins/cors-methods.js";
-import { buildTestApp, GENEROUS_LIMITS, limitsWith, RATE_LIMITS } from "../helpers/build-test-app.js";
+import { buildTestApp, GENEROUS_LIMITS, limitsWith, RATE_LIMITS, BEARER_JSON } from "../helpers/build-test-app.js";
 import { FakeExerciseRepository, FakeWorkoutRepository } from "../helpers/fakes.js";
 
-const BEARER = { authorization: "Bearer test-token", "content-type": "application/json" };
 const STARTED_AT = new Date(Date.now() - 60 * 60 * 1000).toISOString();
 const BASE_KEYS = new Set(["level", "time", "pid", "hostname", "msg", "reqId", "client_ip"]);
 const fieldsOf = (line: Record<string, unknown>) => Object.keys(line).filter((k) => !BASE_KEYS.has(k)).sort();
@@ -34,7 +33,7 @@ async function setup(timer: unknown = { format: "amrap", capSeconds: 720 }) {
     app.inject({
       method,
       url,
-      headers: payload === undefined ? { authorization: BEARER.authorization } : BEARER,
+      headers: payload === undefined ? { authorization: BEARER_JSON.authorization } : BEARER_JSON,
       ...(payload === undefined ? {} : { payload: payload as object }),
     });
   const workoutId = (await call("POST", "/v1/workouts", { clientGeneratedId: uuidv7(), startedAt: STARTED_AT })).json().id as string;
@@ -167,7 +166,7 @@ describe("09.5 AC31 — route config", () => {
     const workoutRepo = new FakeWorkoutRepository(new FakeExerciseRepository());
     const { app } = await buildTestApp({ workoutRepository: workoutRepo, rateLimits: limitsWith({ groups }) });
     const call = (method: "POST" | "PUT" | "PATCH" | "DELETE", url: string, payload?: unknown) =>
-      app.inject({ method, url, headers: payload === undefined ? { authorization: BEARER.authorization } : BEARER, ...(payload === undefined ? {} : { payload: payload as object }) });
+      app.inject({ method, url, headers: payload === undefined ? { authorization: BEARER_JSON.authorization } : BEARER_JSON, ...(payload === undefined ? {} : { payload: payload as object }) });
     return { app, call };
   }
   const SECTION = "/v1/workout-sections/00000000-0000-4000-8000-000000000001";

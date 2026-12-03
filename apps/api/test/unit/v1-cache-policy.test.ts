@@ -7,7 +7,7 @@ import {
   registerV1CachePolicy,
 } from "../../src/plugins/cache-policy.js";
 import { InvalidTokenError } from "../../src/errors/app-error.js";
-import { buildTestApp, limitsWith } from "../helpers/build-test-app.js";
+import { buildTestApp, limitsWith, BEARER } from "../helpers/build-test-app.js";
 import { fakeVerifier } from "../helpers/fakes.js";
 
 /**
@@ -21,7 +21,6 @@ import { fakeVerifier } from "../helpers/fakes.js";
  *   kept, never revalidated; `/v1/me` is PII).
  */
 
-const BEARER = { authorization: "Bearer test-token" };
 const STARTED_AT = new Date(Date.now() - 60 * 60 * 1000).toISOString();
 
 describe("#18 — cacheControlFor", () => {

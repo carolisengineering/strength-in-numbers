@@ -5,9 +5,8 @@ import { uuidv7 } from "uuidv7";
 import { describe, expect, it, vi } from "vitest";
 import { InflightCounter } from "../../src/plugins/rate-limit.js";
 import { RateLimitedError } from "../../src/errors/app-error.js";
-import { buildTestApp, limitsWith } from "../helpers/build-test-app.js";
+import { buildTestApp, limitsWith, BEARER } from "../helpers/build-test-app.js";
 
-const BEARER = { authorization: "Bearer test-token" };
 const startWorkout = () => ({
   method: "POST" as const,
   url: "/v1/workouts",

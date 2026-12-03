@@ -1,10 +1,8 @@
-import type { FastifyBaseLogger } from "fastify";
-import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
-import { buildTestApp, limitsWith } from "../helpers/build-test-app.js";
+import { buildTestApp, limitsWith, BEARER } from "../helpers/build-test-app.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
-const BEARER = { authorization: "Bearer test-token" };
 const ORIGIN = "http://localhost:5173";
 const me = (remoteAddress: string, headers: Record<string, string> = BEARER) => ({
   method: "GET" as const,
@@ -12,11 +10,6 @@ const me = (remoteAddress: string, headers: Record<string, string> = BEARER) => 
   remoteAddress,
   headers,
 });
-function capturingLogger(): { logger: FastifyBaseLogger; lines: Record<string, unknown>[] } {
-  const lines: Record<string, unknown>[] = [];
-  return { logger: pino({ level: "debug" }, { write: (s: string) => lines.push(JSON.parse(s)) }), lines };
-}
-
 describe("AC1 — L1 per-IP limit", () => {
   it("the request past ip.max in one window is 429; another address is unaffected", async () => {
     const { app } = await buildTestApp({ rateLimits: limitsWith({ ip: 2 }) });

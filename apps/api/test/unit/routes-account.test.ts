@@ -1,17 +1,8 @@
-import type { FastifyBaseLogger } from "fastify";
-import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { AccountDeletedResponseSchema, ACCOUNT_PURGE_GRACE_DAYS } from "@sin/core";
-import { buildTestApp, GENEROUS_LIMITS, limitsWith } from "../helpers/build-test-app.js";
+import { buildTestApp, GENEROUS_LIMITS, limitsWith, BEARER } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
-
-const BEARER = { authorization: "Bearer test-token" };
-
-function capturingLogger(): { logger: FastifyBaseLogger; lines: Record<string, unknown>[] } {
-  const lines: Record<string, unknown>[] = [];
-  const logger: FastifyBaseLogger = pino({ level: "debug" }, { write: (s: string) => lines.push(JSON.parse(s)) });
-  return { logger, lines };
-}
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
 describe("AC13 — DELETE /v1/account contract", () => {
   it("401 without a token", async () => {

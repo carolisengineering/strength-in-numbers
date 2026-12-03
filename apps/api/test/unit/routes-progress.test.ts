@@ -3,10 +3,9 @@ import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { ProgressSeriesSchema } from "@sin/core";
 import { toProgressPointDto } from "../../src/routes/progress.js";
-import { buildTestApp } from "../helpers/build-test-app.js";
+import { buildTestApp, BEARER } from "../helpers/build-test-app.js";
 import { FakePersonalRecordRepository } from "../helpers/fakes.js";
 
-const BEARER = { authorization: "Bearer test-token" };
 const EX = "018fcb3e-3b8a-7d6e-9c1a-000000000001";
 const point = (day: number) => ({
   workoutId: uuidv7(),

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import pino from "pino";
-import { buildTestApp } from "../helpers/build-test-app.js";
+import { buildTestApp, BEARER } from "../helpers/build-test-app.js";
 import {
   FakeExerciseRepository,
   fakeVerifier,
@@ -11,8 +11,6 @@ import {
   SyncTokenExpiredError,
 } from "../../src/errors/app-error.js";
 import { strongEtag } from "../../src/routes/http-cache.js";
-
-const BEARER = { authorization: "Bearer test-token" };
 
 const DTO_KEYS = [
   "id",

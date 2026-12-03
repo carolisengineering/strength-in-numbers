@@ -6,10 +6,9 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import type { Validator as ValidatorType } from "@seriousme/openapi-schema-validator";
 import { Validator } from "@seriousme/openapi-schema-validator";
 import { assertRouteHasResponseSchema } from "../../src/app.js";
-import { buildTestApp } from "../helpers/build-test-app.js";
+import { buildTestApp, BEARER } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier, FakeUserRepository, makeUser } from "../helpers/fakes.js";
 
-const BEARER = { authorization: "Bearer test-token" };
 const JSON_HEADERS = { ...BEARER, "content-type": "application/json" };
 
 /**

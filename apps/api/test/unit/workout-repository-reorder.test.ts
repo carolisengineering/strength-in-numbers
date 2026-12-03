@@ -1,29 +1,8 @@
 // apps/api/test/unit/workout-repository-reorder.test.ts
 import { describe, expect, it } from "vitest";
-import type { PrismaClient } from "@prisma/client";
 import { uuidv7 } from "uuidv7";
 import { NotFoundError, ValidationError } from "../../src/errors/app-error.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { FakeExerciseRepository } from "../helpers/fakes.js";
-
-class ScriptedPrisma {
-  calls: { sql: string }[] = [];
-  private queue: Array<() => unknown[]> = [];
-  queueRows(rows: unknown[]): void {
-    this.queue.push(() => rows);
-  }
-  $queryRaw = (strings: TemplateStringsArray): Promise<unknown[]> => {
-    this.calls.push({ sql: strings.join("?") });
-    const next = this.queue.shift();
-    if (!next) throw new Error("ScriptedPrisma: no queued response");
-    return Promise.resolve(next());
-  };
-  $executeRaw = (strings: TemplateStringsArray): Promise<number> => {
-    this.calls.push({ sql: strings.join("?") });
-    return Promise.resolve(0);
-  };
-  $transaction = async <T>(fn: (tx: this) => Promise<T>): Promise<T> => fn(this);
-}
+import { ScriptedPrisma, workoutRepoOver } from "../helpers/scripted-prisma.js";
 
 const ownedRow = (overrides: Record<string, unknown> = {}) => ({
   id: uuidv7(),
@@ -53,7 +32,7 @@ const exerciseRow = (overrides: Record<string, unknown> = {}) => ({
 describe("AC15 — updateWorkoutExercise ownership", () => {
   it("a malformed id is NotFoundError with no query issued", async () => {
     const stub = new ScriptedPrisma();
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
     await expect(repo.updateWorkoutExercise(uuidv7(), "bad-id", {})).rejects.toBeInstanceOf(
       NotFoundError,
     );
@@ -63,7 +42,7 @@ describe("AC15 — updateWorkoutExercise ownership", () => {
   it("an absent row or one whose parent workout belongs to another user is NotFoundError", async () => {
     const stub = new ScriptedPrisma();
     stub.queueRows([]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
     await expect(repo.updateWorkoutExercise(uuidv7(), uuidv7(), {})).rejects.toBeInstanceOf(
       NotFoundError,
     );
@@ -81,7 +60,7 @@ describe("AC9 (amended by 07.4) — updateWorkoutExercise on a finished parent",
     stub.queueRows([exerciseRow({ id: row.id, position: 0 })]); // UPDATE … RETURNING
     stub.queueRows([{ root_id: uuidv7(), repeated: true }]); // the moved card's root, and whether it repeats
     stub.queueRows([]); // recompute loader: no qualifying sets
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
     const result = await repo.updateWorkoutExercise(row.user_id, row.id, { position: 0 });
     expect(result.moved).toBe(true);
     expect(result.finishedEdit).toMatchObject({ recordsRecomputed: true, rootCount: 1 });
@@ -97,7 +76,7 @@ describe("AC9 (amended by 07.4) — updateWorkoutExercise on a finished parent",
     stub.queueRows([{ n: 3 }]);
     stub.queueRows([exerciseRow({ id: row.id, position: 0 })]);
     stub.queueRows([{ root_id: uuidv7(), repeated: false }]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
     const result = await repo.updateWorkoutExercise(row.user_id, row.id, { position: 0 });
     expect(result.finishedEdit).toMatchObject({ recordsRecomputed: false, rootCount: 0 });
     expect(stub.calls.some((c) => c.sql.includes("personal_record"))).toBe(false);
@@ -111,7 +90,7 @@ describe("AC9 (amended by 07.4) — updateWorkoutExercise on a finished parent",
     stub.queueRows([{ id: row.id, position: 1, notes: "x", superset_group: null }]);
     stub.queueRows([{ n: 3 }]);
     stub.queueRows([exerciseRow({ id: row.id, position: 1, notes: "x" })]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
     const result = await repo.updateWorkoutExercise(row.user_id, row.id, {});
     expect(result.finishedEdit).toBeNull();
   });
@@ -124,7 +103,7 @@ describe("AC9 (amended by 07.4) — updateWorkoutExercise on a finished parent",
     stub.queueRows([{ id: row.id, position: 1, notes: null, superset_group: null }]);
     stub.queueRows([{ n: 3 }]);
     stub.queueRows([exerciseRow({ id: row.id, position: 1, notes: "hi" })]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
     const result = await repo.updateWorkoutExercise(row.user_id, row.id, { notes: "hi" });
     expect(result.moved).toBe(false);
     expect(result.finishedEdit).toMatchObject({ recordsRecomputed: false });
@@ -140,7 +119,7 @@ describe("AC9 (amended by 07.4) — updateWorkoutExercise on a finished parent",
     stub.queueRows([{ id: row.id, position: 1, notes: null, superset_group: null }]);
     stub.queueRows([{ n: 3 }]);
     stub.queueRows([exerciseRow({ id: row.id, position: 1, notes: "hi" })]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
     const result = await repo.updateWorkoutExercise(row.user_id, row.id, { notes: "hi" });
     expect(result.notes).toBe("hi");
   });
@@ -156,7 +135,7 @@ describe("AC7/AC11 — notes-only edit goes through the same lock/FOR-SHARE tran
     stub.queueRows([
       exerciseRow({ id: row.id, workout_id: row.workout_id, position: 2, notes: "updated" }),
     ]); // final UPDATE ... RETURNING
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     const result = await repo.updateWorkoutExercise(row.user_id, row.id, { notes: "updated" });
 
@@ -179,7 +158,7 @@ describe("AC7/AC11 — notes-only edit goes through the same lock/FOR-SHARE tran
     stub.queueRows([row]); // phase 1
     stub.queueRows([{ ended_at: null }]); // FOR SHARE
     stub.queueRows([]); // FOR UPDATE target: no row (deleted meanwhile)
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
     await expect(
       repo.updateWorkoutExercise(row.user_id, row.id, { notes: "updated" }),
     ).rejects.toBeInstanceOf(NotFoundError);
@@ -197,7 +176,7 @@ describe("AC11 — reorder range + no-op", () => {
     stub.queueRows([
       exerciseRow({ id: row.id, workout_id: row.workout_id, position: 1 }),
     ]); // final UPDATE ... RETURNING
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     const result = await repo.updateWorkoutExercise(row.user_id, row.id, { position: 1 });
     expect(result.position).toBe(1);
@@ -213,7 +192,7 @@ describe("AC11 — reorder range + no-op", () => {
     stub.queueRows([{ ended_at: null }]);
     stub.queueRows([{ id: row.id, position: 0, notes: null }]);
     stub.queueRows([{ n: 3 }]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     await expect(
       repo.updateWorkoutExercise(row.user_id, row.id, { position: 3 }),
@@ -231,7 +210,7 @@ describe("AC12 — reorder renumbering arithmetic", () => {
     stub.queueRows([{ id: row.id, position: 0, notes: null }]);
     stub.queueRows([{ n: 4 }]);
     stub.queueRows([exerciseRow({ id: row.id, workout_id: row.workout_id, position: 2 })]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     const result = await repo.updateWorkoutExercise(row.user_id, row.id, { position: 2 });
 
@@ -255,7 +234,7 @@ describe("AC12 — reorder renumbering arithmetic", () => {
     stub.queueRows([{ id: row.id, position: 2, notes: null }]);
     stub.queueRows([{ n: 3 }]);
     stub.queueRows([exerciseRow({ id: row.id, workout_id: row.workout_id, position: 0 })]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     const result = await repo.updateWorkoutExercise(row.user_id, row.id, { position: 0 });
 
@@ -275,7 +254,7 @@ describe("AC12 — reorder renumbering arithmetic", () => {
     stub.queueRows([{ id: row.id, position: 1, notes: null }]);
     stub.queueRows([{ n: 2 }]);
     stub.queueRows([exerciseRow({ id: row.id, workout_id: row.workout_id, position: 0 })]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     const result = await repo.updateWorkoutExercise(row.user_id, row.id, { position: 0 });
 
@@ -300,7 +279,7 @@ describe("AC13 — statement order: lock is its own statement, FOR SHARE is sepa
     stub.queueRows([{ id: row.id, position: 0, notes: null }]);
     stub.queueRows([{ n: 2 }]);
     stub.queueRows([exerciseRow({ id: row.id, workout_id: row.workout_id, position: 1 })]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     await repo.updateWorkoutExercise(row.user_id, row.id, { position: 1 });
 

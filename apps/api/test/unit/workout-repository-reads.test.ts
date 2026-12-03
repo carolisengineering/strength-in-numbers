@@ -1,11 +1,10 @@
 // apps/api/test/unit/workout-repository-reads.test.ts
 import { describe, expect, it } from "vitest";
-import type { PrismaClient } from "@prisma/client";
 import { uuidv7 } from "uuidv7";
 import { NotFoundError } from "../../src/errors/app-error.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { FakeExerciseRepository } from "../helpers/fakes.js";
+import { workoutRepoOver } from "../helpers/scripted-prisma.js";
 
+// Its own stub, not the shared one: it inlines nested SQL fragments into `calls`, and the reads open no transaction.
 class ScriptedPrisma {
   calls: { sql: string }[] = [];
   private queue: Array<() => unknown[]> = [];
@@ -61,7 +60,7 @@ const weRow = (workoutId: string, position: number) => ({
 describe("AC15 — getWorkoutById", () => {
   it("a malformed id is NotFoundError with no query issued", async () => {
     const stub = new ScriptedPrisma();
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     await expect(repo.getWorkoutById(uuidv7(), "not-a-uuid")).rejects.toBeInstanceOf(
       NotFoundError,
@@ -72,7 +71,7 @@ describe("AC15 — getWorkoutById", () => {
   it("an absent or another user's row is NotFoundError", async () => {
     const stub = new ScriptedPrisma();
     stub.queueRows([]); // workout lookup: no match for this (id, user_id) pair
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     await expect(repo.getWorkoutById(uuidv7(), uuidv7())).rejects.toBeInstanceOf(
       NotFoundError,
@@ -86,7 +85,7 @@ describe("AC15 — getWorkoutById", () => {
     stub.queueRows([weRow(workout.id, 0), weRow(workout.id, 1)]);
     stub.queueRows([]); // Spec 05.1 sets read
     stub.queueRows([{ routine_notes_snapshot: null, sections: [] }]); // Spec 09.2 snapshot read
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     const detail = await repo.getWorkoutById(workout.user_id, workout.id);
 
@@ -99,7 +98,7 @@ describe("AC4 — getActiveWorkout", () => {
   it("no in-progress workout is NotFoundError", async () => {
     const stub = new ScriptedPrisma();
     stub.queueRows([]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     await expect(repo.getActiveWorkout(uuidv7())).rejects.toBeInstanceOf(NotFoundError);
   });
@@ -111,7 +110,7 @@ describe("AC4 — getActiveWorkout", () => {
     stub.queueRows([]);
     stub.queueRows([]); // Spec 05.1 sets read
     stub.queueRows([{ routine_notes_snapshot: null, sections: [] }]); // Spec 09.2 snapshot read
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     const detail = await repo.getActiveWorkout(workout.user_id);
 
@@ -129,7 +128,7 @@ describe("AC3 — the detail read issues ONE more statement for the sections and
     stub.queueRows([{ ...weRow(workout.id, 0), section_id: sectionId }, weRow(workout.id, 1)]); // exercises
     stub.queueRows([]); // sets
     stub.queueRows([{ routine_notes_snapshot: "Keep it short", sections: [{ id: sectionId, position: 0, name: "Warm-up", notes: null, added_in_workout: false, ...UNTIMED_SECTION_COLUMNS }] }]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
     const detail = await repo.getWorkoutById(uuidv7(), workout.id);
     expect(stub.calls).toHaveLength(4);
     expect(stub.calls[3]!.sql).toContain('FROM "workout_section"');
@@ -144,7 +143,7 @@ describe("AC3 — the detail read issues ONE more statement for the sections and
     stub.queueRows([]);
     stub.queueRows([]);
     stub.queueRows([{ routine_notes_snapshot: null, sections: [] }]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
     const detail = await repo.getWorkoutById(uuidv7(), workout.id);
     expect([detail.routineNotes, detail.sections]).toEqual([null, []]);
   });

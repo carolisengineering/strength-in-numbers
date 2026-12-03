@@ -1,18 +1,10 @@
-import type { FastifyBaseLogger } from "fastify";
-import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
-import { buildTestApp, GENEROUS_LIMITS } from "../helpers/build-test-app.js";
+import { buildTestApp, GENEROUS_LIMITS, BEARER } from "../helpers/build-test-app.js";
 import { FakeExerciseRepository, FakeRoutineRepository, FakeWorkoutRepository, makeExerciseRecord } from "../helpers/fakes.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
-const BEARER = { authorization: "Bearer test-token" };
 const EX = makeExerciseRecord({ name: "Bench" });
-
-function capturingLogger(): { logger: FastifyBaseLogger; lines: Record<string, unknown>[] } {
-  const lines: Record<string, unknown>[] = [];
-  const logger: FastifyBaseLogger = pino({ level: "debug" }, { write: (s: string) => lines.push(JSON.parse(s)) });
-  return { logger, lines };
-}
 
 async function setup() {
   const { logger, lines } = capturingLogger();

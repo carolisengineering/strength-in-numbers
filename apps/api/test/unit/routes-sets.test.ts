@@ -1,22 +1,15 @@
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
-import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import type { Modality } from "@sin/core";
 import { InvalidTokenError } from "../../src/errors/app-error.js";
-import { buildTestApp } from "../helpers/build-test-app.js";
+import { buildTestApp, BEARER } from "../helpers/build-test-app.js";
 import { fakeVerifier, FakeExerciseRepository, FakeWorkoutRepository, makeExerciseRecord } from "../helpers/fakes.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
-const BEARER = { authorization: "Bearer test-token" };
 // Relative to the real clock: the route checks startedAt/endedAt skew bounds.
 const STARTED_AT = new Date(Date.now() - 60 * 60 * 1000).toISOString();
 const ENDED_AT = new Date(Date.now() - 30 * 60 * 1000).toISOString();
-
-function capturingLogger(): { logger: FastifyBaseLogger; lines: Record<string, unknown>[] } {
-  const lines: Record<string, unknown>[] = [];
-  const logger: FastifyBaseLogger = pino({ level: "debug" }, { write: (s: string) => lines.push(JSON.parse(s)) });
-  return { logger, lines };
-}
 
 /** An app with an in-progress workout holding one exercise of `modality`. */
 async function setup(modality: Modality = "weight_reps", logger?: FastifyBaseLogger) {
