@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
@@ -21,13 +21,7 @@ import { useIntegrationDb } from "./db-lifecycle.js";
 describe.skipIf(!shouldRunIntegration())(
   "AC9 — finish vs. add-exercise race (FOR SHARE re-check, real Postgres)",
   () => {
-    const db = useIntegrationDb();
-    afterEach(async () => {
-      if (!db) return;
-      await db.prisma.$executeRawUnsafe(
-        'TRUNCATE "workout", "workout_exercise", "exercise", "user" CASCADE',
-      );
-    });
+    const db = useIntegrationDb({ truncate: 'TRUNCATE "workout", "workout_exercise", "exercise", "user" CASCADE' });
 
     async function insertGlobalExercise(): Promise<string> {
       const id = uuidv7();

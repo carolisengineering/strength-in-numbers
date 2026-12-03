@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { shouldRunIntegration, insertUser } from "./helpers.js";
 import { ownerWorkoutRepo } from "./owner-repos.js";
@@ -14,12 +14,8 @@ import { useIntegrationDb } from "./db-lifecycle.js";
  * recomputes it.
  */
 describe.skipIf(!shouldRunIntegration())("AC6 — calendar fields (real Postgres)", () => {
-  const db = useIntegrationDb();
+  const db = useIntegrationDb({ truncate: 'TRUNCATE "workout", "workout_exercise", "user" CASCADE' });
 
-  afterEach(async () => {
-    if (!db) return;
-    await db.prisma.$executeRawUnsafe('TRUNCATE "workout", "workout_exercise", "user" CASCADE');
-  });
 
   it("an explicit east-of-UTC tzOffsetMinutes moves local_date forward across midnight", async () => {
     const userId = await insertUser(db);

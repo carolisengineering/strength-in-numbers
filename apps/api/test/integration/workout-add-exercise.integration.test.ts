@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
@@ -15,13 +15,7 @@ import { useIntegrationDb } from "./db-lifecycle.js";
  * real Postgres, since it touches Spec 03.1's exercise table directly.
  */
 describe.skipIf(!shouldRunIntegration())("AC10 — add-exercise snapshotting (real Postgres)", () => {
-  const db = useIntegrationDb();
-  afterEach(async () => {
-    if (!db) return;
-    await db.prisma.$executeRawUnsafe(
-      'TRUNCATE "workout", "workout_exercise", "exercise", "user" CASCADE',
-    );
-  });
+  const db = useIntegrationDb({ truncate: 'TRUNCATE "workout", "workout_exercise", "exercise", "user" CASCADE' });
 
   it("a later rename or soft-delete of the exercise leaves the snapshot unchanged", async () => {
     const userId = await insertUser(db);

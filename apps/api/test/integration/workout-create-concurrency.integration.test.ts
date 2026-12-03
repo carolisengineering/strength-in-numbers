@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { WorkoutInProgressExistsError } from "../../src/errors/app-error.js";
 import { shouldRunIntegration, insertUser } from "./helpers.js";
@@ -25,14 +25,10 @@ import { useIntegrationDb } from "./db-lifecycle.js";
 describe.skipIf(!shouldRunIntegration())(
   "AC3/AC4/AC5 — createWorkout concurrency (real Postgres)",
   () => {
-    const db = useIntegrationDb();
+    const db = useIntegrationDb({ truncate: 'TRUNCATE "workout", "workout_exercise", "user" CASCADE' });
 
 
 
-    afterEach(async () => {
-      if (!db) return;
-      await db.prisma.$executeRawUnsafe('TRUNCATE "workout", "workout_exercise", "user" CASCADE');
-    });
 
     it("AC3 — ~10 concurrent creates with one identical clientGeneratedId: exactly one 201, the rest 200, never a 409", async () => {
       const userId = await insertUser(db);

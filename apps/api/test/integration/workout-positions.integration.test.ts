@@ -1,5 +1,5 @@
 // apps/api/test/integration/workout-positions.integration.test.ts
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
@@ -13,13 +13,7 @@ import { useIntegrationDb } from "./db-lifecycle.js";
  * adds serialized by the advisory lock, and the real SQL statement order.
  */
 describe.skipIf(!shouldRunIntegration())("AC11/AC12/AC13/AC14 — positions (real Postgres)", () => {
-  const db = useIntegrationDb();
-  afterEach(async () => {
-    if (!db) return;
-    await db.prisma.$executeRawUnsafe(
-      'TRUNCATE "workout", "workout_exercise", "exercise", "user" CASCADE',
-    );
-  });
+  const db = useIntegrationDb({ truncate: 'TRUNCATE "workout", "workout_exercise", "exercise", "user" CASCADE' });
 
   async function insertGlobalExercise(name: string): Promise<string> {
     const id = uuidv7();

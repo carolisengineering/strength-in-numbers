@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { uuidv7 } from "uuidv7";
 import { buildApp } from "../../src/app.js";
@@ -19,13 +19,7 @@ const JSON_B = { ...BEARER_B, "content-type": "application/json" };
 const MALFORMED_ID = "not-a-uuid";
 
 describe.skipIf(!shouldRunIntegration())("AC15 — cross-user 404 and the vanished-row rule (real Postgres)", () => {
-  const db = useIntegrationDb();
-  afterEach(async () => {
-    if (!db) return;
-    await db.prisma.$executeRawUnsafe(
-      'TRUNCATE "workout", "workout_exercise", "exercise", "user" CASCADE',
-    );
-  });
+  const db = useIntegrationDb({ truncate: 'TRUNCATE "workout", "workout_exercise", "exercise", "user" CASCADE' });
 
   /**
    * A real app (`buildApp`), real repositories against the Testcontainers

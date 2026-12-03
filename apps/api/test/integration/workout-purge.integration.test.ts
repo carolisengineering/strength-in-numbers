@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
@@ -8,13 +8,7 @@ import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, logWorkout } from "./records-helpers.js";
 
 describe.skipIf(!shouldRunIntegration())("AC17 — account purge reaches workout rows down both FK paths (real Postgres)", () => {
-  const db = useIntegrationDb();
-  afterEach(async () => {
-    if (!db) return;
-    await db.prisma.$executeRawUnsafe(
-      'TRUNCATE "workout", "workout_exercise", "exercise", "user" CASCADE',
-    );
-  });
+  const db = useIntegrationDb({ truncate: 'TRUNCATE "workout", "workout_exercise", "exercise", "user" CASCADE' });
 
   it("DELETE FROM user removes the purged user's workout + workout_exercise rows down both paths, leaves the global exercise and the other user untouched", async () => {
     const purgedUser = await insertUser(db);

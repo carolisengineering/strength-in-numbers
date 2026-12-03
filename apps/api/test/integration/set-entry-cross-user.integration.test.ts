@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { uuidv7 } from "uuidv7";
 import { buildApp } from "../../src/app.js";
@@ -23,11 +23,7 @@ const MALFORMED_ID = "not-a-uuid";
  * two-identity shape as workout-cross-user.integration.test.ts.
  */
 describe.skipIf(!shouldRunIntegration())("Spec 05.1 cross-user 404s and account purge (real Postgres)", () => {
-  const db = useIntegrationDb();
-  afterEach(async () => {
-    if (!db) return;
-    await db.prisma.$executeRawUnsafe('TRUNCATE "set_entry", "workout", "workout_exercise", "exercise", "user" CASCADE');
-  });
+  const db = useIntegrationDb({ truncate: 'TRUNCATE "set_entry", "workout", "workout_exercise", "exercise", "user" CASCADE' });
 
   function appFor(): Promise<FastifyInstance> {
     return buildApp({

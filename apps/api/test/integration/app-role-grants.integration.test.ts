@@ -1,17 +1,18 @@
 // apps/api/test/integration/app-role-grants.integration.test.ts
 import type { Prisma } from "@prisma/client";
 import { uuidv7 } from "uuidv7";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { rawSqlState } from "../../src/repositories/pg-errors.js";
 import { APP_GRANTS } from "./app-grants.js";
-import { insertExercise, insertUser, shouldRunIntegration, startIntegrationDb, type AppIntegrationDb } from "./helpers.js";
+import { insertExercise, insertUser, shouldRunIntegration } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { logWorkout } from "./records-helpers.js";
 
 /**
  * Spec 21.1 AC21, AC22 — what `sin_app` can do, proven as `sin_app`, on the migrated schema (`0021` has RLS on).
  */
 describe.skipIf(!shouldRunIntegration())("Spec 21.1 — sin_app's grants and fail-closed policies (real Postgres)", () => {
-  let db: AppIntegrationDb;
+  const db = useIntegrationDb();
 
   async function sqlstateOf(sql: string): Promise<string | null> {
     try {
@@ -21,15 +22,6 @@ describe.skipIf(!shouldRunIntegration())("Spec 21.1 — sin_app's grants and fai
       return rawSqlState(err);
     }
   }
-
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-
-  afterAll(async () => {
-    await db?.stop();
-  });
 
   describe("AC22 — the grants are exactly the allow-list", () => {
     it("table privileges equal APP_GRANTS, with nothing extra", async () => {
