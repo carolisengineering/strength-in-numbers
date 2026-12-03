@@ -1,9 +1,10 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { ExerciseRetiredError } from "../../src/errors/app-error.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb, insertUser } from "./helpers.js";
+import { shouldRunIntegration, insertUser } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 
 /**
  * Spec 05.0 AC10 — `exercise_name_snapshot`/`modality_snapshot` are captured
@@ -13,14 +14,7 @@ import { shouldRunIntegration, startIntegrationDb, type IntegrationDb, insertUse
  * real Postgres, since it touches Spec 03.1's exercise table directly.
  */
 describe.skipIf(!shouldRunIntegration())("AC10 — add-exercise snapshotting (real Postgres)", () => {
-  let db: IntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
+  const db = useIntegrationDb();
   afterEach(async () => {
     if (!db) return;
     await db.prisma.$executeRawUnsafe(

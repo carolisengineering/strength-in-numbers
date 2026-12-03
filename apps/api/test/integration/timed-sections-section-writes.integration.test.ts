@@ -1,11 +1,12 @@
 // Spec 09.5 AC12, AC13, AC19 (create, PATCH) — workout sections take a timer; a change over recorded data needs discardResult.
 import type { RoundTime, SectionResult, SectionTimer, SectionTimerInput } from "@sin/core";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { NotFoundError, SectionResultExistsError } from "../../src/errors/app-error.js";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertUser, logWorkout } from "./records-helpers.js";
 import { TRUNCATE_ROUTINES } from "./routine-helpers.js";
 import { addTimedSection, assertSectionsConsistent, insertWorkoutSection, recordRounds, setResult } from "./section-helpers.js";
@@ -15,14 +16,7 @@ const AMRAP: SectionTimer = { format: "amrap", capSeconds: 720 };
 const TIME_CAP: SectionTimer = { format: "time_cap", capSeconds: 900 };
 
 describe.skipIf(!shouldRunIntegration())("Spec 09.5 — section create / PATCH with a timer (real Postgres)", () => {
-  let db: IntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
+  const db = useIntegrationDb();
   afterEach(async () => {
     if (!db) return;
     await assertSectionsConsistent(db);

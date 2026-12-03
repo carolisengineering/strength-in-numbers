@@ -1,25 +1,19 @@
 // Spec 09.4 AC16 / AC22 — a plain "Add exercise" joins the last section iff it was added in the workout (C4);
 // workout sections and routines never reach each other. Real Postgres.
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { RoutineWriteSchema } from "@sin/core";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { createRoutineRepository } from "../../src/repositories/routine.prisma.js";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser } from "./records-helpers.js";
 import { TRUNCATE_ROUTINES } from "./routine-helpers.js";
 import { assertSectionsConsistent, exerciseIdsOf, workoutWithSections } from "./section-helpers.js";
 
 describe.skipIf(!shouldRunIntegration())("Spec 09.4 — where an added exercise goes (real Postgres)", () => {
-  let db: IntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
+  const db = useIntegrationDb();
   afterEach(async () => {
     if (!db) return;
     await assertSectionsConsistent(db);

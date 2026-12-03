@@ -1,8 +1,9 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb, insertUser } from "./helpers.js";
+import { shouldRunIntegration, insertUser } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 
 /**
  * Spec 05.0 AC6 — `local_date` is derived once, at insert time, via
@@ -14,15 +15,8 @@ import { shouldRunIntegration, startIntegrationDb, type IntegrationDb, insertUse
  * recomputes it.
  */
 describe.skipIf(!shouldRunIntegration())("AC6 — calendar fields (real Postgres)", () => {
-  let db: IntegrationDb;
+  const db = useIntegrationDb();
 
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
   afterEach(async () => {
     if (!db) return;
     await db.prisma.$executeRawUnsafe('TRUNCATE "workout", "workout_exercise", "user" CASCADE');

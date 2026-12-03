@@ -1,11 +1,12 @@
 // Spec 09.5 AC14, AC15 — keyed round-time writes under the section row lock.
 import { TIMER_ISSUE_MESSAGES, type RoundTime, type SectionTimer } from "@sin/core";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { NotFoundError, SectionTimerMismatchError, ValidationError } from "../../src/errors/app-error.js";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertUser, logWorkout } from "./records-helpers.js";
 import { TRUNCATE_ROUTINES } from "./routine-helpers.js";
 import { addTimedSection, assertSectionsConsistent, insertWorkoutSection, recordRounds } from "./section-helpers.js";
@@ -16,14 +17,7 @@ const AMRAP: SectionTimer = { format: "amrap", capSeconds: 720 };
 const FOR_TIME: SectionTimer = { format: "time_cap", capSeconds: null };
 
 describe.skipIf(!shouldRunIntegration())("Spec 09.5 — round-time writes (real Postgres)", () => {
-  let db: IntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
+  const db = useIntegrationDb();
   afterEach(async () => {
     if (!db) return;
     await assertSectionsConsistent(db);
