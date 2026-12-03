@@ -4,6 +4,7 @@ import { lineageRootId, normalizeExerciseName, translateHevyRoutine, type HevyIm
 
 import { ApiError } from "../../../api";
 import { reportError } from "../../../observability/reportError";
+import { CreatedExerciseLedger } from "../../catalog/createdExerciseLedger";
 import { useCatalog } from "../../catalog/useCatalog";
 import { ME_QUERY_KEY, useMe } from "../../me/useMe";
 import { applyImportedCaches } from "../../records/cache";
@@ -11,7 +12,7 @@ import { HevyError } from "../client/hevyErrors";
 import { HEVY_KEYS } from "../keys";
 import { useHevyMapping } from "../mapping/useHevyMapping";
 import { fetchHevyTemplates, type TemplatesRead } from "../mapping/useHevyTemplates";
-import { initialPairingCards, newPairingSaveRecord, savePairings } from "../pairing";
+import { initialPairingCards, savePairings } from "../pairing";
 import { useSavePairingsDeps } from "../pairing/useSavePairingsDeps";
 // Spec 20.1 D11 / D16 (owner ruling 2026-10-29): the one file in features/hevy that may use the routines list and create.
 import { useRoutines } from "../../routines/queries";
@@ -60,8 +61,8 @@ export function useImportSession() {
   const synced = catalog.state.syncToken !== null;
   const routinesList = useRoutines();
   const saveDeps = useSavePairingsDeps();
-  /** One save record per screen mount (never stored), so a second Continue reuses what an earlier one created. */
-  const saveRecord = useRef(newPairingSaveRecord());
+  /** One ledger per screen mount (never stored), so a second Continue reuses what an earlier one created. */
+  const saveRecord = useRef(new CreatedExerciseLedger());
   const importClient = useHevyImportClient();
   const checking = useRef(false);
 
@@ -191,13 +192,13 @@ export function useImportSession() {
     );
     if (io.signal.aborted) return;
     controller.current = null;
-    const created = saveRecord.current.created;
+    const ledger = saveRecord.current;
     if (!result.ok) {
       // AC10: what was created stays and is reused. Its card now picks that exercise, because as a New card the name
       // would read as already taken and hold Continue. Minor 240: only while the card still asks for that name; one
       // renamed since keeps its New choice.
       const cards = stateRef.current.cards.map((card) => {
-        const made = card.selected === "new" ? created.get(card.templateId) : undefined;
+        const made = card.selected === "new" ? ledger.get(card.templateId) : undefined;
         return made && made.nameKey === normalizeExerciseName(card.newValue.name) ? { ...card, selected: "picked" as const, pickedId: made.id } : card;
       });
       dispatch({ type: "namesCards", cards });
@@ -205,8 +206,8 @@ export function useImportSession() {
       return;
     }
     // AC24: the catalog is refreshed once after exercises were created.
-    if (creates > 0 || created.size > 0) await catalog.refresh(true);
-    dispatch({ type: "namesSaved", created: created.size });
+    if (creates > 0 || ledger.size > 0) await catalog.refresh(true);
+    dispatch({ type: "namesSaved", created: ledger.size });
   }, [saveDeps, stopIo, catalog]);
 
   /**

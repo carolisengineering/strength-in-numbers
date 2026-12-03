@@ -3,11 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../../../api";
 import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
+import { CreatedExerciseLedger } from "../../catalog/createdExerciseLedger";
 import { EXERCISE_LIMIT_MESSAGE } from "../../catalog/fieldErrors";
 import type { PairInput } from "../mapping/useMappingMutations";
 import { HEVY_COPY, MAPPING_SAVE_FAILED, mappingRateLimited } from "../messages";
 import type { PairingDecision } from "./pairingCards";
-import { CREATE_GAP_MS, PAIR_BATCH_MAX, newPairingSaveRecord, savePairings, type SavePairingsDeps } from "./savePairings";
+import { CREATE_GAP_MS, PAIR_BATCH_MAX, savePairings, type SavePairingsDeps } from "./savePairings";
 
 const tpl = (id: string, title = `Hevy ${id}`, type = "weight_reps") => ({ id, title, type, is_custom: true }) as HevyTemplate;
 const create = (id: string, name = `New ${id}`): PairingDecision => ({ template: tpl(id), action: "create", create: { name, modality: "weight_reps" } as CreateExercise, rule: null });
@@ -46,7 +47,7 @@ describe("20.0 AC28, AC29 — savePairings writes only when called, and leaves n
     const { deps, createdAt } = fakes();
     const progress: string[] = [];
     const out = await savePairings(
-      { decisions: [create("A"), create("B"), create("C")], record: newPairingSaveRecord(), onProgress: ({ created, total }) => void progress.push(`${created}/${total}`) },
+      { decisions: [create("A"), create("B"), create("C")], record: new CreatedExerciseLedger(), onProgress: ({ created, total }) => void progress.push(`${created}/${total}`) },
       deps,
     );
     expect(out.ok).toBe(true);
@@ -57,7 +58,7 @@ describe("20.0 AC28, AC29 — savePairings writes only when called, and leaves n
 
   it("16 creates take at least a minute (under 15 a minute)", async () => {
     const { deps, createdAt } = fakes();
-    await savePairings({ decisions: Array.from({ length: 16 }, (_, i) => create(`T${i}`)), record: newPairingSaveRecord() }, deps);
+    await savePairings({ decisions: Array.from({ length: 16 }, (_, i) => create(`T${i}`)), record: new CreatedExerciseLedger() }, deps);
     expect(createdAt.at(-1)! - createdAt[0]!).toBeGreaterThanOrEqual(60_000);
   });
 
@@ -69,18 +70,18 @@ describe("20.0 AC28, AC29 — savePairings writes only when called, and leaves n
         if (calls === 1) throw problem(429, "rate-limited", { retryAfterMs: 9000 });
       },
     });
-    expect((await savePairings({ decisions: [create("A")], record: newPairingSaveRecord() }, deps)).ok).toBe(true);
+    expect((await savePairings({ decisions: [create("A")], record: new CreatedExerciseLedger() }, deps)).ok).toBe(true);
     expect(deps.sleep).toHaveBeenCalledWith(9000, undefined);
 
     const again = fakes({ onCreate: () => void (() => { throw problem(429, "rate-limited", { retryAfterMs: 1000 }); })() });
-    const out = await savePairings({ decisions: [create("A")], record: newPairingSaveRecord() }, again.deps);
+    const out = await savePairings({ decisions: [create("A")], record: new CreatedExerciseLedger() }, again.deps);
     expect(out).toEqual({ ok: false, message: mappingRateLimited(1000), stage: "create" });
     expect(again.deps.patchMapping).not.toHaveBeenCalled();
   });
 
   it("the exercise cap stops with its sentence and writes no pair", async () => {
     const { deps } = fakes({ onCreate: () => void (() => { throw problem(409, "exercise-limit-reached"); })() });
-    const out = await savePairings({ decisions: [create("A")], record: newPairingSaveRecord() }, deps);
+    const out = await savePairings({ decisions: [create("A")], record: new CreatedExerciseLedger() }, deps);
     expect(out).toEqual({ ok: false, message: EXERCISE_LIMIT_MESSAGE, stage: "create" });
     expect(deps.patchMapping).not.toHaveBeenCalled();
   });
@@ -98,7 +99,7 @@ describe("20.0 AC28, AC29 — savePairings writes only when called, and leaves n
       },
       visible: () => made,
     });
-    const record = newPairingSaveRecord();
+    const record = new CreatedExerciseLedger();
     const decisions = [create("A", "Alpha"), create("B", "Bravo")];
     expect((await savePairings({ decisions, record }, deps)).ok).toBe(false);
     const out = await savePairings({ decisions, record }, deps);
@@ -111,7 +112,7 @@ describe("20.0 AC28, AC29 — savePairings writes only when called, and leaves n
     const { deps, patches } = fakes();
     const pairs: PairingDecision[] = Array.from({ length: 250 }, (_, i) => ({ template: tpl(`P${i}`), action: "pair", exerciseId: exerciseId(1), rule: null }));
     const decisions: PairingDecision[] = [create("C"), ...pairs, { template: tpl("S", "Stretching", "duration"), action: "skip" }];
-    const out = await savePairings({ decisions, record: newPairingSaveRecord() }, deps);
+    const out = await savePairings({ decisions, record: new CreatedExerciseLedger() }, deps);
     expect(out.ok).toBe(true);
     expect(PAIR_BATCH_MAX).toBe(200);
     expect(patches.map((b) => b.length)).toEqual([200, 52]);
@@ -124,7 +125,7 @@ describe("20.0 AC28, AC29 — savePairings writes only when called, and leaves n
   it("an abort between creates stops: no further create, no pairs", async () => {
     const controller = new AbortController();
     const { deps } = fakes({ onCreate: (_i, n) => void (n === 1 ? controller.abort() : undefined) });
-    const out = await savePairings({ decisions: [create("A"), create("B")], record: newPairingSaveRecord(), signal: controller.signal }, deps);
+    const out = await savePairings({ decisions: [create("A"), create("B")], record: new CreatedExerciseLedger(), signal: controller.signal }, deps);
     expect(out.ok).toBe(false);
     expect(deps.createCustom).toHaveBeenCalledTimes(1);
     expect(deps.patchMapping).not.toHaveBeenCalled();
@@ -143,7 +144,7 @@ describe("20.0 AC28 — a cancel during a wait is a stop, not a failure (code re
     const controller = new AbortController();
     const { deps, patches } = fakes();
     deps.sleep = abortingSleep(controller);
-    const out = await savePairings({ decisions: [create("A"), create("B")], record: newPairingSaveRecord(), signal: controller.signal }, deps);
+    const out = await savePairings({ decisions: [create("A"), create("B")], record: new CreatedExerciseLedger(), signal: controller.signal }, deps);
     expect(out).toEqual({ ok: false, message: HEVY_COPY.aborted, stage: "create" });
     expect(patches).toEqual([]);
   });
@@ -156,7 +157,7 @@ describe("20.0 AC28 — a cancel during a wait is a stop, not a failure (code re
       },
     });
     deps.sleep = abortingSleep(controller);
-    const out = await savePairings({ decisions: [create("A")], record: newPairingSaveRecord(), signal: controller.signal }, deps);
+    const out = await savePairings({ decisions: [create("A")], record: new CreatedExerciseLedger(), signal: controller.signal }, deps);
     expect(out).toEqual({ ok: false, message: HEVY_COPY.aborted, stage: "create" });
     expect(patches).toEqual([]);
   });
@@ -168,8 +169,8 @@ describe("Minor 187 — a failed refresh is a result, not a throw", () => {
     deps.refresh = vi.fn(async () => {
       throw new Error("catalog refresh failed");
     });
-    const record = newPairingSaveRecord();
-    record.attempts = 1;
+    const record = new CreatedExerciseLedger();
+    record.startAttempt();
     const out = await savePairings({ decisions: [create("A")], record }, deps);
     expect(out).toEqual({ ok: false, message: MAPPING_SAVE_FAILED, stage: "refresh" });
     expect(deps.createCustom).not.toHaveBeenCalled();

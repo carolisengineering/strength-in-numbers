@@ -2,6 +2,7 @@ import { normalizeExerciseName, type CreateExercise, type Exercise } from "@sin/
 
 import { ApiError } from "../../../api";
 import { reportError } from "../../../observability/reportError";
+import type { CreatedExerciseLedger } from "../../catalog/createdExerciseLedger";
 import { EXERCISE_LIMIT_MESSAGE } from "../../catalog/fieldErrors";
 import { catalogNameIndex } from "../../catalog/nameIndex";
 import { classifyExerciseError } from "../../exercises/exerciseErrors";
@@ -16,13 +17,9 @@ import { createFailed } from "./messages";
  * Spec 10.4 AC31–AC33, D17: Save's first half for an import. Creates each pending exercise an item still
  * references — one at a time, in first-appearance order, online-only (`createCustom` is a direct POST) —
  * then swaps the placeholder ids for the created ids in the request body only (the draft keeps its
- * placeholders). The session's `SaveRecord` makes a retry reuse what an earlier attempt created.
+ * placeholders). The session's `CreatedExerciseLedger`, keyed by placeholder, makes a retry reuse what an earlier
+ * attempt created.
  */
-export interface SaveRecord {
-  /** Placeholder → the exercise created for it, and the name (normalized) it was created under. */
-  readonly created: Map<string, { readonly id: string; readonly nameKey: string }>;
-  attempts: number;
-}
 
 export interface SaveImportDeps {
   readonly createCustom: (input: CreateExercise) => Promise<Exercise>;
@@ -61,7 +58,7 @@ export async function prepareImportBody(
     body: RoutineWriteInput;
     draft: Draft;
     pending: ReadonlyMap<string, PendingExercise>;
-    record: SaveRecord;
+    record: CreatedExerciseLedger;
     /** The routine list is at ROUTINES_PER_USER_MAX: say so and create nothing (no leftovers). */
     atLimit: boolean;
     /** Aborted when the owner leaves the editor mid-Save: no further exercise is created. */
@@ -71,8 +68,7 @@ export async function prepareImportBody(
 ): Promise<PreparedBody> {
   const { body, draft, pending, record, atLimit, signal } = args;
   if (atLimit) return { ok: false, message: LIMIT_MESSAGE, requestId: null };
-  const retry = record.attempts > 0;
-  record.attempts += 1;
+  const retry = record.startAttempt();
   // An earlier attempt's response may have been lost: look at the list again before creating anything.
   if (retry) await deps.refresh(true);
   // On a retry, what is in the list now: a recorded exercise deleted elsewhere is not reused, and a create
@@ -85,20 +81,14 @@ export async function prepareImportBody(
     if (signal?.aborted) return { ok: false, message: "", requestId: null };
     const { input } = pending.get(placeholder)!;
     const nameKey = normalizeExerciseName(input.name);
-    const earlier = record.created.get(placeholder);
-    if (earlier && earlier.nameKey === nameKey && (!retry || index.byId.has(earlier.id))) {
-      ids.set(placeholder, earlier.id);
-      continue;
-    }
-    const found = retry ? index.byNameKey.get(nameKey) : undefined;
-    if (found) {
-      record.created.set(placeholder, { id: found.id, nameKey });
-      ids.set(placeholder, found.id);
+    const reused = record.resolve(placeholder, nameKey, index);
+    if (reused !== undefined) {
+      ids.set(placeholder, reused);
       continue;
     }
     try {
       const created = await deps.createCustom(input);
-      record.created.set(placeholder, { id: created.id, nameKey });
+      record.record(placeholder, created.id, nameKey);
       ids.set(placeholder, created.id);
     } catch (error) {
       return failureOf(error, input.name);
