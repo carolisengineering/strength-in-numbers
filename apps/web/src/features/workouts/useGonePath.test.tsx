@@ -29,9 +29,11 @@ function setup(read: () => Promise<WorkoutDetail | null>) {
   const drafts = { clearWorkout: vi.fn() };
   const restStores = { clearWorkout: vi.fn() };
   const onGone = vi.fn();
-  const { result } = renderHook(() => useGonePath({ queryClient, workoutId: W, drafts, restStores, onGone }));
-  return { queryClient, queryFn, drafts, restStores, onGone, gone: result.current };
+  const hook = renderHook(() => useGonePath({ queryClient, workoutId: W, drafts, restStores, onGone }));
+  return { queryClient, queryFn, drafts, restStores, onGone, hook, gone: hook.result.current };
 }
+
+const settle = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const conflicts = () => observability.track.mock.calls.filter(([name]) => name === "workout_conflict");
 
@@ -83,6 +85,51 @@ describe("useGonePath — the live screen's BL-35 gone path", () => {
     expect(s.queryFn.mock.calls.length).toBeGreaterThan(reads);
     expect(s.onGone).not.toHaveBeenCalled();
     expect(s.drafts.clearWorkout).not.toHaveBeenCalled();
+  });
+
+  it("a finished landing while a gone re-reads leaves once, and the late re-read says nothing", async () => {
+    let release: (detail: WorkoutDetail | null) => void = () => {};
+    let first = true;
+    const s = setup(() => {
+      if (first) {
+        first = false;
+        return Promise.resolve(live(W));
+      }
+      return new Promise((resolve) => (release = resolve));
+    });
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    s.gone("gone");
+    s.gone("finished");
+    await settle(10);
+    release(live(W)); // the re-read lands still live: without the after-re-read check it would track stale-target
+    await settle(30);
+    expect(s.onGone).toHaveBeenCalledTimes(1);
+    expect(conflicts()).toEqual([["workout_conflict", { kind: "finished" }]]);
+  });
+
+  it("the workout handed back is remembered across renders: a later render's function does nothing", async () => {
+    const s = setup(async () => live(W));
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    s.gone("finished");
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(1));
+    s.hook.rerender();
+    s.hook.result.current("finished");
+    await settle(20);
+    expect(s.onGone).toHaveBeenCalledTimes(1);
+    expect(s.drafts.clearWorkout).toHaveBeenCalledTimes(1);
+  });
+
+  it("a caller that has already re-read leaves without a second read, refetched", async () => {
+    const s = setup(async () => live(W));
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    const reads = s.queryFn.mock.calls.length;
+    s.gone("gone", { refetched: true });
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(1));
+    expect(s.onGone).toHaveBeenCalledWith({ refetched: true });
+    expect(s.queryFn.mock.calls.length).toBe(reads);
+    expect(s.drafts.clearWorkout).toHaveBeenCalledWith(W);
+    expect(s.restStores.clearWorkout).toHaveBeenCalledWith(W);
+    expect(conflicts()).toEqual([["workout_conflict", { kind: "gone" }]]);
   });
 
   it("finished leaves at once, with no re-read", async () => {
