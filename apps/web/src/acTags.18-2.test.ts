@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { describeTitles, taggedCriteria } from "./test/acTags";
+
 const tests = import.meta.glob(["./**/*.test.ts", "./**/*.test.tsx", "!./acTags.18-2.test.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 /**
@@ -15,14 +17,7 @@ const WANTED = [
 
 describe("18.2 AC30 / AC56 — every unit-tested criterion has a tagged test", () => {
   it("each wanted AC appears in a describe title as '18.2 ACn'", () => {
-    const tagged = new Set<number>();
-    for (const source of Object.values(tests)) {
-      for (const title of source.matchAll(/describe\(\s*(["'`])((?:(?!\1)[\s\S])*)\1/g)) {
-        for (const group of title[2]!.matchAll(/18\.2 ((?:AC\d+(?:\s*(?:,|\/|and)\s*)?)+)/g)) {
-          for (const ac of group[1]!.matchAll(/AC(\d+)/g)) tagged.add(Number(ac[1]));
-        }
-      }
-    }
+    const tagged = taggedCriteria("18.2", describeTitles(Object.values(tests)), "strictNumbers");
     expect(WANTED.filter((n) => !tagged.has(n))).toEqual([]);
   });
 });
