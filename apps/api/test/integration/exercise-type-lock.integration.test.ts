@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { Prisma, type PrismaClient } from "@prisma/client";
 import type { FastifyInstance } from "fastify";
 import { pino } from "pino";
 import { MODALITY_VALUES } from "@sin/core";
@@ -15,6 +14,7 @@ import { rebuildRecords } from "../../src/records/rebuild.js";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { GENEROUS_LIMITS } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
+import { recordingClient } from "../helpers/recording-client.js";
 import { shouldRunIntegration, utcDay } from "./helpers.js";
 import { makeIntegrationApp } from "./integration-app.js";
 import { usePrivateIntegrationDb } from "./db-lifecycle.js";
@@ -31,23 +31,8 @@ describe.skipIf(!shouldRunIntegration())("Spec 03.4 Phase A — the exercise typ
 
   /** The repository over a client that records every raw statement's text. */
   function watched() {
-    const statements: string[] = [];
     // The full text, nested Prisma.sql fragments included (the type rule is one).
-    const record = (first: unknown, values: unknown[]) => {
-      statements.push(Array.isArray(first) ? Prisma.sql(first as unknown as TemplateStringsArray, ...values).sql : String((first as { sql?: string }).sql ?? first));
-    };
-    const client = new Proxy(db.prisma, {
-      get(target, prop, receiver) {
-        const value = Reflect.get(target, prop, receiver) as unknown;
-        if ((prop === "$queryRaw" || prop === "$executeRaw") && typeof value === "function") {
-          return (first: unknown, ...rest: unknown[]) => {
-            record(first, rest);
-            return (value as (...a: unknown[]) => unknown).call(target, first, ...rest);
-          };
-        }
-        return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
-      },
-    }) as PrismaClient;
+    const { client, seen: statements } = recordingClient(db.prisma, { root: true });
     return { repo: createExerciseRepository(client), statements, touchedSets: () => statements.some((s) => s.includes("set_entry")) };
   }
   const repo = () => createExerciseRepository(db.prisma);
