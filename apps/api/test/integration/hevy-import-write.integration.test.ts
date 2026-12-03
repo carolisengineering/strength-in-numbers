@@ -3,15 +3,14 @@ import type { FastifyInstance } from "fastify";
 import { pino } from "pino";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { translateHevyWorkout, WorkoutDetailSchema, type HevyImportWorkout, type ImportedWorkout } from "@sin/core";
-import { buildApp } from "../../src/app.js";
-import { checkDatabaseReady } from "../../src/db.js";
 import { fingerprintSourceOf, hevyFingerprint } from "../../src/hevy/fingerprint.js";
 import { createHevyImportRepository, loadContext } from "../../src/repositories/hevy-import.prisma.js";
 import { recordingClient } from "../helpers/recording-client.js";
 import { readWorkoutDetail } from "../../src/repositories/workout.prisma.js";
 import { GENEROUS_LIMITS, testConfig } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
-import { insertExercise, insertUser, shouldRunIntegration, startIntegrationDb, appRepositories, type AppIntegrationDb } from "./helpers.js";
+import { insertExercise, insertUser, shouldRunIntegration, startIntegrationDb, type AppIntegrationDb } from "./helpers.js";
+import { makeIntegrationApp } from "./integration-app.js";
 import { importWorkoutFixture, rowCounts, seedPairs } from "./hevy-import-helpers.js";
 import { logWorkout, TRUNCATE_ALL } from "./records-helpers.js";
 
@@ -39,13 +38,11 @@ describe.skipIf(!shouldRunIntegration())("Spec 19.1 — Hevy import write (real 
   beforeAll(async () => {
     if (!shouldRunIntegration()) return;
     db = await startIntegrationDb();
-    app = await buildApp({
-      config: { ...testConfig(), hevyEnabledUserIds: Object.freeze(new Set([U])) },
-      logger: pino({ level: "silent" }),
-      checkReadiness: () => checkDatabaseReady(db.app),
-      tokenVerifier: fakeVerifier(() => authContext({ authSub: `auth0|${U}` })),
-      ...appRepositories(db.app),
+    app = await makeIntegrationApp(db, {
+      verifier: fakeVerifier(() => authContext({ authSub: `auth0|${U}` })),
       rateLimits: GENEROUS_LIMITS,
+      logger: pino({ level: "silent" }),
+      config: { ...testConfig(), hevyEnabledUserIds: Object.freeze(new Set([U])) },
     });
   }, 180_000);
   afterAll(async () => {

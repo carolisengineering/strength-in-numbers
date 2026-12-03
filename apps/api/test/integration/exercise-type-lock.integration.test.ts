@@ -3,8 +3,6 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import type { FastifyInstance } from "fastify";
 import { pino } from "pino";
 import { MODALITY_VALUES } from "@sin/core";
-import { buildApp } from "../../src/app.js";
-import { checkDatabaseReady } from "../../src/db.js";
 import {
   ExerciseImmutableError,
   ExerciseImmutableUseForkError,
@@ -15,9 +13,10 @@ import {
 } from "../../src/errors/app-error.js";
 import { rebuildRecords } from "../../src/records/rebuild.js";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
-import { GENEROUS_LIMITS, testConfig } from "../helpers/build-test-app.js";
+import { GENEROUS_LIMITS } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
-import { shouldRunIntegration, appRepositories } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { makeIntegrationApp } from "./integration-app.js";
 import { usePrivateIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, TRUNCATE_ALL, type SetSpec } from "./records-helpers.js";
 
@@ -302,12 +301,8 @@ describe.skipIf(!shouldRunIntegration())("Spec 03.4 Phase A — the exercise typ
       app = undefined;
     });
     const httpApp = () =>
-      buildApp({
-        config: testConfig(),
-        logger: false,
-        checkReadiness: () => checkDatabaseReady(db.app),
-        tokenVerifier: fakeVerifier(() => authContext({ authSub: "auth0|type-lock", email: "t@ex.com" })),
-        ...appRepositories(db.app),
+      makeIntegrationApp(db, {
+        verifier: fakeVerifier(() => authContext({ authSub: "auth0|type-lock", email: "t@ex.com" })),
         rateLimits: GENEROUS_LIMITS,
       });
     it("the fork route answers 201 with a Location for a bodiless fork", async () => {

@@ -2,13 +2,12 @@ import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { NotFoundError } from "../../src/errors/app-error.js";
 import { createPersonalRecordRepository, lockUserRecords, recomputeRecordsForRoots } from "../../src/repositories/personal-record.prisma.js";
-import { shouldRunIntegration, appRepositories } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { makeIntegrationApp } from "./integration-app.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, TRUNCATE_ALL } from "./records-helpers.js";
 import { ProgressSeriesSchema } from "@sin/core";
-import { buildApp } from "../../src/app.js";
-import { checkDatabaseReady } from "../../src/db.js";
-import { GENEROUS_LIMITS, testConfig } from "../helpers/build-test-app.js";
+import { GENEROUS_LIMITS } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
 
 const at = (day: number, hour = 10) => new Date(Date.UTC(2026, 8, day, hour)); // Sept 2026
@@ -233,12 +232,8 @@ describe.skipIf(!shouldRunIntegration())("Spec 07.2 — getProgressSeries (real 
   });
   describe("AC1/AC2 (HTTP) — real wiring; byte-identical 404s", () => {
     it("serves a schema-valid series; unknown and foreign ids give identical 404 bodies", async () => {
-      const app = await buildApp({
-        config: testConfig(),
-        logger: false,
-        checkReadiness: () => checkDatabaseReady(db.app),
-        tokenVerifier: fakeVerifier((t) => authContext({ authSub: `auth0|${t}`, email: `${t}@ex.com` })),
-        ...appRepositories(db.app),
+      const app = await makeIntegrationApp(db, {
+        verifier: fakeVerifier((t) => authContext({ authSub: `auth0|${t}`, email: `${t}@ex.com` })),
         rateLimits: GENEROUS_LIMITS,
       });
       try {

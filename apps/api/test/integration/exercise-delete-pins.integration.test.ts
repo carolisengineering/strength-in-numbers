@@ -1,11 +1,10 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { uuidv7 } from "uuidv7";
-import { buildApp } from "../../src/app.js";
-import { checkDatabaseReady } from "../../src/db.js";
-import { GENEROUS_LIMITS, testConfig } from "../helpers/build-test-app.js";
+import { GENEROUS_LIMITS } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
-import { shouldRunIntegration, startPrivateIntegrationDb, appRepositories, type AppIntegrationDb } from "./helpers.js";
+import { shouldRunIntegration, startPrivateIntegrationDb, type AppIntegrationDb } from "./helpers.js";
+import { makeIntegrationApp } from "./integration-app.js";
 import { insertExercise, logWorkout, TRUNCATE_ALL } from "./records-helpers.js";
 
 const A = { authorization: "Bearer a" };
@@ -23,16 +22,12 @@ describe.skipIf(!shouldRunIntegration())("Spec 03.4 Phase B — the delete pins 
   beforeAll(async () => {
     if (!shouldRunIntegration()) return;
     db = await startPrivateIntegrationDb();
-    app = await buildApp({
-      config: testConfig(),
-      logger: false,
-      checkReadiness: () => checkDatabaseReady(db.app),
-      tokenVerifier: fakeVerifier((token) => {
+    app = await makeIntegrationApp(db, {
+      verifier: fakeVerifier((token) => {
         if (token === "a") return authContext({ authSub: "auth0|pins-a", email: "a@ex.com" });
         if (token === "b") return authContext({ authSub: "auth0|pins-b", email: "b@ex.com" });
         throw new Error(`unexpected token ${token}`);
       }),
-      ...appRepositories(db.app),
       rateLimits: GENEROUS_LIMITS,
     });
   }, 180_000);

@@ -2,11 +2,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { uuidv7 } from "uuidv7";
 import { PersonalRecordSchema } from "@sin/core";
-import { buildApp } from "../../src/app.js";
-import { checkDatabaseReady } from "../../src/db.js";
-import { GENEROUS_LIMITS, testConfig } from "../helpers/build-test-app.js";
+import { GENEROUS_LIMITS } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
-import { shouldRunIntegration, appRepositories } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { makeIntegrationApp } from "./integration-app.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, TRUNCATE_ALL } from "./records-helpers.js";
 
@@ -24,16 +23,12 @@ describe.skipIf(!shouldRunIntegration())("Spec 07.0 — personal records over HT
   });
 
   function makeApp(): Promise<FastifyInstance> {
-    return buildApp({
-      config: testConfig(),
-      logger: false,
-      checkReadiness: () => checkDatabaseReady(db.app),
-      tokenVerifier: fakeVerifier((token) => {
+    return makeIntegrationApp(db, {
+      verifier: fakeVerifier((token) => {
         if (token === "pr-a") return authContext({ authSub: "auth0|pr-a", email: "a@ex.com" });
         if (token === "pr-b") return authContext({ authSub: "auth0|pr-b", email: "b@ex.com" });
         throw new Error(`unexpected bearer token in test: ${token}`);
       }),
-      ...appRepositories(db.app),
       rateLimits: GENEROUS_LIMITS,
     });
   }

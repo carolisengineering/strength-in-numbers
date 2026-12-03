@@ -4,14 +4,13 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { buildApp } from "../../src/app.js";
-import { checkDatabaseReady } from "../../src/db.js";
 import { assertLoginCannotBypassRls } from "../../src/db/login-check.js";
 import { main } from "../../src/db/rls-cli.js";
 import { RLS_LOCK_ORDER, RLS_TABLES, quoteIdent } from "../../src/db/rls-tables.js";
-import { GENEROUS_LIMITS, TEST_ENV, testConfig } from "../helpers/build-test-app.js";
+import { GENEROUS_LIMITS, TEST_ENV } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
-import { appRepositories, insertExercise, insertUser, shouldRunIntegration } from "./helpers.js";
+import { insertExercise, insertUser, shouldRunIntegration } from "./helpers.js";
+import { makeIntegrationApp } from "./integration-app.js";
 import { usePrivateIntegrationDb } from "./db-lifecycle.js";
 import { logWorkout } from "./records-helpers.js";
 
@@ -94,12 +93,8 @@ describe.skipIf(!shouldRunIntegration())("Spec 21.1 AC39 — the kill switch (re
     expect(off.out).toContain("WARNING: 19 tables have row-level security OFF");
     expect(await enabledCount()).toBe(0);
 
-    const app = await buildApp({
-      config: testConfig(),
-      logger: false,
-      checkReadiness: () => checkDatabaseReady(db.app),
-      tokenVerifier: fakeVerifier(() => authContext({ authSub: sub, email: "u@ex.com" })),
-      ...appRepositories(db.app),
+    const app = await makeIntegrationApp(db, {
+      verifier: fakeVerifier(() => authContext({ authSub: sub, email: "u@ex.com" })),
       rateLimits: GENEROUS_LIMITS,
     });
     try {

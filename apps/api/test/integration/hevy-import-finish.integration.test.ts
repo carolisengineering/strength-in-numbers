@@ -2,15 +2,14 @@ import type { FastifyInstance } from "fastify";
 import { pino } from "pino";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { HevyImportWorkout } from "@sin/core";
-import { buildApp } from "../../src/app.js";
-import { checkDatabaseReady } from "../../src/db.js";
 import { rebuildRecords } from "../../src/records/rebuild.js";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { createHevyImportRepository } from "../../src/repositories/hevy-import.prisma.js";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { GENEROUS_LIMITS, testConfig } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
-import { insertExercise, insertUser, shouldRunIntegration, startIntegrationDb, appRepositories, type AppIntegrationDb } from "./helpers.js";
+import { insertExercise, insertUser, shouldRunIntegration, startIntegrationDb, type AppIntegrationDb } from "./helpers.js";
+import { makeIntegrationApp } from "./integration-app.js";
 import { importWorkoutFixture, rowCounts, seedPairs } from "./hevy-import-helpers.js";
 import { logWorkout, recordsOf, TRUNCATE_ALL, type RecordRow } from "./records-helpers.js";
 
@@ -55,13 +54,11 @@ describe.skipIf(!shouldRunIntegration())("Spec 19.1 — Hevy import finish (real
   beforeAll(async () => {
     if (!shouldRunIntegration()) return;
     db = await startIntegrationDb();
-    app = await buildApp({
-      config: { ...testConfig(), hevyEnabledUserIds: Object.freeze(new Set([U])) },
-      logger: silent,
-      checkReadiness: () => checkDatabaseReady(db.app),
-      tokenVerifier: fakeVerifier(() => authContext({ authSub: `auth0|${U}` })),
-      ...appRepositories(db.app),
+    app = await makeIntegrationApp(db, {
+      verifier: fakeVerifier(() => authContext({ authSub: `auth0|${U}` })),
       rateLimits: GENEROUS_LIMITS,
+      logger: silent,
+      config: { ...testConfig(), hevyEnabledUserIds: Object.freeze(new Set([U])) },
     });
   }, 180_000);
   afterAll(async () => {
