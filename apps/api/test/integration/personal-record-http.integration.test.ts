@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { uuidv7 } from "uuidv7";
 import { PersonalRecordSchema } from "@sin/core";
@@ -6,7 +6,8 @@ import { buildApp } from "../../src/app.js";
 import { checkDatabaseReady } from "../../src/db.js";
 import { GENEROUS_LIMITS, testConfig } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
-import { shouldRunIntegration, startIntegrationDb, appRepositories, type AppIntegrationDb } from "./helpers.js";
+import { shouldRunIntegration, appRepositories } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, TRUNCATE_ALL } from "./records-helpers.js";
 
 const JSON_A = { authorization: "Bearer pr-a", "content-type": "application/json" };
@@ -14,15 +15,8 @@ const JSON_B = { authorization: "Bearer pr-b", "content-type": "application/json
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
 
 describe.skipIf(!shouldRunIntegration())("Spec 07.0 — personal records over HTTP (real Postgres)", () => {
-  let db: AppIntegrationDb;
+  const db = useIntegrationDb();
   let app: FastifyInstance | undefined;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
   afterEach(async () => {
     await app?.close();
     app = undefined;

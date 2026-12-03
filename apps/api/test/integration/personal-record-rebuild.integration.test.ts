@@ -1,11 +1,12 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { pino } from "pino";
 import { uuidv7 } from "uuidv7";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { rebuildRecords, rebuildUserRecords } from "../../src/records/rebuild.js";
 import { lockUserRecords } from "../../src/repositories/personal-record.prisma.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL, type RecordRow } from "./records-helpers.js";
 
 const day = (d: number) => new Date(Date.UTC(2026, 8, d, 10));
@@ -23,17 +24,7 @@ const shape = (rows: RecordRow[]) =>
 const silent = pino({ level: "silent" });
 
 describe.skipIf(!shouldRunIntegration())("AC22 — records:rebuild reproduces live state", () => {
-  let db: IntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
-  afterEach(async () => {
-    if (db) await db.prisma.$executeRawUnsafe(TRUNCATE_ALL);
-  });
+  const db = useIntegrationDb({ truncate: TRUNCATE_ALL });
 
   const repo = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
 

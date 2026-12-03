@@ -1,6 +1,7 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { createRoutineRepository } from "../../src/repositories/routine.prisma.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser } from "./records-helpers.js";
 import { routineFixture, TRUNCATE_ROUTINES } from "./routine-helpers.js";
 import { assertDerivedColumnsConsistent } from "./planned-set-helpers.js";
@@ -12,14 +13,7 @@ const RAMP = [
 ];
 
 describe.skipIf(!shouldRunIntegration())("Spec 09.1 — routine rows (real Postgres)", () => {
-  let db: IntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
+  const db = useIntegrationDb();
   afterEach(async () => {
     if (!db) return;
     await assertDerivedColumnsConsistent(db); // AC8: after every write-path test
