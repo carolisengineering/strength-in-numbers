@@ -1,9 +1,10 @@
 // apps/api/test/integration/workout-positions.integration.test.ts
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb, insertUser } from "./helpers.js";
+import { shouldRunIntegration, insertUser } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 
 /**
  * Spec 05.0 AC11/AC12/AC13/AC14 — real-Postgres proof of the dense-position
@@ -11,14 +12,7 @@ import { shouldRunIntegration, startIntegrationDb, type IntegrationDb, insertUse
  * adds serialized by the advisory lock, and the real SQL statement order.
  */
 describe.skipIf(!shouldRunIntegration())("AC11/AC12/AC13/AC14 — positions (real Postgres)", () => {
-  let db: IntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
+  const db = useIntegrationDb();
   afterEach(async () => {
     if (!db) return;
     await db.prisma.$executeRawUnsafe(

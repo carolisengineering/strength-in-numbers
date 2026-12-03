@@ -1,8 +1,9 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { NotFoundError, WorkoutSectionLimitError, type AppError } from "../../src/errors/app-error.js";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser } from "./records-helpers.js";
 import { TRUNCATE_ROUTINES } from "./routine-helpers.js";
 import { assertSectionsConsistent, workoutWithSections } from "./section-helpers.js";
@@ -18,14 +19,7 @@ const ITERATIONS = 50;
 type Outcome = PromiseSettledResult<unknown>;
 
 describe.skipIf(!shouldRunIntegration())("Spec 09.4 — workout section races (real Postgres)", () => {
-  let db: IntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
+  const db = useIntegrationDb();
   afterEach(async () => {
     if (!db) return;
     await assertSectionsConsistent(db);

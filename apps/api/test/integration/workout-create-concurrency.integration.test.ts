@@ -1,9 +1,10 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { WorkoutInProgressExistsError } from "../../src/errors/app-error.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb, insertUser } from "./helpers.js";
+import { shouldRunIntegration, insertUser } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 
 /**
  * Spec 05.0 AC3/AC4/AC5/AC14 — genuine concurrent load against a real
@@ -25,16 +26,9 @@ import { shouldRunIntegration, startIntegrationDb, type IntegrationDb, insertUse
 describe.skipIf(!shouldRunIntegration())(
   "AC3/AC4/AC5 — createWorkout concurrency (real Postgres)",
   () => {
-    let db: IntegrationDb;
+    const db = useIntegrationDb();
 
-    beforeAll(async () => {
-      if (!shouldRunIntegration()) return;
-      db = await startIntegrationDb();
-    }, 180_000);
 
-    afterAll(async () => {
-      await db?.stop();
-    });
 
     afterEach(async () => {
       if (!db) return;

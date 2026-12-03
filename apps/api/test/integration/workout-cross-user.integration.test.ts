@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { uuidv7 } from "uuidv7";
 import { buildApp } from "../../src/app.js";
@@ -8,7 +8,8 @@ import { createExerciseRepository } from "../../src/repositories/exercise.prisma
 import { NotFoundError } from "../../src/errors/app-error.js";
 import { testConfig } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
-import { shouldRunIntegration, startIntegrationDb, insertUser, appRepositories, type AppIntegrationDb } from "./helpers.js";
+import { shouldRunIntegration, insertUser, appRepositories } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 
 const TOKEN_A = "cross-user-a-token";
 const TOKEN_B = "cross-user-b-token";
@@ -19,14 +20,7 @@ const JSON_B = { ...BEARER_B, "content-type": "application/json" };
 const MALFORMED_ID = "not-a-uuid";
 
 describe.skipIf(!shouldRunIntegration())("AC15 — cross-user 404 and the vanished-row rule (real Postgres)", () => {
-  let db: AppIntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
+  const db = useIntegrationDb();
   afterEach(async () => {
     if (!db) return;
     await db.prisma.$executeRawUnsafe(

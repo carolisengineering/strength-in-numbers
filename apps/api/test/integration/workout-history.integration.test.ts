@@ -1,11 +1,12 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { createPersonalRecordRepository } from "../../src/repositories/personal-record.prisma.js";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { ValidationError } from "../../src/errors/app-error.js";
 import { encodeWorkoutCursor } from "../../src/repositories/workout-cursor.js";
-import { shouldRunIntegration, startIntegrationDb, appRepositories, type AppIntegrationDb } from "./helpers.js";
+import { shouldRunIntegration, appRepositories } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, TRUNCATE_ALL } from "./records-helpers.js";
 import { liftsWithBeatenRecords, sectionScore, WorkoutHistoryResponseSchema } from "@sin/core";
 import { settleCapture, startCapture } from "./one-off-helpers.js";
@@ -18,17 +19,7 @@ import { authContext, fakeVerifier } from "../helpers/fakes.js";
 const at = (n: number) => new Date(Date.UTC(2026, 0, 1) + n * 86_400_000); // day n of 2026
 
 describe.skipIf(!shouldRunIntegration())("Spec 07.1 — listFinishedWorkouts (real Postgres)", () => {
-  let db: AppIntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
-  afterEach(async () => {
-    if (db) await db.prisma.$executeRawUnsafe(TRUNCATE_ALL);
-  });
+  const db = useIntegrationDb({ truncate: TRUNCATE_ALL });
 
   const repo = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
   const list = (userId: string, limit: number, cursor?: string) => repo().listFinishedWorkouts(userId, { limit, cursor });
