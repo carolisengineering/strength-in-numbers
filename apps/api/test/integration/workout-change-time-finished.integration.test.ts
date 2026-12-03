@@ -5,14 +5,14 @@ import { ValidationError } from "../../src/errors/app-error.js";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { createPersonalRecordRepository, lockUserRecords, recomputeRecordsForRoots } from "../../src/repositories/personal-record.prisma.js";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { shouldRunIntegration } from "./helpers.js";
+import { shouldRunIntegration, utcDay } from "./helpers.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL, type RecordRow } from "./records-helpers.js";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
-const day = (d: number) => new Date(Date.UTC(2026, 8, d, 10)); // Sept 2026, 10:00Z
+const day = utcDay(8, 10); // Sept 2026, 10:00Z
 const shape = (rows: RecordRow[]) =>
   rows.map(({ exercise_id, record_type, value, previous_value, source_set_entry_id, workout_id }) => ({
     exercise_id, record_type, value, previous_value, source_set_entry_id, workout_id,

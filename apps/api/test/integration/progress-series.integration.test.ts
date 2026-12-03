@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { NotFoundError } from "../../src/errors/app-error.js";
 import { createPersonalRecordRepository, lockUserRecords, recomputeRecordsForRoots } from "../../src/repositories/personal-record.prisma.js";
-import { shouldRunIntegration } from "./helpers.js";
+import { shouldRunIntegration, utcDay } from "./helpers.js";
 import { makeIntegrationApp } from "./integration-app.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, TRUNCATE_ALL } from "./records-helpers.js";
@@ -10,7 +10,7 @@ import { ProgressSeriesSchema } from "@sin/core";
 import { GENEROUS_LIMITS } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
 
-const at = (day: number, hour = 10) => new Date(Date.UTC(2026, 8, day, hour)); // Sept 2026
+const at = utcDay(8, 10); // Sept 2026
 
 describe.skipIf(!shouldRunIntegration())("Spec 07.2 — getProgressSeries (real Postgres)", () => {
   const db = useIntegrationDb({ truncate: TRUNCATE_ALL });

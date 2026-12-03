@@ -5,11 +5,11 @@ import { createExerciseRepository } from "../../src/repositories/exercise.prisma
 import { lockUserRecords, recomputeRecordsForRoots } from "../../src/repositories/personal-record.prisma.js";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { rebuildRecords } from "../../src/records/rebuild.js";
-import { shouldRunIntegration } from "./helpers.js";
+import { shouldRunIntegration, utcDay } from "./helpers.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL, type RecordRow, type SetSpec } from "./records-helpers.js";
 
-const day = (d: number) => new Date(Date.UTC(2026, 9, d, 10));
+const day = utcDay(9, 10);
 const endOf = (d: number) => new Date(Date.UTC(2026, 9, d, 11)).toISOString();
 /** Comparable view of a row — a row's own id is not stable (07.0 D15). */
 const shape = (rows: RecordRow[]) =>

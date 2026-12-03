@@ -15,12 +15,12 @@ import { rebuildRecords } from "../../src/records/rebuild.js";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { GENEROUS_LIMITS } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
-import { shouldRunIntegration } from "./helpers.js";
+import { shouldRunIntegration, utcDay } from "./helpers.js";
 import { makeIntegrationApp } from "./integration-app.js";
 import { usePrivateIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, TRUNCATE_ALL, type SetSpec } from "./records-helpers.js";
 
-const day = (d: number) => new Date(Date.UTC(2026, 9, d, 10));
+const day = utcDay(9, 10);
 
 /**
  * Spec 03.4 Phase A against a real Postgres: the type-change rule on PATCH (AC5–AC16, AC19). The statement log is

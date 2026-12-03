@@ -5,11 +5,11 @@ import { ValidationError, WorkoutWouldBeEmptyError } from "../../src/errors/app-
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { lockUserRecords, recomputeRecordsForRoots } from "../../src/repositories/personal-record.prisma.js";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { shouldRunIntegration } from "./helpers.js";
+import { shouldRunIntegration, utcDay } from "./helpers.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL, type RecordRow } from "./records-helpers.js";
 
-const day = (d: number) => new Date(Date.UTC(2026, 9, d, 18));
+const day = utcDay(9, 18);
 /** Comparable view of a row — a row's own id is not stable (07.0 D15). */
 const shape = (rows: RecordRow[]) =>
   rows.map(({ exercise_id, record_type, value, previous_value, source_set_entry_id, workout_id }) => ({

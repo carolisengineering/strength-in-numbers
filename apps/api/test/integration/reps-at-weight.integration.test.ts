@@ -6,11 +6,11 @@ import { rebuildRecords } from "../../src/records/rebuild.js";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { createPersonalRecordRepository, lockUserRecords, recomputeRecordsForRoots } from "../../src/repositories/personal-record.prisma.js";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { shouldRunIntegration, startIntegrationDb, type AppIntegrationDb } from "./helpers.js";
+import { shouldRunIntegration, startIntegrationDb, type AppIntegrationDb, utcDay } from "./helpers.js";
 import { captureStatements } from "./one-off-helpers.js";
 import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL, type RecordRow, type SetSpec } from "./records-helpers.js";
 
-const day = (d: number) => new Date(Date.UTC(2026, 9, d, 18));
+const day = utcDay(9, 18);
 /** Comparable view of a row — a row's own id is not stable (07.0 D15). */
 const shape = (rows: RecordRow[]) =>
   rows.map(({ exercise_id, record_type, value, previous_value, source_set_entry_id, workout_id, at_weight_kg }) => ({

@@ -3,14 +3,14 @@ import type { FastifyInstance } from "fastify";
 import { uuidv7 } from "uuidv7";
 import { GENEROUS_LIMITS } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
-import { shouldRunIntegration, startPrivateIntegrationDb, type AppIntegrationDb } from "./helpers.js";
+import { shouldRunIntegration, startPrivateIntegrationDb, type AppIntegrationDb, utcDay } from "./helpers.js";
 import { makeIntegrationApp } from "./integration-app.js";
 import { insertExercise, logWorkout, TRUNCATE_ALL } from "./records-helpers.js";
 
 const A = { authorization: "Bearer a" };
 const B = { authorization: "Bearer b" };
 const JSON_A = { ...A, "content-type": "application/json" };
-const day = (d: number, h = 15) => new Date(Date.UTC(2026, 9, d, h));
+const day = utcDay(9, 15);
 
 /**
  * Spec 03.4 AC33–AC37 — characterization: a delete changes nothing but the exercise row, and the reads around it keep

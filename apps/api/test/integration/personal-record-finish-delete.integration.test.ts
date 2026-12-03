@@ -3,11 +3,11 @@ import { createExerciseRepository } from "../../src/repositories/exercise.prisma
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { createPersonalRecordRepository } from "../../src/repositories/personal-record.prisma.js";
 import { WorkoutFinishedError } from "../../src/errors/app-error.js";
-import { shouldRunIntegration } from "./helpers.js";
+import { shouldRunIntegration, utcDay } from "./helpers.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL } from "./records-helpers.js";
 
-const day = (d: number) => new Date(Date.UTC(2026, 8, d, 10));
+const day = utcDay(8, 10);
 const endOf = (d: number) => new Date(Date.UTC(2026, 8, d, 11)).toISOString();
 
 const FAULT_FN = `CREATE OR REPLACE FUNCTION pr_test_fault() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected PR fault'; END $$`;

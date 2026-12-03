@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { recomputeRecordsForRoots } from "../../src/repositories/personal-record.prisma.js";
-import { shouldRunIntegration } from "./helpers.js";
+import { shouldRunIntegration, utcDay } from "./helpers.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL } from "./records-helpers.js";
 
-const day = (d: number) => new Date(Date.UTC(2026, 8, d, 10));
+const day = utcDay(8, 10);
 
 describe.skipIf(!shouldRunIntegration())("Spec 07.0 — recomputeRecordsForRoots (real Postgres)", () => {
   const db = useIntegrationDb({ truncate: TRUNCATE_ALL });
