@@ -7,31 +7,14 @@ import { vi } from "vitest";
 import { resetConfigCache } from "../config";
 import { ProfileScreen } from "../features/me/ProfileScreen";
 import { ME_QUERY_KEY } from "../features/me/useMe";
+import { API_BASE_URL, ME, makeTestQueryClient } from "./env";
 
-export const API_BASE_URL = "https://api.example.test";
+export { API_BASE_URL, ME, stubWebEnv as stubAccountEnv } from "./env";
 export const EXPORT_URL = `${API_BASE_URL}/v1/account/export`;
 export const ACCOUNT_URL = `${API_BASE_URL}/v1/account`;
 export const ME_URL = `${API_BASE_URL}/v1/me`;
 export const EXPORT_FILENAME = "strength-in-numbers-export-2026-10-14.json";
 
-export const ME = {
-  id: "018f4e8a-1c2d-4f3a-8b6c-9d0e1f2a3b4c",
-  email: "lifter@example.com",
-  displayName: "Sam",
-  unitPreference: "kg",
-  timezone: "Europe/London",
-  createdAt: "2026-01-01T00:00:00.000Z",
-} as const;
-
-/** Call from beforeEach (the file must have vi.mock'd @auth0/auth0-react itself — vi.mock is per-file). */
-export function stubAccountEnv(): void {
-  resetConfigCache();
-  vi.stubEnv("VITE_AUTH0_DOMAIN", "dev-tenant.us.auth0.com");
-  vi.stubEnv("VITE_AUTH0_CLIENT_ID", "spaClient123");
-  vi.stubEnv("VITE_AUTH0_AUDIENCE", "https://api.strengthinnumbers.app");
-  vi.stubEnv("VITE_API_BASE_URL", API_BASE_URL);
-  vi.stubEnv("VITE_APP_ENV", "staging");
-}
 export function unstubAccountEnv(): void {
   resetConfigCache();
   vi.unstubAllEnvs();
@@ -54,8 +37,9 @@ export const exportOk = (body = '{"formatVersion":1}') =>
 export const deleteOk = (purgeEligibleAt = "2026-11-13T02:00:00.000Z") =>
   http.delete(ACCOUNT_URL, () => HttpResponse.json({ deletedAt: "2026-10-14T02:00:00.000Z", purgeEligibleAt }, { status: 202 }));
 
+/** No `staleTime`, unlike the workout harness's. */
 export function makeQueryClient(): QueryClient {
-  return new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false }, mutations: { retry: false } } });
+  return makeTestQueryClient();
 }
 
 /** ProfileScreen alone, `["me"]` pre-seeded (no /v1/me request), inside a memory router (useSession needs one). */

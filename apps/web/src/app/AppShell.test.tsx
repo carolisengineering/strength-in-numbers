@@ -33,30 +33,16 @@ import { server } from "../test/msw/server";
 import { catalogHandlers, createWorkoutFake } from "../test/workoutFake";
 import { NAV_ITEMS } from "./navItems";
 import { routes } from "./router";
+import { API_BASE_URL, ME, stubWebEnv } from "../test/env";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const API_BASE_URL = "https://api.example.test";
 const ME_URL = `${API_BASE_URL}/v1/me`;
-
-const ME = {
-  id: "018f4e8a-1c2d-4f3a-8b6c-9d0e1f2a3b4c",
-  email: "lifter@example.com",
-  displayName: "Sam",
-  unitPreference: "kg",
-  timezone: "Europe/London",
-  createdAt: "2026-01-01T00:00:00.000Z",
-} as const;
 
 /** Never resolves — holds the `me` query in `pending`. */
 const meNeverResolves = () => new Promise<never>(() => {});
 
 beforeEach(() => {
-  resetConfigCache();
-  vi.stubEnv("VITE_AUTH0_DOMAIN", "dev-tenant.us.auth0.com");
-  vi.stubEnv("VITE_AUTH0_CLIENT_ID", "spaClient123");
-  vi.stubEnv("VITE_AUTH0_AUDIENCE", "https://api.strengthinnumbers.app");
-  vi.stubEnv("VITE_API_BASE_URL", API_BASE_URL);
-  vi.stubEnv("VITE_APP_ENV", "staging");
+  stubWebEnv();
 
   auth.state.isLoading = false;
   auth.state.isAuthenticated = false;

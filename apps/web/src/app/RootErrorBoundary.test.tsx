@@ -31,6 +31,7 @@ vi.mock("../observability/reportError", () => ({
 import { resetConfigCache } from "../config";
 import { AppErrorBoundary, RootErrorBoundary } from "./RootErrorBoundary";
 import { routes } from "./router";
+import { stubWebEnv } from "../test/env";
 
 const BOOM = new Error("render exploded");
 
@@ -43,12 +44,7 @@ function Boom(): never {
 let consoleError: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
-  resetConfigCache();
-  vi.stubEnv("VITE_AUTH0_DOMAIN", "dev-tenant.us.auth0.com");
-  vi.stubEnv("VITE_AUTH0_CLIENT_ID", "spaClient123");
-  vi.stubEnv("VITE_AUTH0_AUDIENCE", "https://api.strengthinnumbers.app");
-  vi.stubEnv("VITE_API_BASE_URL", "https://api.example.test");
-  vi.stubEnv("VITE_APP_ENV", "staging");
+  stubWebEnv();
   observability.reportError.mockReset();
   consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 });

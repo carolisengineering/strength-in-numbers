@@ -15,18 +15,13 @@ import { EditWorkoutClientContext, WorkoutClientContext } from "../features/work
 import { resetDeletedHereForTests } from "../features/workouts/summaryEntry";
 import { resetScrolledRefusalsForTests } from "../features/workouts/refusalScroll";
 import type { WorkoutClient } from "../features/workouts/workoutClient";
-import { API_BASE_URL, USER_ID, stubWebEnv } from "./catalogHarness";
+import { API_BASE_URL, ME, USER_ID, makeTestQueryClient, stubWebEnv } from "./env";
 import { server } from "./msw/server";
 import { catalogHandlers, type WorkoutFake } from "./workoutFake";
 
 /** The app's real query defaults (AppRoot.tsx), so cache seeding behaves as it does in production. */
 export function makeQueryClient(): QueryClient {
-  return new QueryClient({
-    defaultOptions: {
-      queries: { retry: false, refetchOnWindowFocus: false, staleTime: 30_000 },
-      mutations: { retry: false },
-    },
-  });
+  return makeTestQueryClient({ staleTime: 30_000 });
 }
 
 /** A `WorkoutClient` whose every operation throws unless the test overrides it. */
@@ -123,14 +118,7 @@ export function prepareApp({ auth, fake, catalog = [], unitPreference = "kg" }: 
     ...fake.handlers,
     ...catalogHandlers(catalog),
     http.get(`${API_BASE_URL}/v1/me`, () =>
-      HttpResponse.json({
-        id: USER_ID,
-        email: "lifter@example.com",
-        displayName: "Sam",
-        unitPreference,
-        timezone: "Europe/London",
-        createdAt: "2026-01-01T00:00:00.000Z",
-      }),
+      HttpResponse.json({ ...ME, unitPreference }),
     ),
   );
 }
