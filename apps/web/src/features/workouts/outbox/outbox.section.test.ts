@@ -1,17 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import { ApiError } from "../../../api";
 import { memoryStorageAdapter } from "../../../storage/storage";
 import { makeSet, makeTimedSection } from "../../../test/workoutFixtures";
 import { roundTimeIssues, type RoundTime } from "@sin/core";
 import { createOutbox, outboxKey, type OutboxDeps } from "./outbox";
+import { observability } from "../../../test/observabilityStub";
 /** Spec 06.7 AC5: every outbox send carries its deadline's signal. */
 const SIGNAL = { signal: expect.any(AbortSignal) };
-
 
 const api = (status: number, slug = "about:blank") =>
   new ApiError({ status, type: slug === "about:blank" ? slug : `https://strengthinnumbers.app/problems/${slug}`, title: "t", requestId: "req" });
@@ -46,8 +42,6 @@ const settle = () => vi.advanceTimersByTimeAsync(0);
 beforeEach(() => vi.useFakeTimers({ now: Date.parse("2026-10-03T09:00:00Z") }));
 afterEach(() => {
   vi.useRealTimers();
-  observability.track.mockReset();
-  observability.reportError.mockReset();
 });
 
 describe("10.7 AC37 — draining round and result ops", () => {

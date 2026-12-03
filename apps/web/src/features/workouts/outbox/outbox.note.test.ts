@@ -1,17 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import type { WorkoutExercise } from "@sin/core";
 import { ApiError } from "../../../api";
 import { memoryStorageAdapter } from "../../../storage/storage";
 import { makeSet, makeWorkoutDetail } from "../../../test/workoutFixtures";
 import { createOutbox, outboxKey, type OutboxDeps } from "./outbox";
+import { observability } from "../../../test/observabilityStub";
 /** Spec 06.7 AC5: every outbox send carries its deadline's signal. */
 const SIGNAL = { signal: expect.any(AbortSignal) };
-
 
 const KEY = "30000000-0000-4000-8000-000000000001";
 const exerciseRow = (id: string, notes: string | null): WorkoutExercise =>
@@ -42,8 +38,6 @@ const settle = () => vi.advanceTimersByTimeAsync(0);
 beforeEach(() => vi.useFakeTimers({ now: Date.parse("2026-10-03T09:00:00Z") }));
 afterEach(() => {
   vi.useRealTimers();
-  observability.track.mockReset();
-  observability.reportError.mockReset();
 });
 
 describe("10.3 AC12 — draining note ops", () => {

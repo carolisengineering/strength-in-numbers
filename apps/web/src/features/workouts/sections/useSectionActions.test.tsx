@@ -4,10 +4,6 @@ import { useEffect, useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkoutExerciseSchema, WorkoutSectionSchema, type WorkoutDetail, type WorkoutSection } from "@sin/core";
 
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import { ApiError } from "../../../api";
 import { makeWorkoutDetail } from "../../../test/workoutFixtures";
 import { sheetError } from "../../../test/sheetHelpers";
@@ -18,10 +14,9 @@ import { SECTION_COPY } from "./sectionCopy";
 import { SectionDialogs } from "./SectionDialogs";
 import { useSectionActions, type SectionActionDeps, type SectionActions } from "./useSectionActions";
 import { useSectionMutations } from "./useSectionMutations";
+import { observability } from "../../../test/observabilityStub";
 
 afterEach(() => {
-  observability.track.mockReset();
-  observability.reportError.mockReset();
 });
 
 const OFFLINE = "You're offline — try again when you have signal";

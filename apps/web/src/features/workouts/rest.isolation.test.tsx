@@ -31,22 +31,11 @@ vi.mock("./EntryRow", async (importOriginal) => {
   };
 });
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { type ExerciseSpec } from "../../test/workoutFixtures";
 import { type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, renderApp, startLiveSession } from "../../test/workoutHarness";
+import { auth } from "../../test/authStub";
 
 const bench = makeExercise({ id: exerciseId(1), name: "Bench Press", modality: "weight_reps" });
 const planned = (types: PlannedSet["setType"][]): PlannedSet[] =>
@@ -85,7 +74,6 @@ async function logOnce(user: User, fake: Fake) {
   await waitFor(() => expect(setPosts(fake)).toHaveLength(before + 1));
   advance(1000); // past the double-tap window; the tick also re-renders the readout
 }
-
 
 describe("17.1 AC49 — the tick is isolated", () => {
   it("five exercises, a running rest: 5 s of ticks re-render no card and no entry panel", async () => {

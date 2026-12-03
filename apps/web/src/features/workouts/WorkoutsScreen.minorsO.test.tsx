@@ -1,18 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { http } from "msw";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
+import { afterEach, describe, expect, it } from "vitest";
 
 import { API_BASE_URL } from "../../test/catalogHarness";
 import { resetDesktop, setDesktop } from "../../test/desktop";
@@ -22,6 +10,7 @@ import { makeWorkoutDetail } from "../../test/workoutFixtures";
 import { createWorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
 import { RESUMED_NOTICE } from "./WorkoutsScreen";
+import { auth } from "../../test/authStub";
 
 afterEach(() => {
   resetDesktop();

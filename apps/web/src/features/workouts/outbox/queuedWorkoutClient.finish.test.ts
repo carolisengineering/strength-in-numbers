@@ -1,9 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import type { UpdatedWorkout, WorkoutDetail } from "@sin/core";
 import { ApiError } from "../../../api";
 import { memoryStorageAdapter, type StorageAdapter } from "../../../storage/storage";
@@ -67,8 +63,6 @@ const stops: (() => void)[] = [];
 afterEach(() => {
   for (const stop of stops.splice(0)) stop();
   vi.useRealTimers();
-  observability.track.mockReset();
-  observability.reportError.mockReset();
 });
 
 describe("06.7 AC13 — finishOrQueue always resolves, and says which", () => {

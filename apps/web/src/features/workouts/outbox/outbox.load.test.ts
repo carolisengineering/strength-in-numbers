@@ -1,13 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import { memoryStorageAdapter } from "../../../storage/storage";
 import { createLogoutGuard } from "../logoutGuard";
 import { unsavedNotes, unsavedSets, type OutboxOp } from "./ops";
 import { createOutbox, outboxKey, type OutboxDeps } from "./outbox";
+import { observability } from "../../../test/observabilityStub";
 
 const KEY = "30000000-0000-4000-8000-000000000001";
 const KEY2 = "30000000-0000-4000-8000-000000000002";
@@ -29,7 +26,6 @@ const make = (over: Partial<OutboxDeps> = {}) =>
 beforeEach(() => vi.useFakeTimers({ now: Date.parse("2026-10-03T09:00:00Z") }));
 afterEach(() => {
   vi.useRealTimers();
-  observability.reportError.mockReset();
 });
 
 /** Today's create and note ops, written by today's outbox and read back from its file. */

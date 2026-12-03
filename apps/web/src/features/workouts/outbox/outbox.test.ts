@@ -1,12 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import { memoryStorageAdapter, type StorageAdapter } from "../../../storage/storage";
 import type { OutboxOp } from "./ops";
 import { createOutbox, outboxKey, type OutboxDeps } from "./outbox";
+import { observability } from "../../../test/observabilityStub";
 
 const KEY = "30000000-0000-4000-8000-000000000001";
 const KEY2 = "30000000-0000-4000-8000-000000000002";
@@ -29,7 +26,6 @@ const failedAs = (op: OutboxOp): OutboxOp => ({ ...op, status: "failed", failure
 beforeEach(() => vi.useFakeTimers({ now: Date.parse("2026-10-03T09:00:00Z") }));
 afterEach(() => {
   vi.useRealTimers();
-  observability.reportError.mockReset();
 });
 
 describe("06.2 AC2 — enqueue applies the combining rules", () => {
@@ -202,7 +198,6 @@ describe("06.2 — targetFor, discard (retainOnly is now settle, Spec 18.0)", ()
     outbox.discard("nope");
     expect(onDiscarded).not.toHaveBeenCalled();
   });
-
 
   it("discardFailed removes only failed ops of that workout", () => {
     const onDiscarded = vi.fn();

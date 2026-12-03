@@ -1,12 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import { memoryStorageAdapter, type StorageAdapter } from "../../../storage/storage";
 import type { OutboxOp } from "./ops";
 import { createOutbox, LEGACY_OUTBOX_KEY, outboxKey } from "./outbox";
+import { observability } from "../../../test/observabilityStub";
 
 const KEY = "30000000-0000-4000-8000-000000000001";
 const KEY2 = "30000000-0000-4000-8000-000000000002";
@@ -34,7 +31,6 @@ const setBody = (key = KEY) => ({ clientGeneratedId: key, reps: 5, isComplete: t
 beforeEach(() => vi.useFakeTimers({ now: Date.parse("2026-11-08T10:15:00Z") }));
 afterEach(() => {
   vi.useRealTimers();
-  observability.reportError.mockReset();
 });
 
 describe("06.7 AC8 — outbox storage is per account", () => {

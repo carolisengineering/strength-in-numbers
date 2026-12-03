@@ -1,15 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import type { UpdatedWorkout } from "@sin/core";
 import { memoryStorageAdapter } from "../../../storage/storage";
 import { makeWorkoutDetail } from "../../../test/workoutFixtures";
 import { fakeClient } from "../../../test/workoutHarness";
 import type { FinishMeta } from "./ops";
 import { createOutbox, type OutboxDeps } from "./outbox";
+import { observability } from "../../../test/observabilityStub";
 
 const ENDED = "2026-11-08T10:15:00.000Z";
 const META: FinishMeta = { startedAt: "2026-11-08T09:00:00.000Z", exerciseCount: 1, setCount: 1, endedEarly: false, unloggedPlannedSets: 0, hadPlannedDuration: false };
@@ -27,8 +24,6 @@ function setup(over: Partial<OutboxDeps> = {}) {
 beforeEach(() => vi.useFakeTimers({ now: Date.parse("2026-11-08T10:15:00Z") }));
 afterEach(() => {
   vi.useRealTimers();
-  observability.track.mockReset();
-  observability.reportError.mockReset();
 });
 
 describe("06.7 AC14 — a throw in the landing effects can't strand the tap or the queue (minor 626)", () => {

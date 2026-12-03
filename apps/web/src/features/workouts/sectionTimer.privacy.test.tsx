@@ -3,21 +3,6 @@ import { chooseSegmentValue } from "../../test/controls";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import type { SectionTimer } from "@sin/core";
 import { makeTimedSectionSummary, makeWorkoutSummary, type WorkoutDetailOptions } from "../../test/workoutFixtures";
 import { problemResponse, type WorkoutFakeOptions } from "../../test/workoutFake";
@@ -25,6 +10,8 @@ import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { HistoryRow } from "../history/HistoryRow";
 import { SessionSection } from "./SessionSectionHeading";
 import { stubOnline } from "../../test/onlineStub";
+import { auth } from "../../test/authStub";
+import { observability } from "../../test/observabilityStub";
 
 const consoleError = vi.spyOn(console, "error");
 const consoleWarn = vi.spyOn(console, "warn");
@@ -34,8 +21,6 @@ beforeEach(() => {
   consoleWarn.mockClear();
 });
 afterEach(() => {
-  observability.track.mockReset();
-  observability.reportError.mockReset();
   cleanupApp();
 });
 stubOnline();
