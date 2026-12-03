@@ -2,15 +2,15 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { stripTsComments } from "../../test/sourceScan";
 
 const raw = (glob: Record<string, unknown>) => glob as Record<string, string>;
 const folder = raw(import.meta.glob(["./*.ts", "./*.tsx", "!./*.test.ts", "!./*.test.tsx"], { query: "?raw", import: "default", eager: true }));
 // Vitest does not hand back raw CSS through import.meta.glob (see workouts/a11y.test.tsx).
 const stylesheet = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "sectionTimer.module.css"), "utf8");
 const web = raw(import.meta.glob(["../../**/*.ts", "../../**/*.tsx", "!../../**/*.test.ts", "!../../**/*.test.tsx", "!../../test/**"], { query: "?raw", import: "default", eager: true }));
-const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 /** Static `from "…"`, bare `import "…"` and dynamic `import("…")` specifiers. */
-const imports = (source: string) => [...stripComments(source).matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((m) => m[1]!);
+const imports = (source: string) => [...stripTsComments(source).matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((m) => m[1]!);
 
 /** Files that padded clock parts before Spec 10.7 (their own date and target formats), plus the field's digits. */
 const PAD_ALLOWED = new Set([
@@ -28,7 +28,7 @@ const rel = (path: string) => path.replace(/^\.\.\/\.\.\/features\/sectionTimer\
 describe("10.7 AC7 — no second formatter", () => {
   it("no new padStart(2 outside the clock digits and the files that already had one", () => {
     const offenders = Object.entries(web)
-      .filter(([, src]) => stripComments(src).includes("padStart(2"))
+      .filter(([, src]) => stripTsComments(src).includes("padStart(2"))
       .map(([path]) => rel(path))
       .filter((p) => !PAD_ALLOWED.has(p));
     expect(offenders).toEqual([]);
@@ -36,7 +36,7 @@ describe("10.7 AC7 — no second formatter", () => {
   });
 
   it('no "Set Timer " and no " × " template in the web', () => {
-    const code = Object.entries(web).map(([path, src]) => [rel(path), stripComments(src)] as const);
+    const code = Object.entries(web).map(([path, src]) => [rel(path), stripTsComments(src)] as const);
     expect(code.filter(([, src]) => src.includes('"Set Timer ')).map(([p]) => p)).toEqual([]);
     const times = code.filter(([, src]) => /` × | × `|\$\{[^}]*\} × /.test(src)).map(([p]) => p);
     expect(times.filter((p) => !TIMES_ALLOWED.has(p))).toEqual([]);
@@ -46,7 +46,7 @@ describe("10.7 AC7 — no second formatter", () => {
 describe("10.7 AC58 — text as text (scan)", () => {
   it("no raw HTML, inline style or browser storage in sectionTimer/", () => {
     for (const [path, src] of [...Object.entries(folder), ["sectionTimer.module.css", stylesheet] as const]) {
-      const code = stripComments(src);
+      const code = stripTsComments(src);
       expect(code, path).not.toMatch(/dangerouslySetInnerHTML|innerHTML|style=|<style|localStorage|sessionStorage/);
     }
   });

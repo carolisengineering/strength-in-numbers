@@ -37,6 +37,7 @@ import { SyncStatus } from "./outbox/SyncStatus";
 import { RESULT_COPY } from "./result/resultCopy";
 import type { TimedSection } from "./result/resultDraft";
 import { ResultSheet } from "./result/ResultSheet";
+import { stripTsComments } from "../../test/sourceScan";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -138,9 +139,6 @@ const tsx = import.meta.glob(["./*.tsx", "!./*.test.tsx"], { query: "?raw", impo
   string
 >;
 
-const stripComments = (source: string) =>
-  source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
-
 function hasTapTarget(file: string, selector: string): boolean {
   const source = css[file]?.replace(/\/\*[\s\S]*?\*\//g, "");
   if (source === undefined) throw new Error(`no stylesheet ${file}`);
@@ -172,7 +170,7 @@ describe("AC33 — tap targets", () => {
   it("no raw interactive element in the feature is left unstyled (it would have no tap-target class)", () => {
     const unstyled: string[] = [];
     for (const [path, source] of Object.entries(tsx)) {
-      for (const [tag] of stripComments(source).matchAll(/<(?:button|select|input|summary|Link|a)\b(?:=>|[^>])*>/g)) {
+      for (const [tag] of stripTsComments(source).matchAll(/<(?:button|select|input|summary|Link|a)\b(?:=>|[^>])*>/g)) {
         if (!/className=/.test(tag)) unstyled.push(`${path}: ${tag.slice(0, 60)}`);
       }
     }
@@ -235,7 +233,7 @@ describe("08.0 AC23 — History and the records block, accessibly", () => {
     expect(Object.keys(sources).length).toBeGreaterThan(0);
     const unstyled: string[] = [];
     for (const [path, source] of Object.entries(sources)) {
-      for (const [tag] of stripComments(source).matchAll(/<(?:button|select|input|summary|Link|a)\b(?:=>|[^>])*>/g)) {
+      for (const [tag] of stripTsComments(source).matchAll(/<(?:button|select|input|summary|Link|a)\b(?:=>|[^>])*>/g)) {
         if (!/className=/.test(tag)) unstyled.push(`${path}: ${tag.slice(0, 60)}`);
       }
     }
@@ -290,7 +288,7 @@ describe("08.1 AC25 / 18.2 AC5 — Exercises screens, accessibly", () => {
     expect(Object.keys(sources).length).toBeGreaterThan(0);
     const unstyled: string[] = [];
     for (const [path, source] of Object.entries(sources)) {
-      for (const [tag] of stripComments(source).matchAll(/<(?:button|select|input|summary|Link|a)\b(?:=>|[^>])*>/g)) {
+      for (const [tag] of stripTsComments(source).matchAll(/<(?:button|select|input|summary|Link|a)\b(?:=>|[^>])*>/g)) {
         if (!/className=/.test(tag)) unstyled.push(`${path}: ${tag.slice(0, 60)}`);
       }
     }

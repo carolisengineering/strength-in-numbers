@@ -26,6 +26,7 @@ import { USER_DATA_KEY_PREFIXES } from "../../storage/clearUserData";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { catalog, pushA } from "../../test/routineFixtures";
+import { stripTsComments } from "../../test/sourceScan";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -144,9 +145,8 @@ describe("10.5 AC22 — storage, privacy, text as text", () => {
   });
 
   it("the added files have no HTML path or inline style", () => {
-    const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
     for (const path of ["oneOff.ts", "RoutinesSection.tsx", "RoutinePreview.tsx", "../workouts/FinishDialog.tsx"]) {
-      expect(strip(readFileSync(join(HERE, path), "utf8")), path).not.toMatch(/dangerouslySetInnerHTML|innerHTML|style=|<style/);
+      expect(stripTsComments(readFileSync(join(HERE, path), "utf8")), path).not.toMatch(/dangerouslySetInnerHTML|innerHTML|style=|<style/);
     }
   });
 });

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { stripTsComments } from "../../test/sourceScan";
 
 const raw = (glob: Record<string, unknown>) => glob as Record<string, string>;
 const web = raw(import.meta.glob(["../../**/*.ts", "../../**/*.tsx", "!../../**/*.test.ts", "!../../**/*.test.tsx", "!../../test/**"], { query: "?raw", import: "default", eager: true }));
@@ -17,8 +18,7 @@ const fromDisk = (path: string): string | undefined => {
 };
 const local = new Proxy({} as Record<string, string | undefined>, { get: (_t, path: string) => fromDisk(path) });
 const css = new Proxy({} as Record<string, string>, { get: (_t, path: string) => readFileSync(join(here, path), "utf8") });
-const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
-const imports = (source: string) => [...stripComments(source).matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((m) => m[1]!);
+const imports = (source: string) => [...stripTsComments(source).matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((m) => m[1]!);
 
 /** The files Spec 10.3 adds (source); the note files are listed separately so the note work can be cut cleanly. */
 const ADDED = [
@@ -32,7 +32,7 @@ describe("10.3 AC33 — strict schemas stay strict", () => {
   it("no .default( / .catch( sits on sections, sectionId or routineNotes anywhere in web sources", () => {
     expect(Object.keys(web).length).toBeGreaterThan(50);
     const near = /(sections|sectionId|routineNotes)[^\n;]{0,120}\.(default|catch)\(|\.(default|catch)\([^\n;]{0,120}(sections|sectionId|routineNotes)/;
-    expect(Object.entries(web).filter(([, src]) => near.test(stripComments(src))).map(([p]) => p)).toEqual([]);
+    expect(Object.entries(web).filter(([, src]) => near.test(stripTsComments(src))).map(([p]) => p)).toEqual([]);
   });
 });
 
@@ -61,7 +61,7 @@ describe("10.3 AC35 — no new analytics or error reporting", () => {
 
 describe("10.3 AC36 — user text is text", () => {
   it("the added files carry no inline style, raw HTML or innerHTML", () => {
-    for (const path of [...ADDED, ...ADDED_NOTES]) expect(stripComments(sourceOf(path)!), path).not.toMatch(/\sstyle\s*=|<style|dangerouslySetInnerHTML|innerHTML/);
+    for (const path of [...ADDED, ...ADDED_NOTES]) expect(stripTsComments(sourceOf(path)!), path).not.toMatch(/\sstyle\s*=|<style|dangerouslySetInnerHTML|innerHTML/);
   });
   it("the stylesheets that show user text wrap it in full (pre-wrap) and never clamp it", () => {
     for (const path of ["../routines/Sections.module.css", "./SessionSectionHeading.module.css", "./RoutineNotePanel.module.css"]) {

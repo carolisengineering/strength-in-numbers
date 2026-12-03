@@ -1,12 +1,9 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
+import { readSource } from "../test/sourceScan";
 
 // Source scans for Spec 17.3's system rules. Purely visual properties are checked by the screenshot harness (D17).
-const here = dirname(fileURLToPath(import.meta.url));
-const read = (rel: string) => readFileSync(join(here, rel), "utf8");
+const read = (rel: string): string => readSource(import.meta.url, rel);
 const withoutComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
 
 const sources = import.meta.glob(["../**/*.ts", "../**/*.tsx", "!../**/*.test.ts", "!../**/*.test.tsx"], {

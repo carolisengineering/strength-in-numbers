@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import type { PlannedSet } from "@sin/core";
 import { focusManager } from "@tanstack/react-query";
@@ -33,8 +30,9 @@ import { localStorageAdapter } from "../../storage/storage";
 import { REST_KEY, type RestStore } from "./restStore";
 import { useUndoLastLog } from "./useUndoLastLog";
 import { stubOnline } from "../../test/onlineStub";
+import { readSource } from "../../test/sourceScan";
 
-const read = (path: string): string => readFileSync(join(dirname(fileURLToPath(import.meta.url)), path), "utf8");
+const read = (path: string): string => readSource(import.meta.url, path);
 const activeSessionCss = read("./ActiveSession.module.css");
 const tokensCss = read("../../ui/tokens.css");
 /** The body of the first rule whose selector starts exactly with `selector`. */

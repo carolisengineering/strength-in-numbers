@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { stripTsComments } from "../../test/sourceScan";
 
 const raw = (glob: Record<string, unknown>) => glob as Record<string, string>;
 const workouts = raw(import.meta.glob(["./*.ts", "./*.tsx", "!./*.test.ts", "!./*.test.tsx"], { query: "?raw", import: "default", eager: true }));
 const routines = raw(import.meta.glob(["../routines/*.ts", "../routines/*.tsx", "!../routines/*.test.ts", "!../routines/*.test.tsx"], { query: "?raw", import: "default", eager: true }));
 const web = raw(import.meta.glob(["../../**/*.ts", "../../**/*.tsx", "!../../**/*.test.ts", "!../../**/*.test.tsx", "!../../test/**"], { query: "?raw", import: "default", eager: true }));
-const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 /** Static `from "…"`, bare `import "…"` and dynamic `import("…")` specifiers. */
 const imports = (source: string) =>
-  [...stripComments(source).matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((m) => m[1]!);
+  [...stripTsComments(source).matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((m) => m[1]!);
 
 describe("10.1 AC28 — workouts/ ↔ routines/ module boundary", () => {
   it("workouts/ imports only the three leaf modules (and the pre-existing RoutinesSection) from routines/", () => {
@@ -52,7 +52,7 @@ describe("10.7 AC61 — workouts/ and history/ may import sectionTimer/, which i
 
 describe("10.1 AC24 — both session screens share supersetRows and compute no runs themselves", () => {
   it.each(["./ActiveSession.tsx", "./FinishedWorkoutScreen.tsx"])("%s", (path) => {
-    const src = stripComments(workouts[path]!);
+    const src = stripTsComments(workouts[path]!);
     expect(src).toContain("supersetRows(");
     expect(src).not.toMatch(/runPosition\(|runOrdinals\(/);
   });
@@ -61,7 +61,7 @@ describe("10.1 AC24 — both session screens share supersetRows and compute no r
 describe("10.1 AC14 — the regroup path is online-only and stores nothing", () => {
   it("useRegroup / supersetRows import nothing from outbox/ and name no browser storage", () => {
     for (const path of ["./useRegroup.ts", "./supersetRows.ts"]) {
-      const src = stripComments(workouts[path]!);
+      const src = stripTsComments(workouts[path]!);
       expect(src).not.toMatch(/outbox/);
       expect(src).not.toMatch(/localStorage|sessionStorage/);
     }
@@ -71,14 +71,14 @@ describe("10.1 AC14 — the regroup path is online-only and stores nothing", () 
 describe("10.1 AC26 — the client adds no tolerant defaults to response schemas", () => {
   it("no .default(null) or .catch( anywhere in web sources", () => {
     expect(Object.keys(web).length).toBeGreaterThan(50);
-    const offenders = Object.entries(web).filter(([, src]) => /\.default\(null\)|\.catch\(\s*null/.test(stripComments(src))).map(([p]) => p);
+    const offenders = Object.entries(web).filter(([, src]) => /\.default\(null\)|\.catch\(\s*null/.test(stripTsComments(src))).map(([p]) => p);
     expect(offenders).toEqual([]);
   });
 });
 
 describe("10.1 AC27 — the files this spec adds carry no inline style or raw HTML", () => {
   it.each(["./useRegroup.ts", "./supersetRows.ts", "../routines/SupersetBracket.tsx"])("%s", (path) => {
-    const src = stripComments(workouts[path] ?? routines[path]!);
+    const src = stripTsComments(workouts[path] ?? routines[path]!);
     expect(src).not.toMatch(/\sstyle\s*=|<style|dangerouslySetInnerHTML/);
   });
 });

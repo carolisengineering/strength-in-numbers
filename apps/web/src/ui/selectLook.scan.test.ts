@@ -3,11 +3,10 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { filesUnder, stylesheets } from "../test/sourceScan";
+import { filesUnder, stylesheets, stripTsComments } from "../test/sourceScan";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
 const rel = (path: string) => relative(SRC, path).split("\\").join("/");
-const stripTsComments = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 
 /** The selector lists of a stylesheet (the text before each `{`), at-rule preludes left out. */
 const selectorsOf = (css: string): string[] =>

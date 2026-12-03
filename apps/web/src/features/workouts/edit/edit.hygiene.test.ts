@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { stripTsComments } from "../../../test/sourceScan";
 
 // Raw source of every non-test module under edit/ (Spec 18.0 AC46).
 const editSources = import.meta.glob(["./**/*.ts", "./**/*.tsx", "!./**/*.test.ts", "!./**/*.test.tsx"], {
@@ -26,9 +27,6 @@ const activeSession = import.meta.glob("../ActiveSession.tsx", { query: "?raw", 
 const liveScreens = import.meta.glob(["../ActiveSession.tsx", "../StartWorkout.tsx"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 const corsMethods = import.meta.glob("../../../../../api/src/plugins/cors-methods.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
-/** Code only: a comment that explains why something is avoided is not a use of it. */
-const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
-
 const LIVE_MACHINERY =
   /\buseOutbox\b|\buseDraftStores\b|\buseRestStores?\b|\bLogActionContext\b|\bSET_MUTATION_KEY\b|WORKOUT_KEYS\.active|\blocalStorage\b|\bsessionStorage\b|dangerouslySetInnerHTML/;
 
@@ -39,7 +37,7 @@ describe("18.0 AC46 — edit modules stay off the live machinery", () => {
 
   it("no edit module names the outbox, drafts, rest store, log action, the live set key, the active key or browser storage", () => {
     const offenders = Object.entries(editSources)
-      .filter(([, source]) => LIVE_MACHINERY.test(stripComments(source)))
+      .filter(([, source]) => LIVE_MACHINERY.test(stripTsComments(source)))
       .map(([path]) => path);
     expect(offenders).toEqual([]);
   });
@@ -47,7 +45,7 @@ describe("18.0 AC46 — edit modules stay off the live machinery", () => {
   it("the Change Time modules name none of them, nor useNow", () => {
     expect(Object.keys(changeTimeSources).length).toBeGreaterThanOrEqual(3);
     const offenders = Object.entries(changeTimeSources)
-      .filter(([, source]) => LIVE_MACHINERY.test(stripComments(source)) || /\buseNow\b/.test(stripComments(source)))
+      .filter(([, source]) => LIVE_MACHINERY.test(stripTsComments(source)) || /\buseNow\b/.test(stripTsComments(source)))
       .map(([path]) => path);
     expect(offenders).toEqual([]);
   });
@@ -55,7 +53,7 @@ describe("18.0 AC46 — edit modules stay off the live machinery", () => {
   it("10.6 AC18 — the edit section hook is scanned, and no edit module imports the live section hook", () => {
     expect(Object.keys(editSources)).toContain("./useEditSectionMutations.ts");
     const offenders = Object.entries(editSources)
-      .filter(([, source]) => /sections\/useSectionMutations/.test(stripComments(source)))
+      .filter(([, source]) => /sections\/useSectionMutations/.test(stripTsComments(source)))
       .map(([path]) => path);
     expect(offenders).toEqual([]);
   });
@@ -63,7 +61,7 @@ describe("18.0 AC46 — edit modules stay off the live machinery", () => {
   it("10.6 AC18 — the shared section modules the edit screen uses name none of the live machinery", () => {
     expect(Object.keys(sharedSectionSources).length).toBeGreaterThanOrEqual(8);
     const offenders = Object.entries(sharedSectionSources)
-      .filter(([, source]) => LIVE_MACHINERY.test(stripComments(source)))
+      .filter(([, source]) => LIVE_MACHINERY.test(stripTsComments(source)))
       .map(([path]) => path);
     expect(offenders).toEqual([]);
   });
@@ -80,11 +78,11 @@ describe("18.0 AC46 — edit modules stay off the live machinery", () => {
   it("10.7 AC42 — the shared Log result modules name none of the live machinery, and no edit module imports the live writer", () => {
     expect(Object.keys(sharedResultSources).length).toBeGreaterThanOrEqual(5);
     const offenders = Object.entries(sharedResultSources)
-      .filter(([, source]) => LIVE_MACHINERY.test(stripComments(source)) || /\buseWorkoutClient\b|outbox\//.test(stripComments(source)))
+      .filter(([, source]) => LIVE_MACHINERY.test(stripTsComments(source)) || /\buseWorkoutClient\b|outbox\//.test(stripTsComments(source)))
       .map(([path]) => path);
     expect(offenders).toEqual([]);
     expect(Object.keys(editSources)).toContain("./useEditResultMutations.ts");
-    expect(Object.entries(editSources).filter(([, s]) => /result\/useResultMutations/.test(stripComments(s))).map(([p]) => p)).toEqual([]);
+    expect(Object.entries(editSources).filter(([, s]) => /result\/useResultMutations/.test(stripTsComments(s))).map(([p]) => p)).toEqual([]);
   });
 
   it("ActiveSession gains no edit-mode branch", () => {
@@ -102,7 +100,7 @@ describe("18.0 AC58 — the live screen is unchanged", () => {
   it("ActiveSession and the Start screen read no workout title or notes", () => {
     expect(Object.keys(liveScreens)).toHaveLength(2);
     for (const [path, source] of Object.entries(liveScreens)) {
-      expect([path, /\bworkout\.(title|notes)\b/.test(stripComments(source))]).toEqual([path, false]);
+      expect([path, /\bworkout\.(title|notes)\b/.test(stripTsComments(source))]).toEqual([path, false]);
     }
   });
 });

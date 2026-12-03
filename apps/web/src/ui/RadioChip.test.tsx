@@ -5,12 +5,12 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { stripCssComments } from "../test/sourceScan";
+import { stripCssComments, cssRuleBody } from "../test/sourceScan";
 import { RadioChip } from "./RadioChip";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const css = () => stripCssComments(readFileSync(join(HERE, "RadioChip.module.css"), "utf8"));
-const ruleOf = (selector: string) => [...css().matchAll(/([^{}]+)\{([^}]*)\}/g)].find((m) => m[1]!.trim() === selector)?.[2] ?? "";
+const ruleOf = (selector: string) => cssRuleBody(css(), selector);
 
 describe("17.13 AC16 — radios have two looks: RadioChip", () => {
   it("is a labeled native radio; checked, name, value and onChange reach the input", async () => {
@@ -82,7 +82,7 @@ describe("17.13 AC21 — tokens and roles", () => {
 describe("17.13 review focus 3 — a match tag never breaks inside a word", () => {
   const read = (rel: string) => stripCssComments(readFileSync(join(HERE, rel), "utf8"));
   it.each(["../features/routines/import/ImportNames.module.css", "../features/hevy/pairing/PairingCard.module.css"])("%s .tag is one unbroken inline block", (rel) => {
-    const tag = [...read(rel).matchAll(/([^{}]+)\{([^}]*)\}/g)].find((m) => m[1]!.trim() === ".tag")?.[2] ?? "";
+    const tag = cssRuleBody(read(rel), ".tag");
     expect(tag).toMatch(/display:\s*inline-block/);
     expect(tag).toMatch(/white-space:\s*nowrap/);
   });

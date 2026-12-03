@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import * as copy from "./timerCopy";
+import { stripTsComments } from "../../test/sourceScan";
 
 const raw = (glob: Record<string, unknown>) => glob as Record<string, string>;
 const components = raw(import.meta.glob(["./*.tsx", "!./*.test.tsx"], { query: "?raw", import: "default", eager: true }));
 const folder = raw(import.meta.glob(["./*.ts", "./*.tsx", "!./*.test.ts", "!./*.test.tsx"], { query: "?raw", import: "default", eager: true }));
-const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 
 describe("10.7 AC56 — Phase A copy is pinned", () => {
   it.each<[keyof typeof copy, string]>([
@@ -34,7 +34,7 @@ describe("10.7 AC56 — Phase A copy is pinned", () => {
 
   it("components quote no copy of their own", () => {
     for (const [path, src] of Object.entries(components)) {
-      const jsxText = [...stripComments(src).matchAll(/>\s*([A-Za-z][^<>{}]*[a-z.])\s*</g)].map((m) => m[1]);
+      const jsxText = [...stripTsComments(src).matchAll(/>\s*([A-Za-z][^<>{}]*[a-z.])\s*</g)].map((m) => m[1]);
       expect(jsxText, path).toEqual([]);
     }
   });
@@ -58,7 +58,7 @@ describe("10.7 AC56 — Phase B copy is pinned (sectionTimer)", () => {
 describe("10.7 AC5 — the bounds come from @sin/core", () => {
   it("no literal 3600, 10800 or 100 bound in the folder", () => {
     for (const [path, src] of Object.entries(folder)) {
-      const code = stripComments(src);
+      const code = stripTsComments(src);
       expect(code, path).not.toMatch(/\b3600\b|\b10_?800\b|"100"|\b100\)/);
     }
   });

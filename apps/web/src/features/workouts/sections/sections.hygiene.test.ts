@@ -5,11 +5,11 @@ import { describe, expect, it } from "vitest";
 import { WorkoutDetailSchema } from "@sin/core";
 import { USER_DATA_KEY_PREFIXES } from "../../../storage/clearUserData";
 import { makeWorkoutDetail } from "../../../test/workoutFixtures";
+import { readSource, stripTsComments } from "../../../test/sourceScan";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const read = (name: string) => readFileSync(join(here, name), "utf8");
-const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
-const imports = (source: string) => [...stripComments(source).matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((m) => m[1]!);
+const read = (name: string): string => readSource(import.meta.url, name);
+const imports = (source: string) => [...stripTsComments(source).matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((m) => m[1]!);
 /** Every non-test source file Spec 10.6 adds under `sections/`. */
 const SOURCES = readdirSync(here).filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f));
 const STYLES = readdirSync(here).filter((f) => f.endsWith(".module.css"));
@@ -48,7 +48,7 @@ describe("10.6 AC27 — boundaries", () => {
   });
 
   it("only useSectionMutations names the live client or the active-workout key; the shared hook and dialogs take everything by injection", () => {
-    const live = SOURCES.filter((f) => /useWorkoutClient|WORKOUT_KEYS/.test(stripComments(read(f))));
+    const live = SOURCES.filter((f) => /useWorkoutClient|WORKOUT_KEYS/.test(stripTsComments(read(f))));
     expect(live).toEqual(["useSectionMutations.ts"]);
   });
 });
@@ -78,12 +78,12 @@ describe("10.6 AC27 — boundaries with the edit screen", () => {
 
 describe("10.6 AC24 — text as text, no new storage", () => {
   it("no dangerouslySetInnerHTML, innerHTML, style= or <style in sections/", () => {
-    const hits = SOURCES.filter((f) => /dangerouslySetInnerHTML|innerHTML|style=|<style/.test(stripComments(read(f))));
+    const hits = SOURCES.filter((f) => /dangerouslySetInnerHTML|innerHTML|style=|<style/.test(stripTsComments(read(f))));
     expect(hits).toEqual([]);
   });
 
   it("no browser storage in sections/, and the user-data prefixes are unchanged", () => {
-    expect(SOURCES.filter((f) => /localStorage|sessionStorage|StorageAdapter|sin:/.test(stripComments(read(f))))).toEqual([]);
+    expect(SOURCES.filter((f) => /localStorage|sessionStorage|StorageAdapter|sin:/.test(stripTsComments(read(f))))).toEqual([]);
     expect(USER_DATA_KEY_PREFIXES).toStrictEqual(["sin:catalog:", "sin:recents:", "sin:workout:", "sin:hevy:"]);
   });
 });

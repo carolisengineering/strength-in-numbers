@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+
+import { cssRuleBody, importsOf, readSource, stripTsComments } from "./sourceScan";
+
+describe("cssRuleBody", () => {
+  const css = [
+    ".rowName { color: blue; }",
+    "/* .row { color: red; } */",
+    ".row { gap: 4px; }",
+    ".a, .b { margin: 0; }",
+  ].join("\n");
+
+  it("finds the rule whose selector is exactly the one asked for, not one it is a prefix of", () => {
+    expect(cssRuleBody(css, ".row")).toBe(" gap: 4px; ");
+    expect(cssRuleBody(css, ".rowName")).toBe(" color: blue; ");
+  });
+
+  it("skips a commented-out rule", () => {
+    expect(cssRuleBody("/* .row { color: red; } */", ".row")).toBe("");
+  });
+
+  it("does not match one member of a selector list", () => {
+    expect(cssRuleBody(css, ".a")).toBe("");
+    expect(cssRuleBody(css, ".a, .b")).toBe(" margin: 0; ");
+  });
+});
+
+describe("stripTsComments", () => {
+  it("drops block and line comments and keeps a URL in a string", () => {
+    const source = ['/** doc */ const a = 1; // trailing', 'const url = "https://api.hevyapp.com/v1";', "/*", " * block", " */"].join("\n");
+    expect(stripTsComments(source)).toBe([" const a = 1; ", 'const url = "https://api.hevyapp.com/v1";', ""].join("\n"));
+  });
+});
+
+describe("importsOf", () => {
+  it("reads named, default and type-only imports, and re-exports, with their names", () => {
+    const source = [
+      'import { a, type B } from "./one";',
+      'import type { C } from "../two";',
+      'import D from "three";',
+      'export { e as f } from "./four";',
+      'export * from "./five";',
+      "export const g = 1;",
+    ].join("\n");
+    expect(importsOf(source)).toEqual([
+      { spec: "./one", typeOnly: false, names: ["a", "B"] },
+      { spec: "../two", typeOnly: true, names: ["C"] },
+      { spec: "three", typeOnly: false, names: ["D"] },
+      { spec: "./four", typeOnly: false, names: ["e as f"] },
+      { spec: "./five", typeOnly: false, names: ["*"] },
+    ]);
+  });
+});
+
+describe("readSource", () => {
+  it("reads a file relative to the calling module", () => {
+    expect(readSource(import.meta.url, "./sourceScan.test.ts")).toContain('describe("readSource"');
+  });
+});

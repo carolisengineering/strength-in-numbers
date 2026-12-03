@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import type { PlannedSet } from "@sin/core";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -44,8 +41,9 @@ import { addSetButton, card, deleteSetIn, logButton, makeCurrent, openSetOptions
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
+import { readSource } from "../../test/sourceScan";
 
-const read = (path: string): string => readFileSync(join(dirname(fileURLToPath(import.meta.url)), path), "utf8");
+const read = (path: string): string => readSource(import.meta.url, path);
 const activeSessionCss = read("./ActiveSession.module.css");
 const actionBarCss = read("../../ui/ActionBar.module.css");
 const appShellCss = read("../../app/AppShell.module.css");

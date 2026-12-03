@@ -3,12 +3,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { stripCssComments } from "../test/sourceScan";
+import { cssRuleBody } from "../test/sourceScan";
 import { Screen } from "./Screen";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const ruleOf = (file: string, selector: string) =>
-  [...stripCssComments(readFileSync(file, "utf8")).matchAll(/([^{}]+)\{([^}]*)\}/g)].find((m) => m[1]!.trim() === selector)?.[2] ?? "";
+const ruleOf = (file: string, selector: string) => cssRuleBody(readFileSync(file, "utf8"), selector);
 
 describe("17.13 AC10 — hideTitle", () => {
   it("the h1 stays in the tree, labels the section, and carries the hidden class", () => {
