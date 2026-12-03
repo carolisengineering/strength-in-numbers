@@ -15,6 +15,7 @@ import {
 
 import { EMPTY_EXERCISE_FIELDS, toCreateExerciseInput, type ExerciseFieldValues } from "../../catalog/ExerciseFields";
 import { MODALITY_LABELS } from "../../catalog/labels";
+import { catalogNameIndex, type CatalogNameIndex } from "../../catalog/nameIndex";
 import { duplicateNewNameKeys, newNameProblem } from "../../catalog/newExerciseName";
 import { HEVY_TYPE_LABELS } from "../labels";
 import { fixableRule } from "../mapping/resolveLines";
@@ -120,25 +121,8 @@ function chosenId(card: PairingCard): string | null | undefined {
   return undefined;
 }
 
-/** Lookups over the visible catalog, built once per `validity` (minor 193). */
-export interface CatalogLookup {
-  byId: ReadonlyMap<string, Exercise>;
-  byNameKey: ReadonlyMap<string, Exercise>;
-}
-
-export function catalogLookup(visible: readonly Exercise[]): CatalogLookup {
-  const byId = new Map<string, Exercise>();
-  const byNameKey = new Map<string, Exercise>();
-  for (const row of visible) {
-    byId.set(row.id, row);
-    const key = normalizeExerciseName(row.name);
-    if (key !== "" && !byNameKey.has(key)) byNameKey.set(key, row);
-  }
-  return { byId, byNameKey };
-}
-
 /** AC27: what blocks this card, or `null`. Same-new needs the other cards; `validity` adds it. */
-export function problemFor(card: PairingCard, visible: readonly Exercise[], lookup: CatalogLookup = catalogLookup(visible)): PairingProblem | null {
+export function problemFor(card: PairingCard, visible: readonly Exercise[], lookup: CatalogNameIndex = catalogNameIndex(visible)): PairingProblem | null {
   if (card.selected === "skip") return null;
   if (card.hevyType === null) return { kind: "unsupported" };
   let modality = card.newValue.modality;
@@ -165,7 +149,8 @@ export function problemFor(card: PairingCard, visible: readonly Exercise[], look
 /** AC27: every card's problem, plus "same New name on two cards". */
 export function validity(cards: readonly PairingCard[], visible: readonly Exercise[]): { valid: boolean; problems: ReadonlyMap<string, PairingProblem> } {
   const problems = new Map<string, PairingProblem>();
-  const lookup = catalogLookup(visible);
+  // Built once per `validity` (minor 193).
+  const lookup = catalogNameIndex(visible);
   for (const card of cards) {
     const problem = problemFor(card, visible, lookup);
     if (problem !== null) problems.set(card.templateId, problem);

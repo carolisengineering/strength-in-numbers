@@ -2,9 +2,9 @@ import type { ReadResult } from "@sin/core";
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Outlet, useLocation, useNavigate, useNavigationType } from "react-router";
 
+import { CreatedExerciseLedger } from "../../catalog/createdExerciseLedger";
 import type { CardState } from "./cards";
 import type { ImportHandoff } from "./handoff";
-import type { SaveRecord } from "./saveImport";
 
 /**
  * Spec 10.4 §6.2, AC20: the import session — the pasted text, the read, the cards and the hand-off. Plain
@@ -29,7 +29,7 @@ export interface ImportSessionValue {
    * on purpose when the pasted text changes (DM-33): the same name key gets the same placeholder, so an exercise an
    * earlier Save created is reused, not created again. Clearing it here would make duplicate exercises.
    */
-  readonly saveRecord: SaveRecord;
+  readonly saveRecord: CreatedExerciseLedger;
   /** Go Back (instead of pushing) when the entry behind this one is `pathname`; false when it is not (deferred minor 27). */
   readonly backTo: (pathname: string) => boolean;
   /** Leave the import for `path`, giving up every import history entry, so one Back returns to where it began (deferred minor 31). */
@@ -107,7 +107,7 @@ export function ImportSessionProvider({ children }: { children: ReactNode }) {
   const [cards, setCards] = useState<readonly CardState[] | null>(null);
   const [handoff, setHandoff] = useState<ImportHandoff | null>(null);
   const placeholders = useRef(new Map<string, string>());
-  const saveRecord = useRef<SaveRecord>({ created: new Map(), attempts: 0 });
+  const saveRecord = useRef(new CreatedExerciseLedger());
 
   const readText = useRef<string | null>(null);
 

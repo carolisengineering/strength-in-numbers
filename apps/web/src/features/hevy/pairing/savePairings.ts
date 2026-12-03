@@ -2,7 +2,9 @@ import { normalizeExerciseName, type CreateExercise, type Exercise, type HevyMap
 
 import { ApiError } from "../../../api";
 import { reportError } from "../../../observability/reportError";
+import type { CreatedExerciseLedger } from "../../catalog/createdExerciseLedger";
 import { EXERCISE_LIMIT_MESSAGE } from "../../catalog/fieldErrors";
+import { catalogNameIndex } from "../../catalog/nameIndex";
 import { classifyExerciseError } from "../../exercises/exerciseErrors";
 import type { PairInput } from "../mapping/useMappingMutations";
 import { classifyMappingError, reportMappingFailure } from "../mapping/useMappingMutations";
@@ -19,14 +21,6 @@ import type { PairingDecision } from "./pairingCards";
 
 export const CREATE_GAP_MS = 4_000;
 export const PAIR_BATCH_MAX = 200;
-
-/** What earlier attempts created, keyed by Hevy template id. Lives as long as the screen that saves. */
-export interface PairingSaveRecord {
-  created: Map<string, { id: string; nameKey: string }>;
-  attempts: number;
-}
-
-export const newPairingSaveRecord = (): PairingSaveRecord => ({ created: new Map(), attempts: 0 });
 
 export interface SavePairingsDeps {
   createCustom(input: CreateExercise): Promise<Exercise>;
@@ -53,15 +47,15 @@ const stopped: SavePairingsResult = { ok: false, message: HEVY_COPY.aborted, sta
 export async function savePairings(
   args: {
     decisions: readonly PairingDecision[];
-    record: PairingSaveRecord;
+    /** What earlier attempts created, keyed by Hevy template id. Lives as long as the screen that saves. */
+    record: CreatedExerciseLedger;
     signal?: AbortSignal;
     onProgress?: (p: { created: number; total: number }) => void;
   },
   deps: SavePairingsDeps,
 ): Promise<SavePairingsResult> {
   const { decisions, record, signal, onProgress } = args;
-  const retry = record.attempts > 0;
-  record.attempts += 1;
+  const retry = record.startAttempt();
   // An earlier attempt's response may have been lost: look at the list again before creating anything.
   if (retry) {
     try {
@@ -71,13 +65,7 @@ export async function savePairings(
       return { ok: false, message: classifyMappingError(error) === "offline" ? MAPPING_OFFLINE : MAPPING_SAVE_FAILED, stage: "refresh" };
     }
   }
-  const visible = retry ? deps.visibleRows() : [];
-  const visibleIds = new Set<string>(visible.map((row) => row.id));
-  const byName = new Map<string, Exercise>();
-  for (const row of visible) {
-    const key = normalizeExerciseName(row.name);
-    if (key !== "" && !byName.has(key)) byName.set(key, row);
-  }
+  const index = catalogNameIndex(retry ? deps.visibleRows() : []);
 
   const creates = decisions.filter((d): d is Extract<PairingDecision, { action: "create" }> => d.action === "create");
   const ids = new Map<string, string>();
@@ -94,13 +82,9 @@ export async function savePairings(
   for (const d of creates) {
     if (signal?.aborted) return stopped;
     const nameKey = normalizeExerciseName(d.create.name);
-    const earlier = record.created.get(d.template.id);
-    const found = retry ? byName.get(nameKey) : undefined;
-    if (earlier && earlier.nameKey === nameKey && (!retry || visibleIds.has(earlier.id))) {
-      ids.set(d.template.id, earlier.id);
-    } else if (found) {
-      record.created.set(d.template.id, { id: found.id, nameKey });
-      ids.set(d.template.id, found.id);
+    const reused = record.resolve(d.template.id, nameKey, index);
+    if (reused !== undefined) {
+      ids.set(d.template.id, reused);
     } else {
       // D7: creates at least CREATE_GAP_MS apart.
       if (lastCreateAt !== null) {
@@ -123,7 +107,7 @@ export async function savePairings(
         return createFailure(error, d.create.name);
       }
       lastCreateAt = deps.now();
-      record.created.set(d.template.id, { id: created.id, nameKey });
+      record.record(d.template.id, created.id, nameKey);
       ids.set(d.template.id, created.id);
     }
     done += 1;

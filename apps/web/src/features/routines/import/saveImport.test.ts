@@ -8,6 +8,8 @@ import { ApiError } from "../../../api";
 import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
 import { USER_ID } from "../../../test/catalogHarness";
 import { HIRAYA_TEXT, importCatalog } from "../../../test/importFixtures";
+import { CreatedExerciseLedger } from "../../catalog/createdExerciseLedger";
+import { EXERCISE_LIMIT_MESSAGE } from "../../catalog/fieldErrors";
 import { lookupIn } from "../exerciseLookup";
 import { LIMIT_MESSAGE, OFFLINE_SAVE, RATE_LIMITED } from "../messages";
 import { actions, initialDraft, reduce, type Draft } from "../routineDraft";
@@ -15,9 +17,8 @@ import { toRoutineInput } from "../validateDraft";
 import { cardNames, initialCards } from "./cards";
 import { buildHandoff, indexRowsById, type PendingExercise } from "./handoff";
 import { draftFromImport } from "./importDraft";
-import { EXERCISE_LIMIT_MESSAGE } from "../../catalog/fieldErrors";
 import { createFailed } from "./messages";
-import { prepareImportBody, referencedPending, withExerciseIds, type SaveImportDeps, type SaveRecord } from "./saveImport";
+import { prepareImportBody, referencedPending, withExerciseIds, type SaveImportDeps } from "./saveImport";
 
 const read = readWorkoutText(HIRAYA_TEXT);
 const placeholders = new Map<string, string>();
@@ -29,7 +30,7 @@ const lookup = lookupIn(importCatalog, { synced: true, pending: pendingInfo });
 const draft = draftFromImport(handoff.plan, (k) => handoff.exerciseIdOf.get(k)!);
 const bodyOf = (d: Draft) => toRoutineInput(d, { modalityOf: (id) => lookup(id).modality });
 const body = bodyOf(draft);
-const newRecord = (): SaveRecord => ({ created: new Map(), attempts: 0 });
+const newRecord = () => new CreatedExerciseLedger();
 const phOf = (name: string) => placeholderFor(normalizeExerciseName(name));
 const without = (d: Draft, name: string) => d.items.filter((i) => i.exerciseId === phOf(name)).reduce((acc, i) => reduce(acc, actions.remove(i.key)), d);
 
@@ -105,7 +106,7 @@ describe("10.4 AC32 — failure and retry never create twice", () => {
     const record = newRecord();
     const f = fakeDeps({ failOn: "Front Raise" });
     expect(await prepareImportBody({ body, draft, pending, record, atLimit: false }, f.deps)).toEqual({ ok: false, message: createFailed("Front Raise"), requestId: "req-fake" });
-    expect(record.created.size).toBe(1);
+    expect(record.size).toBe(1);
     f.heal();
     expect((await prepareImportBody({ body, draft, pending, record, atLimit: false }, f.deps)).ok).toBe(true);
     expect(f.calls).toEqual(["create:Hand Release Pushups", "create:Front Raise", "refresh:true", "create:Front Raise", "create:Reverse Fly"]);
@@ -129,7 +130,9 @@ describe("10.4 AC32 — failure and retry never create twice", () => {
     const oneDraft = reduce(initialDraft(), actions.add(ph));
     const f = fakeDeps();
     (f.deps.visibleRows() as Exercise[]).push(makeExercise({ id: exerciseId(900), name: "!!!", ownerUserId: USER_ID }));
-    const r = await prepareImportBody({ body: bodyOf(oneDraft), draft: oneDraft, pending: onePending, record: { created: new Map(), attempts: 1 }, atLimit: false }, f.deps);
+    const record = newRecord();
+    record.startAttempt();
+    const r = await prepareImportBody({ body: bodyOf(oneDraft), draft: oneDraft, pending: onePending, record, atLimit: false }, f.deps);
     expect(f.calls).toContain("create:???");
     expect(r.ok).toBe(true);
     expect(r.ok && r.body.items[0]!.exerciseId).not.toBe(exerciseId(900));
@@ -153,7 +156,9 @@ describe("10.4 AC32 — failure and retry never create twice", () => {
   });
 
   it("a renamed New card is created afresh (Review Focus 4)", async () => {
-    const record: SaveRecord = { created: new Map([[phOf("Front Raise"), { id: exerciseId(55), nameKey: "frontraise" }]]), attempts: 1 };
+    const record = newRecord();
+    record.startAttempt();
+    record.record(phOf("Front Raise"), exerciseId(55), "frontraise");
     const renamed = new Map<string, PendingExercise>(pending);
     const old = renamed.get(phOf("Front Raise"))!;
     renamed.set(phOf("Front Raise"), { ...old, input: { ...old.input, name: "Front Raises Cable" } });
@@ -183,7 +188,9 @@ describe("10.4 AC32 — failure and retry never create twice", () => {
   });
 
   it("a recorded exercise that has left the list since is created afresh on the retry", async () => {
-    const record: SaveRecord = { created: new Map([[phOf("Hand Release Pushups"), { id: exerciseId(77), nameKey: normalizeExerciseName("Hand Release Pushups") }]]), attempts: 1 };
+    const record = newRecord();
+    record.startAttempt();
+    record.record(phOf("Hand Release Pushups"), exerciseId(77), normalizeExerciseName("Hand Release Pushups"));
     const f = fakeDeps();
     const r = await prepareImportBody({ body, draft, pending, record, atLimit: false }, f.deps);
     expect(f.calls[1]).toBe("create:Hand Release Pushups");

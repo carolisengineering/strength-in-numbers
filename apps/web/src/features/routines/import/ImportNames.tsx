@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useNavigate } from "react-router";
 
 import { ExercisePicker } from "../../catalog/ExercisePicker";
+import { catalogNameIndex } from "../../catalog/nameIndex";
 import { useEquipment, useMuscleGroups } from "../../catalog/referenceData";
 import { useCatalog } from "../../catalog/useCatalog";
 import { BackLink } from "../../../ui/BackLink";
@@ -10,7 +11,7 @@ import { Button } from "../../../ui/Button";
 import { InlineNotice } from "../../../ui/InlineNotice";
 import { Screen } from "../../../ui/Screen";
 import { IMPORT_EDIT_PATH, IMPORT_PATH } from "../paths";
-import { cardNames, cardProblems, catalogIndex, initialCards, keptSectionCount, type CardProblem } from "./cards";
+import { cardNames, cardProblems, initialCards, keptSectionCount, type CardProblem } from "./cards";
 import styles from "./ImportNames.module.css";
 import { useImportSession } from "./ImportSession";
 import { buildHandoff, indexRowsById } from "./handoff";
@@ -72,7 +73,7 @@ function NamesBody() {
 
   const cards = session.cards;
   // Minor 219: the catalog's name keys are built once per catalog, not on every keystroke.
-  const index = useMemo(() => catalogIndex(visible), [visible]);
+  const index = useMemo(() => catalogNameIndex(visible), [visible]);
   const problems = useMemo(() => (cards ? cardProblems(cards, index) : new Map<string, CardProblem>()), [cards, index]);
   // Minor 59: the count builds the import plan, so it is computed once per read, not on every keystroke.
   const sectionCount = useMemo(() => keptSectionCount(read), [read]);
