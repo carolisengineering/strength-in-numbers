@@ -1,6 +1,7 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout } from "./records-helpers.js";
 
 /**
@@ -10,17 +11,7 @@ import { insertExercise, insertUser, logWorkout } from "./records-helpers.js";
  * repository must never be the only guard for.
  */
 describe.skipIf(!shouldRunIntegration())("AC27 — migration 0009 applies cleanly and the DB enforces the contract", () => {
-  let db: IntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
-  afterEach(async () => {
-    if (db) await db.prisma.$executeRawUnsafe('TRUNCATE "routine", "workout", "exercise", "user" CASCADE');
-  });
+  const db = useIntegrationDb({ truncate: 'TRUNCATE "routine", "workout", "exercise", "user" CASCADE' });
 
   async function routine(userId: string, name = "Push A"): Promise<string> {
     const id = uuidv7();

@@ -1,36 +1,26 @@
 // Spec 07.4 Phase B — Change Time on a finished workout (real Postgres): the end follows the start,
 // set times shift by Δ and are clamped into the span, records recompute on a start change.
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ValidationError } from "../../src/errors/app-error.js";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { createPersonalRecordRepository, lockUserRecords, recomputeRecordsForRoots } from "../../src/repositories/personal-record.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { shouldRunIntegration, utcDay } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL, type RecordRow } from "./records-helpers.js";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
-const day = (d: number) => new Date(Date.UTC(2026, 8, d, 10)); // Sept 2026, 10:00Z
+const day = utcDay(8, 10); // Sept 2026, 10:00Z
 const shape = (rows: RecordRow[]) =>
   rows.map(({ exercise_id, record_type, value, previous_value, source_set_entry_id, workout_id }) => ({
     exercise_id, record_type, value, previous_value, source_set_entry_id, workout_id,
   }));
 
 describe.skipIf(!shouldRunIntegration())("Spec 07.4 Phase B — Change Time on a finished workout", () => {
-  let db: IntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
-  afterEach(async () => {
-    if (db) await db.prisma.$executeRawUnsafe(TRUNCATE_ALL);
-  });
+  const db = useIntegrationDb({ truncate: TRUNCATE_ALL });
 
-  const repo = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const repo = () => ownerWorkoutRepo(db);
   async function rebuild(userId: string, roots: string[]) {
     await db.prisma.$transaction(async (tx) => {
       await lockUserRecords(tx, userId);

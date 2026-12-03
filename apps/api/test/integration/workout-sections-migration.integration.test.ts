@@ -3,10 +3,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { RoutineWriteSchema } from "@sin/core";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { createRoutineRepository } from "../../src/repositories/routine.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { insertExercise, insertUser, logWorkout } from "./records-helpers.js";
 import { assertSectionsConsistent, insertWorkoutSection } from "./section-helpers.js";
 
@@ -47,7 +46,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 09.4 — migration 0014 (real Pos
       sections: [{ key: "w", name: "Warm-up" }, { key: "m", name: "Main" }],
       items: [{ exerciseId: ex, sectionKey: "w" }, { exerciseId: ex, sectionKey: "m" }],
     }))).routine;
-    const workouts = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+    const workouts = ownerWorkoutRepo(db);
     const started = await workouts.createWorkout(u, {
       clientGeneratedId: uuidv7(), startedAt: new Date(Date.now() - 60_000), tzOffsetMinutes: 0, title: null, notes: null, routineId: routine.id,
     }, "UTC");

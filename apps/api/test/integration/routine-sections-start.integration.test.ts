@@ -1,33 +1,26 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { pino } from "pino";
 import { uuidv7 } from "uuidv7";
 import { RoutineWriteSchema } from "@sin/core";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { createRoutineRepository } from "../../src/repositories/routine.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { rebuildRecords } from "../../src/records/rebuild.js";
 import { ExerciseRetiredError, NotFoundError, WorkoutInProgressExistsError } from "../../src/errors/app-error.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, recordsOf, type RecordRow } from "./records-helpers.js";
 import { TRUNCATE_ROUTINES } from "./routine-helpers.js";
 import { assertSectionsConsistent } from "./section-helpers.js";
 
 describe.skipIf(!shouldRunIntegration())("Spec 09.2 — start copies sections (real Postgres)", () => {
-  let db: IntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
+  const db = useIntegrationDb();
   afterEach(async () => {
     if (!db) return;
     await assertSectionsConsistent(db);
     await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
   });
   const routines = () => createRoutineRepository(db.prisma);
-  const workouts = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const workouts = () => ownerWorkoutRepo(db);
   const parse = (b: unknown) => RoutineWriteSchema.parse(b);
   const start = (u: string, routineId?: string, key = uuidv7(), notes: string | null = null) =>
     workouts().createWorkout(u, { clientGeneratedId: key, startedAt: new Date(Date.now() - 60_000), tzOffsetMinutes: 0, title: null, notes, routineId }, "UTC");

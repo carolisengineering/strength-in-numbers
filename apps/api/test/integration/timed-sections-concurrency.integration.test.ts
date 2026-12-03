@@ -1,7 +1,7 @@
 // Spec 09.5 AC22 — timed-section writes race each other, timer changes, removal, set writes, a finish and a
 // discard without a deadlock, a 500 or a state assertSectionsConsistent rejects.
 import type { SectionTimer } from "@sin/core";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type {
   AppError} from "../../src/errors/app-error.js";
 import {
@@ -10,9 +10,9 @@ import {
   SectionTimerMismatchError,
   ValidationError,
 } from "../../src/errors/app-error.js";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser } from "./records-helpers.js";
 import { TRUNCATE_ROUTINES } from "./routine-helpers.js";
 import { assertSectionsConsistent, workoutWithSections } from "./section-helpers.js";
@@ -24,20 +24,13 @@ type Outcome = PromiseSettledResult<unknown>;
 type ErrorClass = abstract new (...args: never[]) => AppError;
 
 describe.skipIf(!shouldRunIntegration())("Spec 09.5 — timed-section races (real Postgres)", () => {
-  let db: IntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
+  const db = useIntegrationDb();
   afterEach(async () => {
     if (!db) return;
     await assertSectionsConsistent(db);
     await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
   });
-  const workouts = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const workouts = () => ownerWorkoutRepo(db);
   const q = <T>(sql: string, ...args: unknown[]) => db.prisma.$queryRawUnsafe<T[]>(sql, ...args);
 
   /** Fulfilled, or rejected with one of `allowed` — never a deadlock, a serialization failure or a raw error (a 500). */

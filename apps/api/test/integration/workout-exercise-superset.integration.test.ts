@@ -1,9 +1,9 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { NotFoundError } from "../../src/errors/app-error.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser } from "./records-helpers.js";
 import { TRUNCATE_ROUTINES } from "./routine-helpers.js";
 
@@ -13,19 +13,9 @@ import { TRUNCATE_ROUTINES } from "./routine-helpers.js";
  * positions are never touched, and the 05.0 lock/finished rules still apply.
  */
 describe.skipIf(!shouldRunIntegration())("AC23 — PATCH workout exercise supersetGroup (real Postgres)", () => {
-  let db: IntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
-  afterEach(async () => {
-    if (db) await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
-  });
+  const db = useIntegrationDb({ truncate: TRUNCATE_ROUTINES });
 
-  const repo = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const repo = () => ownerWorkoutRepo(db);
 
   it("set, clear, any 1..99, group of one, non-adjacent; position untouched; combined body; key-absent leaves it; null-on-null is a no-op (Review Focus 4); finished → 409; foreign → 404", async () => {
     const u = await insertUser(db);

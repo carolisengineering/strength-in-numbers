@@ -1,10 +1,11 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { createAccountExportRepository } from "../../src/repositories/account-export.prisma.js";
 import { createScopedDb } from "../../src/db/scoped.js";
 import { rawSqlState } from "../../src/repositories/pg-errors.js";
 import { createRoutineRepository } from "../../src/repositories/routine.prisma.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { settleCapture, startCapture } from "./one-off-helpers.js";
 import { insertExercise, insertUser, logWorkout } from "./records-helpers.js";
 import { routineFixture } from "./routine-helpers.js";
@@ -14,17 +15,7 @@ import { toWorkoutDetailDto } from "../../src/routes/mappers.js";
 const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000);
 
 describe.skipIf(!shouldRunIntegration())("Spec 11 — export snapshot repository (real Postgres)", () => {
-  let db: IntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
-  afterEach(async () => {
-    if (db) await db.prisma.$executeRawUnsafe(TRUNCATE_ACCOUNTS);
-  });
+  const db = useIntegrationDb({ truncate: TRUNCATE_ACCOUNTS });
 
   async function nWorkouts(user: string, n: number) {
     const ex = await insertExercise(db, { ownerUserId: user });

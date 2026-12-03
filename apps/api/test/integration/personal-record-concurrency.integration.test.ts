@@ -1,12 +1,12 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
+import { describe, expect, it } from "vitest";
 import { lockUserRecords, recomputeRecordsForRoots } from "../../src/repositories/personal-record.prisma.js";
 import { NotFoundError, WorkoutFinishedError, WorkoutWouldBeEmptyError } from "../../src/errors/app-error.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { shouldRunIntegration, utcDay } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL, type RecordRow } from "./records-helpers.js";
 
-const day = (d: number) => new Date(Date.UTC(2026, 8, d, 10));
+const day = utcDay(8, 10);
 const endOf = (d: number) => new Date(Date.UTC(2026, 8, d, 11)).toISOString();
 /** Comparable view of a row — a row's own id is not stable (D15). */
 const shape = (rows: RecordRow[]) =>
@@ -20,19 +20,9 @@ const shape = (rows: RecordRow[]) =>
   }));
 
 describe.skipIf(!shouldRunIntegration())("AC18 — concurrent PR writers equal a serial result, no deadlock", () => {
-  let db: IntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
-  afterEach(async () => {
-    if (db) await db.prisma.$executeRawUnsafe(TRUNCATE_ALL);
-  });
+  const db = useIntegrationDb({ truncate: TRUNCATE_ALL });
 
-  const repo = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const repo = () => ownerWorkoutRepo(db);
 
   /** Recompute everything from scratch in a separate transaction and compare. */
   async function expectEqualsRebuild(userId: string, roots: string[]) {

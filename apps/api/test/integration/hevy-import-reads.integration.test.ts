@@ -1,6 +1,7 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { findCandidates, findLinks, loadContext } from "../../src/repositories/hevy-import.prisma.js";
-import { insertExercise, insertUser, shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { insertExercise, insertUser, shouldRunIntegration } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertLink, seedPairs } from "./hevy-import-helpers.js";
 import { logWorkout, TRUNCATE_ALL } from "./records-helpers.js";
 
@@ -8,18 +9,11 @@ const at = (iso: string) => new Date(iso);
 
 /** Spec 19.1 Phase B — the import's per-request reads (§6.1, §6.3). */
 describe.skipIf(!shouldRunIntegration())("Spec 19.1 — Hevy import reads (real Postgres)", () => {
-  let db: IntegrationDb;
+  const db = useIntegrationDb();
   let a: string;
   let b: string;
   let bench: string;
 
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
   beforeEach(async () => {
     if (!db) return;
     await db.prisma.$executeRawUnsafe(TRUNCATE_ALL);

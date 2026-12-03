@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { createRoutineRepository } from "../../src/repositories/routine.prisma.js";
 import {
@@ -8,7 +8,8 @@ import {
   RoutineNameTakenError,
   ValidationError,
 } from "../../src/errors/app-error.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser } from "./records-helpers.js";
 import { routineFixture, TRUNCATE_ROUTINES } from "./routine-helpers.js";
 
@@ -18,17 +19,7 @@ import { routineFixture, TRUNCATE_ROUTINES } from "./routine-helpers.js";
  * exercise check and the normalised groups.
  */
 describe.skipIf(!shouldRunIntegration())("Spec 09 — RoutineRepository create / get / list (real Postgres)", () => {
-  let db: IntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
-  afterEach(async () => {
-    if (db) await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
-  });
+  const db = useIntegrationDb({ truncate: TRUNCATE_ROUTINES });
 
   const repo = () => createRoutineRepository(db.prisma);
   const countRoutines = async (userId?: string): Promise<number> => {

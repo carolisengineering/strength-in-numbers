@@ -2,11 +2,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { liftsWithBeatenRecords, PersonalRecordsResponseSchema, WorkoutHistoryResponseSchema } from "@sin/core";
 import { buildApp } from "../../src/app.js";
 import { checkDatabaseReady } from "../../src/db.js";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { GENEROUS_LIMITS, testConfig } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
 import { appRepositories, shouldRunIntegration, startIntegrationDb, type AppIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { settleCapture, startCapture } from "./one-off-helpers.js";
 import { insertExercise, logWorkout, TRUNCATE_ALL, type ExerciseSpec } from "./records-helpers.js";
 
@@ -33,7 +32,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 07.6 — History counts lifts (HT
     if (db) await db.prisma.$executeRawUnsafe(TRUNCATE_ALL);
   });
 
-  const repo = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const repo = () => ownerWorkoutRepo(db);
 
   /** An app for one signed-in lifter; `userId` is provisioned by `/v1/me`. */
   async function lifter(sub: string) {

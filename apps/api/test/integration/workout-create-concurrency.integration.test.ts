@@ -1,9 +1,9 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { WorkoutInProgressExistsError } from "../../src/errors/app-error.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb, insertUser } from "./helpers.js";
+import { shouldRunIntegration, insertUser } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 
 /**
  * Spec 05.0 AC3/AC4/AC5/AC14 — genuine concurrent load against a real
@@ -25,25 +25,14 @@ import { shouldRunIntegration, startIntegrationDb, type IntegrationDb, insertUse
 describe.skipIf(!shouldRunIntegration())(
   "AC3/AC4/AC5 — createWorkout concurrency (real Postgres)",
   () => {
-    let db: IntegrationDb;
+    const db = useIntegrationDb({ truncate: 'TRUNCATE "workout", "workout_exercise", "user" CASCADE' });
 
-    beforeAll(async () => {
-      if (!shouldRunIntegration()) return;
-      db = await startIntegrationDb();
-    }, 180_000);
 
-    afterAll(async () => {
-      await db?.stop();
-    });
 
-    afterEach(async () => {
-      if (!db) return;
-      await db.prisma.$executeRawUnsafe('TRUNCATE "workout", "workout_exercise", "user" CASCADE');
-    });
 
     it("AC3 — ~10 concurrent creates with one identical clientGeneratedId: exactly one 201, the rest 200, never a 409", async () => {
       const userId = await insertUser(db);
-      const repo = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+      const repo = ownerWorkoutRepo(db);
       const clientGeneratedId = uuidv7();
       const startedAt = new Date();
 
@@ -72,7 +61,7 @@ describe.skipIf(!shouldRunIntegration())(
 
     it("AC4 — a concurrent burst of creates (distinct clientGeneratedIds) for a user with no active session admits exactly one row", async () => {
       const userId = await insertUser(db);
-      const repo = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+      const repo = ownerWorkoutRepo(db);
 
       const results = await Promise.allSettled(
         Array.from({ length: 10 }, (_, i) =>
@@ -107,7 +96,7 @@ describe.skipIf(!shouldRunIntegration())(
 
     it("AC5 — a real 23505 on workout_user_active_key is shaped P2010 + meta.code 23505 (pins the idiom Task 10's stub assumed)", async () => {
       const userId = await insertUser(db);
-      const repo = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+      const repo = ownerWorkoutRepo(db);
       await repo.createWorkout(
         userId,
         { clientGeneratedId: uuidv7(), startedAt: new Date(), tzOffsetMinutes: 0, title: null, notes: null },

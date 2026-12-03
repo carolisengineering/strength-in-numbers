@@ -1,8 +1,9 @@
 // apps/api/test/integration/app-role.integration.test.ts
 import { PrismaClient } from "@prisma/client";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { main } from "../../src/db/app-role-cli.js";
-import { shouldRunIntegration, startPrivateIntegrationDb, TEST_APP_PASSWORD, type AppIntegrationDb } from "./helpers.js";
+import { shouldRunIntegration, TEST_APP_PASSWORD } from "./helpers.js";
+import { usePrivateIntegrationDb } from "./db-lifecycle.js";
 
 /**
  * Spec 21.1 AC29 — `db:app-role` gives `sin_app` its login and password, prints the role's flags and memberships, never
@@ -10,7 +11,7 @@ import { shouldRunIntegration, startPrivateIntegrationDb, TEST_APP_PASSWORD, typ
  * Review Focus 1 (Postgres 16's creator grant) and 3 (a password with quotes, `$$` and backslashes).
  */
 describe.skipIf(!shouldRunIntegration())("Spec 21.1 AC29 — db:app-role (real Postgres)", () => {
-  let db: AppIntegrationDb;
+  const db = usePrivateIntegrationDb();
 
   /** The container's superuser URL with TLS off (Testcontainers Postgres has none; resolveDatabaseUrl keeps it). */
   const ownerUrl = () => `${db.url}${db.url.includes("?") ? "&" : "?"}sslmode=disable`;
@@ -37,14 +38,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 21.1 AC29 — db:app-role (real P
     return { code, out, err };
   }
 
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startPrivateIntegrationDb();
-  }, 180_000);
 
-  afterAll(async () => {
-    await db?.stop();
-  });
 
   it("AC30 — startPrivateIntegrationDb exposes db.app, a client on sin_app", async () => {
     expect((await db.app.$queryRaw<{ u: string }[]>`SELECT current_user AS u`)[0]!.u).toBe("sin_app");

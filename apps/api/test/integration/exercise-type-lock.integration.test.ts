@@ -1,10 +1,7 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { Prisma, type PrismaClient } from "@prisma/client";
+import { afterEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { pino } from "pino";
 import { MODALITY_VALUES } from "@sin/core";
-import { buildApp } from "../../src/app.js";
-import { checkDatabaseReady } from "../../src/db.js";
 import {
   ExerciseImmutableError,
   ExerciseImmutableUseForkError,
@@ -15,49 +12,27 @@ import {
 } from "../../src/errors/app-error.js";
 import { rebuildRecords } from "../../src/records/rebuild.js";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
-import { GENEROUS_LIMITS, testConfig } from "../helpers/build-test-app.js";
+import { GENEROUS_LIMITS } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
-import { shouldRunIntegration, startPrivateIntegrationDb, appRepositories, type AppIntegrationDb } from "./helpers.js";
+import { recordingClient } from "../helpers/recording-client.js";
+import { shouldRunIntegration, utcDay } from "./helpers.js";
+import { makeIntegrationApp } from "./integration-app.js";
+import { usePrivateIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, TRUNCATE_ALL, type SetSpec } from "./records-helpers.js";
 
-const day = (d: number) => new Date(Date.UTC(2026, 9, d, 10));
+const day = utcDay(9, 10);
 
 /**
  * Spec 03.4 Phase A against a real Postgres: the type-change rule on PATCH (AC5–AC16, AC19). The statement log is
  * a thin proxy over the client, so a test can say "no set query ran" without mocking the repository.
  */
 describe.skipIf(!shouldRunIntegration())("Spec 03.4 Phase A — the exercise type-change rule (real Postgres)", () => {
-  let db: AppIntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startPrivateIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
-  afterEach(async () => {
-    if (db) await db.prisma.$executeRawUnsafe(TRUNCATE_ALL);
-  });
+  const db = usePrivateIntegrationDb({ truncate: TRUNCATE_ALL });
 
   /** The repository over a client that records every raw statement's text. */
   function watched() {
-    const statements: string[] = [];
     // The full text, nested Prisma.sql fragments included (the type rule is one).
-    const record = (first: unknown, values: unknown[]) => {
-      statements.push(Array.isArray(first) ? Prisma.sql(first as unknown as TemplateStringsArray, ...values).sql : String((first as { sql?: string }).sql ?? first));
-    };
-    const client = new Proxy(db.prisma, {
-      get(target, prop, receiver) {
-        const value = Reflect.get(target, prop, receiver) as unknown;
-        if ((prop === "$queryRaw" || prop === "$executeRaw") && typeof value === "function") {
-          return (first: unknown, ...rest: unknown[]) => {
-            record(first, rest);
-            return (value as (...a: unknown[]) => unknown).call(target, first, ...rest);
-          };
-        }
-        return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
-      },
-    }) as PrismaClient;
+    const { client, seen: statements } = recordingClient(db.prisma, { root: true });
     return { repo: createExerciseRepository(client), statements, touchedSets: () => statements.some((s) => s.includes("set_entry")) };
   }
   const repo = () => createExerciseRepository(db.prisma);
@@ -311,12 +286,8 @@ describe.skipIf(!shouldRunIntegration())("Spec 03.4 Phase A — the exercise typ
       app = undefined;
     });
     const httpApp = () =>
-      buildApp({
-        config: testConfig(),
-        logger: false,
-        checkReadiness: () => checkDatabaseReady(db.app),
-        tokenVerifier: fakeVerifier(() => authContext({ authSub: "auth0|type-lock", email: "t@ex.com" })),
-        ...appRepositories(db.app),
+      makeIntegrationApp(db, {
+        verifier: fakeVerifier(() => authContext({ authSub: "auth0|type-lock", email: "t@ex.com" })),
         rateLimits: GENEROUS_LIMITS,
       });
     it("the fork route answers 201 with a Location for a bodiless fork", async () => {

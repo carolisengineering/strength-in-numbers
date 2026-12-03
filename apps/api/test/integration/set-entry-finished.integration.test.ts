@@ -1,14 +1,14 @@
 // Spec 07.4 Phase A — set writes on a finished workout, against a real Postgres.
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { ValidationError, WorkoutWouldBeEmptyError } from "../../src/errors/app-error.js";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { lockUserRecords, recomputeRecordsForRoots } from "../../src/repositories/personal-record.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { shouldRunIntegration, utcDay } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL, type RecordRow } from "./records-helpers.js";
 
-const day = (d: number) => new Date(Date.UTC(2026, 9, d, 18));
+const day = utcDay(9, 18);
 /** Comparable view of a row — a row's own id is not stable (07.0 D15). */
 const shape = (rows: RecordRow[]) =>
   rows.map(({ exercise_id, record_type, value, previous_value, source_set_entry_id, workout_id }) => ({
@@ -16,19 +16,9 @@ const shape = (rows: RecordRow[]) =>
   }));
 
 describe.skipIf(!shouldRunIntegration())("Spec 07.4 Phase A — set writes on a finished workout", () => {
-  let db: IntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
-  afterEach(async () => {
-    if (db) await db.prisma.$executeRawUnsafe(TRUNCATE_ALL);
-  });
+  const db = useIntegrationDb({ truncate: TRUNCATE_ALL });
 
-  const repo = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const repo = () => ownerWorkoutRepo(db);
 
   async function rebuild(userId: string, roots: string[]) {
     await db.prisma.$transaction(async (tx) => {

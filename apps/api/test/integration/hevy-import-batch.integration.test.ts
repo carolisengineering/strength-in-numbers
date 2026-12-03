@@ -1,10 +1,11 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { HevyImportResult, HevyImportWorkout } from "@sin/core";
 import { fingerprintSourceOf, hevyFingerprint } from "../../src/hevy/fingerprint.js";
 import { createHevyImportRepository } from "../../src/repositories/hevy-import.prisma.js";
 import { emptyHevyImportTally } from "../../src/repositories/hevy-import.js";
 import { readWorkoutDetail } from "../../src/repositories/workout.prisma.js";
-import { insertExercise, insertUser, shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { insertExercise, insertUser, shouldRunIntegration } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { importWorkoutFixture, insertLink, rowCounts, seedPairs } from "./hevy-import-helpers.js";
 import { logWorkout, TRUNCATE_ALL } from "./records-helpers.js";
 
@@ -25,17 +26,10 @@ const withoutIds = (results: HevyImportResult[]) => results.map((r) => ({ ...r, 
 
 /** Spec 19.1 §6.1 — the batch: links, translation, duplicates, dry run, write. */
 describe.skipIf(!shouldRunIntegration())("Spec 19.1 — Hevy import batch (real Postgres)", () => {
-  let db: IntegrationDb;
+  const db = useIntegrationDb();
   let u: string;
   let benchId: string;
 
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
   beforeEach(async () => {
     if (!db) return;
     await db.prisma.$executeRawUnsafe(TRUNCATE_ALL);

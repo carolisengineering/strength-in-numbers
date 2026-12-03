@@ -2,14 +2,13 @@ import type { WorkoutDetail } from "@sin/core";
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { pino } from "pino";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { buildApp } from "../../src/app.js";
-import { checkDatabaseReady } from "../../src/db.js";
 import { createHevyRepository } from "../../src/repositories/hevy.prisma.js";
 import { hevyFingerprint } from "../../src/hevy/fingerprint.js";
 import { GENEROUS_LIMITS, testConfig } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
 import { legacyHevyFingerprintSourceV1 } from "../helpers/legacy-fingerprint-source.js";
-import { insertExercise, insertUser, shouldRunIntegration, startPrivateIntegrationDb, appRepositories, type AppIntegrationDb } from "./helpers.js";
+import { insertExercise, insertUser, shouldRunIntegration, startPrivateIntegrationDb, type AppIntegrationDb } from "./helpers.js";
+import { makeIntegrationApp } from "./integration-app.js";
 import { logWorkout, TRUNCATE_ALL } from "./records-helpers.js";
 import { addTimedSection, recordRounds, setResult } from "./section-helpers.js";
 
@@ -30,13 +29,11 @@ describe.skipIf(!shouldRunIntegration())("Spec 19.0 Phase B — Hevy links (real
     if (!shouldRunIntegration()) return;
     db = await startPrivateIntegrationDb();
     const logger: FastifyBaseLogger = pino({ level: "info" }, { write: (s: string) => lines.push(JSON.parse(s)) });
-    app = await buildApp({
-      config: { ...testConfig(), hevyEnabledUserIds: Object.freeze(new Set([A_ID, B_ID])) },
-      logger,
-      checkReadiness: () => checkDatabaseReady(db.app),
-      tokenVerifier: fakeVerifier((token) => authContext({ authSub: `auth0|${token === "a" ? A_ID : B_ID}` })),
-      ...appRepositories(db.app),
+    app = await makeIntegrationApp(db, {
+      verifier: fakeVerifier((token) => authContext({ authSub: `auth0|${token === "a" ? A_ID : B_ID}` })),
       rateLimits: GENEROUS_LIMITS,
+      logger,
+      config: { ...testConfig(), hevyEnabledUserIds: Object.freeze(new Set([A_ID, B_ID])) },
     });
   }, 180_000);
   afterAll(async () => {

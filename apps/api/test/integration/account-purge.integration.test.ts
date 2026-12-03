@@ -1,12 +1,12 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { pino } from "pino";
 import { uuidv7 } from "uuidv7";
 import { ACCOUNT_PURGE_GRACE_DAYS } from "@sin/core";
 import { runPurge } from "../../src/account/purge.js";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { createRoutineRepository } from "../../src/repositories/routine.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout } from "./records-helpers.js";
 import { routineFixture } from "./routine-helpers.js";
 import { tableHash, TRUNCATE_ACCOUNTS } from "./account-helpers.js";
@@ -26,20 +26,13 @@ const NON_CASCADE_ALLOWLIST = new Set([
 interface Edge { child: string; col: string; parent: string; rule: string }
 
 describe.skipIf(!shouldRunIntegration())("Spec 11 — account:purge core (real Postgres)", () => {
-  let db: IntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
+  const db = useIntegrationDb();
   afterEach(async () => {
     vi.restoreAllMocks();
     if (db) await db.prisma.$executeRawUnsafe(TRUNCATE_ACCOUNTS);
   });
 
-  const workouts = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const workouts = () => ownerWorkoutRepo(db);
   async function softDelete(userId: string, secondsAgo: number) {
     await db.prisma.$executeRawUnsafe(
       `UPDATE "user" SET deleted_at = now() - make_interval(secs => $2::float8) WHERE id = $1::uuid`, userId, secondsAgo);

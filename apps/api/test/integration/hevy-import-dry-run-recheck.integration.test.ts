@@ -1,7 +1,8 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as Core from "@sin/core";
 import { createHevyImportRepository } from "../../src/repositories/hevy-import.prisma.js";
-import { insertExercise, insertUser, shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { insertExercise, insertUser, shouldRunIntegration } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { importWorkoutFixture, rowCounts, seedPairs } from "./hevy-import-helpers.js";
 import { TRUNCATE_ALL } from "./records-helpers.js";
 
@@ -24,15 +25,8 @@ const U = "0192a1b2-0000-7000-8000-0000000000ab";
 const NOW = new Date("2026-10-28T12:00:00Z");
 
 describe.skipIf(!shouldRunIntegration())("Minor 155 — the dry run re-checks the translated body", () => {
-  let db: IntegrationDb;
+  const db = useIntegrationDb();
 
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
   beforeEach(async () => {
     if (!db) return;
     broken.on = false;

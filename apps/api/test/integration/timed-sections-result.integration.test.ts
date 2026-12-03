@@ -1,10 +1,10 @@
 // Spec 09.5 AC16, AC17 (Review Focus 5) — whole-value result writes for AMRAP and Time Cap sections.
 import { TIMER_ISSUE_MESSAGES, type SectionTimer, type SetSectionResult, type TimerIssueCode } from "@sin/core";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { NotFoundError, SectionTimerMismatchError, ValidationError } from "../../src/errors/app-error.js";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertUser, logWorkout } from "./records-helpers.js";
 import { TRUNCATE_ROUTINES } from "./routine-helpers.js";
 import { addTimedSection, assertSectionsConsistent, insertWorkoutSection, recordRounds } from "./section-helpers.js";
@@ -15,20 +15,13 @@ const FOR_TIME: SectionTimer = { format: "time_cap", capSeconds: null };
 const SET_TIMER: SectionTimer = { format: "set_timer", roundSeconds: 300, rounds: 5 };
 
 describe.skipIf(!shouldRunIntegration())("Spec 09.5 — result writes (real Postgres)", () => {
-  let db: IntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
+  const db = useIntegrationDb();
   afterEach(async () => {
     if (!db) return;
     await assertSectionsConsistent(db);
     await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
   });
-  const workouts = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const workouts = () => ownerWorkoutRepo(db);
 
   async function section(timer: SectionTimer | null) {
     const u = await insertUser(db);

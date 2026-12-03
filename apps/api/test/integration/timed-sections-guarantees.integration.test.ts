@@ -2,13 +2,13 @@
 // race-free against a finish, cascade with their section, and never touch supersets.
 import type { SectionTimer, SetSectionResult } from "@sin/core";
 import { pino } from "pino";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { AppError, NotFoundError, ValidationError } from "../../src/errors/app-error.js";
 import { rebuildRecords } from "../../src/records/rebuild.js";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { settleCapture, startCapture } from "./one-off-helpers.js";
 import { insertExercise, insertUser, recordsOf } from "./records-helpers.js";
 import { TRUNCATE_ROUTINES } from "./routine-helpers.js";
@@ -18,20 +18,13 @@ const AMRAP: SectionTimer = { format: "amrap", capSeconds: 720 };
 const SET_TIMER: SectionTimer = { format: "set_timer", roundSeconds: 300, rounds: 5 };
 
 describe.skipIf(!shouldRunIntegration())("Spec 09.5 — timed-section guarantees (real Postgres)", () => {
-  let db: IntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
+  const db = useIntegrationDb();
   afterEach(async () => {
     if (!db) return;
     await assertSectionsConsistent(db);
     await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
   });
-  const workouts = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const workouts = () => ownerWorkoutRepo(db);
   const q = <T>(sql: string, ...args: unknown[]) => db.prisma.$queryRawUnsafe<T[]>(sql, ...args);
   const setTimer = (sectionId: string, t: SectionTimer | null) =>
     db.prisma.$executeRawUnsafe(

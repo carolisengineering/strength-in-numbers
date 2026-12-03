@@ -37,12 +37,12 @@ function testFiles(sub = ""): string[] {
 
 /** The reasons `text` can't use the shared server; empty when it may. */
 export function sharedServerProblems(text: string): string[] {
-  if (!/\bstartIntegrationDb\(/.test(text)) return [];
+  if (!/\bstartIntegrationDb\(|\buseIntegrationDb\(/.test(text)) return [];
   return SERVER_WIDE.filter(([pattern]) => pattern.test(text)).map(([pattern, why]) => `${pattern.source}: ${why}`);
 }
 
 /** The database helpers themselves: they name what they manage, and every file imports them. */
-const DB_HELPERS = new Set(["helpers.ts", "global-setup.ts"]);
+const DB_HELPERS = new Set(["helpers.ts", "global-setup.ts", "db-lifecycle.ts"]);
 
 /** A test file's text plus the helper modules in `test/integration` it imports directly, where its SQL may live. */
 function textWithHelpers(file: string): string {
@@ -83,6 +83,14 @@ describe("issue 361 — a file that needs the whole server takes its own", () =>
 
   it("the same statements are fine in a file with its own container", () => {
     expect(sharedServerProblems("db = await startPrivateIntegrationDb();\nCREATE ROLE t_owner LOGIN\nSELECT 1 FROM pg_locks\n")).toEqual([]);
+  });
+
+  it("a file on useIntegrationDb() is inspected like one on startIntegrationDb()", () => {
+    expect(sharedServerProblems("const db = useIntegrationDb({ truncate: TRUNCATE_ALL });\nCREATE ROLE t_owner LOGIN\n")).toHaveLength(1);
+  });
+
+  it("a file on usePrivateIntegrationDb() may name what the server shares", () => {
+    expect(sharedServerProblems("const db = usePrivateIntegrationDb();\nCREATE ROLE t_owner LOGIN\nSELECT 1 FROM pg_locks\n")).toEqual([]);
   });
 
   it("no integration file on the shared server names something the server shares", () => {

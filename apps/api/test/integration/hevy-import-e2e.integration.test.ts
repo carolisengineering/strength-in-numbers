@@ -5,13 +5,11 @@ import { uuidv7 } from "uuidv7";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { HevyImportWorkout } from "@sin/core";
 import { runPurge } from "../../src/account/purge.js";
-import { buildApp } from "../../src/app.js";
-import { checkDatabaseReady } from "../../src/db.js";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { GENEROUS_LIMITS, testConfig } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
-import { insertExercise, insertUser, shouldRunIntegration, startIntegrationDb, appRepositories, type AppIntegrationDb } from "./helpers.js";
+import { insertExercise, insertUser, shouldRunIntegration, startIntegrationDb, type AppIntegrationDb } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
+import { makeIntegrationApp } from "./integration-app.js";
 import { seedPairs } from "./hevy-import-helpers.js";
 import { logWorkout, recordsOf, TRUNCATE_ALL, type ExerciseSpec, type RecordRow } from "./records-helpers.js";
 
@@ -36,13 +34,11 @@ describe.skipIf(!shouldRunIntegration())("Spec 19.1 — Hevy import end to end (
   beforeAll(async () => {
     if (!shouldRunIntegration()) return;
     db = await startIntegrationDb();
-    app = await buildApp({
-      config: { ...testConfig(), hevyEnabledUserIds: Object.freeze(new Set([A_ID])) },
-      logger: silent,
-      checkReadiness: () => checkDatabaseReady(db.app),
-      tokenVerifier: fakeVerifier((token) => authContext({ authSub: `auth0|${token === "a" ? A_ID : B_ID}` })),
-      ...appRepositories(db.app),
+    app = await makeIntegrationApp(db, {
+      verifier: fakeVerifier((token) => authContext({ authSub: `auth0|${token === "a" ? A_ID : B_ID}` })),
       rateLimits: GENEROUS_LIMITS,
+      logger: silent,
+      config: { ...testConfig(), hevyEnabledUserIds: Object.freeze(new Set([A_ID])) },
     });
   }, 180_000);
   afterAll(async () => {
@@ -67,7 +63,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 19.1 — Hevy import end to end (
   });
 
   function workouts() {
-    return createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+    return ownerWorkoutRepo(db);
   }
 
   async function importAll(): Promise<void> {

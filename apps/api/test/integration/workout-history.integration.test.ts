@@ -1,36 +1,25 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { createPersonalRecordRepository } from "../../src/repositories/personal-record.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { ValidationError } from "../../src/errors/app-error.js";
 import { encodeWorkoutCursor } from "../../src/repositories/workout-cursor.js";
-import { shouldRunIntegration, startIntegrationDb, appRepositories, type AppIntegrationDb } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
+import { makeIntegrationApp } from "./integration-app.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, TRUNCATE_ALL } from "./records-helpers.js";
 import { liftsWithBeatenRecords, sectionScore, WorkoutHistoryResponseSchema } from "@sin/core";
 import { settleCapture, startCapture } from "./one-off-helpers.js";
 import { addTimedSection, insertWorkoutSection, recordRounds, setResult } from "./section-helpers.js";
-import { buildApp } from "../../src/app.js";
-import { checkDatabaseReady } from "../../src/db.js";
-import { GENEROUS_LIMITS, testConfig } from "../helpers/build-test-app.js";
+import { GENEROUS_LIMITS } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
 
 const at = (n: number) => new Date(Date.UTC(2026, 0, 1) + n * 86_400_000); // day n of 2026
 
 describe.skipIf(!shouldRunIntegration())("Spec 07.1 — listFinishedWorkouts (real Postgres)", () => {
-  let db: AppIntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
-  afterEach(async () => {
-    if (db) await db.prisma.$executeRawUnsafe(TRUNCATE_ALL);
-  });
+  const db = useIntegrationDb({ truncate: TRUNCATE_ALL });
 
-  const repo = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const repo = () => ownerWorkoutRepo(db);
   const list = (userId: string, limit: number, cursor?: string) => repo().listFinishedWorkouts(userId, { limit, cursor });
 
   /** n finished, empty workouts on consecutive days; returns ids newest-first. */
@@ -446,12 +435,8 @@ describe.skipIf(!shouldRunIntegration())("Spec 07.1 — listFinishedWorkouts (re
 
   describe("AC1 (HTTP) — the real wiring", () => {
     it("pages a user's history over HTTP with a schema-valid body", async () => {
-      const app = await buildApp({
-        config: testConfig(),
-        logger: false,
-        checkReadiness: () => checkDatabaseReady(db.app),
-        tokenVerifier: fakeVerifier(() => authContext({ authSub: "auth0|history", email: "h@ex.com" })),
-        ...appRepositories(db.app),
+      const app = await makeIntegrationApp(db, {
+        verifier: fakeVerifier(() => authContext({ authSub: "auth0|history", email: "h@ex.com" })),
         rateLimits: GENEROUS_LIMITS,
       });
       try {

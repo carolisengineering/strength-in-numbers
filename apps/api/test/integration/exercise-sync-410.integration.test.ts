@@ -1,6 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { buildTestApp, BEARER } from "../helpers/build-test-app.js";
-import { shouldRunIntegration, startPrivateIntegrationDb, appRepositories, type AppIntegrationDb } from "./helpers.js";
+import { shouldRunIntegration, appRepositories } from "./helpers.js";
+import { usePrivateIntegrationDb } from "./db-lifecycle.js";
 
 /**
  * Spec 03.3 §10 AC8 (410 half) — a `since` ahead of the current snapshot's
@@ -10,16 +11,9 @@ import { shouldRunIntegration, startPrivateIntegrationDb, appRepositories, type 
 describe.skipIf(!shouldRunIntegration())(
   "AC8 — future token → 410 (integration, real Postgres)",
   () => {
-    let db: AppIntegrationDb;
+    const db = usePrivateIntegrationDb();
 
-    beforeAll(async () => {
-      if (!shouldRunIntegration()) return;
-      db = await startPrivateIntegrationDb();
-    }, 180_000);
 
-    afterAll(async () => {
-      await db?.stop();
-    });
 
     /** Reads consume no xid, so nothing else moves `xmax` between this and the request. */
     const xmax = async (): Promise<bigint> =>

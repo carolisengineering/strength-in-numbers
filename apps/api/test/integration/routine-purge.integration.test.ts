@@ -1,9 +1,9 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { createRoutineRepository } from "../../src/repositories/routine.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout } from "./records-helpers.js";
 import { routineFixture, TRUNCATE_ROUTINES } from "./routine-helpers.js";
 
@@ -13,17 +13,7 @@ import { routineFixture, TRUNCATE_ROUTINES } from "./routine-helpers.js";
  * (CASCADE, not RESTRICT, so the FK check cannot fire mid-cascade).
  */
 describe.skipIf(!shouldRunIntegration())("AC29 — account purge cascades routines (real Postgres)", () => {
-  let db: IntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
-  afterEach(async () => {
-    if (db) await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
-  });
+  const db = useIntegrationDb({ truncate: TRUNCATE_ROUTINES });
 
   it("DELETE FROM user with a custom exercise used in the user's own routine and a routine-started workout succeeds in one statement", async () => {
     const u = await insertUser(db);
@@ -48,7 +38,7 @@ describe.skipIf(!shouldRunIntegration())("AC29 — account purge cascades routin
     const routine = (await createRoutineRepository(db.prisma).create(u, {
       name: "R", notes: null, items: [{ exerciseId: ex, sets: [{ weight: 50, weightUnit: "kg" }] }],
     })).routine;
-    const started = await createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma)).createWorkout(
+    const started = await ownerWorkoutRepo(db).createWorkout(
       u,
       { clientGeneratedId: uuidv7(), startedAt: new Date(Date.now() - 60_000), tzOffsetMinutes: 0, title: null, notes: null, routineId: routine.id },
       "UTC",
@@ -64,7 +54,7 @@ describe.skipIf(!shouldRunIntegration())("AC29 — account purge cascades routin
     const u = await insertUser(db);
     const ex = await insertExercise(db, { ownerUserId: u });
     const routine = (await createRoutineRepository(db.prisma).create(u, routineFixture([ex], { sections: [{ key: "k", name: "Main", notes: "n" }], sectionKeys: ["k"] }))).routine;
-    const started = await createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma)).createWorkout(
+    const started = await ownerWorkoutRepo(db).createWorkout(
       u,
       { clientGeneratedId: uuidv7(), startedAt: new Date(Date.now() - 60_000), tzOffsetMinutes: 0, title: null, notes: null, routineId: routine.id },
       "UTC",

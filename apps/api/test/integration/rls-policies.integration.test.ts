@@ -4,17 +4,16 @@ import type { FastifyInstance } from "fastify";
 import type { Prisma } from "@prisma/client";
 import { uuidv7 } from "uuidv7";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { buildApp } from "../../src/app.js";
-import { checkDatabaseReady } from "../../src/db.js";
 import { createScopedDb } from "../../src/db/scoped.js";
 import { NotFoundError } from "../../src/errors/app-error.js";
 import { rawSqlState } from "../../src/repositories/pg-errors.js";
 import { createAccountExportRepository } from "../../src/repositories/account-export.prisma.js";
 import { createHevyImportRepository } from "../../src/repositories/hevy-import.prisma.js";
 import { HevyIdInUseError } from "../../src/errors/app-error.js";
-import { GENEROUS_LIMITS, testConfig } from "../helpers/build-test-app.js";
+import { GENEROUS_LIMITS } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
 import { appRepositories, insertExercise, insertUser, shouldRunIntegration, startPrivateIntegrationDb, type AppIntegrationDb } from "./helpers.js";
+import { makeIntegrationApp } from "./integration-app.js";
 import { importWorkoutFixture, insertLink, seedPairs } from "./hevy-import-helpers.js";
 import { logWorkout } from "./records-helpers.js";
 import { seedEveryTable, type SeededUser } from "./rls-seed.js";
@@ -49,12 +48,8 @@ describe.skipIf(!shouldRunIntegration())("Spec 21.1 AC35 — the risky paths as 
    * is its own subject: `Bearer x` signs in as `auth0|x`.
    */
   const makeApp = async (emails: Record<string, string> = {}): Promise<FastifyInstance> => {
-    app = await buildApp({
-      config: testConfig(),
-      logger: false,
-      checkReadiness: () => checkDatabaseReady(db.app),
-      tokenVerifier: fakeVerifier((token) => authContext({ authSub: `auth0|${token}`, email: emails[token] ?? `${token}@ex.com` })),
-      ...appRepositories(db.app),
+    app = await makeIntegrationApp(db, {
+      verifier: fakeVerifier((token) => authContext({ authSub: `auth0|${token}`, email: emails[token] ?? `${token}@ex.com` })),
       rateLimits: GENEROUS_LIMITS,
     });
     return app;

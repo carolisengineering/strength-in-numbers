@@ -1,14 +1,14 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { uuidv7 } from "uuidv7";
 import { buildApp } from "../../src/app.js";
 import { checkDatabaseReady } from "../../src/db.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { NotFoundError } from "../../src/errors/app-error.js";
 import { testConfig } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
-import { shouldRunIntegration, startIntegrationDb, insertUser, appRepositories, type AppIntegrationDb } from "./helpers.js";
+import { shouldRunIntegration, insertUser, appRepositories } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 
 const TOKEN_A = "cross-user-a-token";
 const TOKEN_B = "cross-user-b-token";
@@ -19,20 +19,7 @@ const JSON_B = { ...BEARER_B, "content-type": "application/json" };
 const MALFORMED_ID = "not-a-uuid";
 
 describe.skipIf(!shouldRunIntegration())("AC15 — cross-user 404 and the vanished-row rule (real Postgres)", () => {
-  let db: AppIntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
-  afterEach(async () => {
-    if (!db) return;
-    await db.prisma.$executeRawUnsafe(
-      'TRUNCATE "workout", "workout_exercise", "exercise", "user" CASCADE',
-    );
-  });
+  const db = useIntegrationDb({ truncate: 'TRUNCATE "workout", "workout_exercise", "exercise", "user" CASCADE' });
 
   /**
    * A real app (`buildApp`), real repositories against the Testcontainers
@@ -285,7 +272,7 @@ describe.skipIf(!shouldRunIntegration())("AC15 — cross-user 404 and the vanish
       `INSERT INTO "exercise" ("id", "name", "modality", "is_active") VALUES ($1::uuid, 'X', 'weight_reps', true)`,
       exerciseId,
     );
-    const repo = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+    const repo = ownerWorkoutRepo(db);
 
     let vanishedRowHits = 0;
     for (let i = 0; i < RACE_ITERATIONS; i += 1) {
@@ -333,7 +320,7 @@ describe.skipIf(!shouldRunIntegration())("AC15 — cross-user 404 and the vanish
       `INSERT INTO "exercise" ("id", "name", "modality", "is_active") VALUES ($1::uuid, 'X', 'weight_reps', true)`,
       exerciseId,
     );
-    const repo = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+    const repo = ownerWorkoutRepo(db);
 
     let vanishedRowHits = 0;
     for (let i = 0; i < RACE_ITERATIONS; i += 1) {

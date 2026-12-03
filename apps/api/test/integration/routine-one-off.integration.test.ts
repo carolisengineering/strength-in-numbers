@@ -1,26 +1,19 @@
 import type { FastifyInstance } from "fastify";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { ROUTINES_PER_USER_MAX } from "@sin/core";
 import { NotFoundError } from "../../src/errors/app-error.js";
 import { bearer, makeAccountApp } from "./account-helpers.js";
 import { ageOneOff } from "./one-off-helpers.js";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { createRoutineRepository } from "../../src/repositories/routine.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { shouldRunIntegration, startIntegrationDb, type AppIntegrationDb } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout } from "./records-helpers.js";
 import { routineFixture, TRUNCATE_ROUTINES } from "./routine-helpers.js";
 
 describe.skipIf(!shouldRunIntegration())("Spec 09.3 — one-off routines (real Postgres)", () => {
-  let db: AppIntegrationDb;
+  const db = useIntegrationDb();
   let app: FastifyInstance | undefined;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
   afterEach(async () => {
     await app?.close();
     app = undefined;
@@ -28,7 +21,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 09.3 — one-off routines (real P
     await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
   });
   const routines = () => createRoutineRepository(db.prisma);
-  const workouts = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const workouts = () => ownerWorkoutRepo(db);
   const x = (sql: string, ...args: unknown[]) => db.prisma.$executeRawUnsafe(sql, ...args);
   const markOneOff = (id: string) => x(`UPDATE "routine" SET one_off_until = created_at + interval '336 hours' WHERE id = $1::uuid`, id);
 

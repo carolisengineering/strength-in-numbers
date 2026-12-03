@@ -1,9 +1,11 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { WorkoutFinishedError } from "../../src/errors/app-error.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb, insertUser } from "./helpers.js";
+import { shouldRunIntegration, insertUser } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 
 /**
  * Spec 05.0 AC8/AC9 — the finish transaction's `FOR UPDATE` lock (on
@@ -19,20 +21,7 @@ import { shouldRunIntegration, startIntegrationDb, type IntegrationDb, insertUse
 describe.skipIf(!shouldRunIntegration())(
   "AC9 — finish vs. add-exercise race (FOR SHARE re-check, real Postgres)",
   () => {
-    let db: IntegrationDb;
-    beforeAll(async () => {
-      if (!shouldRunIntegration()) return;
-      db = await startIntegrationDb();
-    }, 180_000);
-    afterAll(async () => {
-      await db?.stop();
-    });
-    afterEach(async () => {
-      if (!db) return;
-      await db.prisma.$executeRawUnsafe(
-        'TRUNCATE "workout", "workout_exercise", "exercise", "user" CASCADE',
-      );
-    });
+    const db = useIntegrationDb({ truncate: 'TRUNCATE "workout", "workout_exercise", "exercise", "user" CASCADE' });
 
     async function insertGlobalExercise(): Promise<string> {
       const id = uuidv7();
@@ -72,7 +61,7 @@ describe.skipIf(!shouldRunIntegration())(
 
     it("AC8 — 10 concurrent finish attempts on the same workout: the FOR UPDATE lock serializes them, none silently double-applies", async () => {
       const userId = await insertUser(db);
-      const repo = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+      const repo = ownerWorkoutRepo(db);
       const { workout } = await repo.createWorkout(
         userId,
         { clientGeneratedId: uuidv7(), startedAt: new Date(), tzOffsetMinutes: 0, title: null, notes: null },

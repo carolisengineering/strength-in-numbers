@@ -1,31 +1,21 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
+import { describe, expect, it } from "vitest";
 import { createPersonalRecordRepository } from "../../src/repositories/personal-record.prisma.js";
 import { WorkoutFinishedError } from "../../src/errors/app-error.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { shouldRunIntegration, utcDay } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL } from "./records-helpers.js";
 
-const day = (d: number) => new Date(Date.UTC(2026, 8, d, 10));
+const day = utcDay(8, 10);
 const endOf = (d: number) => new Date(Date.UTC(2026, 8, d, 11)).toISOString();
 
 const FAULT_FN = `CREATE OR REPLACE FUNCTION pr_test_fault() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected PR fault'; END $$`;
 const FAULT_TRIGGER = `CREATE TRIGGER pr_test_fault BEFORE INSERT ON "personal_record" FOR EACH ROW EXECUTE FUNCTION pr_test_fault()`;
 
 describe.skipIf(!shouldRunIntegration())("Spec 07.0 — finish and delete write records (real Postgres)", () => {
-  let db: IntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
-  afterEach(async () => {
-    if (db) await db.prisma.$executeRawUnsafe(TRUNCATE_ALL);
-  });
+  const db = useIntegrationDb({ truncate: TRUNCATE_ALL });
 
-  const repo = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const repo = () => ownerWorkoutRepo(db);
 
   /** An in-progress workout with sets, finished through the real repository. */
   async function finishVia(userId: string, d: number, exerciseId: string, sets: { reps: number; weight: number }[]) {

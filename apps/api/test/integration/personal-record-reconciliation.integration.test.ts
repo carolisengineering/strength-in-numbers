@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { pino } from "pino";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { rebuildRecords } from "../../src/records/rebuild.js";
 import { EXERCISES, SESSIONS, type ExerciseKey } from "../fixtures/pr-reconciliation/sessions.js";
 import { EXPECTED, type Expected } from "../fixtures/pr-reconciliation/expected.js";
@@ -9,6 +7,7 @@ import { EXPECTED_PROGRESS } from "../fixtures/pr-reconciliation/expected-progre
 import { milliToDecimalString } from "@sin/core";
 import { createPersonalRecordRepository } from "../../src/repositories/personal-record.prisma.js";
 import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { insertExercise, insertUser, logWorkout, recordsOf } from "./records-helpers.js";
 
 const order = (xs: Expected[]) =>
@@ -51,7 +50,7 @@ describe.skipIf(!shouldRunIntegration())("AC26 — hand reconciliation over 10 s
     );
 
   it("the live finish path matches expected.ts", async () => {
-    const repo = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+    const repo = ownerWorkoutRepo(db);
     for (const s of SESSIONS) {
       const startedAt = new Date(Date.UTC(2026, 8, s.day, 10));
       const { workoutId } = await logWorkout(db, user, {

@@ -1,21 +1,15 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { uuidv7 } from "uuidv7";
 import { AccountDeletedResponseSchema } from "@sin/core";
-import { shouldRunIntegration, startIntegrationDb, type AppIntegrationDb } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, logWorkout } from "./records-helpers.js";
 import { bearer, makeAccountApp, tableHash, TRUNCATE_ACCOUNTS, USER_TABLES } from "./account-helpers.js";
 
 describe.skipIf(!shouldRunIntegration())("Spec 11 — DELETE /v1/account (real Postgres)", () => {
-  let db: AppIntegrationDb;
+  const db = useIntegrationDb();
   let app: FastifyInstance | undefined;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
   afterEach(async () => {
     await app?.close();
     app = undefined;

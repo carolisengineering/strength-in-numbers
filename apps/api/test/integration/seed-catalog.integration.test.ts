@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   CATALOG_FILES,
   loadCatalog,
@@ -11,9 +11,8 @@ import {
 } from "../../src/seed/catalog.js";
 import {
   shouldRunIntegration,
-  startIntegrationDb,
-  type IntegrationDb,
 } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { recordingClient } from "../helpers/recording-client.js";
 
 /**
@@ -69,7 +68,7 @@ interface ReferenceRow {
 }
 
 describe.skipIf(!shouldRunIntegration())("Catalog seed — integration (AC4)", () => {
-  let db: IntegrationDb;
+  const db = useIntegrationDb();
   const dirs: string[] = [];
   let warnings: { obj: Record<string, unknown>; msg: string }[] = [];
   const log: SeedLogger = {
@@ -77,14 +76,7 @@ describe.skipIf(!shouldRunIntegration())("Catalog seed — integration (AC4)", (
     warn: (obj, msg) => warnings.push({ obj, msg }),
   };
 
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
 
-  afterAll(async () => {
-    await db?.stop();
-  });
 
   beforeEach(async () => {
     if (!db) return;
