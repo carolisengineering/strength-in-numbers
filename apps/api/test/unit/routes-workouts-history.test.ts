@@ -2,10 +2,9 @@ import type { FastifyBaseLogger } from "fastify";
 import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
-import { buildTestApp, limitsWith } from "../helpers/build-test-app.js";
+import { buildTestApp, limitsWith, BEARER } from "../helpers/build-test-app.js";
 import { FakeExerciseRepository, FakeWorkoutRepository } from "../helpers/fakes.js";
 
-const BEARER = { authorization: "Bearer test-token" };
 const ID = "018fcb3e-3b8a-7d6e-9c1a-000000000001";
 const VALID_CURSOR = `v1.${Buffer.from(JSON.stringify({ s: "2026-09-01T10:00:00.000000Z", i: ID })).toString("base64url")}`;
 

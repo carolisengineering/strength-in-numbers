@@ -1,17 +1,8 @@
-import type { FastifyBaseLogger } from "fastify";
-import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { AccountExportSchema } from "@sin/core";
-import { buildTestApp, GENEROUS_LIMITS } from "../helpers/build-test-app.js";
+import { buildTestApp, GENEROUS_LIMITS, BEARER } from "../helpers/build-test-app.js";
 import { FakeAccountExportRepository, FakeUserRepository, makeExerciseRecord, makeWorkoutRecord } from "../helpers/fakes.js";
-
-const BEARER = { authorization: "Bearer test-token" };
-
-function capturingLogger() {
-  const lines: Record<string, unknown>[] = [];
-  const logger: FastifyBaseLogger = pino({ level: "debug" }, { write: (s: string) => lines.push(JSON.parse(s)) });
-  return { logger, lines };
-}
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
 describe("AC1 — GET /v1/account/export contract", () => {
   it("401 without a token; 200 body parses with AccountExportSchema", async () => {

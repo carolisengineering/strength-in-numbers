@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { WORKOUT_NOTES_MAX } from "@sin/core";
-import { buildTestApp } from "../helpers/build-test-app.js";
-
-const BEARER = { authorization: "Bearer test-token" };
+import { buildTestApp, BEARER } from "../helpers/build-test-app.js";
 
 // `assertStartedAtInBounds` checks `startedAt` against the real wall clock
 // (±5min future / -7days past), so fixture timestamps must be relative to

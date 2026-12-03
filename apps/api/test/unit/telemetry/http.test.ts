@@ -17,6 +17,7 @@ let h: TelemetryHarness;
 let app: FastifyInstance;
 let base: string;
 const logLines: Record<string, unknown>[] = [];
+// Its own copy, not build-test-app's: importing that module loads the app before telemetry starts.
 const BEARER = { authorization: "Bearer test-token" };
 const WORKOUT_ID = "01900000-0000-7000-8000-000000000001";
 

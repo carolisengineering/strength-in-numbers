@@ -7,11 +7,10 @@ import {
   PLANNED_SETS_PER_ITEM_MAX, ROUTINE_ITEM_NOTES_MAX, ROUTINE_ITEMS_MAX, ROUTINE_NOTES_MAX,
   RoutineSchema, SECTION_NAME_MAX, SECTION_NOTES_MAX, SET_WEIGHT_MAX,
 } from "@sin/core";
-import { buildTestApp, GENEROUS_LIMITS } from "../helpers/build-test-app.js";
+import { buildTestApp, GENEROUS_LIMITS, BEARER_JSON } from "../helpers/build-test-app.js";
 import { FakeExerciseRepository, FakeRoutineRepository, makeExerciseRecord } from "../helpers/fakes.js";
 import { strongEtag } from "../../src/routes/http-cache.js";
 
-const BEARER = { authorization: "Bearer test-token", "content-type": "application/json" };
 const EX = makeExerciseRecord({ name: "Bench" });
 
 async function setup(logger?: FastifyBaseLogger) {
@@ -24,7 +23,7 @@ async function setup(logger?: FastifyBaseLogger) {
   return app;
 }
 const post = (app: Awaited<ReturnType<typeof setup>>, payload: unknown) =>
-  app.inject({ method: "POST", url: "/v1/routines", headers: BEARER, payload: payload as object });
+  app.inject({ method: "POST", url: "/v1/routines", headers: BEARER_JSON, payload: payload as object });
 const paths = (res: { json: () => { errors: { path: string }[] } }) => res.json().errors.map((e) => e.path).sort();
 
 const sectioned = () => ({
@@ -54,7 +53,7 @@ describe("AC4 — document form", () => {
     const main = r.sections[1]!.id;
     expect(r.items.map((i) => i.sectionId)).toEqual([null, main, main, main]);
     expect(JSON.stringify(res.json())).not.toMatch(/"key"|"sectionKey"/);
-    const read = await app.inject({ method: "GET", url: `/v1/routines/${r.id}`, headers: BEARER });
+    const read = await app.inject({ method: "GET", url: `/v1/routines/${r.id}`, headers: BEARER_JSON });
     expect(read.json()).toEqual(res.json());
   });
   it("a body without `sections` stores none; absent sections + an item sectionKey is 422 on that item", async () => {
@@ -99,16 +98,16 @@ describe("AC2 — the ETag covers the new bytes", () => {
   it("a one-section note edit changes the validator; an unchanged routine keeps it; a pre-change validator no longer 304s", async () => {
     const app = await setup();
     const created = (await post(app, sectioned())).json();
-    const etag = async () => (await app.inject({ method: "GET", url: `/v1/routines/${created.id}`, headers: BEARER })).headers.etag as string;
+    const etag = async () => (await app.inject({ method: "GET", url: `/v1/routines/${created.id}`, headers: BEARER_JSON })).headers.etag as string;
     const first = await etag();
     expect(await etag()).toBe(first);
     const edited = sectioned();
     edited.sections[1] = { key: "main", name: "Main", notes: "now with a note" } as never;
-    await app.inject({ method: "PUT", url: `/v1/routines/${created.id}`, headers: BEARER, payload: edited });
+    await app.inject({ method: "PUT", url: `/v1/routines/${created.id}`, headers: BEARER_JSON, payload: edited });
     expect(await etag()).not.toBe(first);
 
     // A validator computed from the bytes BEFORE this spec (no `sections`, no `sectionId`).
-    const now = (await app.inject({ method: "GET", url: `/v1/routines/${created.id}`, headers: BEARER })).json();
+    const now = (await app.inject({ method: "GET", url: `/v1/routines/${created.id}`, headers: BEARER_JSON })).json();
     const rest: Record<string, unknown> = { ...now };
     delete rest["sections"];
     const old = {
@@ -120,7 +119,7 @@ describe("AC2 — the ETag covers the new bytes", () => {
       }),
     };
     const oldEtag = strongEtag(`routine:${created.id}`, JSON.stringify(old));
-    const conditional = await app.inject({ method: "GET", url: `/v1/routines/${created.id}`, headers: { ...BEARER, "if-none-match": oldEtag } });
+    const conditional = await app.inject({ method: "GET", url: `/v1/routines/${created.id}`, headers: { ...BEARER_JSON, "if-none-match": oldEtag } });
     expect(conditional.statusCode).toBe(200);
   });
 });
@@ -163,10 +162,10 @@ describe("AC12 — body size: the legal maximum with 8 full sections fits the 12
     const payload = JSON.stringify(worst());
     expect(payload.length).toBeGreaterThan(64 * 1024);
     expect(payload.length).toBeLessThan(128 * 1024);
-    const res = await app.inject({ method: "POST", url: "/v1/routines", headers: BEARER, payload });
+    const res = await app.inject({ method: "POST", url: "/v1/routines", headers: BEARER_JSON, payload });
     expect(res.statusCode).toBe(201);
     const big = JSON.stringify({ ...worst(), notes: "n".repeat(130 * 1024) });
-    const over = await app.inject({ method: "POST", url: "/v1/routines", headers: BEARER, payload: big });
+    const over = await app.inject({ method: "POST", url: "/v1/routines", headers: BEARER_JSON, payload: big });
     expect(over.statusCode).toBe(413);
   });
 });
@@ -195,7 +194,7 @@ describe("AC28 — counts only in routine log lines", () => {
       items: [{ exerciseId: EX.id, sectionKey: "a", notes: "distinctive-item-note-mlk" }],
     };
     const id = (await post(app, body)).json().id;
-    await app.inject({ method: "PUT", url: `/v1/routines/${id}`, headers: BEARER, payload: { ...body, sections: [body.sections[0]] } });
+    await app.inject({ method: "PUT", url: `/v1/routines/${id}`, headers: BEARER_JSON, payload: { ...body, sections: [body.sections[0]] } });
     const created = lines.find((l) => l.msg === "routine_created")!;
     const updated = lines.find((l) => l.msg === "routine_updated")!;
     expect(created).toMatchObject({ section_count: 2, item_count: 1 });

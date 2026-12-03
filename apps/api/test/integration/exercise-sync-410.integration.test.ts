@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildTestApp } from "../helpers/build-test-app.js";
+import { buildTestApp, BEARER } from "../helpers/build-test-app.js";
 import { shouldRunIntegration, startPrivateIntegrationDb, appRepositories, type AppIntegrationDb } from "./helpers.js";
 
 /**
@@ -20,8 +20,6 @@ describe.skipIf(!shouldRunIntegration())(
     afterAll(async () => {
       await db?.stop();
     });
-
-    const BEARER = { authorization: "Bearer test-token" };
 
     /** Reads consume no xid, so nothing else moves `xmax` between this and the request. */
     const xmax = async (): Promise<bigint> =>

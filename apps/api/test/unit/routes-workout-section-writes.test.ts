@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { WorkoutSectionSchema } from "@sin/core";
 import { RATE_LIMITS } from "../../src/plugins/rate-limit.js";
-import { buildTestApp, GENEROUS_LIMITS } from "../helpers/build-test-app.js";
+import { buildTestApp, GENEROUS_LIMITS, BEARER_JSON } from "../helpers/build-test-app.js";
 import { FakeExerciseRepository, FakeWorkoutRepository, makeExerciseRecord } from "../helpers/fakes.js";
 import { exerciseEditKind } from "../../src/routes/finished-edit-log.js";
 import { SPAN_ATTRIBUTE_ALLOWLIST } from "../../src/telemetry/allowlist.js";
@@ -14,7 +14,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const BEARER = { authorization: "Bearer test-token", "content-type": "application/json" };
 const STARTED_AT = new Date(Date.now() - 60 * 60 * 1000).toISOString();
 const SECRET_NAME = "ZebraSectionQx";
 const SECRET_NOTE = "NoteSecretQx";
@@ -25,7 +24,7 @@ async function setup() {
   const workoutRepo = new FakeWorkoutRepository(new FakeExerciseRepository());
   const { app } = await buildTestApp({ logger, workoutRepository: workoutRepo, rateLimits: GENEROUS_LIMITS });
   const call = (method: "GET" | "POST" | "PATCH" | "DELETE", url: string, payload?: unknown) =>
-    app.inject({ method, url, headers: method === "DELETE" ? { authorization: BEARER.authorization } : BEARER, ...(payload === undefined ? {} : { payload: payload as object }) });
+    app.inject({ method, url, headers: method === "DELETE" ? { authorization: BEARER_JSON.authorization } : BEARER_JSON, ...(payload === undefined ? {} : { payload: payload as object }) });
   const workoutId = (await call("POST", "/v1/workouts", { clientGeneratedId: uuidv7(), startedAt: STARTED_AT })).json().id as string;
   return { app, call, lines, workoutRepo, workoutId };
 }
@@ -119,7 +118,7 @@ describe("09.4 AC21 — workout_exercise_sectioned", () => {
     const lines: Record<string, unknown>[] = [];
     const logger: FastifyBaseLogger = pino({ level: "debug" }, { write: (s: string) => lines.push(JSON.parse(s)) });
     const { app } = await buildTestApp({ logger, exerciseRepository: exerciseRepo, workoutRepository: new FakeWorkoutRepository(exerciseRepo), rateLimits: GENEROUS_LIMITS });
-    const call = (method: "POST" | "PATCH", url: string, payload: object) => app.inject({ method, url, headers: BEARER, payload });
+    const call = (method: "POST" | "PATCH", url: string, payload: object) => app.inject({ method, url, headers: BEARER_JSON, payload });
     const workoutId = (await call("POST", "/v1/workouts", { clientGeneratedId: uuidv7(), startedAt: STARTED_AT })).json().id as string;
     const a = (await call("POST", `/v1/workouts/${workoutId}/exercises`, { exerciseId: ex.id })).json().id as string;
     await call("PATCH", `/v1/workout-exercises/${a}`, { supersetGroup: 4 });

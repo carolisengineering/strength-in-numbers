@@ -1,11 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { buildTestApp } from "../helpers/build-test-app.js";
+import { buildTestApp, BEARER } from "../helpers/build-test-app.js";
 import { FakeExerciseRepository, fakeVerifier } from "../helpers/fakes.js";
 import { InvalidTokenError } from "../../src/errors/app-error.js";
 import type { ReferenceRecord } from "../../src/repositories/exercise.js";
 import { strongEtag } from "../../src/routes/http-cache.js";
 
-const BEARER = { authorization: "Bearer test-token" };
 const DTO_KEYS = ["id", "name", "displayOrder"].sort();
 
 const MUSCLE_GROUPS: ReferenceRecord[] = [

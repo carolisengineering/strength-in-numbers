@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildTestApp } from "../helpers/build-test-app.js";
+import { buildTestApp, BEARER } from "../helpers/build-test-app.js";
 import { FakeExerciseRepository, makeExerciseRecord } from "../helpers/fakes.js";
-
-const BEARER = { authorization: "Bearer test-token" };
 
 describe("03.4 AC26 — no route collision", () => {
   it("Review Focus 1 — GET /v1/exercises/usage reaches findUsage, never the :id lookup", async () => {

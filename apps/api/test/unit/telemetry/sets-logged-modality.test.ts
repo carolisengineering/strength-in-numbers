@@ -5,6 +5,7 @@ import { METRIC_NAMES } from "../../../src/telemetry/views.js";
 
 // Global Constraints: SDK first, THEN load anything that imports Fastify.
 let h: TelemetryHarness;
+// Its own copy, not build-test-app's: importing that module loads the app before telemetry starts.
 const BEARER = { authorization: "Bearer test-token" };
 
 beforeAll(() => {

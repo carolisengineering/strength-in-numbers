@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
-import { buildTestApp } from "../helpers/build-test-app.js";
+import { buildTestApp, BEARER } from "../helpers/build-test-app.js";
 import { FakePersonalRecordRepository } from "../helpers/fakes.js";
-
-const BEARER = { authorization: "Bearer test-token" };
 
 function record(userId: string) {
   return {

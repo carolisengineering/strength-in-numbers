@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
-import { buildTestApp, GENEROUS_LIMITS, limitsWith } from "../helpers/build-test-app.js";
+import { buildTestApp, GENEROUS_LIMITS, limitsWith, BEARER } from "../helpers/build-test-app.js";
 import { FakeExerciseRepository, FakeRoutineRepository, makeExerciseRecord } from "../helpers/fakes.js";
 import { strongEtag } from "../../src/routes/http-cache.js";
 
-const BEARER = { authorization: "Bearer test-token" };
 const EX = makeExerciseRecord({ name: "Bench" });
 
 async function appWithExercise() {

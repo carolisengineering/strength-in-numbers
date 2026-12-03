@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { UpdatedWorkoutSchema, WORKOUT_NOTES_MAX, WorkoutDetailSchema, WorkoutExerciseSchema, WorkoutSectionSchema, WorkoutSummarySchema } from "@sin/core";
-import { buildTestApp, GENEROUS_LIMITS } from "../helpers/build-test-app.js";
+import { buildTestApp, GENEROUS_LIMITS, BEARER_JSON } from "../helpers/build-test-app.js";
 import { FakeExerciseRepository, FakeRoutineRepository, FakeWorkoutRepository, makeExerciseRecord } from "../helpers/fakes.js";
 
-const BEARER = { authorization: "Bearer test-token", "content-type": "application/json" };
 const EX = makeExerciseRecord({ name: "Bench" });
 const STARTED_AT = new Date(Date.now() - 60 * 60 * 1000).toISOString();
 const ENDED_AT = new Date(Date.now() - 30 * 60 * 1000).toISOString();
@@ -18,7 +17,7 @@ async function setup() {
     exerciseRepository: exerciseRepo, routineRepository: routineRepo, workoutRepository: workoutRepo, rateLimits: GENEROUS_LIMITS,
   });
   const json = (method: "GET" | "POST" | "PATCH" | "DELETE" | "PUT", url: string, payload?: unknown) =>
-    app.inject({ method, url, headers: BEARER, ...(payload === undefined ? {} : { payload: payload as object }) });
+    app.inject({ method, url, headers: BEARER_JSON, ...(payload === undefined ? {} : { payload: payload as object }) });
   return { app, json, workoutRepo };
 }
 

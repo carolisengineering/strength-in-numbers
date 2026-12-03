@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildTestApp } from "../helpers/build-test-app.js";
+import { buildTestApp, BEARER } from "../helpers/build-test-app.js";
 import {
   FakeUserRepository,
   authContext,
@@ -11,7 +11,6 @@ import {
   InvalidTokenError,
 } from "../../src/errors/app-error.js";
 
-const BEARER = { authorization: "Bearer test-token" };
 const JSON_HEADERS = { ...BEARER, "content-type": "application/json" };
 
 describe("GET /v1/me — provisioning (Criterion 7)", () => {
