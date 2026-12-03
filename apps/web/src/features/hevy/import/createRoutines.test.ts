@@ -1,7 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const observability = vi.hoisted(() => ({ reportError: vi.fn() }));
-vi.mock("../../../observability/reportError", () => ({ reportError: observability.reportError }));
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { HevyRoutinePageSchema, RoutineWriteSchema, translateHevyRoutine, type HevyPair, type HevyRoutine, type HevyRoutineTranslation, type HevyImportResult, type RoutineWrite } from "@sin/core";
 
@@ -12,6 +9,7 @@ import { PROBLEM_BASE } from "../../../test/problemBase";
 import { ROUTINE_GAP_MS } from "./constants";
 import { createRoutines, type RoutineOutcome } from "./createRoutines";
 import { importSession, initialImportState, type ImportState } from "./importSession";
+import { observability } from "../../../test/observabilityStub";
 
 beforeEach(() => observability.reportError.mockReset());
 

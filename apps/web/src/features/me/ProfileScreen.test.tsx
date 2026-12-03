@@ -13,15 +13,13 @@ const tz = vi.hoisted(() => ({
 }));
 vi.mock("./timeZones", () => ({ listTimeZones: () => tz.zones }));
 
-const observability = vi.hoisted(() => ({ track: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
-
 import { routes } from "../../app/router";
 import { resetConfigCache } from "../../config";
 import { server } from "../../test/msw/server";
 import { ME_QUERY_KEY } from "./useMe";
 import { API_BASE_URL, ME, stubWebEnv } from "../../test/env";
 import { auth } from "../../test/authStub";
+import { observability } from "../../test/observabilityStub";
 
 const ME_URL = `${API_BASE_URL}/v1/me`;
 
@@ -41,7 +39,6 @@ beforeEach(() => {
   auth.state.logout = vi.fn();
   auth.state.getAccessTokenSilently = vi.fn().mockResolvedValue("test-token");
   tz.zones = ["Europe/London", "America/Chicago", "Asia/Tokyo"];
-  observability.track.mockReset();
 
   getCalls = 0;
   patchBodies = [];

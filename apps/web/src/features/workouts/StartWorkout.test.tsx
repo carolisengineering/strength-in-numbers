@@ -1,8 +1,5 @@
 import { screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-const observability = vi.hoisted(() => ({ track: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
+import { afterEach, describe, expect, it } from "vitest";
 
 import { http } from "msw";
 import { API_BASE_URL } from "../../test/catalogHarness";
@@ -11,9 +8,9 @@ import { makeWorkoutDetail } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
 import { auth } from "../../test/authStub";
+import { observability } from "../../test/observabilityStub";
 
 afterEach(() => {
-  observability.track.mockReset();
   cleanupApp();
 });
 

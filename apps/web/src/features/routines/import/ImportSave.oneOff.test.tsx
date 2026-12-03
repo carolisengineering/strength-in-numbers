@@ -1,9 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const observability = vi.hoisted(() => ({ track: vi.fn() }));
-vi.mock("../../../observability/track", () => ({ track: observability.track }));
-
 import { RoutineWriteSchema } from "@sin/core";
 import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
 import { importCatalog, readHiraya, toEditor } from "../../../test/importFixtures";

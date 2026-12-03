@@ -1,16 +1,13 @@
 import type { Exercise } from "@sin/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const observability = vi.hoisted(() => ({ reportError: vi.fn(), track: vi.fn() }));
-vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
-
 import type { ApiClient } from "../../api/client";
 import { ApiError } from "../../api/problem";
 import { memoryStorageAdapter } from "../../storage/storage";
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { createCatalogStore } from "./catalogStore";
 import { catalogKey, recentsKey } from "./constants";
+import { observability } from "../../test/observabilityStub";
 
 const USER = "018f4e8a-1c2d-4f3a-8b6c-9d0e1f2a3b4c";
 const mine = makeExercise({ id: exerciseId(1), name: "Echo Bike", ownerUserId: USER, modality: "calories" });
@@ -38,7 +35,6 @@ function setup(rows: Exercise[] = [mine, bench, other], recents: string[] = [exe
 const failure = new ApiError({ status: 409, type: "https://strengthinnumbers.app/problems/exercise-type-locked", title: "x", requestId: "req" });
 
 beforeEach(() => {
-  observability.track.mockReset();
 });
 
 describe("18.2 AC32 — store writes", () => {

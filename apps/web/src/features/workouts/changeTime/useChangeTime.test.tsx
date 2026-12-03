@@ -2,9 +2,6 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { useQuery } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const observability = vi.hoisted(() => ({ track: vi.fn() }));
-vi.mock("../../../observability/track", () => ({ track: observability.track }));
-
 import { UpdatedWorkoutSchema, type UpdatedWorkout, type WorkoutDetail } from "@sin/core";
 import { ApiError } from "../../../api";
 import { pinTimeZone } from "../../../test/timeZone";
@@ -14,12 +11,12 @@ import { HISTORY_KEYS } from "../../history/queries";
 import { EDIT_MUTATION_KEY, useIsEditWritePending } from "../edit/useEditMutations";
 import type { WorkoutClient } from "../workoutClient";
 import { CHANGE_TIME_LIVE_KEY, useChangeTime, type ChangeTimeTarget } from "./useChangeTime";
+import { observability } from "../../../test/observabilityStub";
 
 pinTimeZone("Europe/London");
 beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true, now: new Date("2026-10-18T10:00:00Z") }));
 afterEach(() => {
   vi.useRealTimers();
-  observability.track.mockReset();
 });
 
 const KEY = ["workouts", "detail", "w"] as const;

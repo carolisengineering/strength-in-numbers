@@ -1,9 +1,6 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { http } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const observability = vi.hoisted(() => ({ reportError: vi.fn() }));
-vi.mock("../../../observability/reportError", () => ({ reportError: observability.reportError }));
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { API_BASE_URL } from "../../../test/accountHarness";
 import { EXERCISE_A, EXERCISE_B, sendFixture } from "../../../test/hevySendFakes";

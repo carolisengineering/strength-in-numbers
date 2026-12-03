@@ -1,9 +1,6 @@
 import { normalizeExerciseName, readWorkoutText, type CreateExercise, type Exercise } from "@sin/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const observability = vi.hoisted(() => ({ reportError: vi.fn() }));
-vi.mock("../../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import { ApiError } from "../../../api";
 import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
 import { USER_ID } from "../../../test/catalogHarness";
@@ -19,6 +16,7 @@ import { buildHandoff, indexRowsById, type PendingExercise } from "./handoff";
 import { draftFromImport } from "./importDraft";
 import { createFailed } from "./messages";
 import { prepareImportBody, referencedPending, withExerciseIds, type SaveImportDeps } from "./saveImport";
+import { observability } from "../../../test/observabilityStub";
 
 const read = readWorkoutText(HIRAYA_TEXT);
 const placeholders = new Map<string, string>();

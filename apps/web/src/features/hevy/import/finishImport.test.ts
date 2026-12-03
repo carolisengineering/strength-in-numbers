@@ -1,7 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const observability = vi.hoisted(() => ({ reportError: vi.fn() }));
-vi.mock("../../../observability/reportError", () => ({ reportError: observability.reportError }));
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { HevyImportResult } from "@sin/core";
 import { fakeImportApi, makeImportWorkout, testApiClient } from "../../../test/hevyImportFakes";
@@ -11,6 +8,7 @@ import { finishImport, needsFinish } from "./finishImport";
 import { createHevyImportClient } from "./hevyImportClient";
 import { importLane, resetImportLaneForTests } from "./importLane";
 import type { RunState } from "./importSession";
+import { observability } from "../../../test/observabilityStub";
 
 beforeEach(() => observability.reportError.mockReset());
 afterEach(() => resetImportLaneForTests());

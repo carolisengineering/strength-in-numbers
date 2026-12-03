@@ -13,9 +13,6 @@ const auth = vi.hoisted(() => ({
 }));
 vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 
-const observability = vi.hoisted(() => ({ track: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
-
 import { resetConfigCache } from "../../config";
 import { memoryStorageAdapter, type StorageAdapter } from "../../storage/storage";
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
@@ -29,6 +26,7 @@ import {
 import { server } from "../../test/msw/server";
 import { sheetBody, sheetRow } from "../../test/sheetHelpers";
 import { ExercisePicker } from "./ExercisePicker";
+import { observability } from "../../test/observabilityStub";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const EXERCISES_URL = `${API_BASE_URL}/v1/exercises`;
@@ -69,7 +67,6 @@ beforeEach(() => {
   stubWebEnv();
   auth.state.getAccessTokenSilently = vi.fn().mockResolvedValue("test-token");
   auth.state.logout = vi.fn();
-  observability.track.mockReset();
   syncCalls = 0;
   referenceCalls = 0;
   server.use(
