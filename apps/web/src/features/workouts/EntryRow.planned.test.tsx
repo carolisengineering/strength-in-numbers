@@ -28,8 +28,8 @@ import { localStorageAdapter } from "../../storage/storage";
 import { API_BASE_URL } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake } from "../../test/workoutFake";
-import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
+import { type WorkoutFake } from "../../test/workoutFake";
+import { cleanupApp, deferred, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { card, deleteSetIn, logButton, makeCurrent, openSetOptions, optionsButton, restBetweenSets } from "../../test/sessionHelpers";
 import { DRAFTS_KEY } from "./drafts/draftStore";
 import { findIncompleteWorkingSets } from "./incomplete";
@@ -50,14 +50,10 @@ const planned = (setType: PlannedSet["setType"], reps: number | null, weight: nu
 });
 const PLAN = [planned("warmup", 10, 60), planned("working", 8, 80), planned("working", 6, 100)];
 
-async function setup(exercises: ExerciseSpec[], unitPreference: "kg" | "lb" = "kg") {
-  const fake = createWorkoutFake({ active: makeWorkoutDetail({ exercises }) });
-  prepareApp({ auth, fake, unitPreference });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup(exercises: ExerciseSpec[], unitPreference: "kg" | "lb" = "kg") {
+  return startLiveSession(auth, { exercises, unitPreference });
 }
-const setPosts = (fake: ReturnType<typeof createWorkoutFake>) => fake.requests.filter((r) => r.method === "POST" && r.path.endsWith("/sets"));
+const setPosts = (fake: WorkoutFake) => fake.requestsTo("POST", /\/sets$/);
 const field = (name: string, label: string) => within(card(name)).getByLabelText(label);
 const MORE = () => within(card("Bench")).getByRole("button", { name: /^More set options for / });
 const logged = (n: number, o: Record<string, unknown> = {}) => makeSet({ setNumber: n, ...o });
@@ -192,7 +188,7 @@ describe("10.2 AC25 — a count change that is not this row's own log", () => {
   });
 
   // Another device logs a set: the next refetch carries one more set on the same exercise.
-  const otherDeviceLogs = (fake: ReturnType<typeof createWorkoutFake>) => {
+  const otherDeviceLogs = (fake: WorkoutFake) => {
     const active = fake.state.active!;
     fake.state.active = {
       ...active,

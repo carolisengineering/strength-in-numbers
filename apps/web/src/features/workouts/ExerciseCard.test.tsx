@@ -28,8 +28,8 @@ import { API_BASE_URL } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { withoutHarnessHooks } from "../../test/markup";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
-import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
+import { cleanupApp, deferred, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { card, logButton, makeCurrent, openSetOptions, restBetweenSets } from "../../test/sessionHelpers";
 
 afterEach(() => {
@@ -37,17 +37,13 @@ afterEach(() => {
   cleanupApp();
 });
 
-async function setup(exercises: ExerciseSpec[], unitPreference: "kg" | "lb" = "kg") {
-  const fake = createWorkoutFake({ active: makeWorkoutDetail({ exercises }) });
-  prepareApp({ auth, fake, unitPreference });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup(exercises: ExerciseSpec[], unitPreference: "kg" | "lb" = "kg") {
+  return startLiveSession(auth, { exercises, unitPreference });
 }
 
-const setPosts = (fake: ReturnType<typeof createWorkoutFake>) =>
+const setPosts = (fake: WorkoutFake) =>
   fake.requests.filter((r) => r.method === "POST" && r.path.endsWith("/sets"));
-const activeReads = (fake: ReturnType<typeof createWorkoutFake>) =>
+const activeReads = (fake: WorkoutFake) =>
   fake.requests.filter((r) => r.method === "GET" && r.path === "/v1/workouts/active").length;
 
 // The legacy five; the new types' entry fields are Spec 18.1's (05.3 Phase A ships no entry UI for them).

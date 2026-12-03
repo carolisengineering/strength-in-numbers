@@ -2,12 +2,12 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { stripTsComments } from "../../test/sourceScan";
 
 // Read from disk (a `?raw` glob proved order-dependent when several test files ran in one worker).
 const here = dirname(fileURLToPath(import.meta.url));
 const sourceOf = (path: string): string => readFileSync(join(here, path), "utf8");
-const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
-const imports = (source: string) => [...stripComments(source).matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((m) => m[1]!);
+const imports = (source: string) => [...stripTsComments(source).matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((m) => m[1]!);
 
 const ADDED = [
   "./messages.ts", "./saveBlob.ts", "./failureCopy.ts", "./formatEraseDate.ts", "./accountDeleted.ts",
@@ -26,17 +26,17 @@ describe("12 AC24 — hygiene and boundaries", () => {
   });
 
   it("has no dangerouslySetInnerHTML, innerHTML or style= attribute", () => {
-    for (const path of ADDED) expect(stripComments(sourceOf(path)), path).not.toMatch(/dangerouslySetInnerHTML|innerHTML|\bstyle\s*=/);
+    for (const path of ADDED) expect(stripTsComments(sourceOf(path)), path).not.toMatch(/dangerouslySetInnerHTML|innerHTML|\bstyle\s*=/);
   });
 
   it("never JSON.parse / JSON.stringify the export Blob", () => {
     for (const path of ["./useExportAccount.ts", "./saveBlob.ts", "./ExportControl.tsx"]) {
-      expect(stripComments(sourceOf(path)), path).not.toMatch(/JSON\.(parse|stringify)\s*\(/);
+      expect(stripTsComments(sourceOf(path)), path).not.toMatch(/JSON\.(parse|stringify)\s*\(/);
     }
   });
 
   it("contains no numeric literal 30 (the grace days come from @sin/core)", () => {
-    for (const path of ADDED) expect(stripComments(sourceOf(path)), path).not.toMatch(/\b30\b/);
+    for (const path of ADDED) expect(stripTsComments(sourceOf(path)), path).not.toMatch(/\b30\b/);
   });
 
   it("imports only the allowed packages and project folders", () => {
@@ -57,12 +57,12 @@ describe("12 AC24 — hygiene and boundaries", () => {
   });
 
   it("passes no export content, filename or message text to track / reportError / console", () => {
-    const withReport = ADDED.filter((path) => /\breportError\b/.test(stripComments(sourceOf(path))));
+    const withReport = ADDED.filter((path) => /\breportError\b/.test(stripTsComments(sourceOf(path))));
     expect(withReport).toEqual(["./useExportAccount.ts"]);
-    const source = stripComments(sourceOf("./useExportAccount.ts"));
+    const source = stripTsComments(sourceOf("./useExportAccount.ts"));
     const calls = [...source.matchAll(/reportError\s*\(([^;]*);/g)].map((m) => m[1]!);
     expect(calls.length).toBeGreaterThan(0);
     for (const call of calls) expect(call).toMatch(/^\s*error,\s*\{ source: "account-export" \}\)$/);
-    for (const path of ADDED) expect(stripComments(sourceOf(path)), path).not.toMatch(/\bconsole\./);
+    for (const path of ADDED) expect(stripTsComments(sourceOf(path)), path).not.toMatch(/\bconsole\./);
   });
 });

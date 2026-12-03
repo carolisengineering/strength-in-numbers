@@ -20,7 +20,7 @@ import type { PlannedSet } from "@sin/core";
 import { catalog } from "../../test/routineFixtures";
 import { discardWorkout, finishButton } from "../../test/sessionHelpers";
 import { makeRoutine, makeRoutineItem, makeSet, makeWorkoutDetail, routineId, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { KEEP_AS_ROUTINE } from "../routines/messages";
 import { KEEP_IN_ROUTINES, oneOffFinishLine } from "./messages";
@@ -62,7 +62,7 @@ async function setup({ routine = cls, exercises = [bench()], path = "/app/workou
 const finishDialog = () => screen.getByRole("dialog", { name: "Finish workout?" });
 const endEarlyDialog = () => screen.getByRole("dialog", { name: "End workout early?" });
 const keepBox = (dialog: HTMLElement) => within(dialog).getByRole("checkbox", { name: KEEP_IN_ROUTINES });
-const patches = (fake: ReturnType<typeof createWorkoutFake>) => fake.requests.filter((r) => r.method === "PATCH" && /^\/v1\/workouts\/[^/]+$/.test(r.path));
+const patches = (fake: WorkoutFake) => fake.requestsTo("PATCH", /^\/v1\/workouts\/[^/]+$/);
 type User = Awaited<ReturnType<typeof setup>>["user"];
 const openEndEarly = async (user: User) => {
   const menu = screen.getByRole("button", { name: "Workout menu" });
@@ -227,7 +227,7 @@ describe("10.5 AC12 — Keep on the preview updates a live workout's dialog", ()
   it("the active workout is refreshed at once, and its dialog shows no line", async () => {
     const { fake, user } = await setup({ path: `/app/workouts/routines/${cls.id}` });
     const button = await screen.findByRole("button", { name: KEEP_AS_ROUTINE });
-    const activeReads = () => fake.requests.filter((r) => r.method === "GET" && r.path === "/v1/workouts/active").length;
+    const activeReads = () => fake.countOf("GET", "/v1/workouts/active");
     const before = activeReads();
     await user.click(button);
     await screen.findByText("Kept in your routines.");

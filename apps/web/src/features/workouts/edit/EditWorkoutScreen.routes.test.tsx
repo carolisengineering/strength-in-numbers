@@ -14,7 +14,7 @@ const auth = vi.hoisted(() => ({
 vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 
 import { makeRoutine, makeSet, makeWorkoutDetail } from "../../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../../test/workoutHarness";
 import { openEditFromSummary } from "../../../test/sessionHelpers";
 
@@ -26,7 +26,7 @@ const finished = () =>
     exercises: [{ modality: "weight_reps", name: "Bench Press", sets: [makeSet({ setNumber: 1 })] }],
   });
 
-const detailGets = (fake: ReturnType<typeof createWorkoutFake>, id: string) =>
+const detailGets = (fake: WorkoutFake, id: string) =>
   fake.requests.filter((r) => r.method === "GET" && r.path === `/v1/workouts/${id}`).length;
 
 describe("18.0 AC2 — routes", () => {

@@ -16,32 +16,28 @@ const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }
 vi.mock("../../observability/track", () => ({ track: observability.track }));
 vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
 
-import { onlineManager } from "@tanstack/react-query";
-import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
-import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { makeSet } from "../../test/workoutFixtures";
+import { problemResponse, type WorkoutFake } from "../../test/workoutFake";
+import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { linkToggleQuery, makeCurrent, optionsButton, showLinks, showOptions } from "../../test/sessionHelpers";
-
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+import { stubOnline } from "../../test/onlineStub";
 
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   observability.track.mockReset();
   observability.reportError.mockReset();
   cleanupApp();
 });
+const online = stubOnline();
 
-type Fake = ReturnType<typeof createWorkoutFake>;
+type Fake = WorkoutFake;
 
 function goOffline(fake: Fake) {
-  online = false;
+  online.set(false);
   fake.setOffline(true);
   window.dispatchEvent(new Event("offline"));
 }
 function goOnline(fake: Fake) {
-  online = true;
+  online.set(true);
   fake.setOffline(false);
   window.dispatchEvent(new Event("online"));
 }
@@ -49,14 +45,8 @@ function goOnline(fake: Fake) {
 const UNIQUE = "UNIQUE-note-text-7731";
 const bodiesOf = (fake: Fake) => fake.requests.filter((r) => r.method === "PATCH" && r.path.startsWith("/v1/workout-exercises/")).map((r) => r.body);
 const cardX = () => within(screen.getByRole("article", { name: "X" }));
-async function setupNotes(notes: string | null = "Pause every rep") {
-  const fake = createWorkoutFake({
-    active: makeWorkoutDetail({ exercises: [{ modality: "weight_reps", name: "X", notes, sets: [makeSet({ setNumber: 1 })] }, { modality: "weight_reps", name: "Y" }] }),
-  });
-  prepareApp({ auth, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setupNotes(notes: string | null = "Pause every rep") {
+  return startLiveSession(auth, { detail: { exercises: [{ modality: "weight_reps", name: "X", notes, sets: [makeSet({ setNumber: 1 })] }, { modality: "weight_reps", name: "Y" }] } });
 }
 /** Spec 17.7 AC20: Add / Edit note is in the current card's Options. */
 const openSheet = async (user: Awaited<ReturnType<typeof setupNotes>>["user"], label: string) => {

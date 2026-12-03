@@ -169,6 +169,44 @@ describe("06.2 — the fake's offline switch and lost responses", () => {
   });
 });
 
+describe("refactor 11a — requestsTo and countOf read the request log", () => {
+  async function logged() {
+    const fake = createWorkoutFake({
+      active: makeWorkoutDetail({ exercises: [{ modality: "weight_reps", name: "X" }, { modality: "weight_reps", name: "Y" }] }),
+    });
+    server.use(...fake.handlers);
+    const [x, y] = fake.state.active!.exercises;
+    const set = (n: number) => ({ weight: 60, weightUnit: "kg", reps: 5, isComplete: true, clientGeneratedId: `30000000-0000-4000-8000-00000000000${n}` });
+    await call("POST", `/workout-exercises/${x!.id}/sets`, set(1));
+    await call("PATCH", `/workout-exercises/${y!.id}`, { position: 1 });
+    await call("POST", `/workout-exercises/${y!.id}/sets`, set(2));
+    return { fake, x: x!, y: y! };
+  }
+
+  it("requestsTo(method, RegExp) gives the matching requests in order; another method is left out", async () => {
+    const { fake, x, y } = await logged();
+    expect(fake.requestsTo("POST", /\/sets$/).map((r) => r.path)).toEqual([
+      `/v1/workout-exercises/${x.id}/sets`,
+      `/v1/workout-exercises/${y.id}/sets`,
+    ]);
+    expect(fake.requestsTo("PATCH", /\/sets$/)).toEqual([]);
+  });
+
+  it("a string path matches exactly, never as a prefix", async () => {
+    const { fake, y } = await logged();
+    expect(fake.requestsTo("PATCH", `/v1/workout-exercises/${y.id}`)).toHaveLength(1);
+    expect(fake.requestsTo("POST", `/v1/workout-exercises/${y.id}`)).toEqual([]);
+    expect(fake.requestsTo("POST", "/v1/workout-exercises")).toEqual([]);
+  });
+
+  it("countOf agrees with requestsTo", async () => {
+    const { fake, y } = await logged();
+    expect(fake.countOf("POST", /\/sets$/)).toBe(2);
+    expect(fake.countOf("PATCH", `/v1/workout-exercises/${y.id}`)).toBe(1);
+    expect(fake.countOf("DELETE", /.*/)).toBe(0);
+  });
+});
+
 describe("Spec 08.1 — progress endpoint", () => {
   const ID = "10000000-0000-4000-8000-0000000000e1";
 

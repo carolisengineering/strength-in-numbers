@@ -19,7 +19,7 @@ vi.mock("../../observability/reportError", () => ({ reportError: observability.r
 import { HttpResponse } from "msw";
 import { exerciseId } from "../../test/catalogFixtures";
 import { makeRoutine, routineId } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { addFromPicker } from "../../test/routineHarness";
 import { catalog, pushA } from "../../test/routineFixtures";
@@ -32,7 +32,7 @@ afterEach(() => {
   cleanupApp();
 });
 
-const writes = (fake: ReturnType<typeof createWorkoutFake>) =>
+const writes = (fake: WorkoutFake) =>
   fake.requests.filter((r) => (r.method === "POST" || r.method === "PUT") && r.path.startsWith("/v1/routines"));
 
 async function newRoutine(user: ReturnType<typeof renderApp>["user"], name = "Legs") {

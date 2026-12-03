@@ -1,6 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { chooseSegmentValue } from "../../../test/controls";
-import { onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({
@@ -24,19 +23,17 @@ import { card, optionsButton } from "../../../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec, type WorkoutDetailOptions } from "../../../test/workoutFixtures";
 import { createWorkoutFake, type WorkoutFakeOptions } from "../../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../../test/workoutHarness";
+import { stubOnline } from "../../../test/onlineStub";
 
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   observability.track.mockReset();
   observability.reportError.mockReset();
   cleanupApp();
 });
+stubOnline();
 
 const bench = makeExercise({ id: exerciseId(1), name: "Bench Press", modality: "weight_reps" });
 const ex = (name: string, sectionIndex: number | null = null, supersetGroup: number | null = null): ExerciseSpec => ({

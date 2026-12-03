@@ -17,12 +17,11 @@ const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }
 vi.mock("../../observability/track", () => ({ track: observability.track }));
 vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
 
-import { onlineManager } from "@tanstack/react-query";
 import { localStorageAdapter } from "../../storage/storage";
 import { USER_ID } from "../../test/catalogHarness";
 import { finishButton, logButton } from "../../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake } from "../../test/workoutFake";
+import { createWorkoutFake, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { RECORDS_KEYS } from "../records/queries";
 import { __resetFinishListeners, onWorkoutFinished } from "./finishEvents";
@@ -31,20 +30,17 @@ import { outboxKey } from "./outbox/outbox";
 import type { FinishOp } from "./outbox/ops";
 import { REST_KEY } from "./restStore";
 import { FROM_HOME } from "./summaryEntry";
-
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+import { stubOnline } from "../../test/onlineStub";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   __resetFinishListeners();
   observability.track.mockReset();
   cleanupApp();
 });
+const online = stubOnline();
 
 const STARTED = "2026-10-02T10:00:00.000Z";
 const oneSet: ExerciseSpec[] = [{ modality: "weight_reps", name: "X", sets: [makeSet({ setNumber: 1, weight: 60, reps: 8 })] }];
@@ -58,7 +54,7 @@ async function setup({ exercises = oneSet, offline = false, routineIsOneOff = fa
   const app = renderApp("/app/workouts");
   await screen.findByRole("heading", { name: "Workout" });
   if (offline) {
-    online = false;
+    online.set(false);
     fake.setOffline(true);
     window.dispatchEvent(new Event("offline"));
   }
@@ -70,7 +66,7 @@ async function setup({ exercises = oneSet, offline = false, routineIsOneOff = fa
 const dialog = () => screen.getByRole("dialog", { name: "Finish workout?" });
 const storedOps = () => (JSON.parse(localStorageAdapter().get(outboxKey(USER_ID)) ?? '{"ops":[]}') as { ops: FinishOp[] }).ops;
 const events = () => observability.track.mock.calls.map((c) => c[0] as string);
-const patches = (fake: ReturnType<typeof createWorkoutFake>) => fake.requests.filter((r) => r.method === "PATCH" && /^\/v1\/workouts\//.test(r.path));
+const patches = (fake: WorkoutFake) => fake.requestsTo("PATCH", /^\/v1\/workouts\//);
 
 describe("06.7 AC15 — a finish with no signal is not treated as in the cloud", () => {
   it("Finish offline opens the summary and does only the queued effects: rest cleared, workout_finish_queued; no Hevy event, no workout_finished, drafts kept, records untouched", async () => {

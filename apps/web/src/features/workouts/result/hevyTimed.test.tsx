@@ -18,6 +18,7 @@ import type { HevyMapping, HevyPair } from "@sin/core";
 import { cleanupSendScreen, setupSendScreen, WORKOUT_ID } from "../../../test/hevySendHarness";
 import { sendFixture } from "../../../test/hevySendFakes";
 import { renderApp } from "../../../test/workoutHarness";
+import { stripTsComments } from "../../../test/sourceScan";
 
 afterEach(() => {
   cleanup();
@@ -26,7 +27,6 @@ afterEach(() => {
 
 const raw = (glob: Record<string, unknown>) => glob as Record<string, string>;
 const web = raw(import.meta.glob(["../../../**/*.ts", "../../../**/*.tsx", "!../../../**/*.test.ts", "!../../../**/*.test.tsx", "!../../../test/**"], { query: "?raw", import: "default", eager: true }));
-const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 
 describe("10.7 AC62 — Hevy needs no new UI", () => {
   it("sending a finished workout with a timed Set Timer section puts the duration and the timer line on the workout placeholder", async () => {
@@ -50,10 +50,10 @@ describe("10.7 AC62 — Hevy needs no new UI", () => {
   it("no web module builds the Hevy body or a timer line outside features/hevy and @sin/core", () => {
     expect(Object.keys(web).length).toBeGreaterThan(100);
     // Glob keys are relative to this file: features/hevy/ reads as "../../hevy/…".
-    const builders = Object.entries(web).filter(([p, src]) => !/^\.\.\/\.\.\/hevy\//.test(p) && /\bbuildHevyWorkout\(/.test(stripComments(src))).map(([p]) => p);
+    const builders = Object.entries(web).filter(([p, src]) => !/^\.\.\/\.\.\/hevy\//.test(p) && /\bbuildHevyWorkout\(/.test(stripTsComments(src))).map(([p]) => p);
     expect(Object.keys(web).some((p) => /^\.\.\/\.\.\/hevy\/send\/runSend\.ts$/.test(p))).toBe(true);
     expect(builders).toEqual([]);
-    const timerLines = Object.entries(web).filter(([, src]) => stripComments(src).includes(" · total ")).map(([p]) => p);
+    const timerLines = Object.entries(web).filter(([, src]) => stripTsComments(src).includes(" · total ")).map(([p]) => p);
     expect(timerLines).toEqual([]);
   });
 });

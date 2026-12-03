@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { screen, waitFor, within } from "@testing-library/react";
-import { focusManager, onlineManager } from "@tanstack/react-query";
+import { focusManager } from "@tanstack/react-query";
 import { HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -24,24 +24,22 @@ import type { WorkoutDetail } from "@sin/core";
 import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
 import { card, makeCurrent, optionsButton } from "../../../test/sessionHelpers";
 import { makePersonalRecord, makeSet, makeWorkoutDetail, type ExerciseSpec, type WorkoutDetailOptions } from "../../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../../test/workoutHarness";
 import { HISTORY_KEYS } from "../../history/queries";
 import { SECTION_COPY } from "../sections/sectionCopy";
 import { EDIT_COPY } from "./editCopy";
+import { stubOnline } from "../../../test/onlineStub";
 
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   observability.track.mockReset();
   observability.reportError.mockReset();
   cleanupApp();
 });
+const online = stubOnline();
 
 const bench = makeExercise({ id: exerciseId(1), name: "Bench Press", modality: "weight_reps" });
 const set1 = () => [makeSet({ setNumber: 1, weight: 60, reps: 8 })];
@@ -53,7 +51,7 @@ const ex = (name: string, sectionIndex: number | null = null, extra: Partial<Exe
   ...extra,
 });
 
-type Fake = ReturnType<typeof createWorkoutFake>;
+type Fake = WorkoutFake;
 
 async function openEdit(
   opts: WorkoutDetailOptions,
@@ -74,7 +72,7 @@ const sheet = (name: string) => within(screen.getByRole("dialog", { name }));
 const announcement = () => screen.getByTestId("edit-announcement");
 const regionNames = () => screen.queryAllByRole("region").map((r) => r.querySelector("h2")?.textContent);
 const sectionSelect = (name: string | RegExp) => within(card(name)).getByLabelText("Section");
-const detailReads = (fake: Fake, id: string) => fake.requests.filter((r) => r.method === "GET" && r.path === `/v1/workouts/${id}`).length;
+const detailReads = (fake: Fake, id: string) => fake.countOf("GET", `/v1/workouts/${id}`);
 const sectionWrites = (fake: Fake) =>
   fake.requests.filter((r) => r.method !== "GET" && (r.path.includes("/sections") || r.path.startsWith("/v1/workout-sections/") || r.path.startsWith("/v1/workout-exercises/")));
 
@@ -251,7 +249,7 @@ describe("10.6 AC18 — edit flows end to end", () => {
 describe("10.6 AC20 — edit failures", () => {
   it("offline: the edit screen's offline text, in the sheet", async () => {
     const { user, fake } = await openEdit({ exercises: [ex("Row Erg")] });
-    online = false;
+    online.set(false);
     fake.setOffline(true);
     await addSection(user, "Core");
     expect(await sheet("New section").findByText(EDIT_COPY.offline)).toBeInTheDocument();

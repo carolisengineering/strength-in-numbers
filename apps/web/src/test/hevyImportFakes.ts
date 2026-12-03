@@ -15,6 +15,7 @@ import { http, HttpResponse } from "msw";
 import { createApiClient } from "../api/client";
 import { API_BASE_URL } from "./accountHarness";
 import { PROBLEM_BASE } from "./problemBase";
+import { mulberry32 } from "./prng";
 
 /**
  * Test-only (Spec 20.1): a fake Hevy for the import's reads, as MSW handlers on Hevy's origin (the real client goes
@@ -111,18 +112,6 @@ export function fakeHevyApi(fixture: HevyFakeFixture) {
   return { handlers, log, failNext, shiftAfterPage, holdPage };
 }
 
-/** A small deterministic generator (mulberry32), so a seed always gives the same workouts. */
-function random(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 export const GENERATED_TEMPLATE_IDS = ["79D0BB3A", "D04AC939", "3601968B", "C6272009", "B5D3A742"] as const;
 
 /**
@@ -130,7 +119,7 @@ export const GENERATED_TEMPLATE_IDS = ["79D0BB3A", "D04AC939", "3601968B", "C627
  * each with 1–3 exercises from `GENERATED_TEMPLATE_IDS` and 1–4 weight-and-reps sets.
  */
 export function generateHevyWorkouts(n: number, seed = 1): HevyWorkout[] {
-  const next = random(seed);
+  const next = mulberry32(seed);
   const day = 24 * 60 * 60 * 1000;
   const newest = Date.parse("2026-10-28T17:00:00Z");
   return Array.from({ length: n }, (_, i) => {

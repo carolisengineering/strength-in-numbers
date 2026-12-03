@@ -4,32 +4,31 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { filesUnder, stylesheets } from "../../test/sourceScan";
+import { filesUnder, stylesheets, readSource, stripTsComments } from "../../test/sourceScan";
 
 // Spec 17.1 Phase B scans. Sources and stylesheets are read from disk (a `?raw` glob of a CSS module yields the class map).
 const here = dirname(fileURLToPath(import.meta.url));
-const read = (path: string): string => readFileSync(join(here, path), "utf8");
-const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+const read = (path: string): string => readSource(import.meta.url, path);
 const workouts = import.meta.glob(["./*.ts", "./*.tsx", "!./*.test.ts", "!./*.test.tsx"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 describe("17.1 AC21 — seedDraft stays the only builder of a draft from a list", () => {
   it("the stepper files build no draft and mint no attempt key", () => {
     for (const path of ["./stepper.ts", "./NumberStepper.tsx", "./SetFields.tsx"]) {
-      expect(stripComments(read(path)), path).not.toMatch(/attemptKey:|seedDraft\(|draftFromSet\(|dispatch\(/); // a type like Omit<SetDraft, "attemptKey"> is fine
+      expect(stripTsComments(read(path)), path).not.toMatch(/attemptKey:|seedDraft\(|draftFromSet\(|dispatch\(/); // a type like Omit<SetDraft, "attemptKey"> is fine
     }
   });
   it("seedDraft( is called only from setDraft.ts and EntryRow.tsx", () => {
-    const callers = Object.entries(workouts).filter(([, src]) => /\bseedDraft\(/.test(stripComments(src))).map(([p]) => p).sort();
+    const callers = Object.entries(workouts).filter(([, src]) => /\bseedDraft\(/.test(stripTsComments(src))).map(([p]) => p).sort();
     expect(callers).toEqual(["./EntryRow.tsx", "./setDraft.ts"]);
   });
 });
 
 describe("17.8 AC19 — regression guards", () => {
   it("the stepper components never dispatch or seed a draft: a step is an ordinary edit through onChange", () => {
-    for (const path of ["./SetFields.tsx", "./NumberStepper.tsx"]) expect(stripComments(read(path)), path).not.toMatch(/\bdispatch\(|\bseedDraft\(/);
+    for (const path of ["./SetFields.tsx", "./NumberStepper.tsx"]) expect(stripTsComments(read(path)), path).not.toMatch(/\bdispatch\(|\bseedDraft\(/);
   });
   it("seedDraft( is still called only from EntryRow.tsx and setDraft.ts", () => {
-    const callers = Object.entries(workouts).filter(([, src]) => /\bseedDraft\(/.test(stripComments(src))).map(([p]) => p).sort();
+    const callers = Object.entries(workouts).filter(([, src]) => /\bseedDraft\(/.test(stripTsComments(src))).map(([p]) => p).sort();
     expect(callers).toEqual(["./EntryRow.tsx", "./setDraft.ts"]);
   });
 });
@@ -67,7 +66,7 @@ describe("17.1 AC40 — roles and tokens", () => {
     expect(icons).toMatch(/export function MinusIcon/);
     expect(icons).toMatch(/export function PlusIcon/);
     const files = filesUnder(SRC, /\.tsx?$/).filter((f) => !/\.test\.tsx?$/.test(f) && !relative(SRC, f).startsWith("test/"));
-    const hits = files.filter((f) => /[±✓]/.test(stripComments(readFileSync(f, "utf8")))).map((f) => relative(SRC, f));
+    const hits = files.filter((f) => /[±✓]/.test(stripTsComments(readFileSync(f, "utf8")))).map((f) => relative(SRC, f));
     expect(hits).toEqual([]);
   });
 
@@ -107,11 +106,11 @@ describe("17.1 AC36 — logout guard and storage rules", () => {
     for (const path of NEW_TS) {
       const src = read(path);
       expect(src, path).not.toMatch(/localStorage|sessionStorage/);
-      expect(stripComments(src), path).not.toMatch(/from ["'][^"']*\/auth\/|\btrack\(|reportError\(|console\./);
+      expect(stripTsComments(src), path).not.toMatch(/from ["'][^"']*\/auth\/|\btrack\(|reportError\(|console\./);
     }
   });
   it("useLogoutGuard is still imported by ProfileScreen only", () => {
-    const importers = Object.entries(all).filter(([, s]) => /from\s+["'][^"']*useLogoutGuard["']/.test(stripComments(s))).map(([p]) => p);
+    const importers = Object.entries(all).filter(([, s]) => /from\s+["'][^"']*useLogoutGuard["']/.test(stripTsComments(s))).map(([p]) => p);
     expect(importers).toHaveLength(1);
     expect(importers[0]).toMatch(/\/me\/ProfileScreen\.tsx$/);
   });
@@ -119,8 +118,8 @@ describe("17.1 AC36 — logout guard and storage rules", () => {
 
 describe("17.1 AC37 — regroup still never carries notes", () => {
   it("useRegroup and the patch type name no notes", () => {
-    expect(stripComments(read("./useRegroup.ts"))).not.toMatch(/notes/);
-    const client = stripComments(read("./workoutClient.ts"));
+    expect(stripTsComments(read("./useRegroup.ts"))).not.toMatch(/notes/);
+    const client = stripTsComments(read("./workoutClient.ts"));
     const at = client.indexOf("WorkoutExercisePatch");
     expect(at).toBeGreaterThanOrEqual(0);
     expect(client.slice(at, client.indexOf("}", at))).not.toMatch(/notes/);
@@ -129,7 +128,7 @@ describe("17.1 AC37 — regroup still never carries notes", () => {
 
 describe("17.1 AC35 — progress stays positional", () => {
   it("the new pure modules never read setNumber", () => {
-    for (const path of ["./currentExercise.ts", "./summaryLine.ts", "./unloggedPlanned.ts"]) expect(stripComments(read(path)), path).not.toMatch(/setNumber/);
+    for (const path of ["./currentExercise.ts", "./summaryLine.ts", "./unloggedPlanned.ts"]) expect(stripTsComments(read(path)), path).not.toMatch(/setNumber/);
   });
 });
 

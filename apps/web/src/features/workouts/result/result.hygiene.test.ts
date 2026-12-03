@@ -2,19 +2,19 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { stripTsComments } from "../../../test/sourceScan";
 
 const raw = (glob: Record<string, unknown>) => glob as Record<string, string>;
 const result = raw(import.meta.glob(["./*.ts", "./*.tsx", "!./*.test.ts", "!./*.test.tsx"], { query: "?raw", import: "default", eager: true }));
 const sections = raw(import.meta.glob(["../sections/*.ts", "../sections/*.tsx", "!../sections/*.test.*"], { query: "?raw", import: "default", eager: true }));
 const sectionTimer = raw(import.meta.glob(["../../sectionTimer/*.ts", "../../sectionTimer/*.tsx", "!../../sectionTimer/*.test.*"], { query: "?raw", import: "default", eager: true }));
 const here = dirname(fileURLToPath(import.meta.url));
-const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
-const imports = (source: string) => [...stripComments(source).matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((m) => m[1]!);
+const imports = (source: string) => [...stripTsComments(source).matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((m) => m[1]!);
 
 describe("10.7 AC58 — Log result keeps text as text and stores nothing", () => {
   it("no raw HTML, inline style or browser storage in result/", () => {
     expect(Object.keys(result).length).toBeGreaterThanOrEqual(5);
-    const hits = Object.entries(result).filter(([, src]) => /dangerouslySetInnerHTML|innerHTML|style=|<style|localStorage|sessionStorage/.test(stripComments(src)));
+    const hits = Object.entries(result).filter(([, src]) => /dangerouslySetInnerHTML|innerHTML|style=|<style|localStorage|sessionStorage/.test(stripTsComments(src)));
     expect(hits.map(([p]) => p)).toEqual([]);
   });
 });
@@ -36,7 +36,7 @@ describe("10.7 AC61 — result/ boundaries", () => {
   });
 
   it("only useResultMutations names the live client in result/", () => {
-    const live = Object.entries(result).filter(([, src]) => /\buseWorkoutClient\b|WORKOUT_KEYS\.active|\buseOutbox\b/.test(stripComments(src))).map(([p]) => p);
+    const live = Object.entries(result).filter(([, src]) => /\buseWorkoutClient\b|WORKOUT_KEYS\.active|\buseOutbox\b/.test(stripTsComments(src))).map(([p]) => p);
     expect(live).toEqual(["./useResultMutations.ts"]);
   });
 });

@@ -22,7 +22,7 @@ import type { WorkoutDetail } from "@sin/core";
 import { API_BASE_URL } from "../../../test/catalogHarness";
 import { server } from "../../../test/msw/server";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../../test/workoutHarness";
 import { addSetButton, card, deleteSetIn, editDoneButton } from "../../../test/sessionHelpers";
 import { sheetBody, sheetErrorRegion, sheetRow } from "../../../test/sheetHelpers";
@@ -34,7 +34,7 @@ afterEach(() => {
   cleanupApp();
 });
 
-type Fake = ReturnType<typeof createWorkoutFake>;
+type Fake = WorkoutFake;
 
 const bench = (): ExerciseSpec => ({
   modality: "weight_reps",
@@ -348,7 +348,7 @@ describe("18.0 AC20 — a missing set or exercise", () => {
   it("PATCH 404: the sheet closes, the banner says the set is gone, the detail is re-read", async () => {
     const { fake, workout, user } = open();
     await ready();
-    const reads = () => fake.requests.filter((r) => r.method === "GET" && r.path === `/v1/workouts/${workout.id}`).length;
+    const reads = () => fake.countOf("GET", `/v1/workouts/${workout.id}`);
     const before = reads();
     fake.failNext({ method: "PATCH", path: /\/v1\/sets\// }, () => problemResponse(404, "not-found"));
     await openSet(user, /80 kg × 5/);

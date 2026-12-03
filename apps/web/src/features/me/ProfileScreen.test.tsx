@@ -32,18 +32,9 @@ import { routes } from "../../app/router";
 import { resetConfigCache } from "../../config";
 import { server } from "../../test/msw/server";
 import { ME_QUERY_KEY } from "./useMe";
+import { API_BASE_URL, ME, stubWebEnv } from "../../test/env";
 
-const API_BASE_URL = "https://api.example.test";
 const ME_URL = `${API_BASE_URL}/v1/me`;
-
-const ME = {
-  id: "018f4e8a-1c2d-4f3a-8b6c-9d0e1f2a3b4c",
-  email: "lifter@example.com",
-  displayName: "Sam",
-  unitPreference: "kg",
-  timezone: "Europe/London",
-  createdAt: "2026-01-01T00:00:00.000Z",
-} as const;
 
 const problem = (body: Record<string, unknown>, status: number) =>
   new HttpResponse(JSON.stringify(body), {
@@ -55,12 +46,7 @@ let getCalls = 0;
 let patchBodies: unknown[] = [];
 
 beforeEach(() => {
-  resetConfigCache();
-  vi.stubEnv("VITE_AUTH0_DOMAIN", "dev-tenant.us.auth0.com");
-  vi.stubEnv("VITE_AUTH0_CLIENT_ID", "spaClient123");
-  vi.stubEnv("VITE_AUTH0_AUDIENCE", "https://api.strengthinnumbers.app");
-  vi.stubEnv("VITE_API_BASE_URL", API_BASE_URL);
-  vi.stubEnv("VITE_APP_ENV", "staging");
+  stubWebEnv();
 
   auth.state.isAuthenticated = true;
   auth.state.logout = vi.fn();

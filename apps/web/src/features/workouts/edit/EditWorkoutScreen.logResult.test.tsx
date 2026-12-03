@@ -1,5 +1,4 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { onlineManager } from "@tanstack/react-query";
 import { HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -24,19 +23,17 @@ import { createWorkoutFake, problemResponse } from "../../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../../test/workoutHarness";
 import { HISTORY_KEYS } from "../../history/queries";
 import { WORKOUT_KEYS } from "../queries";
+import { stubOnline } from "../../../test/onlineStub";
 
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   observability.track.mockReset();
   observability.reportError.mockReset();
   cleanupApp();
 });
+stubOnline();
 
 const AMRAP: SectionTimer = { format: "amrap", capSeconds: 900 };
 
@@ -99,7 +96,7 @@ describe("10.7 AC42 — Log result on the edit screen", () => {
   it("the second request fails: the first is applied, the third is not sent, the detail is re-read, the partial line shows", async () => {
     const { user, fake, workout } = await openEdit();
     fake.failNext({ method: "PUT", path: /round-times/ }, () => problemResponse(500, "about:blank"), 1, 1);
-    const reads = () => fake.requests.filter((r) => r.method === "GET" && r.path === `/v1/workouts/${workout.id}`).length;
+    const reads = () => fake.countOf("GET", `/v1/workouts/${workout.id}`);
     const before = reads();
     const d = await shiftAndSave(user);
     expect(await d.findByText("Couldn't save all of the result — check it and try again")).toBeInTheDocument();
@@ -132,7 +129,7 @@ describe("10.7 AC42 — Log result on the edit screen", () => {
     const stored = fake.state.finished.get(workout.id)!;
     fake.state.finished.set(workout.id, { ...stored, sections: stored.sections.map((s) => ({ ...s, timer: { format: "amrap", capSeconds: 1200 } })) });
     fake.failNext({ method: "PUT", path: /round-times/ }, () => problemResponse(409, "section-timer-mismatch"));
-    const reads = () => fake.requests.filter((r) => r.method === "GET" && r.path === `/v1/workouts/${workout.id}`).length;
+    const reads = () => fake.countOf("GET", `/v1/workouts/${workout.id}`);
     const before = reads();
     const d = await shiftAndSave(user);
     expect(await d.findByText("This section's timer changed.")).toBeInTheDocument();

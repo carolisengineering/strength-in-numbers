@@ -4,6 +4,7 @@ import { exerciseId } from "../../test/catalogFixtures";
 import { makeRoutine, makeRoutineItem, makeRoutineSection, sectionId } from "../../test/workoutFixtures";
 import { sectioned, sectionNames, shape } from "../../test/sectionedDraft";
 import { actions, canLink, draftFromRoutine, initialDraft, isLinked, LINK_CAP_MESSAGE, reduce, SECTION_LINK_REFUSAL, type Draft } from "./routineDraft";
+import { mulberry32 } from "../../test/prng";
 
 describe("10.3 AC1 — draft model and load", () => {
   it("a routine without sections loads exactly as before: no sections, every sectionKey null, not dirty", () => {
@@ -238,17 +239,6 @@ describe("10.3 AC5 — moves and links stay inside a section", () => {
   });
 });
 
-/** Mulberry32: a small seeded PRNG so a failing step is reproducible. */
-function rng(seed: number) {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 function holds(d: Draft): string | null {
   const refs = d.items.map((i) => (i.sectionKey === null ? null : d.sections.findIndex((s) => s.key === i.sectionKey)));
   if (refs.some((r) => r === -1)) return "an item names a section that does not exist";
@@ -274,7 +264,7 @@ function holds(d: Draft): string | null {
 
 describe("10.3 AC6 — property: random sequences of every action keep the invariants", () => {
   it.each([1, 2, 3, 4])("seed %i: 500 random steps, invariants checked after each", (seed) => {
-    const next = rng(seed);
+    const next = mulberry32(seed);
     const pick = <T,>(xs: readonly T[]): T | undefined => xs[Math.floor(next() * xs.length)];
     let d = initialDraft();
     for (let step = 0; step < 500; step += 1) {

@@ -2,15 +2,13 @@ import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { filesUnder } from "../../test/sourceScan";
+import { filesUnder, stripTsComments, importsOf } from "../../test/sourceScan";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "../..");
-/** Block comments and `//` line comments; a `//` after a colon is a URL's, not a comment. */
-const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 const production = filesUnder(SRC, /\.(ts|tsx)$/)
   .map((path) => relative(SRC, path))
   .filter((path) => !/\.test\.tsx?$/.test(path) && !path.startsWith("test/"));
-const read = (path: string) => stripComments(readFileSync(join(SRC, path), "utf8"));
+const read = (path: string) => stripTsComments(readFileSync(join(SRC, path), "utf8"));
 const importsFrom = (source: string) => [...source.matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1]!);
 
 /**
@@ -52,23 +50,12 @@ describe("20.0 AC31 — import boundaries", () => {
   });
 });
 
-/** `import [type] { a, b } from "spec"` (and default / namespace imports), with the names and whether it is type-only. */
-const importStatements = (source: string) =>
-  [...source.matchAll(/import\s+(type\s+)?([^;]*?)\s+from\s+["']([^"']+)["']/g)].map((m) => ({
-    typeOnly: m[1] !== undefined,
-    names: (/\{([^}]*)\}/.exec(m[2]!)?.[1] ?? m[2]!)
-      .split(",")
-      .map((n) => n.trim().replace(/^type\s+/, ""))
-      .filter((n) => n !== ""),
-    spec: m[3]!,
-  }));
-
 describe("20.2 AC1 — import boundary", () => {
   it("features/workouts imports only HevyWorkoutSection and HevyDeleteNote, from features/hevy/send", () => {
     const hits = production
       .filter((path) => path.startsWith("features/workouts/"))
       .flatMap((path) =>
-        importStatements(read(path))
+        importsOf(read(path))
           .filter((i) => /(^|\/)hevy(\/|$)/.test(i.spec))
           .filter((i) => !(/^(\.\.\/)+hevy\/send$/.test(i.spec) && i.names.every((n) => n === "HevyWorkoutSection" || n === "HevyDeleteNote")))
           .map((i) => `${path} → ${i.spec} {${i.names.join(", ")}}`),
@@ -80,7 +67,7 @@ describe("20.2 AC1 — import boundary", () => {
     const hits = production
       .filter((path) => path.startsWith("features/hevy/"))
       .flatMap((path) =>
-        importStatements(read(path))
+        importsOf(read(path))
           .filter((i) => /(^|\/)workouts\//.test(i.spec))
           .filter((i) => !i.typeOnly && !/(^|\/)workouts\/(queries|finishEvents)$/.test(i.spec))
           .map((i) => `${path} → ${i.spec}`),

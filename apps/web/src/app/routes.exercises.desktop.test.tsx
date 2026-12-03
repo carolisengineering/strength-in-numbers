@@ -20,7 +20,7 @@ import { server } from "../test/msw/server";
 import { makeExercise } from "../test/catalogFixtures";
 import { resetDesktop, setDesktop } from "../test/desktop";
 import { makePersonalRecord, makeProgressPoint } from "../test/workoutFixtures";
-import { createWorkoutFake, type WorkoutFakeOptions } from "../test/workoutFake";
+import { createWorkoutFake, type WorkoutFakeOptions, type WorkoutFake } from "../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../test/workoutHarness";
 import { EXERCISES_COPY } from "../features/exercises/messages";
 import { EXERCISES_PATH, RECORDS_PATH, exercisePath } from "../features/exercises/paths";
@@ -50,7 +50,7 @@ const on = (...dates: string[]) => dates.map((localDate) => makeProgressPoint({ 
 const PROGRESS = { [BENCH]: on("2026-09-01", "2026-10-06"), [PULL]: on("2026-08-01", "2026-09-15") };
 
 const SERIES = /^\/v1\/progress\/exercises\//;
-const progressGets = (fake: ReturnType<typeof createWorkoutFake>) =>
+const progressGets = (fake: WorkoutFake) =>
   fake.requests.filter((r) => SERIES.test(r.path) || (r.path === "/v1/personal-records" && r.search.includes("exerciseId")));
 
 const panes = () => [...document.querySelectorAll<HTMLElement>("[data-pane]")];

@@ -18,7 +18,7 @@ import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { card, linkToggleQuery, makeCurrent, optionsButton, showLinks } from "../../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake } from "../../test/workoutFake";
-import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { cleanupApp, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 
 const bench = makeExercise({ id: exerciseId(1), name: "Bench Press", modality: "weight_reps" });
 const planned = (n: number, weight = 100, reps = 5): PlannedSet[] =>
@@ -30,12 +30,8 @@ beforeEach(() => {
 });
 afterEach(() => cleanupApp());
 
-async function setup(exercises: ExerciseSpec[]) {
-  const fake = createWorkoutFake({ active: makeWorkoutDetail({ exercises }), catalog: [bench] });
-  prepareApp({ auth, fake, catalog: [bench] });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup(exercises: ExerciseSpec[]) {
+  return startLiveSession(auth, { exercises, catalog: [bench] });
 }
 
 describe("17.1 AC9 — one expanded, the rest collapsed", () => {

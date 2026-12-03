@@ -19,9 +19,9 @@ const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }
 vi.mock("../../observability/track", () => ({ track: observability.track }));
 vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
 
-import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
-import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { makeSet, type ExerciseSpec } from "../../test/workoutFixtures";
+import { problemResponse } from "../../test/workoutFake";
+import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { finishButton } from "../../test/sessionHelpers";
 import { localStorageAdapter } from "../../storage/storage";
 import { USER_ID } from "../../test/catalogHarness";
@@ -41,12 +41,8 @@ afterEach(() => {
 
 const oneSet: ExerciseSpec[] = [{ modality: "weight_reps", name: "X", sets: [makeSet({ setNumber: 1, weight: 60, reps: 8 })] }];
 
-async function setup(exercises: ExerciseSpec[] = oneSet) {
-  const fake = createWorkoutFake({ active: makeWorkoutDetail({ exercises }) });
-  prepareApp({ auth, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup(exercises: ExerciseSpec[] = oneSet) {
+  return startLiveSession(auth, { exercises });
 }
 
 /** Records each event with what the detail cache held when the listener ran (AC24: after the caches are seeded). */

@@ -1,6 +1,7 @@
 import { TIMER_ISSUE_CODES, type TimerIssueCode } from "@sin/core";
 import { describe, expect, it } from "vitest";
 import { TIMER_ISSUE_COPY, timerIssueCopy } from "./timerIssueCopy";
+import { stripTsComments } from "../../test/sourceScan";
 
 const raw = (glob: Record<string, unknown>) => glob as Record<string, string>;
 const sources = raw(
@@ -10,7 +11,6 @@ const sources = raw(
     eager: true,
   }),
 );
-const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 
 describe("10.7 AC56 — every timer issue code has a sentence", () => {
   it("the keys are exactly the core's codes", () => {
@@ -50,7 +50,7 @@ describe("10.7 AC56 — every timer issue code has a sentence", () => {
 
   it("no source reads an issue's message", () => {
     expect(Object.keys(sources).length).toBeGreaterThan(5);
-    const offenders = Object.entries(sources).filter(([, src]) => /issue\.message|\.message\b.*Issue/.test(stripComments(src)));
+    const offenders = Object.entries(sources).filter(([, src]) => /issue\.message|\.message\b.*Issue/.test(stripTsComments(src)));
     expect(offenders.map(([p]) => p)).toEqual([]);
   });
 });

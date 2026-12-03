@@ -1,9 +1,6 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import type { PlannedSet } from "@sin/core";
-import { focusManager, onlineManager } from "@tanstack/react-query";
+import { focusManager } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import type { MouseEvent } from "react";
@@ -27,13 +24,15 @@ vi.mock("../../observability/reportError", () => ({ reportError: observability.r
 
 import { card, deleteSetIn, logButton, makeCurrent, openSetOptions, optionsButton, restBetweenSets } from "../../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
-import { cleanupApp, fakeClient, makeQueryClient, prepareApp, renderApp, wrapperWith } from "../../test/workoutHarness";
+import { problemResponse, type WorkoutFake } from "../../test/workoutFake";
+import { cleanupApp, fakeClient, makeQueryClient, renderApp, wrapperWith, startLiveSession } from "../../test/workoutHarness";
 import { localStorageAdapter } from "../../storage/storage";
 import { REST_KEY, type RestStore } from "./restStore";
 import { useUndoLastLog } from "./useUndoLastLog";
+import { stubOnline } from "../../test/onlineStub";
+import { readSource } from "../../test/sourceScan";
 
-const read = (path: string): string => readFileSync(join(dirname(fileURLToPath(import.meta.url)), path), "utf8");
+const read = (path: string): string => readSource(import.meta.url, path);
 const activeSessionCss = read("./ActiveSession.module.css");
 const tokensCss = read("../../ui/tokens.css");
 /** The body of the first rule whose selector starts exactly with `selector`. */
@@ -43,9 +42,6 @@ const ruleFor = (css: string, selector: string): string => {
   return css.slice(at, css.indexOf("}", at));
 };
 
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
-
 const scroll = vi.fn();
 beforeEach(() => {
   Element.prototype.scrollIntoView = scroll;
@@ -53,34 +49,29 @@ beforeEach(() => {
   observability.track.mockClear();
 });
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   cleanupApp();
 });
+const online = stubOnline();
 
-type Fake = ReturnType<typeof createWorkoutFake>;
+type Fake = WorkoutFake;
 const ex = (name: string, o: Partial<ExerciseSpec> = {}): ExerciseSpec => ({ modality: "weight_reps", name, ...o });
 const planned = (n: number, weight = 100, repsLow = 5): PlannedSet[] => Array.from({ length: n }, () => ({ setType: "working", repsLow, repsHigh: repsLow, weight, weightUnit: "kg" }));
 const firstSet = (o: Record<string, unknown> = {}) => makeSet({ setNumber: 1, weight: 47.5, weightKg: 47.5, weightUnit: "kg", reps: 6, ...o });
 
-async function setup(exercises: ExerciseSpec[]) {
-  const fake = createWorkoutFake({ active: makeWorkoutDetail({ exercises }) });
-  prepareApp({ auth, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup(exercises: ExerciseSpec[]) {
+  return startLiveSession(auth, { exercises });
 }
 
 const bar = () => screen.getByTestId("session-bar");
 const status = () => screen.getByTestId("session-status");
 const undoButton = () => within(bar()).queryByRole("button", { name: /^Undo set / });
 function goOffline(fake: Fake) {
-  online = false;
+  online.set(false);
   fake.setOffline(true);
   window.dispatchEvent(new Event("offline"));
 }
 function goOnline(fake: Fake) {
-  online = true;
+  online.set(true);
   fake.setOffline(false);
   window.dispatchEvent(new Event("online"));
 }
@@ -297,8 +288,8 @@ describe("17.5 AC16 — keyboard up", () => {
   });
 });
 
-const deletes = (fake: Fake) => fake.requests.filter((r) => r.method === "DELETE" && r.path.startsWith("/v1/sets/"));
-const posts = (fake: Fake) => fake.requests.filter((r) => r.method === "POST" && r.path.endsWith("/sets"));
+const deletes = (fake: Fake) => fake.requestsTo("DELETE", /^\/v1\/sets\//);
+const posts = (fake: Fake) => fake.requestsTo("POST", /\/sets$/);
 const setsOf = (fake: Fake) => fake.state.active!.exercises[0]!.sets;
 const rows = (name: string, pattern: RegExp) => within(card(name)).queryAllByRole("button", { name: pattern });
 const announced = () => screen.getByTestId("session-announcement");

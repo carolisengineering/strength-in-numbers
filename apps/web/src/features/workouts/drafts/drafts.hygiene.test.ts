@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { USER_DATA_KEY_PREFIXES } from "../../../storage/clearUserData";
+import { stripTsComments } from "../../../test/sourceScan";
 
 const files = import.meta.glob(["../*.ts", "../*.tsx", "./*.ts", "./*.tsx", "!../*.test.ts", "!../*.test.tsx", "!./*.test.ts", "!./*.test.tsx"], {
   query: "?raw",
@@ -11,7 +12,6 @@ const allSource = import.meta.glob(["../../../**/*.ts", "../../../**/*.tsx", "!.
   import: "default",
   eager: true,
 }) as Record<string, string>;
-const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 
 const NEW = ["./draftStore.ts", "./DraftStoreContext.ts", "./useDraftPersistence.ts", "../logoutGuard.ts", "../messages.ts", "../useLogoutGuard.tsx"];
 
@@ -21,7 +21,7 @@ describe("06.5 AC25 — hygiene scans", () => {
   });
 
   it("(a) the only storage key the new files name is sin:workout:drafts, under an existing prefix", () => {
-    const keys = NEW.flatMap((p) => [...stripComments(files[p] ?? "").matchAll(/["'`](sin:[a-z-]+:[^"'`]*)["'`]/g)].map((m) => m[1]));
+    const keys = NEW.flatMap((p) => [...stripTsComments(files[p] ?? "").matchAll(/["'`](sin:[a-z-]+:[^"'`]*)["'`]/g)].map((m) => m[1]));
     expect([...new Set(keys)]).toEqual(["sin:workout:drafts"]);
     expect(USER_DATA_KEY_PREFIXES).toEqual(["sin:catalog:", "sin:recents:", "sin:workout:", "sin:hevy:"]);
   });
@@ -32,7 +32,7 @@ describe("06.5 AC25 — hygiene scans", () => {
 
   it("(c) no draft value or guard object reaches track, reportError or console", () => {
     for (const p of NEW) {
-      const src = stripComments(files[p] ?? "");
+      const src = stripTsComments(files[p] ?? "");
       expect(src, p).not.toMatch(/\btrack\(|console\./);
       for (const call of src.matchAll(/reportError\(([^)]*)\)/g)) {
         expect(call[1], p).toMatch(/^\s*error\s*,\s*\{\s*source:\s*"workout-drafts"\s*\}\s*$/);
@@ -41,7 +41,7 @@ describe("06.5 AC25 — hygiene scans", () => {
   });
 
   it("(d) only logout.ts builds logoutParams", () => {
-    const offenders = Object.entries(allSource).filter(([p, s]) => /logoutParams/.test(stripComments(s)) && !p.endsWith("/auth/logout.ts"));
+    const offenders = Object.entries(allSource).filter(([p, s]) => /logoutParams/.test(stripTsComments(s)) && !p.endsWith("/auth/logout.ts"));
     expect(offenders.map(([p]) => p)).toEqual([]);
   });
 });
@@ -49,7 +49,7 @@ describe("06.5 AC25 — hygiene scans", () => {
 describe("06.5 AC19 — the guard touches no other logout path", () => {
   it("useLogoutGuard is imported by ProfileScreen only", () => {
     const importers = Object.entries(allSource)
-      .filter(([, s]) => /from\s+["'][^"']*useLogoutGuard["']/.test(stripComments(s)))
+      .filter(([, s]) => /from\s+["'][^"']*useLogoutGuard["']/.test(stripTsComments(s)))
       .map(([p]) => p);
     expect(importers).toHaveLength(1);
     expect(importers[0]).toMatch(/\/me\/ProfileScreen\.tsx$/);
@@ -58,6 +58,6 @@ describe("06.5 AC19 — the guard touches no other logout path", () => {
   it("useSession.ts and logout.ts do not import from features/workouts", () => {
     const scanned = Object.entries(allSource).filter(([p]) => /auth\/(useSession|logout)\.ts$/.test(p));
     expect(scanned).toHaveLength(2);
-    for (const [p, s] of scanned) expect(stripComments(s), p).not.toMatch(/features\/workouts/);
+    for (const [p, s] of scanned) expect(stripTsComments(s), p).not.toMatch(/features\/workouts/);
   });
 });

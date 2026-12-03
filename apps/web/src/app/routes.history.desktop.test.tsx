@@ -16,7 +16,7 @@ vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 
 import { resetDesktop, setDesktop } from "../test/desktop";
 import { makeSet, makeWorkoutDetail, makeWorkoutSummary } from "../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../test/workoutHarness";
 
 afterEach(() => {
@@ -53,7 +53,7 @@ async function setup(path: string, workouts = [OLDER, NEWER], wide = true) {
 const listPane = () => panes()[0]!;
 const detailPane = () => panes()[1]!;
 const rowOf = (title: string) => within(listPane()).getByRole("link", { name: new RegExp(title) });
-const reads = (fake: ReturnType<typeof createWorkoutFake>, id: string, from = 0) =>
+const reads = (fake: WorkoutFake, id: string, from = 0) =>
   fake.requests.slice(from).filter((r) => r.method === "GET" && r.path === `/v1/workouts/${id}`);
 
 describe("17.12 AC14 — History's URLs don't change, and the phone is today's", () => {

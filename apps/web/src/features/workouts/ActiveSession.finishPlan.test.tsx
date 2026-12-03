@@ -18,9 +18,9 @@ vi.mock("../../observability/reportError", () => ({ reportError: observability.r
 
 import type { PlannedSet } from "@sin/core";
 import { pinTimeZone } from "../../test/timeZone";
-import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake } from "../../test/workoutFake";
-import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { makeSet, type ExerciseSpec } from "../../test/workoutFixtures";
+import { type WorkoutFake } from "../../test/workoutFake";
+import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { finishButton } from "../../test/sessionHelpers";
 
 pinTimeZone("Europe/London");
@@ -38,23 +38,20 @@ const planned = (n: number): PlannedSet[] => Array.from({ length: n }, () => ({ 
 /** One logged set; `plannedSets: 1` finishes from the bar, `2` leaves one unlogged (End workout early). */
 const bench = (plannedSets: number): ExerciseSpec => ({ modality: "weight_reps", name: "Bench Press", plannedSets: planned(plannedSets), sets: [makeSet({ setNumber: 1 })] });
 
-async function setup(plan: number | null, plannedSets = 1) {
-  const active = makeWorkoutDetail({
-    startedAt: "2026-10-16T17:00:00.000Z",
-    localDate: "2026-10-16",
-    tzOffsetMinutes: 60,
-    plannedDurationSeconds: plan,
-    exercises: [bench(plannedSets)],
+function setup(plan: number | null, plannedSets = 1) {
+  return startLiveSession(auth, {
+    detail: {
+      startedAt: "2026-10-16T17:00:00.000Z",
+      localDate: "2026-10-16",
+      tzOffsetMinutes: 60,
+      plannedDurationSeconds: plan,
+      exercises: [bench(plannedSets)],
+    },
   });
-  const fake = createWorkoutFake({ active });
-  prepareApp({ auth, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
 }
 
 const finishDialog = () => within(screen.getByRole("dialog", { name: "Finish workout?" }));
-const finishBodies = (fake: ReturnType<typeof createWorkoutFake>) =>
+const finishBodies = (fake: WorkoutFake) =>
   fake.requests.filter((r) => r.method === "PATCH" && /^\/v1\/workouts\/[^/]+$/.test(r.path)).map((r) => r.body as { endedAt: string });
 
 describe("18.0 AC37 — Finish with a plan", () => {

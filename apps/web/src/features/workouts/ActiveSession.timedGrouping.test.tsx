@@ -1,6 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { chooseSegmentValue } from "../../test/controls";
-import { onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({
@@ -24,33 +23,27 @@ import { API_BASE_URL } from "../../test/catalogHarness";
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { server } from "../../test/msw/server";
 import { card, makeCurrent, optionsButton } from "../../test/sessionHelpers";
-import { makeWorkoutDetail, type ExerciseSpec, type WorkoutDetailOptions } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse, type WorkoutFakeOptions } from "../../test/workoutFake";
-import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
+import { type ExerciseSpec, type WorkoutDetailOptions } from "../../test/workoutFixtures";
+import { problemResponse, type WorkoutFakeOptions } from "../../test/workoutFake";
+import { cleanupApp, deferred, startLiveSession } from "../../test/workoutHarness";
+import { stubOnline } from "../../test/onlineStub";
 
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   observability.track.mockReset();
   observability.reportError.mockReset();
   cleanupApp();
 });
+stubOnline();
 
 const bench = makeExercise({ id: exerciseId(1), name: "Bench Press", modality: "weight_reps" });
 const ex = (name: string, sectionIndex: number | null = null, supersetGroup: number | null = null): ExerciseSpec => ({ modality: "weight_reps", name, sectionIndex, supersetGroup });
 const SET5: SectionTimer = { format: "set_timer", roundSeconds: 300, rounds: 5 };
 
-async function setup(opts: WorkoutDetailOptions, fakeOptions: Partial<WorkoutFakeOptions> = {}) {
-  const fake = createWorkoutFake({ active: makeWorkoutDetail(opts), catalog: [bench], ...fakeOptions });
-  prepareApp({ auth, fake, catalog: [bench] });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup(opts: WorkoutDetailOptions, fakeOptions: Partial<WorkoutFakeOptions> = {}) {
+  return startLiveSession(auth, { detail: opts, catalog: [bench], fakeOptions });
 }
 type Setup = Awaited<ReturnType<typeof setup>>;
 
@@ -58,7 +51,7 @@ const sheet = (name: string) => within(screen.getByRole("dialog", { name }));
 const announcement = () => screen.getByTestId("session-announcement");
 const groupPatches = (fake: Setup["fake"]) =>
   fake.requests.filter((r) => r.method === "PATCH" && r.path.startsWith("/v1/workout-exercises/") && typeof r.body === "object" && r.body !== null && "supersetGroup" in r.body);
-const sectionPatchCount = (fake: Setup["fake"]) => fake.requests.filter((r) => r.method === "PATCH" && r.path.startsWith("/v1/workout-sections/")).length;
+const sectionPatchCount = (fake: Setup["fake"]) => fake.countOf("PATCH", /^\/v1\/workout-sections\//);
 const groupsIn = (fake: Setup["fake"], sectionName: string) => {
   const w = fake.state.active!;
   const id = w.sections.find((s) => s.name === sectionName)!.id;

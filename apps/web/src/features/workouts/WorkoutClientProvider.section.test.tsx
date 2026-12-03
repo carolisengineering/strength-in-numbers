@@ -16,7 +16,6 @@ const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }
 vi.mock("../../observability/track", () => ({ track: observability.track }));
 vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
 
-import { onlineManager } from "@tanstack/react-query";
 import type { SectionTimer, WorkoutDetail } from "@sin/core";
 import { localStorageAdapter } from "../../storage/storage";
 import { API_BASE_URL, USER_ID } from "../../test/catalogHarness";
@@ -26,17 +25,14 @@ import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { outboxKey } from "./outbox/outbox";
 import { unsavedTimerEntries } from "./outbox/ops";
 import { WORKOUT_KEYS } from "./queries";
-
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+import { stubOnline } from "../../test/onlineStub";
 
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   observability.track.mockReset();
   observability.reportError.mockReset();
   cleanupApp();
 });
+stubOnline();
 
 type Seed = { round: number; seconds: number | null } | { result: Record<string, unknown> | null };
 let seq = 0;
@@ -102,7 +98,7 @@ describe("10.7 AC37 — cache after sync", () => {
 
   it("a 404 (the section was removed on another device) is done: the active workout is re-read and nothing is left unsaved (Review Focus 3)", async () => {
     const { fake, active } = await boot(AMRAP12, [], () => ["00000000-0000-4000-8000-0000000000aa", [{ round: 1, seconds: 250 }]]);
-    const reads = () => fake.requests.filter((r) => r.method === "GET" && r.path === "/v1/workouts/active").length;
+    const reads = () => fake.countOf("GET", "/v1/workouts/active");
     await waitFor(() => expect(storedOps()).toEqual([]));
     await waitFor(() => expect(reads()).toBeGreaterThan(1));
     expect(unsavedTimerEntries([], active.id)).toEqual({ pending: 0, failed: 0 });

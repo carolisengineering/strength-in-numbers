@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { stripTsComments } from "../../test/sourceScan";
 
 // Raw source of every non-test module in the feature folder, plus the two new primitives.
 const featureSources = import.meta.glob(["./*.ts", "./*.tsx", "!./*.test.ts", "!./*.test.tsx"], {
@@ -11,12 +12,9 @@ const primitiveSources = import.meta.glob(["../../ui/ConfirmDialog.tsx", "../../
   import: "default",
   eager: true,
 }) as Record<string, string>;
-/** Code only: a comment that explains why something is avoided is not a use of it. */
-const stripComments = (source: string) =>
-  source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 
 const sources = Object.fromEntries(
-  Object.entries({ ...featureSources, ...primitiveSources }).map(([path, source]) => [path, stripComments(source)]),
+  Object.entries({ ...featureSources, ...primitiveSources }).map(([path, source]) => [path, stripTsComments(source)]),
 );
 
 const offenders = (pattern: RegExp) =>
@@ -48,7 +46,7 @@ describe("AC34 — no inline styles; tokens stay central", () => {
 
 const featureOffenders = (pattern: RegExp) =>
   Object.entries(featureSources)
-    .filter(([, source]) => pattern.test(stripComments(source)))
+    .filter(([, source]) => pattern.test(stripTsComments(source)))
     .map(([path]) => path);
 
 describe("06.4 AC2 — times use hourCycle, not hour12", () => {
@@ -96,7 +94,7 @@ describe("Minor 4/68/234 — one not-found rule, in src/api", () => {
     expect(Object.keys(allSources).length).toBeGreaterThan(200);
     const defining = (name: string) =>
       Object.entries(allSources)
-        .filter(([, source]) => new RegExp(`function ${name}\\b|const ${name}\\b`).test(stripComments(source)))
+        .filter(([, source]) => new RegExp(`function ${name}\\b|const ${name}\\b`).test(stripTsComments(source)))
         .map(([path]) => path);
     expect(defining("ignoreNotFound")).toEqual(["../../api/notFound.ts"]);
     expect(defining("isNotFound")).toEqual(["../../api/notFound.ts"]);
@@ -108,7 +106,7 @@ describe("Minor 4/68/234 — one not-found rule, in src/api", () => {
     const swallow = /!\(\s*\w+ instanceof ApiError && \w+\.status === 404\s*\)/;
     const hits = Object.entries(allSources)
       .filter(([path]) => !path.startsWith("../../api/"))
-      .filter(([, source]) => swallow.test(stripComments(source)))
+      .filter(([, source]) => swallow.test(stripTsComments(source)))
       .map(([path]) => path);
     expect(hits).toEqual([]);
   });

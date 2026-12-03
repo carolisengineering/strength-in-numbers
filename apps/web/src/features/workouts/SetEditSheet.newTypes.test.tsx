@@ -15,9 +15,8 @@ const auth = vi.hoisted(() => ({
 vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 
 import type { Modality } from "@sin/core";
-import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
-import { createWorkoutFake } from "../../test/workoutFake";
-import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { makeSet } from "../../test/workoutFixtures";
+import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 
 afterEach(() => cleanupApp());
 
@@ -25,12 +24,8 @@ const CAL = { reps: null, weight: null, weightUnit: null, weightKg: null, calori
 const CARRY = (unit: "m" | "km" | "ft", distance: number, distanceM: number) => ({ reps: null, weight: 24, distance, distanceUnit: unit, distanceM });
 const HOLD = { reps: null, weight: 20, durationS: 90 };
 
-async function setup(modality: Modality, set: Record<string, unknown>) {
-  const fake = createWorkoutFake({ active: makeWorkoutDetail({ exercises: [{ modality, name: "X", sets: [makeSet({ setNumber: 1, ...set })] }] }) });
-  prepareApp({ auth, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup(modality: Modality, set: Record<string, unknown>) {
+  return startLiveSession(auth, { detail: { exercises: [{ modality, name: "X", sets: [makeSet({ setNumber: 1, ...set })] }] } });
 }
 const card = () => screen.getByRole("article", { name: "X" });
 const dialog = () => within(screen.getByRole("dialog", { name: /^Set 1 · X$/ }));

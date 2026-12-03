@@ -29,6 +29,7 @@ import { DRAFTS_KEY } from "./drafts/draftStore";
 import { outboxKey } from "./outbox/outbox";
 import { WORKOUT_KEYS } from "./queries";
 import { REST_KEY } from "./restStore";
+import { stubOnline } from "../../test/onlineStub";
 
 /**
  * BL-35 (owner report 2026-10-27): removing an exercise mid-workout once took the lifter out of the workout. Two paths
@@ -37,19 +38,16 @@ import { REST_KEY } from "./restStore";
  */
 
 pinTimeZone("Europe/London");
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true, now: new Date("2026-10-18T10:00:00Z") });
 });
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   vi.useRealTimers();
   observability.track.mockReset();
   cleanupApp();
 });
+const online = stubOnline();
 
 // A rest starts only while a planned set is left (restAfterLog, D8).
 const planned = (n: number) => Array.from({ length: n }, () => ({ setType: "working" as const, repsLow: 5, repsHigh: 5, weight: 60, weightUnit: "kg" as const }));
@@ -135,7 +133,7 @@ describe("BL-35 (06.1 AC24, AC25, AC29; 06.2 AC17, §6.1) — removing an exerci
 
   it("a removed exercise's unsent set never fails and never locks Finish", async () => {
     const { fake, rowId, user } = await setup();
-    const rowPosts = () => fake.requests.filter((r) => r.method === "POST" && r.path === `/v1/workout-exercises/${rowId}/sets`);
+    const rowPosts = () => fake.requestsTo("POST", `/v1/workout-exercises/${rowId}/sets`);
     await makeCurrent(user, "Row");
     // Gym wifi: the set's first send fails and backs off (at least 800 ms), so it is still queued when Row is removed.
     fake.failNext({ method: "POST", path: /\/sets$/ }, () => problemResponse(503, "about:blank"));
@@ -230,7 +228,7 @@ describe("BL-35 (06.1 AC24, AC25, AC29; 06.2 AC17, §6.1) — removing an exerci
     const sheet = screen.getByRole("dialog", { name: /Set 1/ });
     await user.type(within(sheet).getByLabelText("Reps"), "{Control>}a{/Control}9");
     fake.failNext({ method: "PATCH", path: /\/v1\/sets\// }, () => problemResponse(404, "not-found"));
-    const reads = () => fake.requests.filter((r) => r.method === "GET" && r.path === "/v1/workouts/active").length;
+    const reads = () => fake.countOf("GET", "/v1/workouts/active");
     const before = reads();
 
     await user.click(within(sheet).getByRole("button", { name: "Save" }));
@@ -247,7 +245,7 @@ describe("BL-35 (06.1 AC24, AC25, AC29; 06.2 AC17, §6.1) — removing an exerci
     type StoredOp = { kind: string; status: string; workoutExerciseId?: string };
     const ops = () => (JSON.parse(localStorageAdapter().get(outboxKey(USER_ID)) ?? '{"ops":[]}') as { ops: StoredOp[] }).ops;
     await makeCurrent(user, "Row");
-    online = false;
+    online.set(false);
     fake.setOffline(true);
     window.dispatchEvent(new Event("offline"));
     await user.click(logButton("Row"));
@@ -261,7 +259,7 @@ describe("BL-35 (06.1 AC24, AC25, AC29; 06.2 AC17, §6.1) — removing an exerci
     fake.state.active = without(fake.state.active!, rowId);
     // The tap moved to the summary, so no screen observes /active: put the re-read's answer in the cache directly.
     queryClient.setQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active, fake.state.active);
-    online = true;
+    online.set(true);
     fake.setOffline(false);
     window.dispatchEvent(new Event("online"));
 

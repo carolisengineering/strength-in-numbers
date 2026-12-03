@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /**
  * Source-scan helpers for the tripwire tests (Spec 17.0 roles, fonts, contrast, harness isolation): one file
@@ -23,4 +24,46 @@ export const stripCssComments = (css: string): string => css.replace(/\/\*[\s\S]
 /** Every stylesheet under `dir`, read and comment-stripped. */
 export function stylesheets(dir: string): Array<{ path: string; css: string }> {
   return filesUnder(dir, /\.css$/).map((path) => ({ path, css: stripCssComments(readFileSync(path, "utf8")) }));
+}
+
+/** A file read as text, by its path relative to the calling module (`readSource(import.meta.url, "./X.module.css")`). */
+export function readSource(metaUrl: string, relativePath: string): string {
+  return readFileSync(join(dirname(fileURLToPath(metaUrl)), relativePath), "utf8");
+}
+
+/**
+ * The declarations of the first rule whose selector text is exactly `selector`, comments stripped, or `""`. Exact:
+ * `.row` never finds `.rowName`, and `.a` never finds `.a, .b`. The matcher is flat: the first rule inside an
+ * at-rule's block is read as part of the at-rule, so ask for top-level rules only.
+ */
+export function cssRuleBody(css: string, selector: string): string {
+  return [...stripCssComments(css).matchAll(/([^{}]+)\{([^}]*)\}/g)].find((m) => m[1]!.trim() === selector)?.[2] ?? "";
+}
+
+/** Block comments and `//` line comments; a `//` after a colon is a URL's, not a comment. */
+export const stripTsComments = (source: string): string =>
+  source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+
+export interface ImportStatement {
+  spec: string;
+  /** `import type …` or `export type … from`. */
+  typeOnly: boolean;
+  /** The names inside the braces (a `type ` prefix dropped), or the default / namespace binding, or `*`. */
+  names: string[];
+}
+
+/** Every `import … from "spec"` and `export { … } / * from "spec"`, in source order. Strip comments first. */
+export function importsOf(source: string): ImportStatement[] {
+  const pattern = /\b(?:import\s+(type\s+)?([^;]*?)|export\s+(type\s+)?(\{[^}]*\}|\*(?:\s+as\s+\w+)?))\s+from\s+["']([^"']+)["']/g;
+  return [...source.matchAll(pattern)].map((m) => {
+    const clause = m[2] ?? m[4]!;
+    return {
+      spec: m[5]!,
+      typeOnly: m[1] !== undefined || m[3] !== undefined,
+      names: (/\{([^}]*)\}/.exec(clause)?.[1] ?? clause)
+        .split(",")
+        .map((n) => n.trim().replace(/^type\s+/, ""))
+        .filter((n) => n !== ""),
+    };
+  });
 }

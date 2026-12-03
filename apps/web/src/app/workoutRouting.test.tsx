@@ -50,17 +50,9 @@ import { server } from "../test/msw/server";
 import { catalogHandlers } from "../test/workoutFake";
 import { NAV_ITEMS } from "./navItems";
 import { routes } from "./router";
+import { ME } from "../test/env";
 
 const ME_URL = `${API_BASE_URL}/v1/me`;
-const ME = {
-  id: "018f4e8a-1c2d-4f3a-8b6c-9d0e1f2a3b4c",
-  email: "lifter@example.com",
-  displayName: "Sam",
-  unitPreference: "kg",
-  timezone: "Europe/London",
-  createdAt: "2026-01-01T00:00:00.000Z",
-} as const;
-
 beforeEach(() => {
   stubWebEnv();
   window.localStorage.clear();

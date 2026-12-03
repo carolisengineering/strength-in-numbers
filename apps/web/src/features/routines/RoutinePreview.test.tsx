@@ -22,7 +22,7 @@ import { exerciseId } from "../../test/catalogFixtures";
 import { server } from "../../test/msw/server";
 import { catalog, pushA } from "../../test/routineFixtures";
 import { makeRoutine, makeRoutineItem, routineId } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 
 afterEach(() => {
@@ -96,7 +96,7 @@ function expectBackLeads(title: string, content: Element) {
 }
 
 /** The list fails (so the screen falls back to the detail read) and the detail read never answers. */
-function holdDetail(fake: ReturnType<typeof createWorkoutFake>) {
+function holdDetail(fake: WorkoutFake) {
   fake.failNext({ method: "GET", path: /^\/v1\/routines$/ }, () => problemResponse(500, "internal"));
   server.use(http.get(`${API_BASE_URL}/v1/routines/:id`, () => new Promise<never>(() => {})));
 }

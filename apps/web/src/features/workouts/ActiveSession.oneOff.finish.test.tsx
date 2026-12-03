@@ -18,9 +18,9 @@ vi.mock("../../observability/reportError", () => ({ reportError: observability.r
 
 import { catalog } from "../../test/routineFixtures";
 import { finishButton } from "../../test/sessionHelpers";
-import { makeRoutine, makeRoutineItem, makeSet, makeWorkoutDetail, routineId } from "../../test/workoutFixtures";
-import { createWorkoutFake } from "../../test/workoutFake";
-import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { makeRoutine, makeRoutineItem, makeSet, routineId } from "../../test/workoutFixtures";
+import { type WorkoutFake } from "../../test/workoutFake";
+import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { ONE_OFF_TAG } from "../routines/messages";
 import { KEEP_IN_ROUTINES } from "./messages";
 
@@ -33,18 +33,17 @@ beforeEach(() => {
 });
 afterEach(() => cleanupApp());
 
-async function setup() {
-  const active = makeWorkoutDetail({ routineName: cls.name, routineIsOneOff: true, exercises: [{ modality: "weight_reps", name: "Bench Press", sets: [makeSet()] }] });
-  const fake = createWorkoutFake({ catalog, routines: [cls, pushA], active, activeRoutineId: cls.id });
-  prepareApp({ auth, catalog, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, active, ...app };
+function setup() {
+  return startLiveSession(auth, {
+    detail: { routineName: cls.name, routineIsOneOff: true, exercises: [{ modality: "weight_reps", name: "Bench Press", sets: [makeSet()] }] },
+    catalog,
+    fakeOptions: { routines: [cls, pushA], activeRoutineId: cls.id },
+  });
 }
 const dialog = () => screen.getByRole("dialog", { name: "Finish workout?" });
-const listReadsAfter = (fake: ReturnType<typeof createWorkoutFake>, index: number) =>
+const listReadsAfter = (fake: WorkoutFake, index: number) =>
   fake.requests.slice(index + 1).filter((r) => r.method === "GET" && r.path === "/v1/routines").length;
-const lastPatch = (fake: ReturnType<typeof createWorkoutFake>) => fake.requests.findLastIndex((r) => r.method === "PATCH" && WORKOUT_PATCH.test(r.path));
+const lastPatch = (fake: WorkoutFake) => fake.requests.findLastIndex((r) => r.method === "PATCH" && WORKOUT_PATCH.test(r.path));
 type App = Awaited<ReturnType<typeof setup>>;
 
 async function toWorkouts({ user }: App) {

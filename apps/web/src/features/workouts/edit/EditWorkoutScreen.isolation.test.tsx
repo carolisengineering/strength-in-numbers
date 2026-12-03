@@ -27,16 +27,13 @@ import { DRAFTS_KEY } from "../drafts/draftStore";
 import { outboxKey } from "../outbox/outbox";
 import { WORKOUT_KEYS } from "../queries";
 import { REST_KEY } from "../restStore";
-
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+import { stubOnline } from "../../../test/onlineStub";
 
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   observability.track.mockReset();
   cleanupApp();
 });
+const online = stubOnline();
 
 const planned = (n: number) => Array.from({ length: n }, () => ({ setType: "working" as const, repsLow: 5, repsHigh: 5, weight: 60, weightUnit: "kg" as const }));
 
@@ -56,7 +53,7 @@ describe("18.0 AC21 — edit mode never touches the live session", () => {
     await screen.findByRole("heading", { name: "Workout" });
 
     // Offline in the browser's view (the fake stays reachable): the log is queued, not sent.
-    online = false;
+    online.set(false);
     window.dispatchEvent(new Event("offline"));
     await user.click(logButton("Squat"));
     await waitFor(() => expect(localStorageAdapter().get(outboxKey(USER_ID))).not.toBeNull());

@@ -1,6 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { chooseSegmentValue, segmentChoice, segmented } from "../../test/controls";
-import { onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({
@@ -23,22 +22,20 @@ import { http, HttpResponse } from "msw";
 import { API_BASE_URL } from "../../test/catalogHarness";
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { server } from "../../test/msw/server";
-import { makeWorkoutDetail, type ExerciseSpec, type WorkoutDetailOptions } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
-import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
+import { type ExerciseSpec, type WorkoutDetailOptions } from "../../test/workoutFixtures";
+import { problemResponse } from "../../test/workoutFake";
+import { cleanupApp, deferred, startLiveSession } from "../../test/workoutHarness";
+import { stubOnline } from "../../test/onlineStub";
 
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   observability.track.mockReset();
   observability.reportError.mockReset();
   cleanupApp();
 });
+stubOnline();
 
 const bench = makeExercise({ id: exerciseId(1), name: "Bench Press", modality: "weight_reps" });
 const ex = (name: string, sectionIndex: number | null = null, extra: Partial<ExerciseSpec> = {}): ExerciseSpec => ({ modality: "weight_reps", name, sectionIndex, ...extra });
@@ -48,12 +45,8 @@ const TWO_ROUNDS = [
   { round: 2, seconds: 218 },
 ];
 
-async function setup(opts: WorkoutDetailOptions) {
-  const fake = createWorkoutFake({ active: makeWorkoutDetail(opts), catalog: [bench] });
-  prepareApp({ auth, fake, catalog: [bench] });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup(opts: WorkoutDetailOptions) {
+  return startLiveSession(auth, { detail: opts, catalog: [bench] });
 }
 type Setup = Awaited<ReturnType<typeof setup>>;
 

@@ -23,7 +23,7 @@ import { API_BASE_URL, USER_ID } from "../../test/catalogHarness";
 import { makeExercise } from "../../test/catalogFixtures";
 import { server } from "../../test/msw/server";
 import { makePersonalRecord, makeProgressPoint } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse, type WorkoutFakeOptions } from "../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFakeOptions, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
 import { EXERCISE_KEYS } from "./keys";
 import { EXERCISES_COPY } from "./messages";
@@ -65,7 +65,7 @@ function setup(
   return { fake, ...renderApp(options.path ?? exercisePath(ID)) };
 }
 
-const progressGets = (fake: ReturnType<typeof createWorkoutFake>) =>
+const progressGets = (fake: WorkoutFake) =>
   fake.requests.filter((r) => SERIES.test(r.path) || (r.path === "/v1/personal-records" && r.search.includes("exerciseId")));
 
 describe("18.2 AC19 — resolution on screen", () => {

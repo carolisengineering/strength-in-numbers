@@ -18,7 +18,7 @@ vi.mock("../../observability/reportError", () => ({ reportError: observability.r
 
 import { HttpResponse } from "msw";
 import { makeWorkoutDetail, routineId } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { catalog, pushA } from "../../test/routineFixtures";
 
@@ -29,7 +29,7 @@ afterEach(() => {
 });
 
 const PATH = `/app/workouts/routines/${routineId(1)}`;
-const starts = (fake: ReturnType<typeof createWorkoutFake>) => fake.requests.filter((r) => r.method === "POST" && r.path === "/v1/workouts");
+const starts = (fake: WorkoutFake) => fake.requestsTo("POST", "/v1/workouts");
 
 describe("10.0 AC18 — preview actions", () => {
   it("offers Start this routine and Delete", async () => {

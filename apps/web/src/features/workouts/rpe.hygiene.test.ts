@@ -2,12 +2,9 @@ import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { filesUnder } from "../../test/sourceScan";
+import { filesUnder, stripTsComments } from "../../test/sourceScan";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-
-/** Comments out: `/* … *\/` (JSX `{/* … *\/}` included) and `// …` (not the one in `https://`). */
-const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 
 /**
  * Every bare `RPE` token left once comments are stripped. Identifiers never hold the token on its own (they are
@@ -15,7 +12,7 @@ const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, ""
  * template or JSX text — including JSX that interpolates (`<dd>RPE {value}</dd>`).
  */
 export function userVisibleText(source: string): string[] {
-  return [...stripComments(source).matchAll(/\bRPE\b[^\n]{0,40}/g)].map((m) => m[0]);
+  return [...stripTsComments(source).matchAll(/\bRPE\b[^\n]{0,40}/g)].map((m) => m[0]);
 }
 
 /**

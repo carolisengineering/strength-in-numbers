@@ -21,7 +21,7 @@ import { exerciseId } from "../../test/catalogFixtures";
 import { markupOf } from "../../test/markup";
 import { catalog, pushA } from "../../test/routineFixtures";
 import { makeRoutine, makeRoutineItem, routineId } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
 import { KEEP_AS_ROUTINE, KEEP_FAILED, KEPT_STATUS, OFFLINE_KEEP, ONE_OFF_TAG, RATE_LIMITED, ROUTINE_GONE, oneOffNoteText } from "./messages";
 import { oneOffDay } from "./oneOff";
@@ -57,7 +57,7 @@ function boot(routines = [cls, pushA]) {
 }
 
 /** Hold the next Keep; `release()` applies it on the fake (as the server would) and answers 204. */
-function holdKeep(fake: ReturnType<typeof createWorkoutFake>) {
+function holdKeep(fake: WorkoutFake) {
   const gate = deferred<Response>();
   fake.failNext({ method: "POST", path: KEEP_PATH }, () => gate.promise as unknown as Response);
   return {
@@ -69,7 +69,7 @@ function holdKeep(fake: ReturnType<typeof createWorkoutFake>) {
   };
 }
 
-const keeps = (fake: ReturnType<typeof createWorkoutFake>) => fake.requests.filter((r) => r.path === `/v1/routines/${cls.id}/keep`);
+const keeps = (fake: WorkoutFake) => fake.requests.filter((r) => r.path === `/v1/routines/${cls.id}/keep`);
 
 describe("10.5 AC6 — tag and note", () => {
   it("the tag in the screen region; the note with its date before Start", async () => {
@@ -152,7 +152,7 @@ describe("10.5 AC8 — a 404 is not success", () => {
     const { user } = renderApp(`/app/workouts/routines/${cls.id}`);
     const button = await screen.findByRole("button", { name: KEEP_AS_ROUTINE });
     fake.state.routines.delete(cls.id);
-    const listReads = () => fake.requests.filter((r) => r.method === "GET" && r.path === "/v1/routines").length;
+    const listReads = () => fake.countOf("GET", "/v1/routines");
     const before = listReads();
     await user.click(button);
     expect(await screen.findByText(ROUTINE_GONE)).toBeInTheDocument();

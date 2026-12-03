@@ -1,20 +1,15 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import { NotFound } from "../screens/NotFound";
-import { stripCssComments } from "../test/sourceScan";
+import { readSource, cssRuleBody } from "../test/sourceScan";
 import { TextLink } from "./TextLink";
 
 // Raw source of every non-test component under src.
 const SOURCES = import.meta.glob(["../**/*.tsx", "!../**/*.test.tsx", "!../test/**"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const read = (rel: string) => readFileSync(join(HERE, rel), "utf8");
-const ruleOf = (file: string, selector: string) =>
-  [...stripCssComments(read(file)).matchAll(/([^{}]+)\{([^}]*)\}/g)].find((m) => m[1]!.trim() === selector)?.[2] ?? "";
+const read = (rel: string): string => readSource(import.meta.url, rel);
+const ruleOf = (file: string, selector: string) => cssRuleBody(read(file), selector);
 
 describe("17.13 AC15 — alone-on-a-line links are 44 px", () => {
   it("TextLink is a router link with its own class", () => {

@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { PlannedSet } from "@sin/core";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({
@@ -24,9 +24,8 @@ vi.mock("../../observability/reportError", () => ({ reportError: observability.r
 import { localStorageAdapter } from "../../storage/storage";
 import { chooseSegment, segmented, segmentValue } from "../../test/controls";
 import { card, logButton, openSetOptions } from "../../test/sessionHelpers";
-import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake } from "../../test/workoutFake";
-import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { makeSet, type ExerciseSpec } from "../../test/workoutFixtures";
+import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { DRAFTS_KEY } from "./drafts/draftStore";
 
 afterEach(() => {
@@ -34,12 +33,8 @@ afterEach(() => {
   cleanupApp();
 });
 
-async function setup(exercises: ExerciseSpec[], unitPreference: "kg" | "lb" = "lb") {
-  const fake = createWorkoutFake({ active: makeWorkoutDetail({ exercises }) });
-  prepareApp({ auth, fake, unitPreference });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup(exercises: ExerciseSpec[], unitPreference: "kg" | "lb" = "lb") {
+  return startLiveSession(auth, { exercises, unitPreference });
 }
 const X = (o: Partial<ExerciseSpec> = {}): ExerciseSpec => ({ modality: "weight_reps", name: "X", ...o });
 const lbSet = makeSet({ setNumber: 1, weight: 185, weightUnit: "lb", weightKg: 83.915, reps: 5 });

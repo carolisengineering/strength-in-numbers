@@ -28,9 +28,9 @@ import { server } from "../test/msw/server";
 import { catalogHandlers, createWorkoutFake } from "../test/workoutFake";
 import { ProtectedRoute } from "./ProtectedRoute";
 import { createRouter, makeOnRedirectCallback, routes } from "./router";
+import { API_BASE_URL, stubWebEnv } from "../test/env";
 
 const CLIENT_ID = "spaClient123";
-const API_BASE_URL = "https://api.example.test";
 const AUDIENCE = "https://api.strengthinnumbers.app";
 const ME_URL = `${API_BASE_URL}/v1/me`;
 
@@ -55,12 +55,7 @@ let lastMeHeaders: Headers | undefined;
 beforeEach(() => {
   // jsdom keeps one session history for the whole file; #14's flag lives on it.
   window.history.replaceState(null, "");
-  resetConfigCache();
-  vi.stubEnv("VITE_AUTH0_DOMAIN", "dev-tenant.us.auth0.com");
-  vi.stubEnv("VITE_AUTH0_CLIENT_ID", CLIENT_ID);
-  vi.stubEnv("VITE_AUTH0_AUDIENCE", AUDIENCE);
-  vi.stubEnv("VITE_API_BASE_URL", API_BASE_URL);
-  vi.stubEnv("VITE_APP_ENV", "staging");
+  stubWebEnv();
 
   auth.state.isLoading = false;
   auth.state.isAuthenticated = false;

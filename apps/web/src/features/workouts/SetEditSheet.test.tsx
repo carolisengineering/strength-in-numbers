@@ -20,7 +20,7 @@ vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 
 import type { Modality } from "@sin/core";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { deleteSetIn } from "../../test/sessionHelpers";
 import { sheetBody, sheetRow } from "../../test/sheetHelpers";
@@ -43,9 +43,9 @@ async function setup(
 const card = () => screen.getByRole("article", { name: "X" });
 const setRow = (text: RegExp) => within(card()).getByRole("button", { name: text });
 const dialog = () => screen.getByRole("dialog", { name: /^Set \d · X$/ });
-const requests = (fake: ReturnType<typeof createWorkoutFake>, method: string) =>
+const requests = (fake: WorkoutFake, method: string) =>
   fake.requests.filter((r) => r.method === method);
-const activeReads = (fake: ReturnType<typeof createWorkoutFake>) =>
+const activeReads = (fake: WorkoutFake) =>
   fake.requests.filter((r) => r.method === "GET" && r.path === "/v1/workouts/active").length;
 
 describe("17.8 AC16 — the sheet has steppers", () => {

@@ -2,12 +2,10 @@ import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { filesUnder } from "../../../test/sourceScan";
+import { filesUnder, stripTsComments } from "../../../test/sourceScan";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "../../..");
-/** Block comments and `//` line comments; a `//` after a colon is a URL's, not a comment. */
-const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
-const read = (path: string) => stripComments(readFileSync(join(SRC, path), "utf8"));
+const read = (path: string) => stripTsComments(readFileSync(join(SRC, path), "utf8"));
 /** Production code: no tests, and not `src/test/` (Phase A's fakes live there). */
 const production = filesUnder(SRC, /\.(ts|tsx)$/)
   .map((path) => relative(SRC, path))

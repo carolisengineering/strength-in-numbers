@@ -20,9 +20,9 @@ vi.mock("../../observability/reportError", () => ({ reportError: observability.r
 
 import { API_BASE_URL } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
-import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
-import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
+import { makeSet, type ExerciseSpec } from "../../test/workoutFixtures";
+import { problemResponse, type WorkoutFake } from "../../test/workoutFake";
+import { cleanupApp, deferred, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { card as cardByName, changeTimeButton, finishButton, linkToggle, logButton, makeCurrent, optionsButton, showLinks } from "../../test/sessionHelpers";
 
 beforeEach(() => {
@@ -37,7 +37,7 @@ afterEach(() => {
 });
 
 type User = ReturnType<typeof renderApp>["user"];
-type Fake = ReturnType<typeof createWorkoutFake>;
+type Fake = WorkoutFake;
 
 const ex = (name: string, supersetGroup: number | null = null, extra: Partial<ExerciseSpec> = {}): ExerciseSpec => ({
   modality: "weight_reps",
@@ -47,12 +47,8 @@ const ex = (name: string, supersetGroup: number | null = null, extra: Partial<Ex
 });
 const withSet = (name: string): ExerciseSpec => ex(name, null, { sets: [makeSet({ setNumber: 1 })] });
 
-async function setup(exercises: ExerciseSpec[]) {
-  const fake = createWorkoutFake({ active: makeWorkoutDetail({ exercises }) });
-  prepareApp({ auth, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup(exercises: ExerciseSpec[]) {
+  return startLiveSession(auth, { exercises });
 }
 
 /**
@@ -80,7 +76,7 @@ const patches = (fake: Fake) =>
   fake.requests
     .filter((r) => r.method === "PATCH" && r.path.startsWith("/v1/workout-exercises/"))
     .map((r) => [nameOf(fake, decodeURIComponent(r.path.split("/").pop()!)), r.body]);
-const activeReads = (fake: Fake) => fake.requests.filter((r) => r.method === "GET" && r.path === "/v1/workouts/active").length;
+const activeReads = (fake: Fake) => fake.countOf("GET", "/v1/workouts/active");
 const storedOrder = (fake: Fake) => fake.state.active!.exercises.map((e) => e.exerciseNameSnapshot);
 const label = (name: string) => new RegExp(`^${name}(,|$)`);
 const card = (name: string) => cardByName(label(name));

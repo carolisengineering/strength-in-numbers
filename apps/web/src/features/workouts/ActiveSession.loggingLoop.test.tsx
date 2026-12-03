@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import type { PlannedSet } from "@sin/core";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -42,10 +39,11 @@ vi.mock("./useWorkoutMutations", async (importOriginal) => {
 
 import { addSetButton, card, deleteSetIn, logButton, makeCurrent, openSetOptions, restBetweenSets, showOptions } from "../../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake } from "../../test/workoutFake";
+import { createWorkoutFake, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
+import { readSource } from "../../test/sourceScan";
 
-const read = (path: string): string => readFileSync(join(dirname(fileURLToPath(import.meta.url)), path), "utf8");
+const read = (path: string): string => readSource(import.meta.url, path);
 const activeSessionCss = read("./ActiveSession.module.css");
 const actionBarCss = read("../../ui/ActionBar.module.css");
 const appShellCss = read("../../app/AppShell.module.css");
@@ -63,7 +61,7 @@ afterEach(() => cleanupApp());
 const planned = (n: number, weight = 100, repsLow = 5, repsHigh = 5): PlannedSet[] =>
   Array.from({ length: n }, () => ({ setType: "working", repsLow, repsHigh, weight, weightUnit: "kg" }));
 const ex = (name: string, o: Partial<ExerciseSpec> = {}): ExerciseSpec => ({ modality: "weight_reps", name, ...o });
-const setPosts = (fake: ReturnType<typeof createWorkoutFake>) => fake.requests.filter((r) => r.method === "POST" && r.path.endsWith("/sets"));
+const setPosts = (fake: WorkoutFake) => fake.requestsTo("POST", /\/sets$/);
 const status = () => screen.getByTestId("session-status");
 const panel = (name: string | RegExp) => within(card(name)).getByRole("form");
 const scrolled = () => scroll.mock.contexts as unknown[];

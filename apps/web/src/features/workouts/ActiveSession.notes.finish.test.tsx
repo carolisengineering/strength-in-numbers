@@ -21,43 +21,34 @@ import { onlineManager } from "@tanstack/react-query";
 import { clearUserData } from "../../storage/clearUserData";
 import { localStorageAdapter } from "../../storage/storage";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
-import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
+import { cleanupApp, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { finishButton, logButton, showOptions } from "../../test/sessionHelpers";
 import { LEGACY_OUTBOX_KEY, outboxKey } from "./outbox/outbox";
-
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+import { stubOnline } from "../../test/onlineStub";
 
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   observability.track.mockReset();
   observability.reportError.mockReset();
   cleanupApp();
 });
+const online = stubOnline();
 
-type Fake = ReturnType<typeof createWorkoutFake>;
+type Fake = WorkoutFake;
 
 function goOffline(fake: Fake) {
-  online = false;
+  online.set(false);
   fake.setOffline(true);
   window.dispatchEvent(new Event("offline"));
 }
 function goOnline(fake: Fake) {
-  online = true;
+  online.set(true);
   fake.setOffline(false);
   window.dispatchEvent(new Event("online"));
 }
 
-async function setupNotes(notes: string | null = "Pause every rep") {
-  const fake = createWorkoutFake({
-    active: makeWorkoutDetail({ exercises: [{ modality: "weight_reps", name: "X", notes, sets: [makeSet({ setNumber: 1 })] }, { modality: "weight_reps", name: "Y" }] }),
-  });
-  prepareApp({ auth, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setupNotes(notes: string | null = "Pause every rep") {
+  return startLiveSession(auth, { detail: { exercises: [{ modality: "weight_reps", name: "X", notes, sets: [makeSet({ setNumber: 1 })] }, { modality: "weight_reps", name: "Y" }] } });
 }
 const openSheet = async (user: Awaited<ReturnType<typeof setupNotes>>["user"], label: string) => {
   await showOptions(user); // Spec 17.7 AC20: Add / Edit note is in the current card's Options

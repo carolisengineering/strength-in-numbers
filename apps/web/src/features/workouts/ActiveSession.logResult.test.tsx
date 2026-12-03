@@ -1,7 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { segmented } from "../../test/controls";
 import { USER_ID } from "../../test/catalogHarness";
-import { onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({
@@ -21,37 +20,31 @@ vi.mock("../../observability/reportError", () => ({ reportError: observability.r
 
 import type { RoundTime, SectionResult, SectionTimer } from "@sin/core";
 import { localStorageAdapter } from "../../storage/storage";
-import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
-import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { makeSet, type ExerciseSpec } from "../../test/workoutFixtures";
+import { problemResponse } from "../../test/workoutFake";
+import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { outboxKey } from "./outbox/outbox";
+import { stubOnline } from "../../test/onlineStub";
 
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
 const consoleError = vi.spyOn(console, "error");
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   consoleError.mockClear();
 });
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   observability.track.mockReset();
   observability.reportError.mockReset();
   cleanupApp();
 });
+const online = stubOnline();
 
 const SET5: SectionTimer = { format: "set_timer", roundSeconds: 300, rounds: 5 };
 const FOUR = [221, 218, 210, 234].map((seconds, i) => ({ round: i + 1, seconds }));
 const ex = (name: string, sectionIndex: number | null): ExerciseSpec => ({ modality: "weight_reps", name, sectionIndex, sets: [makeSet({ setNumber: 1 })] });
 
 type Sec = { name: string; timer: SectionTimer | null; roundTimes?: RoundTime[]; result?: SectionResult | null };
-async function setup(sections: Sec[] = [{ name: "Main", timer: SET5, roundTimes: FOUR }]) {
-  const fake = createWorkoutFake({ active: makeWorkoutDetail({ sections, exercises: sections.map((s, i) => ex(`${s.name} lift`, i)) }) });
-  prepareApp({ auth, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup(sections: Sec[] = [{ name: "Main", timer: SET5, roundTimes: FOUR }]) {
+  return startLiveSession(auth, { detail: { sections, exercises: sections.map((s, i) => ex(`${s.name} lift`, i)) } });
 }
 type Setup = Awaited<ReturnType<typeof setup>>;
 
@@ -60,11 +53,11 @@ const announcement = () => screen.getByTestId("session-announcement");
 const storedOps = () => JSON.parse(localStorageAdapter().get(outboxKey(USER_ID)) ?? '{"ops":[]}').ops as { kind: string; status: string; round?: number; body: unknown }[];
 const sectionWrites = (fake: Setup["fake"]) => fake.requests.filter((r) => /round-times|\/result$/.test(r.path));
 const goOffline = () => {
-  online = false;
+  online.set(false);
   window.dispatchEvent(new Event("offline"));
 };
 const goOnline = () => {
-  online = true;
+  online.set(true);
   window.dispatchEvent(new Event("online"));
 };
 async function openLog(user: Setup["user"], name = "Main") {

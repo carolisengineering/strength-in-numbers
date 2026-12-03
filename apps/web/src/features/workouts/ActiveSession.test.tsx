@@ -19,8 +19,8 @@ import { API_BASE_URL } from "../../test/catalogHarness";
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { server } from "../../test/msw/server";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
-import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
+import { cleanupApp, deferred, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { card, cardNames, finishButton, logButton, makeCurrent, optionsButton } from "../../test/sessionHelpers";
 
 const EXERCISES_URL = `${API_BASE_URL}/v1/exercises`;
@@ -46,20 +46,13 @@ interface SetupOptions {
   apiCatalog?: Exercise[];
 }
 
-async function setup({ exercises = [], catalog = [bench, pullup], apiCatalog }: SetupOptions = {}) {
-  const fake = createWorkoutFake({
-    active: makeWorkoutDetail({ exercises }),
-    catalog: apiCatalog ?? catalog,
-  });
-  prepareApp({ auth, fake, catalog });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup({ exercises = [], catalog = [bench, pullup], apiCatalog }: SetupOptions = {}) {
+  return startLiveSession(auth, { exercises, catalog, fakeOptions: { catalog: apiCatalog ?? catalog } });
 }
 
-const posts = (fake: ReturnType<typeof createWorkoutFake>, suffix: string) =>
+const posts = (fake: WorkoutFake, suffix: string) =>
   fake.requests.filter((r) => r.method === "POST" && r.path.endsWith(suffix));
-const activeReads = (fake: ReturnType<typeof createWorkoutFake>) =>
+const activeReads = (fake: WorkoutFake) =>
   fake.requests.filter((r) => r.method === "GET" && r.path === "/v1/workouts/active").length;
 
 async function openPickerAndPick(user: ReturnType<typeof renderApp>["user"], name: RegExp) {
@@ -318,7 +311,7 @@ describe("AC19 — reorder", () => {
     await makeCurrent(user, name);
     await user.click(optionsButton(name));
   };
-  const patchBodies = (fake: ReturnType<typeof createWorkoutFake>) =>
+  const patchBodies = (fake: WorkoutFake) =>
     fake.requests.filter((r) => r.method === "PATCH").map((r) => r.body);
 
   it("Move up sends { position: p − 1 } and the order follows the refetched detail", async () => {
@@ -423,7 +416,7 @@ describe("AC19 — reorder", () => {
 });
 
 describe("AC20 — remove", () => {
-  const deletes = (fake: ReturnType<typeof createWorkoutFake>) =>
+  const deletes = (fake: WorkoutFake) =>
     fake.requests.filter((r) => r.method === "DELETE").map((r) => r.path);
 
   it("a card with no sets is removed at once, with no dialog", async () => {

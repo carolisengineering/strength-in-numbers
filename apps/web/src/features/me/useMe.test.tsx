@@ -19,8 +19,8 @@ vi.mock("@auth0/auth0-react", () => ({
 import { resetConfigCache } from "../../config";
 import { server } from "../../test/msw/server";
 import { useMe } from "./useMe";
+import { API_BASE_URL, stubWebEnv } from "../../test/env";
 
-const API_BASE_URL = "https://api.example.test";
 const ME = {
   id: "018f4e8a-1c2d-4f3a-8b6c-9d0e1f2a3b4c",
   email: "lifter@example.com",
@@ -33,12 +33,7 @@ const ME = {
 let meCalls = 0;
 
 beforeEach(() => {
-  resetConfigCache();
-  vi.stubEnv("VITE_AUTH0_DOMAIN", "dev-tenant.us.auth0.com");
-  vi.stubEnv("VITE_AUTH0_CLIENT_ID", "spaClient123");
-  vi.stubEnv("VITE_AUTH0_AUDIENCE", "https://api.strengthinnumbers.app");
-  vi.stubEnv("VITE_API_BASE_URL", API_BASE_URL);
-  vi.stubEnv("VITE_APP_ENV", "staging");
+  stubWebEnv();
   auth.getAccessTokenSilently.mockReset().mockResolvedValue("test-token");
 
   meCalls = 0;

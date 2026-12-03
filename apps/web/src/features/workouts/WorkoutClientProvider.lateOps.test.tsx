@@ -13,24 +13,20 @@ const auth = vi.hoisted(() => ({
 }));
 vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 
-import { onlineManager } from "@tanstack/react-query";
 import { localStorageAdapter } from "../../storage/storage";
 import { USER_ID } from "../../test/catalogHarness";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
-import { createWorkoutFake } from "../../test/workoutFake";
+import { createWorkoutFake, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { outboxKey } from "./outbox/outbox";
-
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+import { stubOnline } from "../../test/onlineStub";
 
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   cleanupApp();
 });
+const online = stubOnline();
 
-type Fake = ReturnType<typeof createWorkoutFake>;
+type Fake = WorkoutFake;
 
 /** A queued, never-sent set create for `workoutExerciseId`, as a reloaded tab would find it. */
 function seedQueuedCreate(workoutId: string, workoutExerciseId: string) {
@@ -73,12 +69,12 @@ describe("18.0 AC24 — a late op on a workout that is not active refreshes its 
     prepareApp({ auth, fake });
     seedQueuedCreate(finished.id, finished.exercises[0]!.id);
     // The browser reports offline (the fake stays reachable), so the outbox waits until the summary has loaded.
-    online = false;
+    online.set(false);
     renderApp(`/app/history/${finished.id}`);
     await screen.findByRole("heading", { name: "Workout summary" });
     await waitFor(() => expect(gets(fake, "/v1/personal-records", `?workoutId=${finished.id}`)).toBe(1));
     expect(gets(fake, `/v1/workouts/${finished.id}`)).toBe(1);
-    online = true;
+    online.set(true);
     window.dispatchEvent(new Event("online"));
     await waitFor(() => expect(JSON.parse(localStorageAdapter().get(outboxKey(USER_ID)) ?? '{"ops":[]}').ops).toEqual([]));
     await waitFor(() => expect(gets(fake, `/v1/workouts/${finished.id}`)).toBe(2));
@@ -104,12 +100,12 @@ describe("18.0 AC24 — a late op on a workout that is not active refreshes its 
     const fake = createWorkoutFake({ active });
     prepareApp({ auth, fake });
     seedQueuedCreate(active.id, active.exercises[0]!.id);
-    online = false;
+    online.set(false);
     renderApp("/app/history");
     await screen.findByRole("heading", { name: "History" });
-    const listReads = () => fake.requests.filter((r) => r.method === "GET" && r.path === "/v1/workouts").length;
+    const listReads = () => fake.countOf("GET", "/v1/workouts");
     await waitFor(() => expect(listReads()).toBe(1));
-    online = true;
+    online.set(true);
     window.dispatchEvent(new Event("online"));
     await waitFor(() => expect(JSON.parse(localStorageAdapter().get(outboxKey(USER_ID)) ?? '{"ops":[]}').ops).toEqual([]));
     expect(fake.state.active!.exercises[0]!.sets).toHaveLength(2);
