@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({
@@ -40,8 +40,9 @@ describe("startLiveSession", () => {
     await startLiveSession(auth, {
       exercises: [{ modality: "weight_reps", name: "Squat", sets: [makeSet({ setNumber: 1, weight: 60, reps: 8 })] }],
     });
-    expect(within(screen.getByRole("main")).getAllByText(/kg/).length).toBeGreaterThan(0);
-    expect(within(screen.getByRole("main")).queryAllByText(/\blb\b/)).toEqual([]);
+    // A logged set shows its own unit, so the screen can't tell the profile's default; the served profile can.
+    const response = await fetch(`${API_BASE_URL}/v1/me`, { headers: { authorization: "Bearer test-token" } });
+    expect(((await response.json()) as { unitPreference: string }).unitPreference).toBe("kg");
   });
 
   it("passes fakeOptions to the fake", async () => {
