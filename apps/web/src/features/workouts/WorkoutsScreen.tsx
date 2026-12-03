@@ -11,6 +11,7 @@ import { RoutinesSection } from "../routines/RoutinesSection";
 import { StartWorkout } from "./StartWorkout";
 import { GoneWorkoutCard } from "./GoneWorkoutCard";
 import { LandedLine } from "./LandedLine";
+import { isOwnNotFound } from "./outbox/finish";
 import { useLandedStore } from "./outbox/LandedStoreContext";
 import { leaveLanded } from "./useLandedLeave";
 import { WaitingFinishCard } from "./WaitingFinishCard";
@@ -140,7 +141,7 @@ export function WorkoutsScreen() {
   const refused = finishing.failed ? finishing.op : null;
   // A 404 counts only when it was the finish's own answer: a finish blocked by a write that got a 404 inherits the
   // status (`blockedBy`), and that workout is still live (code review).
-  const ownNotFound = refused?.failure?.status === 404 && refused.failure.blockedBy === undefined;
+  const ownNotFound = isOwnNotFound(refused?.failure);
   const gone =
     refused !== null && (ownNotFound || (!active.isPending && active.data !== undefined && active.data?.id !== refused.workoutId));
   // Spec 06.7 AC27 (minors 636, 668): the session, the waiting card or the gone card replacing Start on the same path is

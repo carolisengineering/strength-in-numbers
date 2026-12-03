@@ -32,6 +32,7 @@ import { LogBarButton, type BarAction } from "./LogBarButton";
 import { findIncompleteWorkingSets } from "./incomplete";
 import { isNetworkFailure } from "./outbox/classify";
 import { useOutbox, useOutboxState } from "./outbox/OutboxContext";
+import { finishRefusal } from "./outbox/finish";
 import { failedRowCount, sectionOpsState, unsavedNotes, unsavedSets, unsavedTimerEntries } from "./outbox/ops";
 import { FINISH_OFFLINE_NOTE, REFUSED_LEAD, finishLocked, finishUnsentNote } from "./outbox/finishMessages";
 import { refusedDetailFor, type RefusedKind } from "./refusedDetail";
@@ -838,18 +839,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   // Spec 06.7 AC29, §6.7: a refused finish op is the banner's memory; the workout is live again (AC19).
   const refusedFinish = useWaitingFinish(workout.id);
   const refusedOp = refusedFinish.failed ? refusedFinish.op : null;
-  const refusedKind: RefusedKind | null =
-    refusedOp === null
-      ? null
-      : refusedOp.failure?.blockedBy !== undefined
-        ? failedCount > 0
-          ? "blocked"
-          : "other" // no refused set to point at: the blocking write was a note or timer entry, or was discarded (minor 621)
-        : refusedOp.failure?.status === 409 && refusedOp.failure.type === "incomplete-working-sets"
-          ? "incomplete"
-          : refusedOp.failure?.status === 422
-            ? "clock"
-            : "other";
+  const refusedKind: RefusedKind | null = refusedOp === null ? null : finishRefusal(refusedOp, failedCount);
   // The server's 409 carries no ids (05.1 AC13): re-read (it may hold sets this screen hasn't seen), then flag them.
   const refusedOpId = refusedOp?.id ?? null;
   useEffect(() => {

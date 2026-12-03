@@ -1,5 +1,6 @@
 import type { WorkoutDetail } from "@sin/core";
-import { isFinishOp, type FinishOp, type OutboxOp } from "./ops";
+import type { RefusedKind } from "../refusedDetail";
+import { isFinishOp, type FinishOp, type OpFailure, type OutboxOp } from "./ops";
 
 /**
  * Spec 06.7 §3, D7: how long the Finish tap waits for its op to land before it says "saved on this phone". Shorter
@@ -44,4 +45,24 @@ export function finishedCopy(workout: WorkoutDetail, endedAt: string): WorkoutDe
     routineIsOneOff: false,
     exercises: workout.exercises.map((e) => ({ ...e, sets: e.sets.map((s) => ({ ...s, completedAt: clamp(s.completedAt) })) })),
   };
+}
+
+/**
+ * Spec 06.7 AC29: why a refused finish was refused, as the banner reads it. `failedSetCount` counts refused sets: a
+ * finish blocked by another op is `blocked` only while a refused set is left to point at (minor 621).
+ */
+export function finishRefusal(op: FinishOp, failedSetCount: number): RefusedKind {
+  const failure = op.failure;
+  if (failure?.blockedBy !== undefined) return failedSetCount > 0 ? "blocked" : "other"; // a note or timer entry, or discarded
+  if (failure?.status === 409 && failure.type === "incomplete-working-sets") return "incomplete";
+  if (failure?.status === 422) return "clock";
+  return "other";
+}
+
+/**
+ * A 404 that was the finish's own answer: a finish blocked by a write that got a 404 inherits the status
+ * (`blockedBy`), and that workout is still live (code review on 06.7).
+ */
+export function isOwnNotFound(failure: OpFailure | undefined): boolean {
+  return failure?.status === 404 && failure.blockedBy === undefined;
 }

@@ -16,7 +16,7 @@ import { createRestStores } from "./restStore";
 import { RestStoresContext } from "./useRestTimer";
 import { createOutbox, type Outbox } from "./outbox/outbox";
 import { OutboxContext } from "./outbox/OutboxContext";
-import { isFinishOp, type NoteOp, type OutboxOp, type SectionOp } from "./outbox/ops";
+import { isOrphanedOp, type NoteOp, type OutboxOp, type SectionOp } from "./outbox/ops";
 import { project } from "./outbox/project";
 import { createQueuedWorkoutClient } from "./outbox/queuedWorkoutClient";
 import { EditWorkoutClientContext, WORKOUT_KEYS, WorkoutClientContext } from "./queries";
@@ -27,54 +27,60 @@ import { createWorkoutClient } from "./workoutClient";
 const REPORT_OP = { create: "create-set", update: "update-set", delete: "delete-set", note: "update-note", round: "log-result", result: "log-result" } as const;
 
 /**
- * Swap a synced op's local row for the server's, then re-overlay what is still queued (AC12). A read
- * of `/active` already in flight may hold a snapshot from before this write; it would land with the op
- * gone from the outbox and erase the row. So cancel it first and re-read once the cache is written —
- * the same move as `guardedBy` (`readGuard.ts`) for the mutation hooks.
+ * The one skeleton of a synced write (refactor PR 8a). A read of `/active` already in flight may hold a snapshot
+ * from before this write; it would land with the op gone from the outbox and erase the row. So note whether one is in
+ * flight, cancel it, and only then write the cache (`write`) and re-overlay what is still queued, reading the outbox
+ * inside the updater; re-read if a read was interrupted or `alsoReread` — the same move as `guardedBy`
+ * (`readGuard.ts`) for the mutation hooks. Another workout's cached detail is left as it is.
  */
-function applySynced(queryClient: QueryClient, outbox: Outbox, op: OutboxOp, row: SetEntry | null): void {
+export function writeActiveAndReproject(
+  queryClient: QueryClient,
+  outbox: Outbox,
+  workoutId: string,
+  write: (d: WorkoutDetail) => WorkoutDetail,
+  alsoReread: boolean,
+): void {
   const interrupted = queryClient.isFetching({ queryKey: WORKOUT_KEYS.active }) > 0;
   void queryClient.cancelQueries({ queryKey: WORKOUT_KEYS.active }).then(() => {
-    queryClient.setQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active, (d) => {
-      if (!d || d.id !== op.workoutId) return d;
-      let next = op.kind === "create" ? withSetRemoved(d, op.target.clientGeneratedId) : d;
-      if (row) next = withSetUpserted(next, row);
-      return project(next, outbox.getState()).workout;
-    });
-    if (interrupted) void queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
+    queryClient.setQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active, (d) =>
+      !d || d.id !== workoutId ? d : project(write(d), outbox.getState()).workout,
+    );
+    if (interrupted || alsoReread) void queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
   });
 }
 
+/** Swap a synced op's local row for the server's, then re-overlay what is still queued (AC12). */
+export function applySynced(queryClient: QueryClient, outbox: Outbox, op: OutboxOp, row: SetEntry | null): void {
+  writeActiveAndReproject(
+    queryClient,
+    outbox,
+    op.workoutId,
+    (d) => {
+      const next = op.kind === "create" ? withSetRemoved(d, op.target.clientGeneratedId) : d;
+      return row ? withSetUpserted(next, row) : next;
+    },
+    false,
+  );
+}
+
 /** A synced note: write the server's copy over the optimistic one, then re-overlay what is still queued. `null` = a 404 "done": refetch. */
-function applyNoteSynced(queryClient: QueryClient, outbox: Outbox, op: NoteOp, exercise: WorkoutExercise | null): void {
-  const interrupted = queryClient.isFetching({ queryKey: WORKOUT_KEYS.active }) > 0;
-  void queryClient.cancelQueries({ queryKey: WORKOUT_KEYS.active }).then(() => {
-    queryClient.setQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active, (d) => {
-      if (!d || d.id !== op.workoutId) return d;
-      return project(exercise ? withExerciseNotes(d, exercise) : d, outbox.getState()).workout;
-    });
-    if (interrupted || exercise === null) void queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
-  });
+export function applyNoteSynced(queryClient: QueryClient, outbox: Outbox, op: NoteOp, exercise: WorkoutExercise | null): void {
+  writeActiveAndReproject(queryClient, outbox, op.workoutId, (d) => (exercise ? withExerciseNotes(d, exercise) : d), exercise === null);
 }
 
 /**
  * Spec 10.7 AC37: a synced timer entry — write the server's section (a `PUT`) or drop the cleared entry (a `204`),
  * then re-overlay what is still queued. A `404` "done" (the section or workout is gone) re-reads `active`.
  */
-function applySectionSynced(queryClient: QueryClient, outbox: Outbox, op: SectionOp, section: WorkoutSection | null, gone: boolean): void {
-  const interrupted = queryClient.isFetching({ queryKey: WORKOUT_KEYS.active }) > 0;
-  void queryClient.cancelQueries({ queryKey: WORKOUT_KEYS.active }).then(() => {
-    queryClient.setQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active, (d) => {
-      if (!d || d.id !== op.workoutId) return d;
-      const written = section
-        ? withSection(d, section)
-        : gone
-          ? d
-          : withSectionCleared(d, op.sectionId, op.kind === "round" ? { round: op.round } : "result");
-      return project(written, outbox.getState()).workout;
-    });
-    if (interrupted || gone) void queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
-  });
+export function applySectionSynced(queryClient: QueryClient, outbox: Outbox, op: SectionOp, section: WorkoutSection | null, gone: boolean): void {
+  writeActiveAndReproject(
+    queryClient,
+    outbox,
+    op.workoutId,
+    (d) =>
+      section ? withSection(d, section) : gone ? d : withSectionCleared(d, op.sectionId, op.kind === "round" ? { round: op.round } : "result"),
+    gone,
+  );
 }
 
 /**
@@ -157,9 +163,7 @@ export function WorkoutClientProvider({ userId, storage, children }: WorkoutClie
           // re-read shows the workout without that exercise, the write has nothing left to land on: discard it, unless a
           // finish waits on the workout (Spec 06.7 AC6: then the lifter must see what didn't save).
           // Read before returning: right after this callback the outbox marks a waiting finish failed, blocked by this op.
-          const finishWaits =
-            notFound && outbox.getState().ops.some((o) => isFinishOp(o) && o.workoutId === op.workoutId && o.status !== "failed");
-          if (notFound && !finishWaits && "workoutExerciseId" in op) {
+          if (notFound && isOrphanedOp(op, outbox.getState())) {
             void reread.then(() => {
               const active = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
               if (active?.id !== op.workoutId) return;

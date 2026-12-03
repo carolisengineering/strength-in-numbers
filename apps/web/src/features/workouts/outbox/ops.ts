@@ -78,6 +78,19 @@ export type OutboxOp = SetOp | NoteOp | SectionOp | FinishOp;
 export const isSetOp = (op: OutboxOp): op is SetOp => op.kind === "create" || op.kind === "update" || op.kind === "delete";
 export const isSectionOp = (op: OutboxOp): op is SectionOp => op.kind === "round" || op.kind === "result";
 export const isFinishOp = (op: OutboxOp): op is FinishOp => op.kind === "finish";
+
+/** The ops of one workout, in queue order. */
+export const opsOfWorkout = (ops: readonly OutboxOp[], workoutId: string): OutboxOp[] => ops.filter((o) => o.workoutId === workoutId);
+
+/**
+ * BL-35: a set or note op (one on an exercise) with no finish waiting on its workout. Such an op that got a `404` is
+ * discarded once a re-read shows its exercise gone; while a finish waits (Spec 06.7 AC6) the lifter must see what
+ * didn't save. A section op is never orphaned this way.
+ */
+export function isOrphanedOp(op: OutboxOp, state: { ops: readonly OutboxOp[] }): op is Extract<OutboxOp, { workoutExerciseId: string }> {
+  if (!("workoutExerciseId" in op)) return false;
+  return !state.ops.some((o) => isFinishOp(o) && o.workoutId === op.workoutId && o.status !== "failed");
+}
 /** One key per timer entry: a round of a section, or the section's result. */
 export const sectionKey = (op: SectionOp): string => `${op.sectionId}:${op.kind === "round" ? op.round : "result"}`;
 
