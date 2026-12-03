@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
-import { canLinkRule, ROUTINE_SECTIONS_MAX, type Exercise, type SessionOp, type SessionPatch, type SessionSlot, type WorkoutDetail, type WorkoutExerciseDetail } from "@sin/core";
+import { canLinkRule, ROUTINE_SECTIONS_MAX, type WorkoutDetail, type WorkoutExerciseDetail } from "@sin/core";
 
 import { useUnitPreference } from "../me/useUnitPreference";
 import { track } from "../../observability/track";
@@ -39,7 +39,6 @@ import { refusedDetailFor, type RefusedKind } from "./refusedDetail";
 import { summaryEntryState } from "./summaryEntry";
 import { useWaitingFinish } from "./useWaitingFinish";
 import { RESULT_COPY } from "./result/resultCopy";
-import { ResultSheet } from "./result/ResultSheet";
 import { useResultActions } from "./result/useResultActions";
 import { useResultMutations } from "./result/useResultMutations";
 import { project } from "./outbox/project";
@@ -49,13 +48,15 @@ import { reportUnexpected } from "./reportUnexpected";
 import { resolveFailure, type Operation } from "./sessionErrors";
 import { RoutineNotePanel } from "./RoutineNotePanel";
 import { NewExercisesLine } from "./sections/NewExercisesLine";
+import { ExerciseList, listClasses } from "./ExerciseList";
+import { RemoveExerciseDialog } from "./RemoveExerciseDialog";
+import { SectionResultSheet } from "./SectionResultSheet";
 import { SECTION_COPY } from "./sections/sectionCopy";
 import { SectionDialogs } from "./sections/SectionDialogs";
 import { useSectionActions } from "./sections/useSectionActions";
 import { useSectionMutations } from "./sections/useSectionMutations";
 import { sectionSegments, segmentSlots, type SectionSegment } from "./sectionSegments";
 import { SessionClock } from "./SessionClock";
-import { SessionSection, segmentCapLine } from "./SessionSectionHeading";
 import { collapsedSummary } from "./summaryLine";
 import { supersetRows, type SupersetRow } from "./supersetRows";
 import { finishStatsFor, formatMinutes } from "./finishStats";
@@ -63,7 +64,8 @@ import { FinishDialogBody, type FinishOneOff } from "./FinishDialog";
 import { finishEndedAt } from "./timestamps";
 import { beginFinishTap, currentFinishTap, endFinishTap } from "./finishTap";
 import { useCurrentExercise } from "./useCurrentExercise";
-import { freshSlots, useRegroup } from "./useRegroup";
+import { useExerciseStructure } from "./useExerciseStructure";
+import { useRegroup } from "./useRegroup";
 import { useKeepMoveFocus, useStructureLock } from "./useStructureLock";
 import { rereadFresh } from "./readGuard";
 import { RetryingLine } from "./RetryingLine";
@@ -109,8 +111,6 @@ const EMPTY_IDS: ReadonlySet<string> = new Set();
 /** Spec 10.7 AC39: a timed section's heading tag. */
 const SYNC_TAG = { pending: RESULT_COPY.notSaved, failed: RESULT_COPY.notSavedFailed } as const;
 
-/** `lowerId`: the exercise the tapped toggle names below `upperId`; a tap is dropped if the cache no longer has it there. */
-type RegroupRequest = { type: "move"; id: string; direction: "up" | "down" } | { type: "toggleLink"; upperId: string; lowerId: string };
 
 /**
  * The in-progress workout (Spec 06.1 §5.3): one current exercise card (Spec 17.1), the others collapsed, a sticky action bar, the exercise picker,
@@ -277,21 +277,6 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     const nextName = freshRows.find((r) => r.exercise.id === next)?.exercise.exerciseNameSnapshot ?? "";
     setAnnouncement(`Set ${set.setNumber} logged. Next: ${nextName}`);
   }
-  const headingRefFor = (id: string) => (node: HTMLHeadingElement | null) => {
-    if (node) headingRefs.current.set(id, node);
-    else headingRefs.current.delete(id);
-  };
-  // Which segment a card is in and where it starts (set after commit, never during render). A tap reads the segment's
-  // order and groups from the cache (`freshSlots`), which may be ahead of the screen.
-  const plannerRef = useRef(new Map<string, { slots: SessionSlot[]; start: number }>());
-  useLayoutEffect(() => {
-    const next = new Map<string, { slots: SessionSlot[]; start: number }>();
-    for (const segment of segments) {
-      const slots = segmentSlots(segment);
-      for (const row of segment.rows) next.set(row.exercise.id, { slots, start: segment.start });
-    }
-    plannerRef.current = next;
-  }, [segments]);
   const totalSets = exercises.reduce((n, e) => n + e.sets.length, 0);
   // Spec 17.4 AC14, AC15: the new row is what pushes the panel down, and it renders after `onLogged` runs (the query
   // cache tells its observers a moment later), so the reveal waits until the screen holds the set count the log left;
@@ -555,91 +540,29 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     }
   }
 
-  async function addExercise(exercise: Exercise) {
-    if (structureLock.current) return;
-    structureLock.current = true;
-    setBanner(null);
-    setPickerOpen(false);
-    setPending({ name: exercise.name });
-    try {
-      const added = await add.mutateAsync({ workoutId: workout.id, exerciseId: exercise.id, modality: exercise.modality });
+  // Refactor PR 8b: add, remove, Move / Superset and a parked regroup failure, shared with the edit screen.
+  const { runRegroup, addExercise, removeExercise, headingRefFor } = useExerciseStructure({
+    segments,
+    headingRefs,
+    regroup,
+    structureLock,
+    moveFocus,
+    readDetail: () => queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active),
+    offlineText: OFFLINE_MESSAGE,
+    setBanner,
+    handleFailure,
+    add: (exercise) => add.mutateAsync({ workoutId: workout.id, exerciseId: exercise.id, modality: exercise.modality }),
+    remove: (exercise) => remove.mutateAsync({ id: exercise.id, setCount: exercise.sets.length }),
+    onAdded: (added) => {
       reveal.current = { id: added.id, focus: false };
       current.selectWhenAdded(added.id);
-      // Spec 10.7 AC22: placed in a timed section (10.6's C4 line), it may join that section's superset.
-      if (added.sectionId !== null) await timedGrouping.couple(added.sectionId, { join: added.id }, "added");
-    } catch (error) {
-      await handleFailure("add-exercise", error);
-    } finally {
-      setPending(null);
-      structureLock.current = false;
-    }
-  }
-
-  /**
-   * Link / unlink / block move (Spec 10.1 §6.3, as amended by Spec 10.8): the list redraws at once and the change
-   * joins the workout's queue; a tap is turned away only while add, remove or a section action holds the structure
-   * lock. `useRegroup` already put the list back and re-read the workout on failure. A failed plain move (one position
-   * PATCH) keeps 06.1's copy and Try again, which re-sends that same absolute position; any other
-   * failed plan offers none (D7).
-   */
-  async function runRegroup(request: RegroupRequest, resend?: SessionPatch) {
-    // Spec 10.8: only the screen's own writes (add, remove, a section action) turn a tap away; a regroup that is
-    // saving doesn't, and this never takes the lock (`run` resolves when the whole queue stops).
-    if (structureLock.own) return;
-    const anchor = request.type === "move" ? request.id : request.upperId;
-    const context = plannerRef.current.get(anchor);
-    if (!context) return;
-    // The segment as the cache has it now: a tap handled before the last redraw reached the screen plans from that redraw.
-    const slots = freshSlots(queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active), context.slots);
-    const joint = request.type === "toggleLink" ? slots.findIndex((s) => s.id === request.upperId) : -1;
-    // A toggle tapped before an earlier move reached the screen: the pair on the button is no longer a joint, so link nothing.
-    if (request.type === "toggleLink" && slots[joint + 1]?.id !== request.lowerId) return;
-    const op: SessionOp = request.type === "move" ? request : { type: "toggleLink", index: joint };
-    setBanner(null);
-    if (request.type === "move") moveFocus.remember();
-    const outcome = resend ? await regroup.resend(resend, op) : await regroup.run(slots, op, { positionOffset: context.start });
-    if (outcome.status !== "done" && outcome.status !== "failed") moveFocus.forget();
-    if (outcome.status === "refused") {
-      setBanner({ tone: "warning", text: outcome.message });
-    } else if (outcome.status === "offline") {
-      // AC6: nothing was redrawn or sent. A Try again tapped offline keeps its Try again (the same absolute position, R1).
-      setBanner({ tone: "error", text: OFFLINE_MESSAGE, requestId: null, ...(resend ? { retry: () => void runRegroup(request, resend) } : {}) });
-    } else if (outcome.status === "failed") {
-      const { retry } = outcome;
-      if (retry !== null) {
-        await handleFailure("move-exercise", outcome.error, () => void runRegroup(request, retry), { refetched: true });
-      } else {
-        await handleFailure("regroup", outcome.error, undefined, { refetched: true });
-      }
-    }
-    // "dropped": queued behind a change that failed; that change's outcome raised the banner.
-  }
-
-  // Spec 10.8 AC11: a change this screen's earlier instance queued failed after the lifter left; say so here.
-  const orphanedRegroup = regroup.orphan;
-  useEffect(() => {
-    if (!orphanedRegroup) return;
-    const failure = regroup.claimOrphan();
-    if (!failure) return;
-    const { op, retry, error } = failure;
-    if (retry !== null && op.type === "move") void handleFailure("move-exercise", error, () => void runRegroup(op, retry), { refetched: true });
-    else void handleFailure("regroup", error, undefined, { refetched: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- handleFailure / runRegroup are this render's; run only when a failure is parked
-  }, [orphanedRegroup]);
-
-  async function removeExercise(exercise: WorkoutExerciseDetail) {
-    if (structureLock.current) return;
-    structureLock.current = true;
-    setBanner(null);
-    setRemoving(null);
-    try {
-      await remove.mutateAsync({ id: exercise.id, setCount: exercise.sets.length });
-    } catch (error) {
-      await handleFailure("remove-exercise", error, () => void removeExercise(exercise));
-    } finally {
-      structureLock.current = false;
-    }
-  }
+    },
+    onRemoved: () => {},
+    couple: timedGrouping.couple,
+    setPending,
+    setPickerOpen,
+    setRemoving,
+  });
 
   // ---- finish (§5.6, §6.6) ---------------------------------------------------------------------
 
@@ -772,7 +695,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
         : undefined;
     return (
       <Fragment key={exercise.id}>
-        <div className={bracket === "none" ? styles.slot : `${styles.slot} ${styles.grouped}`}>
+        <div className={bracket === "none" ? listClasses.slot : `${listClasses.slot} ${listClasses.grouped}`}>
           <SupersetBracket position={bracket} />
           {isCurrent ? (
             <ExerciseCard
@@ -820,7 +743,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
           )}
         </div>
         {below ? (
-          <div className={styles.joint}>
+          <div className={listClasses.joint}>
             <SupersetBracket position={linkedBelow ? "middle" : "none"} />
           </div>
         ) : null}
@@ -983,47 +906,20 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
 
       {workout.routineNotes !== null ? <RoutineNotePanel name={workout.routineName} notes={workout.routineNotes} /> : null}
 
-      <div className={styles.cards} aria-busy={regroup.saving || undefined}>
-        {exercises.length === 0 && pending === null ? (
-          <p className={styles.hint}>Add your first exercise</p>
-        ) : null}
-        {segments.map((segment) => {
-          const body = segment.rows.map((row, k) => renderRow(row, k, segment));
-          return segment.heading === null ? (
-            <Fragment key={segment.key}>{body}</Fragment>
-          ) : (
-            <SessionSection
-              key={segment.key}
-              heading={segment.heading}
-              notes={segment.notes}
-              emptyText={SECTION_COPY.empty}
-              empty={segment.rows.length === 0}
-              timing={segment.timing}
-              capLine={segmentCapLine(segment)}
-              {...(segment.editable && segment.sectionId !== null
-                ? { onEdit: () => sectionActions.openEdit(segment.sectionId!), editRef: sectionActions.editRefFor(segment.sectionId) }
-                : {})}
-              {...(segment.timing !== null && segment.sectionId !== null
-                ? {
-                    onLogResult: () => resultActions.open(segment.sectionId!),
-                    logResultRef: resultActions.logResultRefFor(segment.sectionId),
-                    sync: sync.get(segment.sectionId),
-                    syncText: SYNC_TAG,
-                  }
-                : {})}
-            >
-              {body}
-            </SessionSection>
-          );
-        })}
-        {pending ? (
-          <div className={styles.placeholder} aria-busy="true">
-            <p>Adding {pending.name}…</p>
-          </div>
-        ) : null}
+      <ExerciseList
+        busy={regroup.saving}
+        hint="Add your first exercise"
+        empty={exercises.length === 0}
+        segments={segments}
+        renderRow={renderRow}
+        sectionActions={sectionActions}
+        resultActions={resultActions}
+        sectionExtras={(segment) => ({ sync: sync.get(segment.sectionId!), syncText: SYNC_TAG })}
+        pending={pending}
+      >
         {/* Spec 10.6 AC3–AC4: the list end is always there, so a section can be made before any exercise. */}
         <NewExercisesLine sections={workout.sections} />
-        <div className={styles.listEnd}>
+        <div className={listClasses.listEnd}>
           {exercises.length > 0 ? (
             <Button variant="secondary" disabled={structureBusy} onClick={() => setPickerOpen(true)}>
               Add exercise
@@ -1046,11 +942,11 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
           ) : null}
         </div>
         {atSectionCap ? (
-          <p id={SECTION_LIMIT_ID} className={styles.limit}>
+          <p id={SECTION_LIMIT_ID} className={listClasses.limit}>
             {SECTION_COPY.limit}
           </p>
         ) : null}
-      </div>
+      </ExerciseList>
 
       <p role="status" data-testid="session-announcement">
         <VisuallyHidden>{announcement}</VisuallyHidden>
@@ -1107,17 +1003,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
           return state === "none" ? undefined : state === "failed" ? RESULT_COPY.timerLockedFailed : RESULT_COPY.timerLocked;
         }}
       />
-      {resultActions.sheet ? (
-        <ResultSheet
-          key={resultActions.sheet.openCount}
-          open
-          section={resultActions.sheet.section}
-          busy={resultActions.busy}
-          formError={resultActions.formError}
-          onCancel={resultActions.close}
-          onSave={(draft) => void resultActions.save(draft)}
-        />
-      ) : null}
+      <SectionResultSheet actions={resultActions} />
       <ExercisePicker open={pickerOpen} onPick={(exercise) => void addExercise(exercise)} onClose={() => setPickerOpen(false)} />
       <ChangeTimeSheet
         key={changeTimeKey}
@@ -1129,16 +1015,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
         onVanished={() => gone("gone")}
       />
 
-      <ConfirmDialog
-        open={removing !== null}
-        title={removing ? `Remove ${removing.exerciseNameSnapshot}?` : "Remove exercise?"}
-        confirmLabel="Remove"
-        variant="danger"
-        onConfirm={() => removing && void removeExercise(removing)}
-        onCancel={() => setRemoving(null)}
-      >
-        <p>{removing ? `${plural(removing.sets.length, "set", "sets")} will be deleted.` : null}</p>
-      </ConfirmDialog>
+      <RemoveExerciseDialog exercise={removing} onConfirm={(exercise) => void removeExercise(exercise)} onCancel={() => setRemoving(null)} />
 
       <ConfirmDialog
         open={finishOpen}
