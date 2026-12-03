@@ -10,6 +10,7 @@ import type { UserEvent } from "@testing-library/user-event";
 import { READ_BUTTON, TEXT_LABEL } from "../features/routines/import/messages";
 
 import { exerciseId, makeExercise } from "./catalogFixtures";
+import { mulberry32 } from "./prng";
 
 /** Spec 10.4 AC18's committed paste: the five screenshots of the design brief (the core test fixture). */
 export const HIRAYA_TEXT = readFileSync(
@@ -62,18 +63,6 @@ export function cardGroups(): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>("fieldset[data-card]")];
 }
 
-/** A seeded PRNG (mulberry32), copied from `packages/core/test/helpers/history-generator.ts` (the web cannot import core's test helpers). */
-function prng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 const RANDOM_LINES = [
   "Strength", "Accessory", "Conditioning", "Warmup", "Engine Block", "21-15-9", "10-8-6-4", "3 Sets:", "2 Rounds", "Directly into:",
   "- 10 Curl", "- 8-12 Goblet Squat", "10/10 Lunge", "Power Clean", "Push Press", "400 Meter Run", "Set 1: 5 Reps", "Set 2: 3 Reps @ 80%",
@@ -82,7 +71,7 @@ const RANDOM_LINES = [
 
 /** Spec 10.4 property tests: a seeded mix of headings, schemes, lead-ins, bullets and notes, read and planned. */
 export function randomPlan(seed: number): ImportPlan {
-  const rnd = prng(seed);
+  const rnd = mulberry32(seed);
   const lines = Array.from({ length: 10 + Math.floor(rnd() * 40) }, () => RANDOM_LINES[Math.floor(rnd() * RANDOM_LINES.length)]!);
   return buildImportPlan(readWorkoutText([...lines, "x."].join("\n")), () => "weight_reps");
 }

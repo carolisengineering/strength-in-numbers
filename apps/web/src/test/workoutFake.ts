@@ -69,7 +69,7 @@ import {
   type SectionTimerInput,
 } from "@sin/core";
 import { API_BASE_URL, USER_ID } from "./catalogHarness";
-import { PROBLEM_BASE } from "./problemBase";
+import { problemResponse } from "./problems";
 
 /**
  * A stateful, in-memory stand-in for the Spec 05.0 / 05.1 workout API, just rich enough to be a real
@@ -164,23 +164,7 @@ export interface WorkoutFakeOptions {
   failRegroup?: { times: number };
 }
 
-export function problemResponse(
-  status: number,
-  slug: string,
-  extra: { errors?: { path: string; message: string }[] } = {},
-): Response {
-  return new HttpResponse(
-    JSON.stringify({
-      type: slug === "about:blank" ? slug : `${PROBLEM_BASE}${slug}`,
-      title: slug,
-      status,
-      detail: "Test problem",
-      instance: "req-fake",
-      ...extra,
-    }),
-    { status, headers: { "content-type": "application/problem+json" } },
-  );
-}
+export { problemResponse };
 
 const notFound = () => problemResponse(404, "not-found");
 const finishedConflict = () => problemResponse(409, "workout-finished");

@@ -19,7 +19,7 @@ import { http, HttpResponse } from "msw";
 import { ApiError } from "../api";
 import { classifyHevyResponse, HevyError } from "../features/hevy/client/hevyErrors";
 import { API_BASE_URL } from "./accountHarness";
-import { PROBLEM_BASE } from "./problemBase";
+import { apiError } from "./problems";
 import { makeSet, makeWorkoutDetail } from "./workoutFixtures";
 
 /**
@@ -67,8 +67,7 @@ export const hevyFingerprintOf = (detail: WorkoutDetail) => `v1:${createHash("sh
 
 // ---- the link server ----
 
-const problem = (status: number, slug: string) =>
-  new ApiError({ status, type: `${PROBLEM_BASE}${slug}`, title: slug, requestId: "fake" });
+const problem = apiError;
 export const networkError = () => new ApiError({ status: 0, type: "about:blank", title: "Network error", requestId: "", isNetworkError: true });
 
 export interface LinkRow {

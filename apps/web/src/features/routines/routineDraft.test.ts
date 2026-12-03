@@ -16,6 +16,7 @@ import {
   type DraftItem,
   type DraftSet,
 } from "./routineDraft";
+import { mulberry32 } from "../../test/prng";
 
 const TOKEN = /^([a-z]+)(\d*)$/;
 
@@ -183,13 +184,7 @@ describe("10.0 AC4 — removal and normalisation", () => {
   });
 
   it("holds the invariant after every step of a long seeded random sequence", () => {
-    let seed = 0x5eed;
-    const rand = () => {
-      seed = (seed + 0x6d2b79f5) | 0;
-      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
+    const rand = mulberry32(0x5eed);
     let d = initialDraft();
     for (let step = 0; step < 2000; step += 1) {
       const keys = d.items.map((i) => i.key);
@@ -334,14 +329,6 @@ describe("10.2 AC5 — setPlanned commits and derives the targets", () => {
 });
 
 describe("10.2 AC5 — property: plan commits mixed with link and move keep the superset invariant", () => {
-  function mulberry32(seed: number) {
-    return () => {
-      seed = (seed + 0x6d2b79f5) | 0;
-      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
   it("400 random steps", () => {
     const rand = mulberry32(102);
     let draft = draftOf("a b c d e");
