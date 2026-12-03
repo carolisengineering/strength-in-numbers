@@ -13,7 +13,6 @@ const auth = vi.hoisted(() => ({
 }));
 vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 
-import { onlineManager } from "@tanstack/react-query";
 import { HttpResponse } from "msw";
 import type { WorkoutDetail } from "@sin/core";
 import { localStorageAdapter } from "../../storage/storage";
@@ -24,18 +23,15 @@ import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { EDIT_AFTER_SEND, NOT_DURABLE, SAVED_ELSEWHERE, SAVED_OFFLINE, SAVED_SLOW, SENT } from "./messages";
 import { LANDED_KEY } from "./outbox/landedStore";
 import { outboxKey } from "./outbox/outbox";
-
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+import { stubOnline } from "../../test/onlineStub";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   cleanupApp();
 });
+const online = stubOnline();
 
 const ENDED = "2026-10-02T11:00:00.000Z";
 
@@ -48,7 +44,7 @@ function seed({ offline }: { offline: boolean }) {
   const record = makePersonalRecord({ workoutId: active.id, exerciseName: "Bench" });
   const fake = createWorkoutFake({ active, newRecordsOnFinish: [record] });
   prepareApp({ auth, fake });
-  online = !offline;
+  online.set(!offline);
   localStorageAdapter().set(
     outboxKey(USER_ID),
     JSON.stringify({
@@ -77,7 +73,7 @@ function seed({ offline }: { offline: boolean }) {
 
 const message = () => screen.getByTestId("finish-saved");
 const goOnline = () => {
-  online = true;
+  online.set(true);
   window.dispatchEvent(new Event("online"));
 };
 

@@ -13,23 +13,20 @@ const auth = vi.hoisted(() => ({
 }));
 vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 
-import { onlineManager } from "@tanstack/react-query";
 import { localStorageAdapter } from "../../storage/storage";
 import { card, logButton, makeCurrent, showOptions } from "../../test/sessionHelpers";
 import { makeSet } from "../../test/workoutFixtures";
 import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { DRAFTS_KEY } from "./drafts/draftStore";
+import { stubOnline } from "../../test/onlineStub";
 
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   cleanupApp();
 });
+const online = stubOnline();
 
 function setup() {
   return startLiveSession(auth, { detail: { exercises: [{ modality: "weight_reps", name: "X", sets: [makeSet({ setNumber: 1 })] }, { modality: "weight_reps", name: "Y" }] } });
@@ -38,7 +35,7 @@ function setup() {
 describe("17.1 AC34 — offline logging still queues, and collapsed rows say so", () => {
   it("a queued set shows 'Not saved yet' on the row and on the collapsed card; Finish no longer waits (06.7 AC21)", async () => {
     const { fake, user } = await setup();
-    online = false;
+    online.set(false);
     fake.setOffline(true);
     window.dispatchEvent(new Event("offline"));
     await user.click(logButton("X"));

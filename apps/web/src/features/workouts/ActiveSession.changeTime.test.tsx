@@ -27,20 +27,18 @@ import { DRAFTS_KEY } from "./drafts/draftStore";
 import { outboxKey } from "./outbox/outbox";
 import { WORKOUT_KEYS } from "./queries";
 import { REST_KEY } from "./restStore";
+import { stubOnline } from "../../test/onlineStub";
 
 pinTimeZone("Europe/London");
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true, now: new Date("2026-10-18T10:00:00Z") });
 });
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   vi.useRealTimers();
   cleanupApp();
 });
+const online = stubOnline();
 
 const planned = (n: number) => Array.from({ length: n }, () => ({ setType: "working" as const, repsLow: 5, repsHigh: 5, weight: 60, weightUnit: "kg" as const }));
 const squat = (): ExerciseSpec => ({ modality: "weight_reps", name: "Squat", restSeconds: 90, plannedSets: planned(3), sets: [makeSet({ setNumber: 1, weight: 60, reps: 5 })] });
@@ -109,7 +107,7 @@ describe("18.0 AC35 — live save", () => {
   it("sends only the start, merges it, touches nothing else, announces; then a Took replaces the clock", async () => {
     const { user, fake, queryClient } = await setup();
     // A set queued offline, a typed draft and a running rest timer (the 18.0 AC21 setup).
-    online = false;
+    online.set(false);
     window.dispatchEvent(new Event("offline"));
     await user.click(logButton("Squat"));
     await waitFor(() => expect(localStorageAdapter().get(outboxKey(USER_ID))).not.toBeNull());

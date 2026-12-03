@@ -16,32 +16,28 @@ const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }
 vi.mock("../../observability/track", () => ({ track: observability.track }));
 vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
 
-import { onlineManager } from "@tanstack/react-query";
 import { makeSet } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
 import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { linkToggleQuery, makeCurrent, optionsButton, showLinks, showOptions } from "../../test/sessionHelpers";
-
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+import { stubOnline } from "../../test/onlineStub";
 
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   observability.track.mockReset();
   observability.reportError.mockReset();
   cleanupApp();
 });
+const online = stubOnline();
 
 type Fake = ReturnType<typeof createWorkoutFake>;
 
 function goOffline(fake: Fake) {
-  online = false;
+  online.set(false);
   fake.setOffline(true);
   window.dispatchEvent(new Event("offline"));
 }
 function goOnline(fake: Fake) {
-  online = true;
+  online.set(true);
   fake.setOffline(false);
   window.dispatchEvent(new Event("online"));
 }

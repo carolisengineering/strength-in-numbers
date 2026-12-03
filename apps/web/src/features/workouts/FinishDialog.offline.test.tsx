@@ -13,7 +13,6 @@ const auth = vi.hoisted(() => ({
 }));
 vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 
-import { onlineManager } from "@tanstack/react-query";
 import type { PlannedSet, WorkoutDetail } from "@sin/core";
 import { localStorageAdapter } from "../../storage/storage";
 import { USER_ID } from "../../test/catalogHarness";
@@ -23,18 +22,15 @@ import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { FINISH_OFFLINE_NOTE, finishUnsentNote } from "./messages";
 import { outboxKey } from "./outbox/outbox";
 import type { OutboxOp } from "./outbox/ops";
-
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+import { stubOnline } from "../../test/onlineStub";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   cleanupApp();
 });
+const online = stubOnline();
 
 const planned: PlannedSet = { setType: "working", repsLow: 8, repsHigh: 8, weight: 60, weightUnit: "kg" };
 const workoutOf = () =>
@@ -65,7 +61,7 @@ async function setup({ offline, unsent }: { offline: boolean; unsent: number }) 
   const app = renderApp("/app/workouts");
   await screen.findByRole("heading", { name: "Workout" });
   if (offline) {
-    online = false;
+    online.set(false);
     fake.setOffline(true);
     window.dispatchEvent(new Event("offline"));
   }
@@ -128,7 +124,7 @@ describe("06.7 AC22 — the plain Finish dialog says the same", () => {
     const { user } = renderApp("/app/workouts");
     await screen.findByRole("heading", { name: "Workout" });
     if (offline) {
-      online = false;
+      online.set(false);
       fake.setOffline(true);
       window.dispatchEvent(new Event("offline"));
     }

@@ -14,7 +14,6 @@ const auth = vi.hoisted(() => ({
 vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 
 import { http, HttpResponse } from "msw";
-import { onlineManager } from "@tanstack/react-query";
 import type { WorkoutDetail } from "@sin/core";
 import { logoutAndClear } from "../../auth/logout";
 import { localStorageAdapter, resetUserDataWritesForTests } from "../../storage/storage";
@@ -25,18 +24,15 @@ import { createWorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { waitingTitle } from "./messages";
 import { outboxKey } from "./outbox/outbox";
-
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+import { stubOnline } from "../../test/onlineStub";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   cleanupApp();
 });
+const online = stubOnline();
 
 const OTHER_USER = "018f4e8a-1c2d-4f3a-8b6c-0000000000ff";
 
@@ -68,10 +64,10 @@ describe("06.7 AC32 — a forced sign-out is invisible to the data", () => {
   it("the file is kept; the same lifter, signed back in, sees the card and the finish sends", async () => {
     const { fake, w } = await forcedSignOutWithWaitingFinish();
     expect(localStorageAdapter().get(outboxKey(USER_ID))).not.toBeNull();
-    online = false;
+    online.set(false);
     renderApp("/app/workouts");
     expect(await screen.findByRole("region", { name: waitingTitle(1) })).toBeInTheDocument();
-    online = true;
+    online.set(true);
     window.dispatchEvent(new Event("online"));
     await waitFor(() => expect(fake.requests.some((r) => r.method === "PATCH" && r.path === `/v1/workouts/${w.id}`)).toBe(true));
   });

@@ -1,5 +1,4 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({
@@ -24,19 +23,17 @@ import { server } from "../../test/msw/server";
 import { card, logButton, makeCurrent, optionsButton } from "../../test/sessionHelpers";
 import { makeSet, type ExerciseSpec, type WorkoutDetailOptions } from "../../test/workoutFixtures";
 import { cleanupApp, deferred, startLiveSession } from "../../test/workoutHarness";
+import { stubOnline } from "../../test/onlineStub";
 
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   observability.track.mockReset();
   observability.reportError.mockReset();
   cleanupApp();
 });
+const online = stubOnline();
 
 const bench = makeExercise({ id: exerciseId(1), name: "Bench Press", modality: "weight_reps" });
 const ex = (name: string, sectionIndex: number | null = null, extra: Partial<ExerciseSpec> = {}): ExerciseSpec => ({ modality: "weight_reps", name, sectionIndex, ...extra });
@@ -235,7 +232,7 @@ describe("10.6 AC12 — offline and busy", () => {
       exercises: [ex("Squat", 0), ex("Row Erg", null, { sets: [makeSet({ setNumber: 1, weight: 60, reps: 8 })] })],
     });
     await makeCurrent(user, "Row Erg");
-    online = false;
+    online.set(false);
     fake.setOffline(true);
     act(() => void window.dispatchEvent(new Event("offline")));
     const reps = within(card("Row Erg")).getByLabelText("Reps");
@@ -246,7 +243,7 @@ describe("10.6 AC12 — offline and busy", () => {
     await user.selectOptions(sectionSelect("Row Erg"), "Warm-up");
     expect(await screen.findByText("You're offline — try again when you have signal")).toBeInTheDocument();
     expect(sectionSelect("Row Erg")).toHaveDisplayValue("No section");
-    online = true;
+    online.set(true);
     fake.setOffline(false);
     act(() => void window.dispatchEvent(new Event("online")));
     await waitFor(() => expect(fake.state.active!.exercises.find((e) => e.exerciseNameSnapshot === "Row Erg")!.sets).toHaveLength(2));

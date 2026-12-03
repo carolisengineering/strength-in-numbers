@@ -1,6 +1,5 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { chooseSegmentValue } from "../../test/controls";
-import { onlineManager } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -25,9 +24,8 @@ import { problemResponse, type WorkoutFakeOptions } from "../../test/workoutFake
 import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { HistoryRow } from "../history/HistoryRow";
 import { SessionSection } from "./SessionSectionHeading";
+import { stubOnline } from "../../test/onlineStub";
 
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
 const consoleError = vi.spyOn(console, "error");
 const consoleWarn = vi.spyOn(console, "warn");
 beforeEach(() => {
@@ -36,12 +34,11 @@ beforeEach(() => {
   consoleWarn.mockClear();
 });
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   observability.track.mockReset();
   observability.reportError.mockReset();
   cleanupApp();
 });
+stubOnline();
 
 const MARKUP = "<img src=x onerror=alert(1)>";
 const SECRET = "Zqxv Main";

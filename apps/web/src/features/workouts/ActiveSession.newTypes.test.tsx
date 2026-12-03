@@ -21,22 +21,18 @@ const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }
 vi.mock("../../observability/track", () => ({ track: observability.track }));
 vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
 
-import { onlineManager } from "@tanstack/react-query";
 import { type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { card, logButton, makeCurrent } from "../../test/sessionHelpers";
 import { WORKOUT_KEYS } from "./queries";
-
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+import { stubOnline } from "../../test/onlineStub";
 
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   observability.track.mockReset();
   cleanupApp();
 });
+const online = stubOnline();
 
 type Fake = ReturnType<typeof createWorkoutFake>;
 const BIKE: ExerciseSpec = { modality: "calories", name: "Bike" };
@@ -51,7 +47,7 @@ const field = (name: string, label: string) => within(card(name)).getByLabelText
 const measureKeys = (body: unknown) =>
   Object.keys(body as object).filter((k) => !["setType", "clientGeneratedId", "isComplete"].includes(k)).sort();
 function goOffline(fake: Fake) {
-  online = false;
+  online.set(false);
   fake.setOffline(true);
   window.dispatchEvent(new Event("offline"));
 }

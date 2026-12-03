@@ -13,7 +13,6 @@ const auth = vi.hoisted(() => ({
 }));
 vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 
-import { onlineManager } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import type { WorkoutDetail } from "@sin/core";
 import { localStorageAdapter } from "../../storage/storage";
@@ -27,18 +26,15 @@ import { formatStartedAt } from "./format";
 import { GONE_BODY, GONE_CONFIRM, GONE_DISCARD, GONE_TITLE, KEEP_OPEN, START_BLOCKED_MESSAGE, WAITING_OFFLINE, WAITING_ONLINE, landedLine, waitingTitle } from "./messages";
 import { LANDED_KEY } from "./outbox/landedStore";
 import { outboxKey } from "./outbox/outbox";
-
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+import { stubOnline } from "../../test/onlineStub";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   cleanupApp();
 });
+const online = stubOnline();
 
 const STARTED = "2026-10-02T10:00:00.000Z";
 const workoutOf = () =>
@@ -70,7 +66,7 @@ describe("06.7 AC26 — the Workouts screen shows the waiting workout from stora
     const w = workoutOf();
     const fake = createWorkoutFake({ active: w });
     prepareApp({ auth, fake });
-    online = false;
+    online.set(false);
     storeOps([finishOp(w, "queued")]);
     holdActive();
     const { router, user } = renderApp("/app/workouts");
@@ -116,11 +112,11 @@ describe("06.7 AC26 — the Workouts screen shows the waiting workout from stora
     const w = workoutOf();
     const fake = createWorkoutFake({ active: w });
     prepareApp({ auth, fake });
-    online = false;
+    online.set(false);
     storeOps([finishOp(w, "queued")]);
     renderApp("/app/workouts");
     await screen.findByRole("region", { name: waitingTitle(1) });
-    online = true;
+    online.set(true);
     window.dispatchEvent(new Event("online"));
     await screen.findByRole("button", { name: "Start empty workout" });
     expect(screen.queryByRole("region", { name: waitingTitle(1) })).toBeNull();
@@ -279,7 +275,7 @@ describe("06.7 AC18 — a routine's Start says why it waits", () => {
     const routine = makeRoutine({ id: routineId(7), name: "Push A", items: [makeRoutineItem({ exerciseId: catalog[0]!.id })] });
     const fake = createWorkoutFake({ catalog, routines: [routine], active: null });
     prepareApp({ auth, catalog, fake });
-    online = false;
+    online.set(false);
     storeOps([finishOp(w, "queued")]);
     const { user } = renderApp(`/app/workouts/routines/${routine.id}`);
     await user.click(await screen.findByRole("button", { name: "Start this routine" }));
@@ -294,13 +290,13 @@ describe("06.7 AC18 — code review: the blocked warning doesn't outlive the fin
     const routine = makeRoutine({ id: routineId(8), name: "Pull A", items: [makeRoutineItem({ exerciseId: catalog[0]!.id })] });
     // Finished on another device meanwhile: the replayed finish reconciles as elsewhere, and its op leaves the outbox.
     prepareApp({ auth, catalog, fake: createWorkoutFake({ catalog, routines: [routine], active: null, finished: [{ ...w, endedAt: "2026-10-02T10:50:00.000Z" }] }) });
-    online = false;
+    online.set(false);
     storeOps([finishOp(w, "queued")]);
     const { user } = renderApp(`/app/workouts/routines/${routine.id}`);
     await user.click(await screen.findByRole("button", { name: "Start this routine" }));
     expect(await screen.findByText(START_BLOCKED_MESSAGE)).toBeInTheDocument();
     // The finish lands (the op leaves the outbox): the warning goes with it.
-    online = true;
+    online.set(true);
     window.dispatchEvent(new Event("online"));
     await waitFor(() => expect(screen.queryByText(START_BLOCKED_MESSAGE)).toBeNull());
   });

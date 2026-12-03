@@ -25,27 +25,24 @@ import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { finishButton, logButton, showOptions } from "../../test/sessionHelpers";
 import { LEGACY_OUTBOX_KEY, outboxKey } from "./outbox/outbox";
-
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+import { stubOnline } from "../../test/onlineStub";
 
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   observability.track.mockReset();
   observability.reportError.mockReset();
   cleanupApp();
 });
+const online = stubOnline();
 
 type Fake = ReturnType<typeof createWorkoutFake>;
 
 function goOffline(fake: Fake) {
-  online = false;
+  online.set(false);
   fake.setOffline(true);
   window.dispatchEvent(new Event("offline"));
 }
 function goOnline(fake: Fake) {
-  online = true;
+  online.set(true);
   fake.setOffline(false);
   window.dispatchEvent(new Event("online"));
 }

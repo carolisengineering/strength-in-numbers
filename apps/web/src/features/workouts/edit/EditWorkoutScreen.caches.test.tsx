@@ -1,5 +1,4 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { onlineManager } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({
@@ -25,16 +24,13 @@ import { createWorkoutFake } from "../../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../../test/workoutHarness";
 import { addSetButton, card, deleteSetIn, editDoneButton, openEditFromSummary } from "../../../test/sessionHelpers";
 import { outboxKey } from "../outbox/outbox";
-
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+import { stubOnline } from "../../../test/onlineStub";
 
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   observability.track.mockReset();
   cleanupApp();
 });
+const online = stubOnline();
 
 type Fake = ReturnType<typeof createWorkoutFake>;
 
@@ -143,11 +139,11 @@ describe("18.0 AC23 — no request burst; the summary is fresh", () => {
         ],
       }),
     );
-    online = false;
+    online.set(false);
     renderApp(`/app/history/${workout.id}/edit`);
     await ready();
     expect(within(card("Bench Press")).getAllByRole("listitem")).toHaveLength(2);
-    online = true;
+    online.set(true);
     window.dispatchEvent(new Event("online"));
     await waitFor(() => expect(within(card("Bench Press")).getAllByRole("listitem")).toHaveLength(3));
     expect(within(card("Bench Press")).getAllByRole("button", { name: /50 kg × 3/ })).toHaveLength(1);

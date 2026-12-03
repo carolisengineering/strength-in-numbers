@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { PlannedSet } from "@sin/core";
-import { focusManager, onlineManager } from "@tanstack/react-query";
+import { focusManager } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import type { MouseEvent } from "react";
@@ -32,6 +32,7 @@ import { cleanupApp, fakeClient, makeQueryClient, renderApp, wrapperWith, startL
 import { localStorageAdapter } from "../../storage/storage";
 import { REST_KEY, type RestStore } from "./restStore";
 import { useUndoLastLog } from "./useUndoLastLog";
+import { stubOnline } from "../../test/onlineStub";
 
 const read = (path: string): string => readFileSync(join(dirname(fileURLToPath(import.meta.url)), path), "utf8");
 const activeSessionCss = read("./ActiveSession.module.css");
@@ -43,9 +44,6 @@ const ruleFor = (css: string, selector: string): string => {
   return css.slice(at, css.indexOf("}", at));
 };
 
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
-
 const scroll = vi.fn();
 beforeEach(() => {
   Element.prototype.scrollIntoView = scroll;
@@ -53,10 +51,9 @@ beforeEach(() => {
   observability.track.mockClear();
 });
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   cleanupApp();
 });
+const online = stubOnline();
 
 type Fake = ReturnType<typeof createWorkoutFake>;
 const ex = (name: string, o: Partial<ExerciseSpec> = {}): ExerciseSpec => ({ modality: "weight_reps", name, ...o });
@@ -71,12 +68,12 @@ const bar = () => screen.getByTestId("session-bar");
 const status = () => screen.getByTestId("session-status");
 const undoButton = () => within(bar()).queryByRole("button", { name: /^Undo set / });
 function goOffline(fake: Fake) {
-  online = false;
+  online.set(false);
   fake.setOffline(true);
   window.dispatchEvent(new Event("offline"));
 }
 function goOnline(fake: Fake) {
-  online = true;
+  online.set(true);
   fake.setOffline(false);
   window.dispatchEvent(new Event("online"));
 }

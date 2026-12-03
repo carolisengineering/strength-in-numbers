@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { screen, waitFor, within } from "@testing-library/react";
-import { focusManager, onlineManager } from "@tanstack/react-query";
+import { focusManager } from "@tanstack/react-query";
 import { HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -29,19 +29,17 @@ import { cleanupApp, deferred, prepareApp, renderApp } from "../../../test/worko
 import { HISTORY_KEYS } from "../../history/queries";
 import { SECTION_COPY } from "../sections/sectionCopy";
 import { EDIT_COPY } from "./editCopy";
+import { stubOnline } from "../../../test/onlineStub";
 
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   observability.track.mockReset();
   observability.reportError.mockReset();
   cleanupApp();
 });
+const online = stubOnline();
 
 const bench = makeExercise({ id: exerciseId(1), name: "Bench Press", modality: "weight_reps" });
 const set1 = () => [makeSet({ setNumber: 1, weight: 60, reps: 8 })];
@@ -251,7 +249,7 @@ describe("10.6 AC18 — edit flows end to end", () => {
 describe("10.6 AC20 — edit failures", () => {
   it("offline: the edit screen's offline text, in the sheet", async () => {
     const { user, fake } = await openEdit({ exercises: [ex("Row Erg")] });
-    online = false;
+    online.set(false);
     fake.setOffline(true);
     await addSection(user, "Core");
     expect(await sheet("New section").findByText(EDIT_COPY.offline)).toBeInTheDocument();

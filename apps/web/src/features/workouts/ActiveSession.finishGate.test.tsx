@@ -13,7 +13,6 @@ const auth = vi.hoisted(() => ({
 }));
 vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 
-import { onlineManager } from "@tanstack/react-query";
 import type { WorkoutDetail } from "@sin/core";
 import { localStorageAdapter } from "../../storage/storage";
 import { USER_ID } from "../../test/catalogHarness";
@@ -22,18 +21,15 @@ import { createWorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { outboxKey } from "./outbox/outbox";
 import { failedRowCount, type OutboxOp } from "./outbox/ops";
-
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+import { stubOnline } from "../../test/onlineStub";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   cleanupApp();
 });
+const online = stubOnline();
 
 const workoutOf = () =>
   makeWorkoutDetail({
@@ -74,7 +70,7 @@ async function setup(ops: (w: WorkoutDetail) => OutboxOp[]) {
   const active = workoutOf();
   const fake = createWorkoutFake({ active });
   prepareApp({ auth, fake });
-  online = false;
+  online.set(false);
   fake.setOffline(true);
   localStorageAdapter().set(outboxKey(USER_ID), JSON.stringify({ v: 1, userId: USER_ID, idMap: {}, ops: ops(active) }));
   // The active read is the one request that must reach the fake before the outbox sends anything.

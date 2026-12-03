@@ -26,17 +26,13 @@ import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { deleteSetIn, finishButton, logButton, optionsButton } from "../../test/sessionHelpers";
 import { outboxKey } from "./outbox/outbox";
-
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+import { stubOnline } from "../../test/onlineStub";
 
 afterEach(() => {
-  online = true;
-  // TanStack's onlineManager is a module singleton: an `offline` event in one test would pause the next.
-  onlineManager.setOnline(true);
   observability.track.mockReset();
   cleanupApp();
 });
+const online = stubOnline();
 
 type Fake = ReturnType<typeof createWorkoutFake>;
 
@@ -54,12 +50,12 @@ async function logSet(user: Awaited<ReturnType<typeof setup>>["user"], reps: str
   await user.click(logButton("X"));
 }
 function goOffline(fake: Fake) {
-  online = false;
+  online.set(false);
   fake.setOffline(true);
   window.dispatchEvent(new Event("offline"));
 }
 function goOnline(fake: Fake) {
-  online = true;
+  online.set(true);
   fake.setOffline(false);
   window.dispatchEvent(new Event("online"));
 }
@@ -207,7 +203,7 @@ describe("06.2 AC15 — the status line", () => {
     expect(line).toHaveAttribute("aria-live", "polite");
     expect(line).toHaveTextContent("Offline — 1 set will save when you're back online");
 
-    online = true;
+    online.set(true);
     window.dispatchEvent(new Event("online")); // the fake is still offline: the send fails and backs off
     expect(await screen.findByText("Saving 1 set…")).toBeInTheDocument();
     fake.setOffline(false);
@@ -379,7 +375,7 @@ describe("06.2 AC12 — a stale /active read that lands after a sync does not hi
     await logSet(user, "5");
 
     // Back online for TanStack only (no window event, so the outbox does not drain yet).
-    online = true;
+    online.set(true);
     fake.setOffline(false);
     onlineManager.setOnline(true);
     const gate = deferred<void>();

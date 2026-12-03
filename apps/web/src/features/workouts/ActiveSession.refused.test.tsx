@@ -13,7 +13,6 @@ const auth = vi.hoisted(() => ({
 }));
 vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 
-import { onlineManager } from "@tanstack/react-query";
 import { localStorageAdapter } from "../../storage/storage";
 import { USER_ID } from "../../test/catalogHarness";
 import { finishButton, logButton } from "../../test/sessionHelpers";
@@ -23,20 +22,18 @@ import { cleanupApp, prepareApp, renderApp, startLiveSession } from "../../test/
 import { REFUSED_LEAD, REFUSED_OTHER, refusedBlocked, refusedIncomplete } from "./messages";
 import { outboxKey } from "./outbox/outbox";
 import { START_CLOCK_MESSAGE } from "./useBeginWorkout";
+import { stubOnline } from "../../test/onlineStub";
 
-let online = true;
-vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
 const scrollIntoView = vi.fn();
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = scrollIntoView;
 });
 afterEach(() => {
-  online = true;
-  onlineManager.setOnline(true);
   scrollIntoView.mockReset();
   cleanupApp();
 });
+const online = stubOnline();
 
 const oneSet: ExerciseSpec[] = [{ modality: "weight_reps", name: "X", sets: [makeSet({ setNumber: 1, weight: 60, reps: 8 })] }];
 const FINISH_PATCH = { method: "PATCH", path: /^\/v1\/workouts\/[^/]+$/ } as const;
@@ -112,11 +109,11 @@ describe("06.7 AC19 / AC29 — a refused finish reopens the workout to fix", () 
 
   it("dismissing the banner removes only the refused finish op", async () => {
     const { fake, user } = await setup();
-    online = false;
+    online.set(false);
     fake.setOffline(true);
     window.dispatchEvent(new Event("offline"));
     await user.click(logButton("X")); // a queued set the dismiss must keep
-    online = true;
+    online.set(true);
     fake.setOffline(false);
     // The set sends, then the finish is refused.
     fake.failNext(FINISH_PATCH, () => problemResponse(400, "bad-request"));
@@ -134,7 +131,7 @@ describe("06.7 AC29 — Review Focus 3 and 4: a set refused behind a waiting fin
   it("the summary routes back to the workout; the banner names the set; discarding it lets Finish work again", async () => {
     const { fake, user, router, active } = await setup();
     // Offline: log a set, then Finish: the summary opens with both waiting.
-    online = false;
+    online.set(false);
     fake.setOffline(true);
     window.dispatchEvent(new Event("offline"));
     await user.click(logButton("X"));
@@ -143,7 +140,7 @@ describe("06.7 AC29 — Review Focus 3 and 4: a set refused behind a waiting fin
     await screen.findByRole("heading", { level: 1, name: "Workout summary" });
 
     // Back online: the server refuses the set, so the finish behind it fails too (blockedBy, AC2).
-    online = true;
+    online.set(true);
     fake.setOffline(false);
     fake.failNext({ method: "POST", path: /\/sets$/ }, () => problemResponse(422, "validation-error"));
     window.dispatchEvent(new Event("online"));
