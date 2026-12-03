@@ -28,7 +28,7 @@ vi.mock("../../observability/reportError", () => ({ reportError: observability.r
 import { card, deleteSetIn, logButton, makeCurrent, openSetOptions, optionsButton, restBetweenSets } from "../../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
-import { cleanupApp, fakeClient, makeQueryClient, prepareApp, renderApp, wrapperWith } from "../../test/workoutHarness";
+import { cleanupApp, fakeClient, makeQueryClient, renderApp, wrapperWith, startLiveSession } from "../../test/workoutHarness";
 import { localStorageAdapter } from "../../storage/storage";
 import { REST_KEY, type RestStore } from "./restStore";
 import { useUndoLastLog } from "./useUndoLastLog";
@@ -63,12 +63,8 @@ const ex = (name: string, o: Partial<ExerciseSpec> = {}): ExerciseSpec => ({ mod
 const planned = (n: number, weight = 100, repsLow = 5): PlannedSet[] => Array.from({ length: n }, () => ({ setType: "working", repsLow, repsHigh: repsLow, weight, weightUnit: "kg" }));
 const firstSet = (o: Record<string, unknown> = {}) => makeSet({ setNumber: 1, weight: 47.5, weightKg: 47.5, weightUnit: "kg", reps: 6, ...o });
 
-async function setup(exercises: ExerciseSpec[]) {
-  const fake = createWorkoutFake({ active: makeWorkoutDetail({ exercises }) });
-  prepareApp({ auth, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup(exercises: ExerciseSpec[]) {
+  return startLiveSession(auth, { exercises });
 }
 
 const bar = () => screen.getByTestId("session-bar");

@@ -17,9 +17,8 @@ vi.mock("../../observability/track", () => ({ track: observability.track }));
 vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
 
 import { markupOf } from "../../test/markup";
-import { makeSet, makeWorkoutDetail, type ExerciseSpec, type WorkoutDetailOptions } from "../../test/workoutFixtures";
-import { createWorkoutFake } from "../../test/workoutFake";
-import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { makeSet, type ExerciseSpec, type WorkoutDetailOptions } from "../../test/workoutFixtures";
+import { cleanupApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -37,12 +36,8 @@ const ex = (name: string, sectionIndex: number | null = null, extra: Partial<Exe
   ...extra,
 });
 
-async function setup(opts: WorkoutDetailOptions) {
-  const fake = createWorkoutFake({ active: makeWorkoutDetail(opts) });
-  prepareApp({ auth, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup(opts: WorkoutDetailOptions) {
+  return startLiveSession(auth, { detail: opts });
 }
 const cards = () => screen.getAllByRole("article")[0]!.parentElement!.parentElement!; // article → slot → the cards container
 

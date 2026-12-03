@@ -22,7 +22,7 @@ vi.mock("../../observability/reportError", () => ({ reportError: observability.r
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
-import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { cleanupApp, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { card as cardOf, deleteSetIn, discardWorkout, finishButton, logButton, makeCurrent, optionsButton, restBetweenSets } from "../../test/sessionHelpers";
 
 // Distinctive on purpose, so a leak is unmistakable in a scan.
@@ -112,12 +112,8 @@ afterAll(() => {
   for (const event of Object.keys(SHAPES).filter((e) => !elsewhere.has(e))) expect(seen, event).toContain(event);
 });
 
-async function setup(exercises: ExerciseSpec[] = []) {
-  const fake = createWorkoutFake({ active: makeWorkoutDetail({ exercises }), catalog: [bench] });
-  prepareApp({ auth, fake, catalog: [bench] });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup(exercises: ExerciseSpec[] = []) {
+  return startLiveSession(auth, { exercises, catalog: [bench] });
 }
 
 const card = (name: string) => within(cardOf(name));

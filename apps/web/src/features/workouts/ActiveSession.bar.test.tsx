@@ -19,7 +19,7 @@ vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 import { card, logButton, makeCurrent, optionsButton, restBetweenSets } from "../../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
-import { cleanupApp, deferred, fakeClient, makeQueryClient, prepareApp, renderApp } from "../../test/workoutHarness";
+import { cleanupApp, deferred, fakeClient, makeQueryClient, startLiveSession } from "../../test/workoutHarness";
 import { EntryRow } from "./EntryRow";
 import { LogActionContext, createLogActionStore } from "./logAction";
 import { LogBarButton } from "./LogBarButton";
@@ -37,12 +37,8 @@ const bar = () => within(screen.getByTestId("session-bar"));
 const setPosts = (fake: ReturnType<typeof createWorkoutFake>) => fake.requests.filter((r) => r.method === "POST" && r.path.endsWith("/sets"));
 const isCurrent = (name: string | RegExp) => within(card(name)).queryByRole("form") !== null;
 
-async function setup(exercises: ExerciseSpec[]) {
-  const fake = createWorkoutFake({ active: makeWorkoutDetail({ exercises }) });
-  prepareApp({ auth, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup(exercises: ExerciseSpec[]) {
+  return startLiveSession(auth, { exercises });
 }
 
 describe("17.1 AC25 — the bar is the per-set action", () => {

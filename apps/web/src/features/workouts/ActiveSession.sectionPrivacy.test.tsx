@@ -17,9 +17,9 @@ vi.mock("../../observability/track", () => ({ track: observability.track }));
 vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
 
 import { card, makeCurrent, optionsButton } from "../../test/sessionHelpers";
-import { makeWorkoutDetail, type ExerciseSpec, type WorkoutDetailOptions } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
-import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { type ExerciseSpec, type WorkoutDetailOptions } from "../../test/workoutFixtures";
+import { problemResponse } from "../../test/workoutFake";
+import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 
 const NAME = "ZebraSecQx";
 const NOTE = "NoteSecQx";
@@ -37,12 +37,8 @@ afterEach(() => {
 });
 
 const ex = (name: string, sectionIndex: number | null = null, extra: Partial<ExerciseSpec> = {}): ExerciseSpec => ({ modality: "weight_reps", name, sectionIndex, ...extra });
-async function setup(opts: WorkoutDetailOptions) {
-  const fake = createWorkoutFake({ active: makeWorkoutDetail(opts) });
-  prepareApp({ auth, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup(opts: WorkoutDetailOptions) {
+  return startLiveSession(auth, { detail: opts });
 }
 const sheet = (name: string) => within(screen.getByRole("dialog", { name }));
 const leaked = () =>

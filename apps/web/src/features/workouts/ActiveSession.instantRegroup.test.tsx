@@ -20,9 +20,9 @@ vi.mock("../../observability/reportError", () => ({ reportError: observability.r
 
 import { API_BASE_URL } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
-import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
+import { makeSet, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
-import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
+import { cleanupApp, deferred, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { card as cardByName, changeTimeButton, finishButton, linkToggle, logButton, makeCurrent, optionsButton, showLinks } from "../../test/sessionHelpers";
 
 beforeEach(() => {
@@ -47,12 +47,8 @@ const ex = (name: string, supersetGroup: number | null = null, extra: Partial<Ex
 });
 const withSet = (name: string): ExerciseSpec => ex(name, null, { sets: [makeSet({ setNumber: 1 })] });
 
-async function setup(exercises: ExerciseSpec[]) {
-  const fake = createWorkoutFake({ active: makeWorkoutDetail({ exercises }) });
-  prepareApp({ auth, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup(exercises: ExerciseSpec[]) {
+  return startLiveSession(auth, { exercises });
 }
 
 /**

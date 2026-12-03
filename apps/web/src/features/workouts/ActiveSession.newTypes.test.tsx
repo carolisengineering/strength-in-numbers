@@ -22,9 +22,9 @@ vi.mock("../../observability/track", () => ({ track: observability.track }));
 vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
 
 import { onlineManager } from "@tanstack/react-query";
-import { makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
+import { type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake } from "../../test/workoutFake";
-import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { card, logButton, makeCurrent } from "../../test/sessionHelpers";
 import { WORKOUT_KEYS } from "./queries";
 
@@ -43,12 +43,8 @@ const BIKE: ExerciseSpec = { modality: "calories", name: "Bike" };
 const CARRY: ExerciseSpec = { modality: "weight_distance", name: "Carry" };
 const HOLD: ExerciseSpec = { modality: "weight_duration", name: "Hold" };
 
-async function setup(exercises: ExerciseSpec[] = [BIKE, CARRY, HOLD]) {
-  const fake = createWorkoutFake({ active: makeWorkoutDetail({ exercises }) });
-  prepareApp({ auth, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup(exercises: ExerciseSpec[] = [BIKE, CARRY, HOLD]) {
+  return startLiveSession(auth, { exercises });
 }
 const setPosts = (fake: Fake) => fake.requests.filter((r) => r.method === "POST" && r.path.endsWith("/sets"));
 const field = (name: string, label: string) => within(card(name)).getByLabelText(label);

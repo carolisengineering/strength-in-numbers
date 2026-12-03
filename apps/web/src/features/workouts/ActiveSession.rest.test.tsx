@@ -21,9 +21,9 @@ vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { card, discardWorkout, makeCurrent, optionsButton } from "../../test/sessionHelpers";
-import { makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
+import { type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
-import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { cleanupApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { localStorageAdapter } from "../../storage/storage";
 import { REST_KEY } from "./restStore";
 
@@ -50,12 +50,8 @@ afterEach(() => {
   cleanupApp();
 });
 
-async function setup(exercises: ExerciseSpec[]) {
-  const fake = createWorkoutFake({ active: makeWorkoutDetail({ exercises }), catalog: [bench] });
-  prepareApp({ auth, fake, catalog: [bench] });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup(exercises: ExerciseSpec[]) {
+  return startLiveSession(auth, { exercises, catalog: [bench] });
 }
 type Fake = ReturnType<typeof createWorkoutFake>;
 type User = ReturnType<typeof renderApp>["user"];

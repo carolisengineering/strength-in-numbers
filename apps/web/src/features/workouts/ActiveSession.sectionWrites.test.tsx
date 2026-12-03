@@ -22,9 +22,8 @@ import { API_BASE_URL } from "../../test/catalogHarness";
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { server } from "../../test/msw/server";
 import { card, logButton, makeCurrent, optionsButton } from "../../test/sessionHelpers";
-import { makeSet, makeWorkoutDetail, type ExerciseSpec, type WorkoutDetailOptions } from "../../test/workoutFixtures";
-import { createWorkoutFake } from "../../test/workoutFake";
-import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
+import { makeSet, type ExerciseSpec, type WorkoutDetailOptions } from "../../test/workoutFixtures";
+import { cleanupApp, deferred, startLiveSession } from "../../test/workoutHarness";
 
 let online = true;
 vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
@@ -42,12 +41,8 @@ afterEach(() => {
 const bench = makeExercise({ id: exerciseId(1), name: "Bench Press", modality: "weight_reps" });
 const ex = (name: string, sectionIndex: number | null = null, extra: Partial<ExerciseSpec> = {}): ExerciseSpec => ({ modality: "weight_reps", name, sectionIndex, ...extra });
 
-async function setup(opts: WorkoutDetailOptions) {
-  const fake = createWorkoutFake({ active: makeWorkoutDetail(opts), catalog: [bench] });
-  prepareApp({ auth, fake, catalog: [bench] });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup(opts: WorkoutDetailOptions) {
+  return startLiveSession(auth, { detail: opts, catalog: [bench] });
 }
 type Setup = Awaited<ReturnType<typeof setup>>;
 

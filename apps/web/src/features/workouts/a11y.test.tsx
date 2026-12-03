@@ -22,7 +22,7 @@ import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { makePersonalRecord, makeProgressPoint, makeRoutine, makeRoutineItem, makeSet, makeWorkoutDetail, routineId } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
 import { catalog, pushSectioned } from "../../test/routineFixtures";
-import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { cleanupApp, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { card, deleteSetIn, finishButton, linkToggleQuery, logButton, makeCurrent, openSetOptions, optionsButton, showLinks } from "../../test/sessionHelpers";
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
@@ -43,9 +43,9 @@ beforeEach(() => {
 });
 afterEach(() => cleanupApp());
 
-async function setup() {
-  const fake = createWorkoutFake({
-    active: makeWorkoutDetail({
+function setup() {
+  return startLiveSession(auth, {
+    detail: {
       exercises: [
         {
           modality: "weight_reps",
@@ -57,12 +57,8 @@ async function setup() {
         },
         { modality: "distance_duration", name: "Y" },
       ],
-    }),
+    },
   });
-  prepareApp({ auth, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
 }
 
 describe("AC33 — accessibility and one-handed layout (component level)", () => {
@@ -390,9 +386,9 @@ describe("10.2 AC34 — the entry-row label", () => {
   });
 });
 
-async function sessionWithSections() {
-  const fake = createWorkoutFake({
-    active: makeWorkoutDetail({
+function sessionWithSections() {
+  return startLiveSession(auth, {
+    detail: {
       routineName: "Push B",
       routineNotes: "Keep it short",
       sections: [{ name: "Warm-up", notes: "5 min rower" }, { name: "Main" }],
@@ -400,12 +396,8 @@ async function sessionWithSections() {
         { modality: "weight_reps", name: "Bench press", sectionIndex: 1, supersetGroup: 1 },
         { modality: "weight_reps", name: "Row", sectionIndex: 1, supersetGroup: 1 },
       ],
-    }),
+    },
   });
-  prepareApp({ auth, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
 }
 
 describe("10.3 AC37 — accessibility (component level): session", () => {
@@ -464,20 +456,16 @@ describe("10.3 AC37 — accessibility (component level): editor", () => {
 });
 
 describe("17.1 AC38 — no bare button names on the session screen", () => {
-  async function three() {
-    const fake = createWorkoutFake({
-      active: makeWorkoutDetail({
+  function three() {
+    return startLiveSession(auth, {
+      detail: {
         exercises: [
           { modality: "weight_reps", name: "Bench", sets: [makeSet({ setNumber: 1 })] },
           { modality: "bodyweight_reps", name: "Pull-up" },
           { modality: "weight_reps", name: "Row" },
         ],
-      }),
+      },
     });
-    prepareApp({ auth, fake });
-    const app = renderApp("/app/workouts");
-    await screen.findByRole("heading", { name: "Workout" });
-    return { fake, ...app };
   }
   const names = () => screen.getAllByRole("button").map((b) => (b.getAttribute("aria-label") ?? b.textContent ?? "").trim());
 
@@ -696,21 +684,17 @@ describe("10.5 AC24 — one-off controls, accessibly", () => {
 });
 
 describe("10.6 AC25 — section controls, accessibly", () => {
-  async function liveWithSections() {
-    const fake = createWorkoutFake({
-      active: makeWorkoutDetail({
+  function liveWithSections() {
+    return startLiveSession(auth, {
+      detail: {
         sections: [{ name: "Warm-up", notes: "5 min rower" }, { name: "Cooldown", addedInWorkout: true }],
         exercises: [
           { modality: "weight_reps", name: "Row Erg", sectionIndex: 0, supersetGroup: 1 },
           { modality: "weight_reps", name: "Squat", sectionIndex: 0, supersetGroup: 1 },
           { modality: "weight_reps", name: "Bench", sectionIndex: null, sets: [makeSet({ setNumber: 1 })] },
         ],
-      }),
+      },
     });
-    prepareApp({ auth, fake });
-    const app = renderApp("/app/workouts");
-    await screen.findByRole("heading", { name: "Workout" });
-    return { fake, ...app };
   }
 
   it("headings: each section a region named by its h2, Edit names unique per section; the empty line, the line and the list end are present", async () => {

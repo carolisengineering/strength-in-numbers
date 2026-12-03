@@ -19,7 +19,7 @@ import { USER_ID } from "../../test/catalogHarness";
 import { finishButton, logButton } from "../../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
-import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { cleanupApp, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { REFUSED_LEAD, REFUSED_OTHER, refusedBlocked, refusedIncomplete } from "./messages";
 import { outboxKey } from "./outbox/outbox";
 import { START_CLOCK_MESSAGE } from "./useBeginWorkout";
@@ -43,13 +43,8 @@ const FINISH_PATCH = { method: "PATCH", path: /^\/v1\/workouts\/[^/]+$/ } as con
 const stored = () => (JSON.parse(localStorageAdapter().get(outboxKey(USER_ID)) ?? '{"ops":[]}') as { ops: { id: string; kind: string; status: string }[] }).ops;
 const dialog = () => within(screen.getByRole("dialog", { name: "Finish workout?" }));
 
-async function setup(exercises: ExerciseSpec[] = oneSet) {
-  const active = makeWorkoutDetail({ exercises });
-  const fake = createWorkoutFake({ active });
-  prepareApp({ auth, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, active, ...app };
+function setup(exercises: ExerciseSpec[] = oneSet) {
+  return startLiveSession(auth, { exercises });
 }
 async function tapFinish(user: Awaited<ReturnType<typeof setup>>["user"]) {
   await user.click(finishButton());

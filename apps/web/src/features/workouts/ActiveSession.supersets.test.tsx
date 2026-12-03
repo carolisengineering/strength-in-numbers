@@ -21,7 +21,7 @@ import { API_BASE_URL } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
-import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
+import { cleanupApp, deferred, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { card as cardByName, finishButton, linkToggle, makeCurrent, optionsButton, showLinks } from "../../test/sessionHelpers";
 
 beforeEach(() => {
@@ -40,12 +40,8 @@ const ex = (name: string, supersetGroup: number | null = null, extra: Partial<Ex
   ...extra,
 });
 
-async function setup(exercises: ExerciseSpec[]) {
-  const fake = createWorkoutFake({ active: makeWorkoutDetail({ exercises }) });
-  prepareApp({ auth, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup(exercises: ExerciseSpec[]) {
+  return startLiveSession(auth, { exercises });
 }
 
 type Fake = ReturnType<typeof createWorkoutFake>;

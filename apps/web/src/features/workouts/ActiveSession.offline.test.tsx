@@ -23,7 +23,7 @@ import { API_BASE_URL, USER_ID } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
-import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
+import { cleanupApp, deferred, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { deleteSetIn, finishButton, logButton, optionsButton } from "../../test/sessionHelpers";
 import { outboxKey } from "./outbox/outbox";
 
@@ -40,12 +40,8 @@ afterEach(() => {
 
 type Fake = ReturnType<typeof createWorkoutFake>;
 
-async function setup(sets = [makeSet({ setNumber: 1, weight: 60, reps: 8 })]) {
-  const fake = createWorkoutFake({ active: makeWorkoutDetail({ exercises: [{ modality: "weight_reps", name: "X", sets }] }) });
-  prepareApp({ auth, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup(sets = [makeSet({ setNumber: 1, weight: 60, reps: 8 })]) {
+  return startLiveSession(auth, { detail: { exercises: [{ modality: "weight_reps", name: "X", sets }] } });
 }
 const card = () => within(screen.getByRole("article", { name: "X" }));
 const setPosts = (fake: Fake) => fake.requests.filter((r) => r.method === "POST" && r.path.endsWith("/sets"));

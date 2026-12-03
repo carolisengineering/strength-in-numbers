@@ -21,9 +21,9 @@ vi.mock("../../observability/reportError", () => ({ reportError: observability.r
 
 import type { RoundTime, SectionResult, SectionTimer } from "@sin/core";
 import { localStorageAdapter } from "../../storage/storage";
-import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
-import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { makeSet, type ExerciseSpec } from "../../test/workoutFixtures";
+import { problemResponse } from "../../test/workoutFake";
+import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { outboxKey } from "./outbox/outbox";
 
 let online = true;
@@ -46,12 +46,8 @@ const FOUR = [221, 218, 210, 234].map((seconds, i) => ({ round: i + 1, seconds }
 const ex = (name: string, sectionIndex: number | null): ExerciseSpec => ({ modality: "weight_reps", name, sectionIndex, sets: [makeSet({ setNumber: 1 })] });
 
 type Sec = { name: string; timer: SectionTimer | null; roundTimes?: RoundTime[]; result?: SectionResult | null };
-async function setup(sections: Sec[] = [{ name: "Main", timer: SET5, roundTimes: FOUR }]) {
-  const fake = createWorkoutFake({ active: makeWorkoutDetail({ sections, exercises: sections.map((s, i) => ex(`${s.name} lift`, i)) }) });
-  prepareApp({ auth, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup(sections: Sec[] = [{ name: "Main", timer: SET5, roundTimes: FOUR }]) {
+  return startLiveSession(auth, { detail: { sections, exercises: sections.map((s, i) => ex(`${s.name} lift`, i)) } });
 }
 type Setup = Awaited<ReturnType<typeof setup>>;
 

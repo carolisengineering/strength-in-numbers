@@ -20,7 +20,7 @@ import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { server } from "../../test/msw/server";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
-import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
+import { cleanupApp, deferred, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { card, cardNames, finishButton, logButton, makeCurrent, optionsButton } from "../../test/sessionHelpers";
 
 const EXERCISES_URL = `${API_BASE_URL}/v1/exercises`;
@@ -46,15 +46,8 @@ interface SetupOptions {
   apiCatalog?: Exercise[];
 }
 
-async function setup({ exercises = [], catalog = [bench, pullup], apiCatalog }: SetupOptions = {}) {
-  const fake = createWorkoutFake({
-    active: makeWorkoutDetail({ exercises }),
-    catalog: apiCatalog ?? catalog,
-  });
-  prepareApp({ auth, fake, catalog });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup({ exercises = [], catalog = [bench, pullup], apiCatalog }: SetupOptions = {}) {
+  return startLiveSession(auth, { exercises, catalog, fakeOptions: { catalog: apiCatalog ?? catalog } });
 }
 
 const posts = (fake: ReturnType<typeof createWorkoutFake>, suffix: string) =>

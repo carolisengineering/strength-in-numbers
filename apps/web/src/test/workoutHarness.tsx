@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -17,7 +17,8 @@ import { resetScrolledRefusalsForTests } from "../features/workouts/refusalScrol
 import type { WorkoutClient } from "../features/workouts/workoutClient";
 import { API_BASE_URL, ME, USER_ID, makeTestQueryClient, stubWebEnv } from "./env";
 import { server } from "./msw/server";
-import { catalogHandlers, type WorkoutFake } from "./workoutFake";
+import { catalogHandlers, createWorkoutFake, type WorkoutFake, type WorkoutFakeOptions } from "./workoutFake";
+import { makeWorkoutDetail, type ExerciseSpec, type WorkoutDetailOptions } from "./workoutFixtures";
 
 /** The app's real query defaults (AppRoot.tsx), so cache seeding behaves as it does in production. */
 export function makeQueryClient(): QueryClient {
@@ -129,6 +130,34 @@ export function cleanupApp(): void {
   resetDeletedHereForTests(); // minor 770's set lives for the page load, which in tests is the whole file
   resetScrolledRefusalsForTests(); // minor 699: so does minor 637's
   vi.unstubAllEnvs();
+}
+
+export interface LiveSessionOptions {
+  /** The live workout's exercises (shorthand for `detail: { exercises }`; wins over `detail.exercises`). */
+  exercises?: ExerciseSpec[];
+  /** The live workout, as `makeWorkoutDetail` options. */
+  detail?: WorkoutDetailOptions;
+  /** Seeded into storage and served by the catalog endpoints, as `prepareApp`'s `catalog`; also given to the fake. */
+  catalog?: Exercise[];
+  /** Defaults to `"kg"`, as `prepareApp`'s does. */
+  unitPreference?: "kg" | "lb";
+  /** The rest of the fake's options, spread after `active` and `catalog` (so a different API catalog goes here). */
+  fakeOptions?: Partial<WorkoutFakeOptions>;
+}
+
+/**
+ * Start a test on the live workout screen: builds the fake around one active workout, calls `prepareApp`, renders
+ * `/app/workouts` and waits for its "Workout" heading. A file whose start does anything else keeps its own `setup()`.
+ * Pair with `cleanupApp()` in `afterEach`.
+ */
+export async function startLiveSession(auth: AuthStub, options: LiveSessionOptions = {}) {
+  const { exercises, detail, catalog, unitPreference, fakeOptions } = options;
+  const active = makeWorkoutDetail({ ...detail, ...(exercises === undefined ? {} : { exercises }) });
+  const fake = createWorkoutFake({ active, ...(catalog === undefined ? {} : { catalog }), ...fakeOptions });
+  prepareApp({ auth, fake, catalog, unitPreference });
+  const app = renderApp("/app/workouts");
+  await screen.findByRole("heading", { name: "Workout" });
+  return { fake, active, ...app };
 }
 
 /** Render the real route table at `path`, inside the real providers; `state` is the entry's router state (Spec 06.7). */

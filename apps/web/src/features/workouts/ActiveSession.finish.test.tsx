@@ -20,7 +20,7 @@ vi.mock("../../observability/reportError", () => ({ reportError: observability.r
 
 import { makePersonalRecord, makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
-import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { cleanupApp, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { deleteSetIn, discardWorkout, finishButton, logButton } from "../../test/sessionHelpers";
 import { WORKOUT_KEYS } from "./queries";
 import { FROM_HOME } from "./summaryEntry";
@@ -40,12 +40,8 @@ const oneSet: ExerciseSpec[] = [
   { modality: "weight_reps", name: "X", sets: [makeSet({ setNumber: 1, weight: 60, reps: 8 })] },
 ];
 
-async function setup(exercises: ExerciseSpec[] = oneSet) {
-  const fake = createWorkoutFake({ active: makeWorkoutDetail({ exercises }) });
-  prepareApp({ auth, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup(exercises: ExerciseSpec[] = oneSet) {
+  return startLiveSession(auth, { exercises });
 }
 
 const patches = (fake: ReturnType<typeof createWorkoutFake>) =>

@@ -1,0 +1,64 @@
+import { screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const auth = vi.hoisted(() => ({
+  state: {
+    isLoading: false,
+    isAuthenticated: true,
+    error: undefined as Error | undefined,
+    loginWithRedirect: vi.fn(),
+    logout: vi.fn(),
+    getAccessTokenSilently: vi.fn(),
+  },
+}));
+vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
+
+import { API_BASE_URL } from "./env";
+import { makeSet, makeWorkoutDetail } from "./workoutFixtures";
+import { cleanupApp, startLiveSession } from "./workoutHarness";
+
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+});
+afterEach(() => cleanupApp());
+
+describe("startLiveSession", () => {
+  it("shows the live workout, and returns it with its exercises in order", async () => {
+    const { active, fake, router } = await startLiveSession(auth, {
+      exercises: [
+        { modality: "weight_reps", name: "Squat" },
+        { modality: "weight_reps", name: "Row" },
+      ],
+    });
+    expect(screen.getByRole("heading", { name: "Workout" })).toBeInTheDocument();
+    expect(active.exercises.map((e) => e.exerciseNameSnapshot)).toEqual(["Squat", "Row"]);
+    expect(router.state.location.pathname).toBe("/app/workouts");
+    expect(fake.requests.some((r) => r.method === "GET" && r.path === "/v1/workouts/active")).toBe(true);
+  });
+
+  it("defaults the unit preference to kg, as prepareApp does", async () => {
+    await startLiveSession(auth, {
+      exercises: [{ modality: "weight_reps", name: "Squat", sets: [makeSet({ setNumber: 1, weight: 60, reps: 8 })] }],
+    });
+    expect(within(screen.getByRole("main")).getAllByText(/kg/).length).toBeGreaterThan(0);
+    expect(within(screen.getByRole("main")).queryAllByText(/\blb\b/)).toEqual([]);
+  });
+
+  it("passes fakeOptions to the fake", async () => {
+    const earlier = makeWorkoutDetail({ endedAt: "2026-10-01T10:00:00.000Z", exercises: [{ modality: "weight_reps", name: "Bench" }] });
+    await startLiveSession(auth, { exercises: [{ modality: "weight_reps", name: "Squat" }], fakeOptions: { finished: [earlier] } });
+    const response = await fetch(`${API_BASE_URL}/v1/workouts/${earlier.id}`, { headers: { authorization: "Bearer test-token" } });
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as { id: string }).id).toBe(earlier.id);
+  });
+
+  it("builds the workout from whole detail options, with a catalog", async () => {
+    const { active } = await startLiveSession(auth, {
+      detail: { routineName: "Push A", exercises: [{ modality: "weight_reps", name: "Bench" }] },
+      catalog: [],
+    });
+    expect(active.routineName).toBe("Push A");
+    expect(active.exercises.map((e) => e.exerciseNameSnapshot)).toEqual(["Bench"]);
+    expect(screen.getByRole("heading", { name: "Workout" })).toBeInTheDocument();
+  });
+});

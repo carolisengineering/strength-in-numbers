@@ -16,7 +16,7 @@ vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 import { USER_ID } from "../../test/catalogHarness";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
 import { createWorkoutFake } from "../../test/workoutFake";
-import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { cleanupApp, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { logButton } from "../../test/sessionHelpers";
 import { localStorageAdapter } from "../../storage/storage";
 import { DRAFTS_KEY } from "./drafts/draftStore";
@@ -28,16 +28,12 @@ const card = () => screen.getByRole("article", { name: "X" });
 const bodiesOf = (fake: Fake, method: string, path: RegExp) =>
   fake.requests.filter((r) => r.method === method && path.test(r.path)).map((r) => r.body as Record<string, unknown>);
 
-async function active(rpe: number | null) {
-  const fake = createWorkoutFake({
-    active: makeWorkoutDetail({
+function active(rpe: number | null) {
+  return startLiveSession(auth, {
+    detail: {
       exercises: [{ modality: "weight_reps", name: "X", sets: [makeSet({ setNumber: 1, weight: 60, reps: 8, rpe })] }],
-    }),
+    },
   });
-  prepareApp({ auth, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
 }
 
 describe("17.1 AC1 — no RPE control in the entry row or the set edit sheet", () => {

@@ -18,21 +18,13 @@ const planner = vi.hoisted(() => ({ refusal: { ok: false, reason: "no-free-group
 vi.mock("@sin/core", async (original) => ({ ...(await original<typeof import("@sin/core")>()), planSessionChange: () => planner.refusal }));
 
 import { LINK_CAP_MESSAGE } from "@sin/core";
-import { makeWorkoutDetail } from "../../test/workoutFixtures";
-import { createWorkoutFake } from "../../test/workoutFake";
-import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { linkToggleQuery, showLinks } from "../../test/sessionHelpers";
 
 afterEach(() => cleanupApp());
 
-async function setup() {
-  const fake = createWorkoutFake({
-    active: makeWorkoutDetail({ exercises: [{ modality: "weight_reps", name: "A" }, { modality: "weight_reps", name: "B" }] }),
-  });
-  prepareApp({ auth, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup() {
+  return startLiveSession(auth, { detail: { exercises: [{ modality: "weight_reps", name: "A" }, { modality: "weight_reps", name: "B" }] } });
 }
 
 describe("10.1 AC15 — a refused plan is a warning, with no request", () => {

@@ -16,9 +16,8 @@ vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 import { onlineManager } from "@tanstack/react-query";
 import { localStorageAdapter } from "../../storage/storage";
 import { card, logButton, makeCurrent, showOptions } from "../../test/sessionHelpers";
-import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
-import { createWorkoutFake } from "../../test/workoutFake";
-import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { makeSet } from "../../test/workoutFixtures";
+import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { DRAFTS_KEY } from "./drafts/draftStore";
 
 let online = true;
@@ -32,14 +31,8 @@ afterEach(() => {
   cleanupApp();
 });
 
-async function setup() {
-  const fake = createWorkoutFake({
-    active: makeWorkoutDetail({ exercises: [{ modality: "weight_reps", name: "X", sets: [makeSet({ setNumber: 1 })] }, { modality: "weight_reps", name: "Y" }] }),
-  });
-  prepareApp({ auth, fake });
-  const app = renderApp("/app/workouts");
-  await screen.findByRole("heading", { name: "Workout" });
-  return { fake, ...app };
+function setup() {
+  return startLiveSession(auth, { detail: { exercises: [{ modality: "weight_reps", name: "X", sets: [makeSet({ setNumber: 1 })] }, { modality: "weight_reps", name: "Y" }] } });
 }
 
 describe("17.1 AC34 — offline logging still queues, and collapsed rows say so", () => {
