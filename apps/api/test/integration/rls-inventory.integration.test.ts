@@ -1,20 +1,14 @@
 // apps/api/test/integration/rls-inventory.integration.test.ts
 // Spec 21.1 AC33 — every table needs RLS, a policy for sin_app and an allow-list entry, or CI fails.
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { shouldRunIntegration, startIntegrationDb, type AppIntegrationDb } from "./helpers.js";
+import { describe, expect, it } from "vitest";
+import { shouldRunIntegration } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { rlsInventoryProblems } from "./rls-inventory.js";
 
 describe.skipIf(!shouldRunIntegration())("Spec 21.1 AC33 — the table inventory (real Postgres)", () => {
-  let db: AppIntegrationDb;
+  const db = useIntegrationDb();
 
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
 
-  afterAll(async () => {
-    await db?.stop();
-  });
 
   it("AC33 — the migrated schema is clean", async () => {
     expect(await rlsInventoryProblems(db.prisma)).toEqual([]);

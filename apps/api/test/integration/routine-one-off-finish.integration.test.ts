@@ -1,5 +1,5 @@
 import { pino } from "pino";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { IncompleteWorkingSetsError, WorkoutFinishedError } from "../../src/errors/app-error.js";
 import { rebuildRecords } from "../../src/records/rebuild.js";
@@ -8,7 +8,8 @@ import { settleOneOff } from "../../src/repositories/routine-one-off.prisma.js";
 import { createRoutineRepository } from "../../src/repositories/routine.prisma.js";
 import type { RoutineCreateFields } from "../../src/repositories/routine.js";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { settleCapture, startCapture } from "./one-off-helpers.js";
 import { assertDerivedColumnsConsistent } from "./planned-set-helpers.js";
 import { insertExercise, insertUser, recordsOf, type RecordRow } from "./records-helpers.js";
@@ -20,14 +21,7 @@ const ROUTINE_FAULT = `CREATE TRIGGER one_off_test_fault AFTER DELETE ON "routin
 const PR_FAULT = `CREATE TRIGGER one_off_test_fault BEFORE INSERT ON "personal_record" FOR EACH ROW EXECUTE FUNCTION one_off_test_fault()`;
 
 describe.skipIf(!shouldRunIntegration())("Spec 09.3 — the finish removes or keeps the one-off (real Postgres)", () => {
-  let db: IntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
+  const db = useIntegrationDb();
   afterEach(async () => {
     if (!db) return;
     await db.prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS one_off_test_fault ON "routine"`);

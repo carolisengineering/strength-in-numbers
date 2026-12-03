@@ -3,7 +3,7 @@
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "../../src/app.js";
 import { checkDatabaseReady } from "../../src/db.js";
 import { assertLoginCannotBypassRls } from "../../src/db/login-check.js";
@@ -11,7 +11,8 @@ import { main } from "../../src/db/rls-cli.js";
 import { RLS_LOCK_ORDER, RLS_TABLES, quoteIdent } from "../../src/db/rls-tables.js";
 import { GENEROUS_LIMITS, TEST_ENV, testConfig } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
-import { appRepositories, insertExercise, insertUser, shouldRunIntegration, startPrivateIntegrationDb, type AppIntegrationDb } from "./helpers.js";
+import { appRepositories, insertExercise, insertUser, shouldRunIntegration } from "./helpers.js";
+import { usePrivateIntegrationDb } from "./db-lifecycle.js";
 import { logWorkout } from "./records-helpers.js";
 
 const noTls = (url: string) => `${url}${url.includes("?") ? "&" : "?"}sslmode=disable`;
@@ -30,7 +31,7 @@ async function freePort(): Promise<number> {
 }
 
 describe.skipIf(!shouldRunIntegration())("Spec 21.1 AC39 — the kill switch (real Postgres)", () => {
-  let db: AppIntegrationDb;
+  const db = usePrivateIntegrationDb();
 
   const run = async (argv: string[], url = noTls(db.url)) => {
     let out = "";
@@ -73,19 +74,12 @@ describe.skipIf(!shouldRunIntegration())("Spec 21.1 AC39 — the kill switch (re
     }
   }
 
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startPrivateIntegrationDb();
-  }, 180_000);
 
   afterEach(async () => {
     // Every test leaves RLS on, even a failed one.
     await run(["enable"]);
   });
 
-  afterAll(async () => {
-    await db?.stop();
-  });
 
   it("AC39 — disable, the API serves normally and the boot check passes; enable restores all 19", async () => {
     const sub = "auth0|kill-switch";

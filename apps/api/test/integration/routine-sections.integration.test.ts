@@ -1,26 +1,20 @@
 // apps/api/test/integration/routine-sections.integration.test.ts
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { RoutineWriteSchema } from "@sin/core";
 import { ExerciseRetiredError } from "../../src/errors/app-error.js";
 import { createRoutineRepository } from "../../src/repositories/routine.prisma.js";
 import type { RoutineRecord } from "../../src/repositories/routine.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser } from "./records-helpers.js";
 import { TRUNCATE_ROUTINES } from "./routine-helpers.js";
 import { assertDerivedColumnsConsistent } from "./planned-set-helpers.js";
 import { assertSectionsConsistent } from "./section-helpers.js";
 
 describe.skipIf(!shouldRunIntegration())("Spec 09.2 — routine sections (real Postgres)", () => {
-  let db: IntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
+  const db = useIntegrationDb();
   afterEach(async () => {
     if (!db) return;
     await assertSectionsConsistent(db);
