@@ -8,8 +8,8 @@ import { ROUTINE_KEYS } from "../routines/queries";
 import { RECORDS_KEYS } from "./queries";
 
 /**
- * The cache effects of a finish (Spec 08.0 §6.1, D7). Called from `useFinishWorkout`'s hook-level
- * `onSuccess` and from `ActiveSession.confirmAlreadyFinished` — any future path that finishes a
+ * The cache effects of a finish (Spec 08.0 §6.1, D7). Called from the provider's finish landing
+ * (`workouts/finishLanding.ts`), for every outcome of a finish op — any future path that finishes a
  * workout must call it too.
  *
  * `newRecords` from the finish response seeds the summary's entry (no spinner, no GET). `null` (the

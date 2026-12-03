@@ -9,7 +9,6 @@ import { readKeepAwake } from "../../ui/keepAwake";
 import { Button } from "../../ui/Button";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { InlineNotice } from "../../ui/InlineNotice";
-import { ActionBar } from "../../ui/ActionBar";
 import { Screen } from "../../ui/Screen";
 import { VisuallyHidden } from "../../ui/VisuallyHidden";
 import { ExercisePicker } from "../catalog/ExercisePicker";
@@ -28,7 +27,7 @@ import { useChangeTime } from "./changeTime/useChangeTime";
 import { formatStartedAt } from "./format";
 import { LogActionContext, createLogActionStore } from "./logAction";
 import { EndEarlyDialog } from "./EndEarlyDialog";
-import { LogBarButton, type BarAction } from "./LogBarButton";
+import type { BarAction } from "./LogBarButton";
 import { findIncompleteWorkingSets } from "./incomplete";
 import { isNetworkFailure } from "./outbox/classify";
 import { useOutbox, useOutboxState } from "./outbox/OutboxContext";
@@ -56,6 +55,7 @@ import { SectionDialogs } from "./sections/SectionDialogs";
 import { useSectionActions } from "./sections/useSectionActions";
 import { useSectionMutations } from "./sections/useSectionMutations";
 import { sectionSegments, segmentSlots, type SectionSegment } from "./sectionSegments";
+import { SessionBar } from "./SessionBar";
 import { SessionClock } from "./SessionClock";
 import { collapsedSummary } from "./summaryLine";
 import { supersetRows, type SupersetRow } from "./supersetRows";
@@ -64,6 +64,7 @@ import { FinishDialogBody, type FinishOneOff } from "./FinishDialog";
 import { finishEndedAt } from "./timestamps";
 import { beginFinishTap, currentFinishTap, endFinishTap } from "./finishTap";
 import { useCurrentExercise } from "./useCurrentExercise";
+import { useGonePath } from "./useGonePath";
 import { useExerciseStructure } from "./useExerciseStructure";
 import { useRegroup } from "./useRegroup";
 import { useKeepMoveFocus, useStructureLock } from "./useStructureLock";
@@ -71,7 +72,7 @@ import { rereadFresh } from "./readGuard";
 import { RetryingLine } from "./RetryingLine";
 import { useTimedGrouping } from "./sections/useTimedGrouping";
 import { useKeepScreenAwake } from "./useKeepScreenAwake";
-import { confirmationLine, notSavedYet, statusLineText, undoName } from "./undoOffer";
+import { notSavedYet } from "./undoOffer";
 import { useUndoLastLog } from "./useUndoLastLog";
 import { revealStep, type RevealGate } from "./revealGate";
 import { useToday } from "./useToday";
@@ -395,42 +396,9 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
 
   const refetchActive = () => queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
 
-  // BL-35: the workout this screen has already handed back, so a second failure landing with the first leaves once.
-  const leftWorkout = useRef<string | null>(null);
-  /**
-   * The §5.8 gone path. A `404` on a set, note, section or time write also means "that row is gone" while the workout
-   * is fine (an exercise removed a moment ago), so unless the caller has already re-read, `/active` is read first, and
-   * the screen hands back only when the server no longer has this workout live (BL-35). Still live: stay, keep the
-   * drafts and the rest timer, and say nothing; the re-read has already dropped the vanished row. A read that didn't
-   * land (offline, a failed or canceled read): stay the same way, and hand the doubt to the Workouts screen, whose next
-   * landed read settles it. `finished` is a server answer about the workout itself, so it leaves at once.
-   */
-  const gone = (reason: "gone" | "finished", options?: { refetched?: boolean }): void => {
-    void (async () => {
-      if (leftWorkout.current === workout.id) return;
-      let refetched = options?.refetched ?? false;
-      if (reason === "gone" && !refetched) {
-        const landed = await rereadFresh(queryClient, WORKOUT_KEYS.active);
-        if (leftWorkout.current === workout.id) return; // another failure's gone left while this one read
-        if (!landed) {
-          track("workout_conflict", { kind: "unchecked" });
-          onGone({ unconfirmed: true });
-          return;
-        }
-        if (queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active)?.id === workout.id) {
-          track("workout_conflict", { kind: "stale-target" });
-          return;
-        }
-        refetched = true;
-      }
-      if (leftWorkout.current === workout.id) return;
-      leftWorkout.current = workout.id;
-      drafts?.clearWorkout(workout.id);
-      restStores?.clearWorkout(workout.id);
-      track("workout_conflict", { kind: reason });
-      onGone(refetched ? { refetched: true } : options);
-    })();
-  };
+  // BL-35's gone path (§5.8): a `finished` leaves at once; a `gone` re-reads `/active` first, unless the caller already
+  // has, and leaves only a workout the server no longer has live.
+  const gone = useGonePath({ queryClient, workoutId: workout.id, drafts, restStores, onGone });
 
   // Spec 10.7 AC22: a timed section's grouping, through this screen's regroup, banner and lock.
   const timedGrouping = useTimedGrouping({
@@ -964,35 +932,13 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
         onShowFailed={firstFailed ? showFailed : null}
       />
 
-      <ActionBar data-testid="session-bar" data-session-bar="" className={styles.sessionBar}>
-        {/* Spec 17.4 AC10, AC11: one line, always reserved, so a message never moves the button under a thumb. Spec 17.5 AC2: Undo shares that line. */}
-        {/* Minor 426: left-aligned from the offer through the undo's own line, so the text doesn't jump on the tap. */}
-        <div className={styles.statusRow} {...(undo.offer || undo.undoText !== null ? { "data-undo": "" } : {})}>
-          <p className={styles.sessionStatus} data-testid="session-status" data-session-status="">
-            {statusLineText({
-              undo: undo.undoText,
-              messages: [
-                totalSets === 0 ? "Log at least one set to finish" : null,
-                lockedText ?? notSavedYet(unsavedKinds),
-              ].filter((message) => message !== null),
-              confirmation: undo.offer ? confirmationLine(undo.offer.row.setNumber, undo.offer.value) : null,
-            })}
-          </p>
-          {undo.offer ? (
-            <Button
-              variant="secondary"
-              className={styles.undo}
-              aria-label={undoName(undo.offer.row.setNumber, undo.offer.value, undo.offer.exerciseName)}
-              // A pointer tap never takes focus from Log (AC13).
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={undo.undo}
-            >
-              Undo
-            </Button>
-          ) : null}
-        </div>
-        <LogBarButton action={barAction} />
-      </ActionBar>
+      <SessionBar
+        undo={undo}
+        totalSets={totalSets}
+        lockedText={lockedText}
+        unsavedKinds={unsavedKinds}
+        barAction={barAction}
+      />
 
       <SectionDialogs
         actions={sectionActions}
