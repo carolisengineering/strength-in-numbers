@@ -822,9 +822,10 @@ describe("10.6 AC25 — the edit screen's section controls, accessibly", () => {
   });
 
   it("the edit screen's list end lets its buttons wrap and the limit line is muted text", () => {
-    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "edit/EditWorkoutScreen.module.css"), "utf8");
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "ActiveSession.module.css"), "utf8");
     expect(css).toMatch(/\.listEnd \{[^}]*flex-wrap: wrap/);
-    expect(css).toMatch(/\.limit \{[^}]*color: var\(--color-muted\)/);
+    const listCss = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "ExerciseList.module.css"), "utf8");
+    expect(listCss).toMatch(/\.limit \{[^}]*color: var\(--color-muted\)/);
   });
 });
 

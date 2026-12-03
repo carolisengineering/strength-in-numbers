@@ -30,8 +30,8 @@ import { WORKOUT_KEYS, useEditWorkoutClient, useEditableWorkout } from "../queri
 import { reportUnexpected } from "../reportUnexpected";
 import { ScreenModeContext, type EditOutcome, type EditScreenMode } from "../screenMode";
 import { sectionSegments, segmentSlots } from "../sectionSegments";
-import { SessionSection, segmentCapLine } from "../SessionSectionHeading";
 import { NewExercisesLine } from "../sections/NewExercisesLine";
+import { ExerciseList, listClasses } from "../ExerciseList";
 import { SECTION_COPY } from "../sections/sectionCopy";
 import { SectionDialogs } from "../sections/SectionDialogs";
 import { useSectionActions } from "../sections/useSectionActions";
@@ -418,7 +418,7 @@ function EditBody({
     const refusal = canLinkRule(slots, k);
     return (
       <Fragment key={exercise.id}>
-        <div className={bracket === "none" ? styles.slot : `${styles.slot} ${styles.grouped}`}>
+        <div className={bracket === "none" ? listClasses.slot : `${listClasses.slot} ${listClasses.grouped}`}>
           <SupersetBracket position={bracket} />
           <ExerciseCard
             exercise={exercise}
@@ -441,7 +441,7 @@ function EditBody({
           />
         </div>
         {below ? (
-          <div className={styles.joint}>
+          <div className={listClasses.joint}>
             <SupersetBracket position={linkedBelow ? "middle" : "none"} />
             {/* Every neighboring pair: edit mode has no current card. */}
             <LinkToggle
@@ -504,40 +504,19 @@ function EditBody({
         ) : null}
         <RetryingLine retrying={timedGrouping.retrying} />
 
-        <div className={styles.cards} aria-busy={regroup.saving || undefined}>
-          {workout.exercises.length === 0 && pending === null ? <p className={styles.hint}>{EDIT_COPY.firstExercise}</p> : null}
-          {segments.map((segment) => {
-            const body = segment.rows.map((row, k) => renderRow(row, k, segment));
-            return segment.heading === null ? (
-              <Fragment key={segment.key}>{body}</Fragment>
-            ) : (
-              <SessionSection
-                key={segment.key}
-                heading={segment.heading}
-                notes={segment.notes}
-                emptyText={SECTION_COPY.empty}
-                empty={segment.rows.length === 0}
-                timing={segment.timing}
-                capLine={segmentCapLine(segment)}
-                {...(segment.editable && segment.sectionId !== null
-                  ? { onEdit: () => sectionActions.openEdit(segment.sectionId!), editRef: sectionActions.editRefFor(segment.sectionId) }
-                  : {})}
-                {...(segment.timing !== null && segment.sectionId !== null
-                  ? { onLogResult: () => resultActions.open(segment.sectionId!), logResultRef: resultActions.logResultRefFor(segment.sectionId) }
-                  : {})}
-              >
-                {body}
-              </SessionSection>
-            );
-          })}
-          {pending ? (
-            <div className={styles.placeholder} aria-busy="true">
-              <p>Adding {pending.name}…</p>
-            </div>
-          ) : null}
+        <ExerciseList
+          busy={regroup.saving}
+          hint={EDIT_COPY.firstExercise}
+          empty={workout.exercises.length === 0}
+          segments={segments}
+          renderRow={renderRow}
+          sectionActions={sectionActions}
+          resultActions={resultActions}
+          pending={pending}
+        >
           {/* Spec 10.6 AC4: the line above the list end; Add section beside Add exercise (AC3; this screen has no bar Add exercise). */}
           <NewExercisesLine sections={workout.sections} />
-          <div className={styles.listEnd}>
+          <div className={listClasses.listEnd}>
             <Button variant="secondary" disabled={structureBusy} onClick={() => setPickerOpen(true)}>
               Add exercise
             </Button>
@@ -552,11 +531,11 @@ function EditBody({
             </Button>
           </div>
           {atSectionCap ? (
-            <p id={SECTION_LIMIT_ID} className={styles.limit}>
+            <p id={SECTION_LIMIT_ID} className={listClasses.limit}>
               {SECTION_COPY.limit}
             </p>
           ) : null}
-        </div>
+        </ExerciseList>
 
         <p role="status" data-testid="edit-announcement">
           <VisuallyHidden key={announcement.count}>{announcement.text}</VisuallyHidden>

@@ -27,20 +27,6 @@
   gap: 0;
 }
 
-.hint {
-  color: var(--color-muted);
-  text-align: center;
-  padding: var(--space-6) var(--space-4);
-}
-
-.placeholder {
-  margin-top: var(--space-3);
-  padding: var(--space-4);
-  border: 1px dashed var(--color-line);
-  border-radius: var(--radius-md);
-  color: var(--color-muted);
-}
-
 /* Spec 10.1: one exercise card, bracketed when it sits in a superset run. The bracket spans the card and,
    on a linked boundary, the joint below it, so it reads as one line down the run. */
 .slot {
@@ -124,10 +110,4 @@
 /* …and its wrapper too, or the empty row still adds the bar's row-gap. */
 :global(:root[data-keyboard="open"]) .statusRow:has(.sessionStatus:empty) {
   display: none;
-}
-
-/* Spec 10.6 AC3: why Add section is disabled at the cap. */
-.limit {
-  margin: var(--space-2) 0 0;
-  color: var(--color-muted);
 }

@@ -1,0 +1,21 @@
+/* Refactor PR 8b: the exercise list's own rules, shared by the live and edit screens. The card, joint and list-end
+   rules stay in ActiveSession.module.css, because a snapshot records their names (minor 828). */
+.hint {
+  color: var(--color-muted);
+  text-align: center;
+  padding: var(--space-6) var(--space-4);
+}
+
+.placeholder {
+  margin-top: var(--space-3);
+  padding: var(--space-4);
+  border: 1px dashed var(--color-line);
+  border-radius: var(--radius-md);
+  color: var(--color-muted);
+}
+
+/* Spec 10.6 AC3: why Add section is disabled at the cap. */
+.limit {
+  margin: var(--space-2) 0 0;
+  color: var(--color-muted);
+}

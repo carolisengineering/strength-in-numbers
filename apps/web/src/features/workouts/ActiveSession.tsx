@@ -49,13 +49,13 @@ import { reportUnexpected } from "./reportUnexpected";
 import { resolveFailure, type Operation } from "./sessionErrors";
 import { RoutineNotePanel } from "./RoutineNotePanel";
 import { NewExercisesLine } from "./sections/NewExercisesLine";
+import { ExerciseList, listClasses } from "./ExerciseList";
 import { SECTION_COPY } from "./sections/sectionCopy";
 import { SectionDialogs } from "./sections/SectionDialogs";
 import { useSectionActions } from "./sections/useSectionActions";
 import { useSectionMutations } from "./sections/useSectionMutations";
 import { sectionSegments, segmentSlots, type SectionSegment } from "./sectionSegments";
 import { SessionClock } from "./SessionClock";
-import { SessionSection, segmentCapLine } from "./SessionSectionHeading";
 import { collapsedSummary } from "./summaryLine";
 import { supersetRows, type SupersetRow } from "./supersetRows";
 import { finishStatsFor, formatMinutes } from "./finishStats";
@@ -694,7 +694,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
         : undefined;
     return (
       <Fragment key={exercise.id}>
-        <div className={bracket === "none" ? styles.slot : `${styles.slot} ${styles.grouped}`}>
+        <div className={bracket === "none" ? listClasses.slot : `${listClasses.slot} ${listClasses.grouped}`}>
           <SupersetBracket position={bracket} />
           {isCurrent ? (
             <ExerciseCard
@@ -742,7 +742,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
           )}
         </div>
         {below ? (
-          <div className={styles.joint}>
+          <div className={listClasses.joint}>
             <SupersetBracket position={linkedBelow ? "middle" : "none"} />
           </div>
         ) : null}
@@ -905,47 +905,20 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
 
       {workout.routineNotes !== null ? <RoutineNotePanel name={workout.routineName} notes={workout.routineNotes} /> : null}
 
-      <div className={styles.cards} aria-busy={regroup.saving || undefined}>
-        {exercises.length === 0 && pending === null ? (
-          <p className={styles.hint}>Add your first exercise</p>
-        ) : null}
-        {segments.map((segment) => {
-          const body = segment.rows.map((row, k) => renderRow(row, k, segment));
-          return segment.heading === null ? (
-            <Fragment key={segment.key}>{body}</Fragment>
-          ) : (
-            <SessionSection
-              key={segment.key}
-              heading={segment.heading}
-              notes={segment.notes}
-              emptyText={SECTION_COPY.empty}
-              empty={segment.rows.length === 0}
-              timing={segment.timing}
-              capLine={segmentCapLine(segment)}
-              {...(segment.editable && segment.sectionId !== null
-                ? { onEdit: () => sectionActions.openEdit(segment.sectionId!), editRef: sectionActions.editRefFor(segment.sectionId) }
-                : {})}
-              {...(segment.timing !== null && segment.sectionId !== null
-                ? {
-                    onLogResult: () => resultActions.open(segment.sectionId!),
-                    logResultRef: resultActions.logResultRefFor(segment.sectionId),
-                    sync: sync.get(segment.sectionId),
-                    syncText: SYNC_TAG,
-                  }
-                : {})}
-            >
-              {body}
-            </SessionSection>
-          );
-        })}
-        {pending ? (
-          <div className={styles.placeholder} aria-busy="true">
-            <p>Adding {pending.name}…</p>
-          </div>
-        ) : null}
+      <ExerciseList
+        busy={regroup.saving}
+        hint="Add your first exercise"
+        empty={exercises.length === 0}
+        segments={segments}
+        renderRow={renderRow}
+        sectionActions={sectionActions}
+        resultActions={resultActions}
+        sectionExtras={(segment) => ({ sync: sync.get(segment.sectionId!), syncText: SYNC_TAG })}
+        pending={pending}
+      >
         {/* Spec 10.6 AC3–AC4: the list end is always there, so a section can be made before any exercise. */}
         <NewExercisesLine sections={workout.sections} />
-        <div className={styles.listEnd}>
+        <div className={listClasses.listEnd}>
           {exercises.length > 0 ? (
             <Button variant="secondary" disabled={structureBusy} onClick={() => setPickerOpen(true)}>
               Add exercise
@@ -968,11 +941,11 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
           ) : null}
         </div>
         {atSectionCap ? (
-          <p id={SECTION_LIMIT_ID} className={styles.limit}>
+          <p id={SECTION_LIMIT_ID} className={listClasses.limit}>
             {SECTION_COPY.limit}
           </p>
         ) : null}
-      </div>
+      </ExerciseList>
 
       <p role="status" data-testid="session-announcement">
         <VisuallyHidden>{announcement}</VisuallyHidden>
