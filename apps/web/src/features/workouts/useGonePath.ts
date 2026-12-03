@@ -19,8 +19,9 @@ export type GoneReason = "gone" | "finished";
  * land (offline, a failed or canceled read): stay the same way, and hand the doubt to the Workouts screen, whose next
  * landed read settles it. `finished` is a server answer about the workout itself, so it leaves at once.
  *
- * Moved out of `ActiveSession` in refactor PR 12a. It holds no state and adds no effect; like the function it
- * replaces, it returns a new function each render, which reads that render's `workoutId`.
+ * Moved out of `ActiveSession` in refactor PR 12a. It holds one ref (the workout already handed back, which lasts the
+ * screen's lifetime) and adds no effect; like the function it replaces, it returns a new function each render, which
+ * reads that render's `workoutId`.
  */
 export function useGonePath({
   queryClient,

@@ -396,7 +396,8 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
 
   const refetchActive = () => queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
 
-  // BL-35's gone path (§5.8): re-read `/active` first, and leave only a workout the server no longer has live.
+  // BL-35's gone path (§5.8): a `finished` leaves at once; a `gone` re-reads `/active` first, unless the caller already
+  // has, and leaves only a workout the server no longer has live.
   const gone = useGonePath({ queryClient, workoutId: workout.id, drafts, restStores, onGone });
 
   // Spec 10.7 AC22: a timed section's grouping, through this screen's regroup, banner and lock.
