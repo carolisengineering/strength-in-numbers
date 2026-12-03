@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createAccountExportRepository } from "../../src/repositories/account-export.prisma.js";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { shouldRunIntegration } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout } from "./records-helpers.js";
 import { TRUNCATE_ROUTINES } from "./routine-helpers.js";
@@ -15,7 +14,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 09.2 — workout reads and writes
     await assertSectionsConsistent(db);
     await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
   });
-  const workouts = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const workouts = () => ownerWorkoutRepo(db);
 
   /** In-progress workout with three exercises; sections inserted by raw SQL (Task 6 tests the real copy). */
   async function sectioned() {

@@ -2,12 +2,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NotFoundError } from "../../src/errors/app-error.js";
 import { findSetByClientGeneratedId, loadSetsForWorkout, lockedWorkoutSpan } from "../../src/repositories/set-entry.prisma.js";
 import { lockSectionForRecord, lockWorkoutStructure } from "../../src/repositories/workout-section.prisma.js";
-import { createWorkoutRepository, loadExercises, loadSectionSnapshot, toDetailWith } from "../../src/repositories/workout.prisma.js";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
+import { loadExercises, loadSectionSnapshot, toDetailWith } from "../../src/repositories/workout.prisma.js";
 import { createRoutineRepository } from "../../src/repositories/routine.prisma.js";
 import { createHevyRepository } from "../../src/repositories/hevy.prisma.js";
 import { loadWorkingSetRows } from "../../src/repositories/workout-history.prisma.js";
 import { shouldRunIntegration, startIntegrationDb, type AppIntegrationDb } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { buildWorld, type World } from "./cross-user/world.js";
 import { snapshot } from "./cross-user/snapshot.js";
 
@@ -119,7 +119,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 21.0 Phase B — weak-spot predic
     });
 
     // The repository methods: a mismatched call is a 404 and leaves B's rows as they were (§6.7 #3, #4, #8, #10, #13, #15, #18).
-    const workouts = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+    const workouts = () => ownerWorkoutRepo(db);
 
     it("§6.7 #3: a set create on B's workout exercise", () =>
       bUnchanged(() => workouts().createSet(w.a.userId, w.b.liveWorkoutExercise, { reps: 5 } as never)));

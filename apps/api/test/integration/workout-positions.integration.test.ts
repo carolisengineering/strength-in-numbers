@@ -4,6 +4,7 @@ import { uuidv7 } from "uuidv7";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { shouldRunIntegration, insertUser } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 
 /**
@@ -65,7 +66,7 @@ describe.skipIf(!shouldRunIntegration())("AC11/AC12/AC13/AC14 — positions (rea
 
   it("AC11: position above the smallint ceiling is 422, never a Postgres 22003 500", async () => {
     const userId = await insertUser(db);
-    const repo = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+    const repo = ownerWorkoutRepo(db);
     const exerciseId = await insertGlobalExercise("Solo");
     const { workout } = await repo.createWorkout(
       userId,
@@ -79,7 +80,7 @@ describe.skipIf(!shouldRunIntegration())("AC11/AC12/AC13/AC14 — positions (rea
 
   it("AC12: a two-row swap commits through a colliding intermediate state and leaves a dense sequence", async () => {
     const userId = await insertUser(db);
-    const repo = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+    const repo = ownerWorkoutRepo(db);
     const e0 = await insertGlobalExercise("Zero");
     const e1 = await insertGlobalExercise("One");
     const { workout } = await repo.createWorkout(
@@ -106,7 +107,7 @@ describe.skipIf(!shouldRunIntegration())("AC11/AC12/AC13/AC14 — positions (rea
 
   it("AC12: six concurrent adds to the same workout all succeed, none is 500, final sequence is dense with no duplicate", async () => {
     const userId = await insertUser(db);
-    const repo = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+    const repo = ownerWorkoutRepo(db);
     const exerciseIds = await Promise.all(
       Array.from({ length: 6 }, (_, i) => insertGlobalExercise(`Concurrent ${i}`)),
     );
@@ -129,7 +130,7 @@ describe.skipIf(!shouldRunIntegration())("AC11/AC12/AC13/AC14 — positions (rea
   it("AC13: the advisory lock is the first non-SET-CONSTRAINTS statement; the count read is later and separate (captured from the real driver)", async () => {
     const userId = await insertUser(db);
     const exerciseId = await insertGlobalExercise("Query-captured");
-    const { workout } = await createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma)).createWorkout(
+    const { workout } = await ownerWorkoutRepo(db).createWorkout(
       userId,
       { clientGeneratedId: uuidv7(), startedAt: new Date(), tzOffsetMinutes: 0, title: null, notes: null },
       "UTC",
@@ -141,7 +142,7 @@ describe.skipIf(!shouldRunIntegration())("AC11/AC12/AC13/AC14 — positions (rea
     // exercise-repository query-capture idiom used elsewhere in this suite.
     db.prisma.$on("query", (e: { query: string }) => captured.push(e.query));
 
-    const repo = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+    const repo = ownerWorkoutRepo(db);
     await repo.addWorkoutExercise(userId, workout.id, { exerciseId });
 
     const relevant = captured.filter(
@@ -158,7 +159,7 @@ describe.skipIf(!shouldRunIntegration())("AC11/AC12/AC13/AC14 — positions (rea
     const captured: string[] = [];
     // @ts-expect-error -- see the note above.
     db.prisma.$on("query", (e: { query: string }) => captured.push(e.query));
-    const repo = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+    const repo = ownerWorkoutRepo(db);
 
     await repo.createWorkout(
       userId,

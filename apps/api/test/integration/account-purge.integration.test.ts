@@ -3,10 +3,9 @@ import { pino } from "pino";
 import { uuidv7 } from "uuidv7";
 import { ACCOUNT_PURGE_GRACE_DAYS } from "@sin/core";
 import { runPurge } from "../../src/account/purge.js";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { createRoutineRepository } from "../../src/repositories/routine.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { shouldRunIntegration } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout } from "./records-helpers.js";
 import { routineFixture } from "./routine-helpers.js";
@@ -33,7 +32,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 11 — account:purge core (real P
     if (db) await db.prisma.$executeRawUnsafe(TRUNCATE_ACCOUNTS);
   });
 
-  const workouts = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const workouts = () => ownerWorkoutRepo(db);
   async function softDelete(userId: string, secondsAgo: number) {
     await db.prisma.$executeRawUnsafe(
       `UPDATE "user" SET deleted_at = now() - make_interval(secs => $2::float8) WHERE id = $1::uuid`, userId, secondsAgo);

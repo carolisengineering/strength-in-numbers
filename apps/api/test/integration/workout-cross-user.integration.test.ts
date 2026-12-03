@@ -3,12 +3,11 @@ import type { FastifyInstance } from "fastify";
 import { uuidv7 } from "uuidv7";
 import { buildApp } from "../../src/app.js";
 import { checkDatabaseReady } from "../../src/db.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { NotFoundError } from "../../src/errors/app-error.js";
 import { testConfig } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
 import { shouldRunIntegration, insertUser, appRepositories } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 
 const TOKEN_A = "cross-user-a-token";
@@ -279,7 +278,7 @@ describe.skipIf(!shouldRunIntegration())("AC15 — cross-user 404 and the vanish
       `INSERT INTO "exercise" ("id", "name", "modality", "is_active") VALUES ($1::uuid, 'X', 'weight_reps', true)`,
       exerciseId,
     );
-    const repo = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+    const repo = ownerWorkoutRepo(db);
 
     let vanishedRowHits = 0;
     for (let i = 0; i < RACE_ITERATIONS; i += 1) {
@@ -327,7 +326,7 @@ describe.skipIf(!shouldRunIntegration())("AC15 — cross-user 404 and the vanish
       `INSERT INTO "exercise" ("id", "name", "modality", "is_active") VALUES ($1::uuid, 'X', 'weight_reps', true)`,
       exerciseId,
     );
-    const repo = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+    const repo = ownerWorkoutRepo(db);
 
     let vanishedRowHits = 0;
     for (let i = 0; i < RACE_ITERATIONS; i += 1) {

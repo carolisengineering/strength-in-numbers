@@ -2,10 +2,9 @@
 import { RoutineWriteSchema } from "@sin/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { createRoutineRepository } from "../../src/repositories/routine.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { shouldRunIntegration } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser } from "./records-helpers.js";
 import { TRUNCATE_ROUTINES } from "./routine-helpers.js";
@@ -26,7 +25,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 09.5 — the start copies timers 
     await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
   });
   const routines = () => createRoutineRepository(db.prisma);
-  const workouts = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const workouts = () => ownerWorkoutRepo(db);
   const start = (u: string, routineId: string, key = uuidv7()) =>
     workouts().createWorkout(u, { clientGeneratedId: key, startedAt: new Date(Date.now() - 60_000), tzOffsetMinutes: 0, title: null, notes: null, routineId }, "UTC");
   const body = (ex: string, timers: readonly unknown[]) =>

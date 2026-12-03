@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { createPersonalRecordRepository } from "../../src/repositories/personal-record.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { ValidationError } from "../../src/errors/app-error.js";
 import { encodeWorkoutCursor } from "../../src/repositories/workout-cursor.js";
 import { shouldRunIntegration } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { makeIntegrationApp } from "./integration-app.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, TRUNCATE_ALL } from "./records-helpers.js";
@@ -20,7 +19,7 @@ const at = (n: number) => new Date(Date.UTC(2026, 0, 1) + n * 86_400_000); // da
 describe.skipIf(!shouldRunIntegration())("Spec 07.1 — listFinishedWorkouts (real Postgres)", () => {
   const db = useIntegrationDb({ truncate: TRUNCATE_ALL });
 
-  const repo = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const repo = () => ownerWorkoutRepo(db);
   const list = (userId: string, limit: number, cursor?: string) => repo().listFinishedWorkouts(userId, { limit, cursor });
 
   /** n finished, empty workouts on consecutive days; returns ids newest-first. */

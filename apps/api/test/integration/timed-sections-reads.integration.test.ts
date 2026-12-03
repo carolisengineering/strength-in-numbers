@@ -1,11 +1,10 @@
 // Spec 09.5 AC7, AC10 (Review Focus 1–3) — every read carries the section timer, result and round times.
 import { afterEach, describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { createRoutineRepository } from "../../src/repositories/routine.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { toWorkoutSectionDto } from "../../src/routes/mappers.js";
 import { shouldRunIntegration } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { settleCapture, startCapture } from "./one-off-helpers.js";
 import { insertExercise, insertUser, logWorkout } from "./records-helpers.js";
@@ -22,7 +21,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 09.5 — timed reads (real Postgr
     await assertSectionsConsistent(db);
     await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
   });
-  const workouts = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const workouts = () => ownerWorkoutRepo(db);
   const routines = () => createRoutineRepository(db.prisma);
 
   async function timedWorkout() {

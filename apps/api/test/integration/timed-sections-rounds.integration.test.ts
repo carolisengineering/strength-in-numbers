@@ -3,9 +3,8 @@ import { TIMER_ISSUE_MESSAGES, type RoundTime, type SectionTimer } from "@sin/co
 import { afterEach, describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { NotFoundError, SectionTimerMismatchError, ValidationError } from "../../src/errors/app-error.js";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { shouldRunIntegration } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertUser, logWorkout } from "./records-helpers.js";
 import { TRUNCATE_ROUTINES } from "./routine-helpers.js";
@@ -23,7 +22,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 09.5 — round-time writes (real 
     await assertSectionsConsistent(db);
     await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
   });
-  const workouts = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const workouts = () => ownerWorkoutRepo(db);
 
   async function section(timer: SectionTimer | null, rounds: RoundTime[] = []) {
     const u = await insertUser(db);

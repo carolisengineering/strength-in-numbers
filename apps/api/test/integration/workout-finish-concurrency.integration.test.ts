@@ -4,6 +4,7 @@ import { createWorkoutRepository } from "../../src/repositories/workout.prisma.j
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { WorkoutFinishedError } from "../../src/errors/app-error.js";
 import { shouldRunIntegration, insertUser } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 
 /**
@@ -66,7 +67,7 @@ describe.skipIf(!shouldRunIntegration())(
 
     it("AC8 — 10 concurrent finish attempts on the same workout: the FOR UPDATE lock serializes them, none silently double-applies", async () => {
       const userId = await insertUser(db);
-      const repo = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+      const repo = ownerWorkoutRepo(db);
       const { workout } = await repo.createWorkout(
         userId,
         { clientGeneratedId: uuidv7(), startedAt: new Date(), tzOffsetMinutes: 0, title: null, notes: null },

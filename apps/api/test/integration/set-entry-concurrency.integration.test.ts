@@ -2,10 +2,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import type { Modality } from "@sin/core";
 import { IncompleteWorkingSetsError, NotFoundError, ValidationError } from "../../src/errors/app-error.js";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import type { CreateSetResult, UpdateWorkoutResult, WorkoutRepository } from "../../src/repositories/workout.js";
 import { shouldRunIntegration, startIntegrationDb, type IntegrationDb, insertExercise, insertUser } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 
 /**
  * Spec 05.1 AC10 / AC11 / AC21 / D10 — the set write paths' locks against
@@ -19,7 +18,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 05.1 set concurrency (real Postgr
   beforeAll(async () => {
     if (!shouldRunIntegration()) return;
     db = await startIntegrationDb();
-    repo = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+    repo = ownerWorkoutRepo(db);
   }, 180_000);
   afterAll(async () => {
     await db?.stop();

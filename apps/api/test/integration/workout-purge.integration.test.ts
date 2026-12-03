@@ -3,6 +3,7 @@ import { uuidv7 } from "uuidv7";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { shouldRunIntegration, insertUser } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, logWorkout } from "./records-helpers.js";
 
@@ -90,7 +91,7 @@ describe.skipIf(!shouldRunIntegration())("AC17 — account purge reaches workout
   it("AC23 (Spec 07.0) — an account purge reaches personal_record with no ordering step", async () => {
     const purgedUser = await insertUser(db);
     const otherUser = await insertUser(db);
-    const repo = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+    const repo = ownerWorkoutRepo(db);
     const bench = await insertExercise(db);
     for (const userId of [purgedUser, otherUser]) {
       const { workoutId } = await logWorkout(db, userId, {

@@ -2,10 +2,9 @@
 // set times shift by Δ and are clamped into the span, records recompute on a start change.
 import { describe, expect, it } from "vitest";
 import { ValidationError } from "../../src/errors/app-error.js";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { createPersonalRecordRepository, lockUserRecords, recomputeRecordsForRoots } from "../../src/repositories/personal-record.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { shouldRunIntegration, utcDay } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL, type RecordRow } from "./records-helpers.js";
 
@@ -21,7 +20,7 @@ const shape = (rows: RecordRow[]) =>
 describe.skipIf(!shouldRunIntegration())("Spec 07.4 Phase B — Change Time on a finished workout", () => {
   const db = useIntegrationDb({ truncate: TRUNCATE_ALL });
 
-  const repo = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const repo = () => ownerWorkoutRepo(db);
   async function rebuild(userId: string, roots: string[]) {
     await db.prisma.$transaction(async (tx) => {
       await lockUserRecords(tx, userId);

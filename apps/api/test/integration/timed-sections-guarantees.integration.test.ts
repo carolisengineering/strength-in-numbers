@@ -6,9 +6,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { AppError, NotFoundError, ValidationError } from "../../src/errors/app-error.js";
 import { rebuildRecords } from "../../src/records/rebuild.js";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { shouldRunIntegration } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { settleCapture, startCapture } from "./one-off-helpers.js";
 import { insertExercise, insertUser, recordsOf } from "./records-helpers.js";
@@ -25,7 +24,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 09.5 — timed-section guarantees
     await assertSectionsConsistent(db);
     await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
   });
-  const workouts = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const workouts = () => ownerWorkoutRepo(db);
   const q = <T>(sql: string, ...args: unknown[]) => db.prisma.$queryRawUnsafe<T[]>(sql, ...args);
   const setTimer = (sectionId: string, t: SectionTimer | null) =>
     db.prisma.$executeRawUnsafe(

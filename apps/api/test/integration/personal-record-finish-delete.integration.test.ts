@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { createPersonalRecordRepository } from "../../src/repositories/personal-record.prisma.js";
 import { WorkoutFinishedError } from "../../src/errors/app-error.js";
 import { shouldRunIntegration, utcDay } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL } from "./records-helpers.js";
 
@@ -16,7 +15,7 @@ const FAULT_TRIGGER = `CREATE TRIGGER pr_test_fault BEFORE INSERT ON "personal_r
 describe.skipIf(!shouldRunIntegration())("Spec 07.0 — finish and delete write records (real Postgres)", () => {
   const db = useIntegrationDb({ truncate: TRUNCATE_ALL });
 
-  const repo = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const repo = () => ownerWorkoutRepo(db);
 
   /** An in-progress workout with sets, finished through the real repository. */
   async function finishVia(userId: string, d: number, exerciseId: string, sets: { reps: number; weight: number }[]) {

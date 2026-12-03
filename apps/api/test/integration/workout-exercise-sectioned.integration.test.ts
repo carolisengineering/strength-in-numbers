@@ -5,10 +5,9 @@ import { pino } from "pino";
 import { uuidv7 } from "uuidv7";
 import { NotFoundError } from "../../src/errors/app-error.js";
 import { rebuildRecords } from "../../src/records/rebuild.js";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { lockUserRecords, recomputeRecordsForRoots } from "../../src/repositories/personal-record.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { shouldRunIntegration } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { settleCapture, startCapture } from "./one-off-helpers.js";
 import { insertExercise, insertUser, recordsOf, type RecordRow } from "./records-helpers.js";
@@ -27,7 +26,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 09.4 — moving an exercise betwe
     await assertSectionsConsistent(db);
     await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
   });
-  const workouts = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const workouts = () => ownerWorkoutRepo(db);
   const q = <T>(sql: string, ...args: unknown[]) => db.prisma.$queryRawUnsafe<T[]>(sql, ...args);
   async function rows(workoutId: string) {
     return q<{ id: string; position: number; section_id: string | null; superset_group: number | null }>(

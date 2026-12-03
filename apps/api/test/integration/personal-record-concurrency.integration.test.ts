@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { lockUserRecords, recomputeRecordsForRoots } from "../../src/repositories/personal-record.prisma.js";
 import { NotFoundError, WorkoutFinishedError, WorkoutWouldBeEmptyError } from "../../src/errors/app-error.js";
 import { shouldRunIntegration, utcDay } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL, type RecordRow } from "./records-helpers.js";
 
@@ -23,7 +22,7 @@ const shape = (rows: RecordRow[]) =>
 describe.skipIf(!shouldRunIntegration())("AC18 — concurrent PR writers equal a serial result, no deadlock", () => {
   const db = useIntegrationDb({ truncate: TRUNCATE_ALL });
 
-  const repo = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const repo = () => ownerWorkoutRepo(db);
 
   /** Recompute everything from scratch in a separate transaction and compare. */
   async function expectEqualsRebuild(userId: string, roots: string[]) {

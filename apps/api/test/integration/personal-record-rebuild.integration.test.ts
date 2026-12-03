@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { pino } from "pino";
 import { uuidv7 } from "uuidv7";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { rebuildRecords, rebuildUserRecords } from "../../src/records/rebuild.js";
 import { lockUserRecords } from "../../src/repositories/personal-record.prisma.js";
 import { shouldRunIntegration, utcDay } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL, type RecordRow } from "./records-helpers.js";
 
@@ -26,7 +25,7 @@ const silent = pino({ level: "silent" });
 describe.skipIf(!shouldRunIntegration())("AC22 — records:rebuild reproduces live state", () => {
   const db = useIntegrationDb({ truncate: TRUNCATE_ALL });
 
-  const repo = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const repo = () => ownerWorkoutRepo(db);
 
   /** Three sessions of bench + pull-ups, each finished through the live path. */
   async function liveHistory(userId: string) {

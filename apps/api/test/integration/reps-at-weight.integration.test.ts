@@ -3,10 +3,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { pino } from "pino";
 import { createScopedDb } from "../../src/db/scoped.js";
 import { rebuildRecords } from "../../src/records/rebuild.js";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { createPersonalRecordRepository, lockUserRecords, recomputeRecordsForRoots } from "../../src/repositories/personal-record.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { shouldRunIntegration, startIntegrationDb, type AppIntegrationDb, utcDay } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { captureStatements } from "./one-off-helpers.js";
 import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL, type RecordRow, type SetSpec } from "./records-helpers.js";
 
@@ -35,7 +34,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 07.5 Phase B — most reps at a w
     if (db) await db.prisma.$executeRawUnsafe(TRUNCATE_ALL);
   });
 
-  const repo = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const repo = () => ownerWorkoutRepo(db);
   async function rebuild(userId: string, roots: string[]) {
     await db.prisma.$transaction(async (tx) => {
       await lockUserRecords(tx, userId);

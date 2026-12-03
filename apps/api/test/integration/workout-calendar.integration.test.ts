@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { shouldRunIntegration, insertUser } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 
 /**
@@ -24,7 +23,7 @@ describe.skipIf(!shouldRunIntegration())("AC6 — calendar fields (real Postgres
 
   it("an explicit east-of-UTC tzOffsetMinutes moves local_date forward across midnight", async () => {
     const userId = await insertUser(db);
-    const repo = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+    const repo = ownerWorkoutRepo(db);
     const { workout } = await repo.createWorkout(
       userId,
       {
@@ -42,7 +41,7 @@ describe.skipIf(!shouldRunIntegration())("AC6 — calendar fields (real Postgres
 
   it("an explicit west-of-UTC tzOffsetMinutes keeps the same calendar day", async () => {
     const userId = await insertUser(db);
-    const repo = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+    const repo = ownerWorkoutRepo(db);
     const { workout } = await repo.createWorkout(
       userId,
       {
@@ -59,7 +58,7 @@ describe.skipIf(!shouldRunIntegration())("AC6 — calendar fields (real Postgres
 
   it("an absent tzOffsetMinutes falls back to the user's stored timezone, at that instant", async () => {
     const userId = await insertUser(db, { timezone: "America/New_York" });
-    const repo = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+    const repo = ownerWorkoutRepo(db);
     const { workout: beforeDst } = await repo.createWorkout(
       userId,
       {
@@ -91,7 +90,7 @@ describe.skipIf(!shouldRunIntegration())("AC6 — calendar fields (real Postgres
 
   it("local_date is unchanged by a title/notes PATCH and by finishing", async () => {
     const userId = await insertUser(db);
-    const repo = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+    const repo = ownerWorkoutRepo(db);
     const { workout } = await repo.createWorkout(
       userId,
       {

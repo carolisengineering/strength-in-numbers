@@ -1,9 +1,8 @@
 // Spec 07.4 AC5 — a finish committing between a set write's preflight and its row lock restarts the
 // write once in finished mode: the set is stored and its records are recomputed, never a 409.
 import { describe, expect, it } from "vitest";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { shouldRunIntegration } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL } from "./records-helpers.js";
 
@@ -31,7 +30,7 @@ describe.skipIf(!shouldRunIntegration())("07.4 AC5 — a finish landing mid-writ
       { timeout: 20_000 },
     );
     await finishHeld;
-    const repo = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+    const repo = ownerWorkoutRepo(db);
     const creating = repo.createSet(user, card!.id, { reps: 5, weight: 100, weightUnit: "kg", isComplete: true });
     await new Promise((r) => setTimeout(r, 300)); // the create's preflight saw a live workout; it now waits on FOR SHARE
     release();

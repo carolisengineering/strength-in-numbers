@@ -1,11 +1,10 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { NotFoundError, WorkoutFinishedError, WorkoutInProgressExistsError, type AppError } from "../../src/errors/app-error.js";
-import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { sweepExpiredOneOffs } from "../../src/repositories/routine-one-off.prisma.js";
 import { createRoutineRepository } from "../../src/repositories/routine.prisma.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { ageOneOff } from "./one-off-helpers.js";
 import { assertDerivedColumnsConsistent } from "./planned-set-helpers.js";
 import { insertExercise, insertUser } from "./records-helpers.js";
@@ -52,7 +51,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 09.3 — one-off races (real Post
     await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
   });
   const routines = () => createRoutineRepository(db.prisma);
-  const workouts = () => createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+  const workouts = () => ownerWorkoutRepo(db);
   const q = <T>(sql: string, ...args: unknown[]) => db.prisma.$queryRawUnsafe<T[]>(sql, ...args);
 
   /** A rejection must be one of `allowed` — any other error (a deadlock, a raw Prisma error) is a 500. */

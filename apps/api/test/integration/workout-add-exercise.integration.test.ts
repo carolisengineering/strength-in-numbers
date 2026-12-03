@@ -4,6 +4,7 @@ import { createWorkoutRepository } from "../../src/repositories/workout.prisma.j
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { ExerciseRetiredError } from "../../src/errors/app-error.js";
 import { shouldRunIntegration, insertUser } from "./helpers.js";
+import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 
 /**
@@ -55,7 +56,7 @@ describe.skipIf(!shouldRunIntegration())("AC10 — add-exercise snapshotting (re
       `INSERT INTO "exercise" ("id", "name", "modality", "is_active") VALUES ($1::uuid, 'Squat', 'weight_reps', true)`,
       exerciseId,
     );
-    const repo = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+    const repo = ownerWorkoutRepo(db);
     const { workout } = await repo.createWorkout(
       userId,
       { clientGeneratedId: uuidv7(), startedAt: new Date(), tzOffsetMinutes: 0, title: null, notes: null },
@@ -76,7 +77,7 @@ describe.skipIf(!shouldRunIntegration())("AC10 — add-exercise snapshotting (re
       `INSERT INTO "exercise" ("id", "name", "modality", "is_active") VALUES ($1::uuid, 'Dead Lift', 'weight_reps', false)`,
       exerciseId,
     );
-    const repo = createWorkoutRepository(db.prisma, createExerciseRepository(db.prisma));
+    const repo = ownerWorkoutRepo(db);
     const { workout } = await repo.createWorkout(
       userId,
       { clientGeneratedId: uuidv7(), startedAt: new Date(), tzOffsetMinutes: 0, title: null, notes: null },
