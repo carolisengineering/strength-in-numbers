@@ -4,7 +4,10 @@ import type { ScopedClient } from "../../src/db/scoped.js";
 import { uuidv7 } from "uuidv7";
 import { assertStillLive, recomputeTimed, withWriteMode, WriteModeChanged, type WriteMode } from "../../src/repositories/write-mode.js";
 
-/** Records every raw statement, in order; `$transaction` marks its start so a test can tell transactions apart. */
+/**
+ * Records every raw statement, in order; `$transaction` marks its start so a test can tell transactions apart.
+ * Its own stub, not the shared one: it has no queue and records `BEGIN`.
+ */
 class ScriptedPrisma {
   calls: { sql: string }[] = [];
   $queryRaw = (strings: TemplateStringsArray): Promise<unknown[]> => {

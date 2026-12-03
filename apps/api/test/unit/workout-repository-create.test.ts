@@ -1,11 +1,9 @@
 // apps/api/test/unit/workout-repository-create.test.ts
 import { describe, expect, it } from "vitest";
-import type { PrismaClient } from "@prisma/client";
 import { uuidv7 } from "uuidv7";
 import { WorkoutInProgressExistsError } from "../../src/errors/app-error.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
-import { FakeExerciseRepository } from "../helpers/fakes.js";
 import type { CreateWorkoutFields } from "../../src/repositories/workout.js";
+import { ScriptedPrisma, workoutRepoOver } from "../helpers/scripted-prisma.js";
 
 /** Minimal shape of a `workout` row as the raw SQL returns it. */
 interface WorkoutDbRow {
@@ -50,40 +48,13 @@ function uniqueViolation(): Error & { code: string; meta: { code: string; messag
   return Object.assign(new Error(message), { code: "P2010", meta: { code: "23505", message } });
 }
 
-/**
- * Records every `$queryRaw`/`$executeRaw` call and answers from a queue of
+/*
+ * `ScriptedPrisma` records every `$queryRaw`/`$executeRaw` call and answers from a queue of
  * scripted outcomes, in call order — this is what AC5 (§10) calls "unit on
  * `createWorkoutRepository(stubPrisma)`" since the 23505 mapping and the
  * retry live in this file, which `FakeWorkoutRepository` (Task 17) replaces
  * wholesale rather than exercising.
  */
-class ScriptedPrisma {
-  calls: { kind: "queryRaw" | "executeRaw"; sql: string }[] = [];
-  private queryQueue: Array<() => unknown[]> = [];
-
-  queueRows(rows: unknown[]): void {
-    this.queryQueue.push(() => rows);
-  }
-  queueError(err: Error): void {
-    this.queryQueue.push(() => {
-      throw err;
-    });
-  }
-
-  $queryRaw = (strings: TemplateStringsArray): Promise<unknown[]> => {
-    this.calls.push({ kind: "queryRaw", sql: strings.join("?") });
-    const next = this.queryQueue.shift();
-    if (!next) throw new Error("ScriptedPrisma: no queued response for $queryRaw");
-    return Promise.resolve(next());
-  };
-
-  $executeRaw = (strings: TemplateStringsArray): Promise<number> => {
-    this.calls.push({ kind: "executeRaw", sql: strings.join("?") });
-    return Promise.resolve(0);
-  };
-
-  $transaction = async <T>(fn: (tx: this) => Promise<T>): Promise<T> => fn(this);
-}
 
 function fields(overrides: Partial<CreateWorkoutFields> = {}): CreateWorkoutFields {
   return {
@@ -101,7 +72,7 @@ describe("AC3/AC5 — createWorkout (scripted Prisma, no real DB)", () => {
     const stub = new ScriptedPrisma();
     const inserted = row();
     stub.queueRows([inserted]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     const result = await repo.createWorkout(inserted.user_id, fields(), "UTC");
 
@@ -114,7 +85,7 @@ describe("AC3/AC5 — createWorkout (scripted Prisma, no real DB)", () => {
     const stored = row();
     stub.queueRows([]); // insert: zero rows (idempotency key already existed)
     stub.queueRows([stored]); // re-read: found
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     const result = await repo.createWorkout(stored.user_id, fields(), "UTC");
 
@@ -127,7 +98,7 @@ describe("AC3/AC5 — createWorkout (scripted Prisma, no real DB)", () => {
     const stored = row();
     stub.queueError(uniqueViolation()); // insert throws
     stub.queueRows([stored]); // re-read: found -> this was a racing replay
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     const result = await repo.createWorkout(stored.user_id, fields(), "UTC");
 
@@ -139,7 +110,7 @@ describe("AC3/AC5 — createWorkout (scripted Prisma, no real DB)", () => {
     const stub = new ScriptedPrisma();
     stub.queueError(uniqueViolation());
     stub.queueRows([]); // re-read: empty -> real in-progress conflict
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     await expect(repo.createWorkout(uuidv7(), fields(), "UTC")).rejects.toBeInstanceOf(
       WorkoutInProgressExistsError,
@@ -149,7 +120,7 @@ describe("AC3/AC5 — createWorkout (scripted Prisma, no real DB)", () => {
   it("(d) any other database error surfaces as an internal error, never the 409, with no re-read attempted", async () => {
     const stub = new ScriptedPrisma();
     stub.queueError(Object.assign(new Error("check failed"), { code: "P2010", meta: { code: "23514", message: "check failed" } }));
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     await expect(repo.createWorkout(uuidv7(), fields(), "UTC")).rejects.not.toBeInstanceOf(
       WorkoutInProgressExistsError,
@@ -163,7 +134,7 @@ describe("AC3/AC5 — createWorkout (scripted Prisma, no real DB)", () => {
     stub.queueRows([]); // insert attempt 1: zero rows
     stub.queueRows([]); // re-read 1: empty (stored row concurrently deleted)
     stub.queueRows([retryRow]); // insert attempt 2 (retry): succeeds
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     const result = await repo.createWorkout(retryRow.user_id, fields(), "UTC");
 
@@ -177,7 +148,7 @@ describe("AC3/AC5 — createWorkout (scripted Prisma, no real DB)", () => {
     stub.queueRows([]); // re-read 1: empty
     stub.queueError(uniqueViolation()); // insert attempt 2 (retry) throws
     stub.queueRows([]); // re-read 2: empty -> genuine conflict
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     await expect(repo.createWorkout(uuidv7(), fields(), "UTC")).rejects.toBeInstanceOf(
       WorkoutInProgressExistsError,
@@ -190,7 +161,7 @@ describe("AC3/AC5 — createWorkout (scripted Prisma, no real DB)", () => {
     stub.queueRows([]); // re-read 1: empty
     stub.queueRows([]); // insert attempt 2 (retry): zero rows again
     stub.queueRows([]); // re-read 2: empty again
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     await expect(repo.createWorkout(uuidv7(), fields(), "UTC")).rejects.not.toBeInstanceOf(
       WorkoutInProgressExistsError,
@@ -203,7 +174,7 @@ describe("AC14 — the create path takes no advisory lock", () => {
   it("issues no pg_advisory_xact_lock statement on the happy path", async () => {
     const stub = new ScriptedPrisma();
     stub.queueRows([row()]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     await repo.createWorkout(uuidv7(), fields(), "UTC");
 
@@ -216,7 +187,7 @@ describe("AC6 — calendar derivation at write time", () => {
     const stub = new ScriptedPrisma();
     const inserted = row({ tz_offset_minutes: -300 });
     stub.queueRows([inserted]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     await repo.createWorkout(inserted.user_id, fields({ tzOffsetMinutes: -300 }), "America/New_York");
 
@@ -228,7 +199,7 @@ describe("AC6 — calendar derivation at write time", () => {
     const stub = new ScriptedPrisma();
     const inserted = row();
     stub.queueRows([inserted]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
 
     // Should not throw despite tzOffsetMinutes being undefined; offset is
     // derived via offsetMinutesForZone(startedAt, userTimezone).

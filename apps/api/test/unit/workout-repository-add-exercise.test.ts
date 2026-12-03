@@ -1,32 +1,10 @@
 // apps/api/test/unit/workout-repository-add-exercise.test.ts
 import { describe, expect, it } from "vitest";
-import type { PrismaClient } from "@prisma/client";
 import { uuidv7 } from "uuidv7";
 import { NotFoundError } from "../../src/errors/app-error.js";
 import { ExerciseRetiredError } from "../../src/errors/app-error.js";
-import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
 import { FakeExerciseRepository, makeExerciseRecord } from "../helpers/fakes.js";
-
-class ScriptedPrisma {
-  calls: { sql: string; values: unknown[] }[] = [];
-  private queryQueue: Array<() => unknown[]> = [];
-  private execCount = 0;
-  queueRows(rows: unknown[]): void {
-    this.queryQueue.push(() => rows);
-  }
-  $queryRaw = (strings: TemplateStringsArray, ...values: unknown[]): Promise<unknown[]> => {
-    this.calls.push({ sql: strings.join("?"), values });
-    const next = this.queryQueue.shift();
-    if (!next) throw new Error("ScriptedPrisma: no queued response for $queryRaw");
-    return Promise.resolve(next());
-  };
-  $executeRaw = (strings: TemplateStringsArray, ...values: unknown[]): Promise<number> => {
-    this.calls.push({ sql: strings.join("?"), values });
-    this.execCount += 1;
-    return Promise.resolve(this.execCount);
-  };
-  $transaction = async <T>(fn: (tx: this) => Promise<T>): Promise<T> => fn(this);
-}
+import { ScriptedPrisma, workoutRepoOver } from "../helpers/scripted-prisma.js";
 
 const workoutRow = (overrides: Record<string, unknown> = {}) => ({
   id: uuidv7(),
@@ -37,8 +15,8 @@ const workoutRow = (overrides: Record<string, unknown> = {}) => ({
 
 describe("AC15 — addWorkoutExercise: workout ownership / malformed id", () => {
   it("a malformed workoutId is NotFoundError with no query issued", async () => {
-    const stub = new ScriptedPrisma();
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const stub = new ScriptedPrisma({ executeReturns: "count" });
+    const repo = workoutRepoOver(stub);
     await expect(
       repo.addWorkoutExercise(uuidv7(), "bad-id", { exerciseId: uuidv7() }),
     ).rejects.toBeInstanceOf(NotFoundError);
@@ -46,10 +24,10 @@ describe("AC15 — addWorkoutExercise: workout ownership / malformed id", () => 
   });
 
   it("an absent or another user's workout is NotFoundError before the exercise is even resolved", async () => {
-    const stub = new ScriptedPrisma();
+    const stub = new ScriptedPrisma({ executeReturns: "count" });
     stub.queueRows([]); // phase-1 workout load: no match
     const exerciseRepo = new FakeExerciseRepository();
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, exerciseRepo);
+    const repo = workoutRepoOver(stub, exerciseRepo);
     await expect(
       repo.addWorkoutExercise(uuidv7(), uuidv7(), { exerciseId: uuidv7() }),
     ).rejects.toBeInstanceOf(NotFoundError);
@@ -65,7 +43,7 @@ describe("AC9 (amended by 07.4) — addWorkoutExercise on a finished workout", (
   });
 
   it("07.4 AC2 / AC4 — phase 1 sees ended_at: the transaction opens with the PR lock, then adds the card", async () => {
-    const stub = new ScriptedPrisma();
+    const stub = new ScriptedPrisma({ executeReturns: "count" });
     const w = workoutRow({ ended_at: new Date("2026-09-15T11:00:00.000Z") });
     const exerciseRepo = new FakeExerciseRepository();
     const exercise = makeExerciseRecord({ isActive: true });
@@ -74,7 +52,7 @@ describe("AC9 (amended by 07.4) — addWorkoutExercise on a finished workout", (
     stub.queueRows([{ ended_at: w.ended_at }]); // FOR SHARE
     stub.queueRows([{ n: 1, section_id: null, section_position: null, added_in_workout: null }]); // minor 54: with the last section — none
     stub.queueRows([inserted(w.id)]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, exerciseRepo);
+    const repo = workoutRepoOver(stub, exerciseRepo);
     const result = await repo.addWorkoutExercise(w.user_id, w.id, { exerciseId: exercise.id });
     expect(result.finishedEdit).toMatchObject({ recordsRecomputed: false, rootCount: 0 });
     const firstInTx = stub.calls.findIndex((c) => c.sql.includes("pg_advisory_xact_lock"));
@@ -82,7 +60,7 @@ describe("AC9 (amended by 07.4) — addWorkoutExercise on a finished workout", (
   });
 
   it("07.4 AC5 — a finish after phase 1 restarts once in finished mode instead of 409", async () => {
-    const stub = new ScriptedPrisma();
+    const stub = new ScriptedPrisma({ executeReturns: "count" });
     const w = workoutRow();
     const exerciseRepo = new FakeExerciseRepository();
     const exercise = makeExerciseRecord({ isActive: true });
@@ -92,20 +70,20 @@ describe("AC9 (amended by 07.4) — addWorkoutExercise on a finished workout", (
     stub.queueRows([{ ended_at: new Date("2026-09-15T11:00:00.000Z") }]); // finished FOR SHARE
     stub.queueRows([{ n: 0, section_id: null, section_position: null, added_in_workout: null }]); // minor 54: with the last section — none
     stub.queueRows([inserted(w.id)]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, exerciseRepo);
+    const repo = workoutRepoOver(stub, exerciseRepo);
     const result = await repo.addWorkoutExercise(w.user_id, w.id, { exerciseId: exercise.id });
     expect(result.workoutId).toBe(w.id);
   });
 
   it("a workout deleted between phase 1 and the lock is 404, not 500 (vanished-row rule, §6.7)", async () => {
-    const stub = new ScriptedPrisma();
+    const stub = new ScriptedPrisma({ executeReturns: "count" });
     const w = workoutRow();
     const exerciseRepo = new FakeExerciseRepository();
     const exercise = makeExerciseRecord({ isActive: true });
     exerciseRepo.byId.set(exercise.id, exercise);
     stub.queueRows([w]);
     stub.queueRows([]); // FOR SHARE re-check: no row — deleted meanwhile
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, exerciseRepo);
+    const repo = workoutRepoOver(stub, exerciseRepo);
     await expect(
       repo.addWorkoutExercise(w.user_id, w.id, { exerciseId: exercise.id }),
     ).rejects.toBeInstanceOf(NotFoundError);
@@ -113,30 +91,30 @@ describe("AC9 (amended by 07.4) — addWorkoutExercise on a finished workout", (
 });
 describe("AC10 — exercise resolution and snapshotting", () => {
   it("an exerciseId findVisibleById misses is 404", async () => {
-    const stub = new ScriptedPrisma();
+    const stub = new ScriptedPrisma({ executeReturns: "count" });
     const w = workoutRow();
     stub.queueRows([w]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, new FakeExerciseRepository());
+    const repo = workoutRepoOver(stub);
     await expect(
       repo.addWorkoutExercise(w.user_id, w.id, { exerciseId: uuidv7() }),
     ).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it("an isActive=false exercise is 409 exercise-retired", async () => {
-    const stub = new ScriptedPrisma();
+    const stub = new ScriptedPrisma({ executeReturns: "count" });
     const w = workoutRow();
     const exerciseRepo = new FakeExerciseRepository();
     const retired = makeExerciseRecord({ isActive: false });
     exerciseRepo.byId.set(retired.id, retired);
     stub.queueRows([w]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, exerciseRepo);
+    const repo = workoutRepoOver(stub, exerciseRepo);
     await expect(
       repo.addWorkoutExercise(w.user_id, w.id, { exerciseId: retired.id }),
     ).rejects.toBeInstanceOf(ExerciseRetiredError);
   });
 
   it("snapshots the resolved exercise's name/modality and appends at n when position is absent", async () => {
-    const stub = new ScriptedPrisma();
+    const stub = new ScriptedPrisma({ executeReturns: "count" });
     const w = workoutRow();
     const exerciseRepo = new FakeExerciseRepository();
     const exercise = makeExerciseRecord({ name: "Bench Press", modality: "weight_reps", isActive: true });
@@ -159,7 +137,7 @@ describe("AC10 — exercise resolution and snapshotting", () => {
         section_id: null,
       },
     ]); // INSERT ... RETURNING
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, exerciseRepo);
+    const repo = workoutRepoOver(stub, exerciseRepo);
 
     const created = await repo.addWorkoutExercise(w.user_id, w.id, { exerciseId: exercise.id });
 
@@ -171,7 +149,7 @@ describe("AC10 — exercise resolution and snapshotting", () => {
 
 describe("AC13 — statement order: the advisory lock is the first statement other than SET CONSTRAINTS, the count read is later and separate", () => {
   it("orders SET CONSTRAINTS, lock, FOR SHARE, count with the last section (Spec 09.4 C4, minor 54), insert", async () => {
-    const stub = new ScriptedPrisma();
+    const stub = new ScriptedPrisma({ executeReturns: "count" });
     const w = workoutRow();
     const exerciseRepo = new FakeExerciseRepository();
     const exercise = makeExerciseRecord({ isActive: true });
@@ -194,7 +172,7 @@ describe("AC13 — statement order: the advisory lock is the first statement oth
         section_id: null,
       },
     ]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, exerciseRepo);
+    const repo = workoutRepoOver(stub, exerciseRepo);
 
     await repo.addWorkoutExercise(w.user_id, w.id, { exerciseId: exercise.id });
 
@@ -212,7 +190,7 @@ describe("AC13 — statement order: the advisory lock is the first statement oth
 
 describe("Minor 54 — a plain add reads the count and the last section in one statement", () => {
   it("one read names both workout_exercise and workout_section; no separate count(*) read", async () => {
-    const stub = new ScriptedPrisma();
+    const stub = new ScriptedPrisma({ executeReturns: "count" });
     const w = workoutRow();
     const exerciseRepo = new FakeExerciseRepository();
     const exercise = makeExerciseRecord({ isActive: true });
@@ -235,7 +213,7 @@ describe("Minor 54 — a plain add reads the count and the last section in one s
         section_id: null,
       },
     ]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, exerciseRepo);
+    const repo = workoutRepoOver(stub, exerciseRepo);
 
     await repo.addWorkoutExercise(w.user_id, w.id, { exerciseId: exercise.id });
 
@@ -247,7 +225,7 @@ describe("Minor 54 — a plain add reads the count and the last section in one s
 
 describe("Minor 288 — a positioned add doesn't read the last section", () => {
   it("no call names workout_section; the count is its own read", async () => {
-    const stub = new ScriptedPrisma();
+    const stub = new ScriptedPrisma({ executeReturns: "count" });
     const w = workoutRow();
     const exerciseRepo = new FakeExerciseRepository();
     const exercise = makeExerciseRecord({ isActive: true });
@@ -270,7 +248,7 @@ describe("Minor 288 — a positioned add doesn't read the last section", () => {
         section_id: null,
       },
     ]);
-    const repo = createWorkoutRepository(stub as unknown as PrismaClient, exerciseRepo);
+    const repo = workoutRepoOver(stub, exerciseRepo);
 
     await repo.addWorkoutExercise(w.user_id, w.id, { exerciseId: exercise.id, position: 1 });
 
