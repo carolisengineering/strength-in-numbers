@@ -64,6 +64,7 @@ import { FinishDialogBody, type FinishOneOff } from "./FinishDialog";
 import { finishEndedAt } from "./timestamps";
 import { beginFinishTap, currentFinishTap, endFinishTap } from "./finishTap";
 import { useCurrentExercise } from "./useCurrentExercise";
+import { useSessionReveal } from "./useSessionReveal";
 import { useGonePath } from "./useGonePath";
 import { useExerciseStructure } from "./useExerciseStructure";
 import { useRegroup } from "./useRegroup";
@@ -74,7 +75,6 @@ import { useTimedGrouping } from "./sections/useTimedGrouping";
 import { useKeepScreenAwake } from "./useKeepScreenAwake";
 import { notSavedYet } from "./undoOffer";
 import { useUndoLastLog } from "./useUndoLastLog";
-import { revealStep, type RevealGate } from "./revealGate";
 import { useToday } from "./useToday";
 import { WorkoutMenu } from "./WorkoutMenu";
 import { barMode, unloggedPlanned } from "./unloggedPlanned";
@@ -87,7 +87,6 @@ import {
   useRemoveExercise,
 } from "./useWorkoutMutations";
 import styles from "./ActiveSession.module.css";
-import { useRevealMoved } from "./useRevealMoved";
 import { plural } from "../../ui/text";
 import type { Banner } from "./messages";
 
@@ -201,44 +200,16 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   const current = useCurrentExercise(rows);
   const { select: selectCurrent } = current;
   const unitPreference = useUnitPreference();
-  const headingRefs = useRef(new Map<string, HTMLHeadingElement>());
-  // §6.8: a tap focuses the new card's heading; any change scrolls it into view after commit.
-  const reveal = useRef<{ id: string; focus: boolean } | null>(null);
-  const makeCurrent = useCallback(
-    (id: string, focus: boolean) => {
-      reveal.current = { id, focus };
-      selectCurrent(id);
-    },
-    [selectCurrent],
-  );
-  useEffect(() => {
-    const pending = reveal.current;
-    if (pending === null || pending.id !== current.currentId) return;
-    const node = headingRefs.current.get(pending.id);
-    if (node === undefined) return;
-    reveal.current = null;
-    if (pending.focus) node.focus();
-    node.scrollIntoView?.({ block: "nearest" });
-  }, [current.currentId]);
-  // Spec 10.6 §6.4: a section move remounts its card under another <section> and keeps the current exercise, so the
-  // reveal above (keyed on `currentId`) never runs. Once the moved card's heading is registered, focus and show it.
-  const revealMoved = useRevealMoved(workout, segments, headingRefs, () => queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active));
-  // Spec 17.1 AC9: on a phone the current-set panel can open below the fold (the top row, a routine note and done rows
-  // sit above it). Bring it into view once when the screen opens; "nearest" does nothing when it is already visible,
-  // and the scroller's scroll-padding keeps it clear of the bar.
-  const shownOnOpen = useRef(false);
-  const panelOf = (id: string) => headingRefs.current.get(id)?.closest("article")?.querySelector("form");
-  useEffect(() => {
-    if (shownOnOpen.current || current.currentId === null) return;
-    const panel = panelOf(current.currentId);
-    if (!panel) return;
-    shownOnOpen.current = true;
-    panel.scrollIntoView?.({ block: "nearest" });
-  }, [current.currentId]);
-  // Spec 17.4 AC14, AC15: a log asks for the panel to be shown again, once the screen holds this many sets; an Undo
-  // once the row it deleted has left the list (minor 428: a count only works for a list that grows). See the effect
-  // below `totalSets`.
-  const [revealGate, setRevealGate] = useState<RevealGate | null>(null);
+  const totalSets = exercises.reduce((n, e) => n + e.sets.length, 0);
+  // Refactor PR 12b: the heading, moved-card, open-panel and after-log reveals, their effects in today's order.
+  const { headingRefs, reveal, makeCurrent, revealPanel, revealMoved } = useSessionReveal({
+    workout,
+    segments,
+    exercises,
+    totalSets,
+    current,
+    readActive: () => queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active),
+  });
 
   const [logStore] = useState(createLogActionStore);
   const [announcement, setAnnouncement] = useState("");
@@ -267,7 +238,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     const next = advanceAfterLog({ rows: freshRows, loggedId: exerciseId, wasExtra });
     // Minor 417: a tap on another card before the row lands drops the gate. Minor 710: only a tap does (the lifter's
     // choice count), so an advance that can't happen yet (an added exercise still loading) still reveals.
-    setRevealGate({ kind: "count", sets: fresh.exercises.reduce((n, e) => n + e.sets.length, 0), choice: current.choiceNow() });
+    revealPanel({ kind: "count", sets: fresh.exercises.reduce((n, e) => n + e.sets.length, 0), choice: current.choiceNow() });
     if (next === exerciseId) return;
     // Logged by Enter: focus sat in the panel that unmounts now, so hand it to the new card's heading. Logged from the
     // bar: the bar's button keeps it (AC29).
@@ -278,24 +249,6 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     const nextName = freshRows.find((r) => r.exercise.id === next)?.exercise.exerciseNameSnapshot ?? "";
     setAnnouncement(`Set ${set.setNumber} logged. Next: ${nextName}`);
   }
-  const totalSets = exercises.reduce((n, e) => n + e.sets.length, 0);
-  // Spec 17.4 AC14, AC15: the new row is what pushes the panel down, and it renders after `onLogged` runs (the query
-  // cache tells its observers a moment later), so the reveal waits until the screen holds the set count the log left;
-  // after an Undo, until the undone row has left the list (minor 428).
-  // Declared after the heading's reveal, so on an advance the panel goes second. Whatever has focus then goes last, so a
-  // panel taller than the room left never hides it (AC13); the bar's button is skipped, because scrolling to a sticky
-  // element drags the list to its place in the flow.
-  // Minor 417: a gate is dropped, with no scroll, once the lifter has chosen another card since it was set (minors 710,
-  // 713: a log's and an Undo's alike, and only a choice).
-  const revealNow = revealGate === null ? "wait" : revealStep(revealGate, { totalSets, exercises, choice: current.choiceNow() });
-  useEffect(() => {
-    if (revealNow === "wait") return;
-    setRevealGate(null);
-    if (revealNow === "drop" || current.currentId === null) return;
-    panelOf(current.currentId)?.scrollIntoView?.({ block: "nearest" });
-    const focused = document.activeElement;
-    if (focused?.closest("main") && !focused.closest("[data-action-bar]")) focused.scrollIntoView?.({ block: "nearest" });
-  }, [revealNow, current.currentId]);
   // Spec 17.2 AC6: the dialogs read "now" once, when one opens, so the duration does not tick under the lifter's eyes.
   const dialogOpen = finishOpen || endEarlyOpen;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputed only when a dialog opens or closes, by design
@@ -457,7 +410,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     },
     // Minor 767: Undo moves only if the lifter chose no card since the tap. Minor 713: when it does, it selects its card first,
     // so the gate's count, read here, already includes that choice.
-    revealPanel: (set) => setRevealGate({ kind: "gone", set, choice: current.choiceNow() }),
+    revealPanel: (set) => revealPanel({ kind: "gone", set, choice: current.choiceNow() }),
     onFailure: (error) => void handleFailure("delete-set", error),
     announce: setAnnouncement,
   });
