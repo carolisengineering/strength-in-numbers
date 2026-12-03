@@ -1,18 +1,6 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 import type { Routine } from "@sin/core";
 
 import { exerciseId } from "../../test/catalogFixtures";
@@ -25,6 +13,7 @@ import { ONE_OFF_TAG } from "./messages";
 import { routineDuplicatePath, routinePath, WORKOUTS_PATH } from "./paths";
 import { draftFromRoutine } from "./routineDraft";
 import { toRoutineInput } from "./validateDraft";
+import { auth } from "../../test/authStub";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();

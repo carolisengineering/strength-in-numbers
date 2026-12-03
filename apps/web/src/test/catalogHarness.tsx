@@ -8,9 +8,10 @@ import { memoryStorageAdapter, type StorageAdapter } from "../storage/storage";
 import { USER_ID } from "./env";
 
 /**
- * Shared scaffolding for catalog component tests. Each test file still mocks
- * `@auth0/auth0-react` itself (`vi.mock` is hoisted per file) with a
- * `useAuth0()` that returns stable `getAccessTokenSilently` / `logout` fns.
+ * Shared scaffolding for catalog component tests. The standard `auth` and
+ * `useAuth0` mock are registered in `test/setup.ts`; a file with a different
+ * state (stable `getAccessTokenSilently` / `logout` fns, as most catalog tests
+ * use) mocks `@auth0/auth0-react` itself, which wins.
  */
 export { API_BASE_URL, USER_ID, stubWebEnv } from "./env";
 

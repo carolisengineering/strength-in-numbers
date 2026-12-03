@@ -1,21 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import { HttpResponse } from "msw";
 import { exerciseId } from "../../test/catalogFixtures";
 import { makeRoutine, routineId } from "../../test/workoutFixtures";
@@ -23,12 +8,13 @@ import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { addFromPicker } from "../../test/routineHarness";
 import { catalog, pushA } from "../../test/routineFixtures";
+import { auth } from "../../test/authStub";
+import { observability } from "../../test/observabilityStub";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
-  observability.reportError.mockReset();
   cleanupApp();
 });
 

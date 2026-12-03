@@ -19,7 +19,10 @@ import { hevyKeyStore } from "../features/hevy/keyStore";
 import { setRetrySleepForTests, setSharedPacerForTests } from "../features/hevy/useHevyClient";
 import { memoryStorageAdapter } from "../storage/storage";
 
-/** Test-only helpers for the Hevy screen (Spec 20.0). The file must vi.mock @auth0/auth0-react itself. */
+/**
+ * Test-only helpers for the Hevy screen (Spec 20.0). The standard `auth` and `useAuth0` mock are registered in
+ * `test/setup.ts`; a file with a different state mocks `@auth0/auth0-react` itself, which wins.
+ */
 
 export const HEVY_USER_INFO_URL = "https://api.hevyapp.com/v1/user/info";
 export const HEVY_TEMPLATES_URL = "https://api.hevyapp.com/v1/exercise_templates";

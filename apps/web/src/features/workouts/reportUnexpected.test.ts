@@ -1,10 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const observability = vi.hoisted(() => ({ reportError: vi.fn() }));
-vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { ApiError } from "../../api";
 import { reportUnexpected } from "./reportUnexpected";
+import { observability } from "../../test/observabilityStub";
 
 beforeEach(() => observability.reportError.mockReset());
 

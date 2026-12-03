@@ -1,19 +1,7 @@
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { HevyPair, HevyRoutine } from "@sin/core";
 
@@ -32,6 +20,7 @@ import { initialImportState } from "./importSession";
 import { MAPPING_UNAVAILABLE, routinesChosen } from "./messages";
 import { RoutinePicksStep } from "./RoutinePicksStep";
 import { HEVY_IMPORT_PATH } from "./paths";
+import { auth } from "../../../test/authStub";
 
 /** Spec 20.1 AC29 (D14: structural checks, no axe): landmarks, heading order, live regions and names per step. */
 

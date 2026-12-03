@@ -2,10 +2,6 @@ import { renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { memoryStorageAdapter } from "../../storage/storage";
 import { makeWorkoutDetail } from "../../test/workoutFixtures";
@@ -19,6 +15,7 @@ import { WORKOUT_KEYS } from "./queries";
 import { createRestStores } from "./restStore";
 import { useRestStores, RestStoresContext } from "./useRestTimer";
 import { useDiscardUnsentWorkout } from "./useWorkoutMutations";
+import { observability } from "../../test/observabilityStub";
 
 afterEach(() => observability.track.mockReset());
 

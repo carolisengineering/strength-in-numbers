@@ -1,17 +1,6 @@
 import { screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 // A refused plan cannot be reached through an enabled toggle without a 99-exercise workout (the real-data
 // case is covered in useRegroup.test.tsx); stub the planner so this file tests only the screen's response.
 const planner = vi.hoisted(() => ({ refusal: { ok: false, reason: "no-free-group" } as unknown }));
@@ -20,6 +9,7 @@ vi.mock("@sin/core", async (original) => ({ ...(await original<typeof import("@s
 import { LINK_CAP_MESSAGE } from "@sin/core";
 import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { linkToggleQuery, showLinks } from "../../test/sessionHelpers";
+import { auth } from "../../test/authStub";
 
 afterEach(() => cleanupApp());
 

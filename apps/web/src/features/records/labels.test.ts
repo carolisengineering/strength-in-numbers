@@ -1,10 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const observability = vi.hoisted(() => ({ reportError: vi.fn() }));
-vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
+import { beforeEach, describe, expect, it } from "vitest";
 
 import type { RecordType } from "@sin/core";
 import { recordLabel, resetUnknownTypeReportForTests } from "./labels";
+import { observability } from "../../test/observabilityStub";
 
 describe("minor 680 — an unknown record type gets a generic label, not a throw", () => {
   beforeEach(() => {

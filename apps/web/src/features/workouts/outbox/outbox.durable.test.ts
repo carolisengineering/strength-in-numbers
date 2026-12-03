@@ -1,13 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import type { UpdatedWorkout } from "@sin/core";
 import { makeWorkoutDetail } from "../../../test/workoutFixtures";
 import { memoryStorageAdapter, type StorageAdapter } from "../../../storage/storage";
 import { createOutbox, outboxKey } from "./outbox";
+import { observability } from "../../../test/observabilityStub";
 
 const META = { startedAt: "2026-11-08T09:00:00.000Z", exerciseCount: 1, setCount: 3, endedEarly: false, unloggedPlannedSets: 0, hadPlannedDuration: false };
 const ENDED = "2026-11-08T10:15:00.000Z";
@@ -27,7 +24,6 @@ function refusingStorage(): StorageAdapter {
 beforeEach(() => vi.useFakeTimers({ now: Date.parse("2026-11-08T10:15:00Z") }));
 afterEach(() => {
   vi.useRealTimers();
-  observability.reportError.mockReset();
 });
 
 describe("06.7 AC10 — the outbox knows whether saved on this phone is true", () => {

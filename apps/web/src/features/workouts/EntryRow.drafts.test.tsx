@@ -3,21 +3,6 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import { localStorageAdapter, memoryStorageAdapter } from "../../storage/storage";
 import { USER_ID } from "../../test/catalogHarness";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
@@ -30,10 +15,9 @@ import { EntryRow } from "./EntryRow";
 import { LogBarButton } from "./LogBarButton";
 import { LogActionContext, createLogActionStore } from "./logAction";
 import { WorkoutClientContext } from "./queries";
+import { auth } from "../../test/authStub";
 
 afterEach(() => {
-  observability.track.mockReset();
-  observability.reportError.mockReset();
   cleanup();
   cleanupApp();
 });

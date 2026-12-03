@@ -3,19 +3,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect } from "react";
 import { createMemoryRouter, RouterProvider, useBlocker, useMatch, type Blocker, type RouteObject } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
+import { afterEach, describe, expect, it } from "vitest";
 
 import { BootstrapGate } from "../../app/BootstrapGate";
 import { ProtectedLayout } from "../../app/ProtectedLayout";
@@ -28,6 +16,7 @@ import { Panes } from "../../ui/Panes";
 import { Screen } from "../../ui/Screen";
 import { RoutinesSection } from "../routines/RoutinesSection";
 import { StartWorkout } from "./StartWorkout";
+import { auth } from "../../test/authStub";
 
 afterEach(() => {
   resetDesktop();

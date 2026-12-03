@@ -1,18 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
+import { afterEach, describe, expect, it } from "vitest";
 
 import { API_BASE_URL } from "../../../test/catalogHarness";
 import { cardGroups, importCatalog, readHiraya } from "../../../test/importFixtures";
@@ -21,6 +9,7 @@ import { createWorkoutFake } from "../../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../../test/workoutHarness";
 import { IMPORT_PATH } from "../paths";
 import { CATALOG_FAILED, CATALOG_LOADING, IN_YOUR_LIST, NAMES_TITLE, NOTHING_SIMILAR, SIMILAR, newOption, usedIn } from "./messages";
+import { auth } from "../../../test/authStub";
 
 const EXERCISES_URL = `${API_BASE_URL}/v1/exercises`;
 const syncBody = (rows: readonly unknown[]) => ({ exercises: rows, syncToken: "1.200" });

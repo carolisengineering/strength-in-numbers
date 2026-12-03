@@ -6,24 +6,13 @@ import { chooseSegmentValue, segmentChoice, segmented } from "../../test/control
 import { HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 import type { Modality } from "@sin/core";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { deleteSetIn } from "../../test/sessionHelpers";
 import { sheetBody, sheetRow } from "../../test/sheetHelpers";
+import { auth } from "../../test/authStub";
 
 afterEach(() => cleanupApp());
 

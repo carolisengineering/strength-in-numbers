@@ -3,23 +3,12 @@ import { chooseSegmentValue } from "../../../test/controls";
 import type { UserEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 import { cardGroup, cardGroups, importCatalog, readHiraya } from "../../../test/importFixtures";
 import { createWorkoutFake } from "../../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../../test/workoutHarness";
 import { IMPORT_PATH } from "../paths";
 import { CONTINUE, IMPORTED_NOTICE, NAMES_TITLE, OPEN_ANYWAY, importNoticeText, newOption } from "./messages";
+import { auth } from "../../../test/authStub";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();

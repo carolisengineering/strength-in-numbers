@@ -79,8 +79,8 @@ export function deferred<T>() {
 }
 
 // ---- whole-app rendering ------------------------------------------------------------------------
-// Each test file still owns `vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }))`
-// (`vi.mock` is hoisted per file) and passes its hoisted `auth` object in here.
+// The standard `auth` and `useAuth0` mock are registered in `test/setup.ts` (`auth` from `test/authStub`); a file
+// with a different state mocks `@auth0/auth0-react` itself, which wins. Either way the file passes its `auth` in here.
 
 export interface AuthStub {
   state: {

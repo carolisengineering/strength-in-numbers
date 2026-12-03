@@ -2,9 +2,6 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { useIsMutating } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const observability = vi.hoisted(() => ({ track: vi.fn() }));
-vi.mock("../../../observability/track", () => ({ track: observability.track }));
-
 import type { WorkoutDetail, WorkoutExercise, WorkoutSection } from "@sin/core";
 import { ApiError } from "../../../api";
 import { deferred, fakeClient, makeQueryClient, wrapperWith } from "../../../test/workoutHarness";
@@ -14,6 +11,7 @@ import { WORKOUT_KEYS, useEditableWorkout } from "../queries";
 import type { WorkoutClient } from "../workoutClient";
 import { EDIT_MUTATION_KEY } from "./useEditMutations";
 import { useEditSectionMutations } from "./useEditSectionMutations";
+import { observability } from "../../../test/observabilityStub";
 
 afterEach(() => observability.track.mockReset());
 

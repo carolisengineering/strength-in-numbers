@@ -4,13 +4,6 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false, isAuthenticated: true, error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(), logout: vi.fn(), getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 const saver = vi.hoisted(() => ({ saveBlob: vi.fn() }));
 vi.mock("./saveBlob", () => ({ saveBlob: saver.saveBlob }));
 const seams = vi.hoisted(() => ({ reportError: vi.fn(), track: vi.fn() }));
@@ -23,6 +16,7 @@ import { STEP_SETTLE_MS } from "./messages";
 import { AccountDataSection } from "./AccountDataSection";
 import { DeleteAccountSection } from "./DeleteAccountSection";
 import { useExportAccount } from "./useExportAccount";
+import { auth } from "../../test/authStub";
 
 // Distinctive text that must never reach an observability seam or the console (Spec 12 AC24, D10).
 const SECRET_NAME = "ZZ-secret-lifter-export.json";

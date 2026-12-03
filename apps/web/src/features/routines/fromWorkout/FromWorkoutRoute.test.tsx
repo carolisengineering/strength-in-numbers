@@ -5,18 +5,6 @@ import { http, HttpResponse } from "msw";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 import type { Exercise } from "@sin/core";
 
 import { routes } from "../../../app/router";
@@ -32,6 +20,7 @@ import { ADJUSTED_NOTICE, LOAD_ONE_FAILED } from "../messages";
 import { EDITOR_FROM_BACK, routineFromWorkoutPath } from "../paths";
 import { WORKOUT_KEYS } from "../../workouts/queries";
 import { exercisesLeftOut, FROM_WORKOUT_NOTICE, WORKOUT_LOAD_FAILED } from "./messages";
+import { auth } from "../../../test/authStub";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();

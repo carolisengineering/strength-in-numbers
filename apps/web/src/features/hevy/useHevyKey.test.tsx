@@ -5,14 +5,6 @@ import type { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false, isAuthenticated: true, error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(), logout: vi.fn(), getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 import { ME, makeQueryClient, stubAccountEnv, unstubAccountEnv } from "../../test/accountHarness";
 import { HEVY_USER_INFO_URL, USER_ID, VALID_KEY, clearHevyKey, setInstantPacing } from "../../test/hevyHarness";
 import { server } from "../../test/msw/server";
@@ -21,6 +13,7 @@ import { HEVY_KEYS } from "./keys";
 import { hevyKeyStore } from "./keyStore";
 import { HEVY_COPY } from "./messages";
 import { useHevyKey } from "./useHevyKey";
+import { auth } from "../../test/authStub";
 
 function wrapperFor(queryClient: QueryClient) {
   queryClient.setQueryData(ME_QUERY_KEY, ME);

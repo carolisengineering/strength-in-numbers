@@ -3,19 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { Exercise } from "@sin/core";
 import { API_BASE_URL, USER_ID } from "../../test/catalogHarness";
@@ -30,6 +18,7 @@ import { EXERCISE_KEYS } from "./keys";
 import { EXERCISES_COPY } from "./messages";
 import { detailsTable } from "../../test/exerciseHelpers";
 import { exercisePath } from "./paths";
+import { auth } from "../../test/authStub";
 
 afterEach(() => cleanupApp());
 

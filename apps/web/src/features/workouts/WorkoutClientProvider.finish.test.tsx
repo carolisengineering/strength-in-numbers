@@ -1,9 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import { QueryClient } from "@tanstack/react-query";
 import { UpdatedWorkoutSchema, type PersonalRecord, type UpdatedWorkout, type WorkoutDetail } from "@sin/core";
 import { memoryStorageAdapter } from "../../storage/storage";
@@ -17,6 +13,7 @@ import type { FinishMeta, FinishOp } from "./outbox/ops";
 import { createOutbox } from "./outbox/outbox";
 import { createQueuedWorkoutClient } from "./outbox/queuedWorkoutClient";
 import { WORKOUT_KEYS } from "./queries";
+import { observability } from "../../test/observabilityStub";
 
 const STARTED = "2026-11-08T09:00:00.000Z";
 const ENDED = "2026-11-08T10:15:00.000Z";
@@ -62,8 +59,6 @@ const propsOf = (name: string) => observability.track.mock.calls.find((c) => c[0
 
 afterEach(() => {
   __resetFinishListeners();
-  observability.track.mockReset();
-  observability.reportError.mockReset();
 });
 
 describe("06.7 AC14 — an active read in flight at landing can't bring the workout back (minor 627)", () => {

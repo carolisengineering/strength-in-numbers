@@ -1,17 +1,5 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
+import { afterEach, describe, expect, it } from "vitest";
 
 import { card, deleteSetIn, finishButton, openEditFromSummary } from "../test/sessionHelpers";
 import { resetDesktop, setDesktop } from "../test/desktop";
@@ -21,6 +9,7 @@ import { cleanupApp, prepareApp, renderApp } from "../test/workoutHarness";
 import { EDIT_COPY } from "../features/workouts/edit/editCopy";
 import { WORKOUT_KEYS } from "../features/workouts/queries";
 import { deletedHere, markDeletedHere } from "../features/workouts/summaryEntry";
+import { auth } from "../test/authStub";
 
 afterEach(() => {
   cleanupApp(); // clears the deleted-here set too

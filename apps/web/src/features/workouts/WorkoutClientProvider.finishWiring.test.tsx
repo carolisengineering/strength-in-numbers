@@ -1,18 +1,6 @@
 import { waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 import type { WorkoutDetail } from "@sin/core";
 import { localStorageAdapter } from "../../storage/storage";
 import { USER_ID } from "../../test/catalogHarness";
@@ -22,6 +10,7 @@ import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { __resetFinishListeners, onWorkoutFinished } from "./finishEvents";
 import { outboxKey } from "./outbox/outbox";
 import { RECORDS_KEYS } from "../records/queries";
+import { auth } from "../../test/authStub";
 
 afterEach(() => {
   __resetFinishListeners();

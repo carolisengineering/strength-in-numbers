@@ -5,22 +5,6 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import type { HevyMapping, WorkoutDetail } from "@sin/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import { API_BASE_URL, ME, makeQueryClient, stubAccountEnv, unstubAccountEnv } from "../../../test/accountHarness";
 import { clearHevyKey, setInstantPacing, USER_ID, VALID_KEY } from "../../../test/hevyHarness";
 import { fakeHevyLink, fakeHevyWrites, hevyApiHandlers, hevyLinkHandlers, sendFixture, WORKOUT_ID } from "../../../test/hevySendFakes";
@@ -39,6 +23,8 @@ import type { WorkoutClient } from "../../workouts/workoutClient";
 import { hevyKeyStore } from "../keyStore";
 import { HevyAutoPush, resetAutoPushState } from "./useHevyAutoPush";
 import { resetSendState, setSendSleepForTests } from "./useSendToHevy";
+import { auth } from "../../../test/authStub";
+import { observability } from "../../../test/observabilityStub";
 
 /** The hook alone, in the providers it needs: every request it makes is counted. */
 function setupHook(opts: { detail?: WorkoutDetail; mapping?: HevyMapping; owner?: boolean; key?: boolean; elements?: number } = {}) {

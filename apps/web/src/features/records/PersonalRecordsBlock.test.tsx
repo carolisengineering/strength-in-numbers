@@ -4,9 +4,6 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import type { PersonalRecord, UnitPreference } from "@sin/core";
 
-const observability = vi.hoisted(() => ({ reportError: vi.fn() }));
-vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import { ApiError } from "../../api";
 import { deferred, makeQueryClient } from "../../test/workoutHarness";
 import { makePersonalRecord, makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";

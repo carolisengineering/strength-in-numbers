@@ -1,18 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 import { localStorageAdapter } from "../../storage/storage";
 import { USER_ID } from "../../test/catalogHarness";
 import { finishButton, logButton } from "../../test/sessionHelpers";
@@ -23,6 +11,7 @@ import { REFUSED_LEAD, REFUSED_OTHER, refusedBlocked, refusedIncomplete } from "
 import { outboxKey } from "./outbox/outbox";
 import { START_CLOCK_MESSAGE } from "./useBeginWorkout";
 import { stubOnline } from "../../test/onlineStub";
+import { auth } from "../../test/authStub";
 
 const scrollIntoView = vi.fn();
 

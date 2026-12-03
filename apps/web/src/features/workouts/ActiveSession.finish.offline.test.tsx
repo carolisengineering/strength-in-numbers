@@ -1,22 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import { localStorageAdapter } from "../../storage/storage";
 import { USER_ID } from "../../test/catalogHarness";
 import { finishButton, logButton } from "../../test/sessionHelpers";
@@ -31,13 +15,14 @@ import type { FinishOp } from "./outbox/ops";
 import { REST_KEY } from "./restStore";
 import { FROM_HOME } from "./summaryEntry";
 import { stubOnline } from "../../test/onlineStub";
+import { auth } from "../../test/authStub";
+import { observability } from "../../test/observabilityStub";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
   __resetFinishListeners();
-  observability.track.mockReset();
   cleanupApp();
 });
 const online = stubOnline();

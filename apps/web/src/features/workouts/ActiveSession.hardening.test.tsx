@@ -1,22 +1,6 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 // AC1 needs a navigation that never happens, so the gap between "finish succeeded" and "route
 // changed" can be held open. Off by default: every other test navigates for real.
 const nav = vi.hoisted(() => ({ noop: false, calls: [] as unknown[] }));
@@ -48,6 +32,8 @@ import { deleteSetIn, finishButton, logButton, optionsButton } from "../../test/
 import { WORKOUT_KEYS } from "./queries";
 import { WorkoutsScreen } from "./WorkoutsScreen";
 import { FROM_HOME } from "./summaryEntry";
+import { auth } from "../../test/authStub";
+import { observability } from "../../test/observabilityStub";
 
 const scrolled: Element[] = [];
 const scrollIntoView = vi.fn(function (this: Element) {
@@ -60,7 +46,6 @@ beforeEach(() => {
 afterEach(() => {
   nav.noop = false;
   nav.calls.length = 0;
-  observability.track.mockReset();
   scrollIntoView.mockClear();
   scrolled.length = 0;
   cleanupApp();

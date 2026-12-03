@@ -1,18 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 import { ROUTINE_ITEMS_MAX } from "@sin/core";
 import { exerciseId } from "../../test/catalogFixtures";
 import { makeRoutine, makeRoutineItem, routineId } from "../../test/workoutFixtures";
@@ -20,6 +8,7 @@ import { createWorkoutFake } from "../../test/workoutFake";
 import { addFromPicker } from "../../test/routineHarness";
 import { catalog, pushA } from "../../test/routineFixtures";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { auth } from "../../test/authStub";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();

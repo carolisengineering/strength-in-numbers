@@ -1,9 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import type { SetEntry } from "@sin/core";
 import { ApiError } from "../../../api";
 import { makeSet } from "../../../test/workoutFixtures";
@@ -41,8 +37,6 @@ const make = (over: Partial<OutboxDeps>) =>
 beforeEach(() => vi.useFakeTimers({ now: Date.parse("2026-11-08T09:00:00Z") }));
 afterEach(() => {
   vi.useRealTimers();
-  observability.track.mockReset();
-  observability.reportError.mockReset();
 });
 
 describe("06.7 AC5 — every outbox send has a deadline and an abort signal", () => {

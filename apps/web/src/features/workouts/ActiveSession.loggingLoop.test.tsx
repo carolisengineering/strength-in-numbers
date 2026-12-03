@@ -3,21 +3,6 @@ import type { PlannedSet } from "@sin/core";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
-
 // A held log, so a test can act between the tap and the log's success. Everything else about the mutation is real.
 const hold = vi.hoisted(() => ({ gate: null as Promise<void> | null }));
 vi.mock("./useWorkoutMutations", async (importOriginal) => {
@@ -42,6 +27,8 @@ import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workou
 import { createWorkoutFake, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
 import { readSource } from "../../test/sourceScan";
+import { auth } from "../../test/authStub";
+import { observability } from "../../test/observabilityStub";
 
 const read = (path: string): string => readSource(import.meta.url, path);
 const activeSessionCss = read("./ActiveSession.module.css");
@@ -53,7 +40,6 @@ const scroll = vi.fn();
 beforeEach(() => {
   Element.prototype.scrollIntoView = scroll;
   scroll.mockReset();
-  observability.track.mockClear();
   hold.gate = null;
 });
 afterEach(() => cleanupApp());

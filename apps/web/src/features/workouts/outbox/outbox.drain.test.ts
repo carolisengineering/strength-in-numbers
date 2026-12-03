@@ -1,18 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import type { SetEntry } from "@sin/core";
 import { ApiError } from "../../../api";
 import { memoryStorageAdapter } from "../../../storage/storage";
 import { makeSet } from "../../../test/workoutFixtures";
 import { deferred } from "../../../test/workoutHarness";
 import { createOutbox, type OutboxDeps } from "./outbox";
+import { observability } from "../../../test/observabilityStub";
 /** Spec 06.7 AC5: every outbox send carries its deadline's signal. */
 const SIGNAL = { signal: expect.any(AbortSignal) };
-
 
 const KEY = "30000000-0000-4000-8000-000000000001";
 const KEY2 = "30000000-0000-4000-8000-000000000002";
@@ -69,7 +65,6 @@ beforeEach(() => vi.useFakeTimers({ now: Date.parse("2026-10-03T09:00:00Z") }));
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
-  observability.track.mockReset();
 });
 
 describe("Spec 05.2 AC14 — a 429 is retried no sooner than Retry-After", () => {

@@ -3,14 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false, isAuthenticated: true, error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(), logout: vi.fn(), getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 import { API_BASE_URL, stubAccountEnv, unstubAccountEnv } from "../../../test/accountHarness";
 import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
 import { renderHevyScreen } from "../../../test/hevyHarness";
@@ -18,6 +10,7 @@ import { server } from "../../../test/msw/server";
 import { PAIRINGS_PATH } from "../paths";
 import { NO_PAIRINGS, PAIRINGS_LOADING, PAIRINGS_PATCH_FAILED, lastPairingBody, mappingRateLimited, removedDone, sentAsDone } from "../messages";
 import { PairingsScreen } from "./PairingsScreen";
+import { auth } from "../../../test/authStub";
 
 const MAPPING_URL = `${API_BASE_URL}/v1/hevy/mapping`;
 const BENCH = makeExercise({ id: exerciseId(1), name: "Bench Press" });

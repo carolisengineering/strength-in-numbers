@@ -2,19 +2,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import { QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
+import { afterEach, describe, expect, it } from "vitest";
 
 import { API_BASE_URL, ME, makeQueryClient } from "../../../test/accountHarness";
 import { cleanupSendScreen, setupSendScreen, WORKOUT_ID } from "../../../test/hevySendHarness";
@@ -22,6 +10,7 @@ import { server } from "../../../test/msw/server";
 import { renderApp } from "../../../test/workoutHarness";
 import { ME_QUERY_KEY } from "../../me/useMe";
 import { LastSetDialog } from "../../workouts/edit/LastSetDialog";
+import { auth } from "../../../test/authStub";
 
 afterEach(() => {
   cleanup();

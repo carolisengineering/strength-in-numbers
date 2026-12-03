@@ -1,18 +1,6 @@
 import { ROUTINES_PER_USER_MAX } from "@sin/core";
 import { screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
+import { afterEach, describe, expect, it } from "vitest";
 
 import { cardGroup, cardGroups, importCatalog, readHiraya, toEditor } from "../../../test/importFixtures";
 import { createWorkoutFake } from "../../../test/workoutFake";
@@ -22,6 +10,7 @@ import { LIMIT_MESSAGE } from "../messages";
 import { IMPORT_PATH } from "../paths";
 import { IMPORTED_NOTICE, importNoticeText } from "./messages";
 import { CHOOSE_ANOTHER, CONTINUE, HOW_TO_INTRO, NAMES_TITLE, NEW_NAME_REQUIRED, READ_BUTTON, TEXT_LABEL, USE_IT_INSTEAD, needAttention } from "./messages";
+import { auth } from "../../../test/authStub";
 
 afterEach(() => cleanupApp());
 

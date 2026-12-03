@@ -4,19 +4,12 @@ import { http, HttpResponse } from "msw";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false, isAuthenticated: true, error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(), logout: vi.fn(), getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 import { routes } from "../../app/router";
 import { API_BASE_URL, ME, ME_URL, makeQueryClient, stubAccountEnv, unstubAccountEnv } from "../../test/accountHarness";
 import { server } from "../../test/msw/server";
 import { catalogHandlers, createWorkoutFake } from "../../test/workoutFake";
 import { HEVY_PATH } from "./paths";
+import { auth } from "../../test/authStub";
 
 const STATUS_URL = `${API_BASE_URL}/v1/hevy/status`;
 

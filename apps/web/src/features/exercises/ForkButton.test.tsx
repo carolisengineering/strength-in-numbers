@@ -1,18 +1,6 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { HttpResponse } from "msw";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
+import { afterEach, describe, expect, it } from "vitest";
 
 import { makeExercise } from "../../test/catalogFixtures";
 import { makeProgressPoint } from "../../test/workoutFixtures";
@@ -21,6 +9,7 @@ import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { EXERCISE_LIMIT_MESSAGE } from "../catalog/fieldErrors";
 import { EXERCISES_COPY } from "./messages";
 import { EXERCISES_PATH, exercisePath, FROM_RECORDS, RECORDS_PATH } from "./paths";
+import { auth } from "../../test/authStub";
 
 afterEach(() => cleanupApp());
 

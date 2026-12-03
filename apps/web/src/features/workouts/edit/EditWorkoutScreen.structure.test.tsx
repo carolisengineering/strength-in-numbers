@@ -3,21 +3,6 @@ import { http, HttpResponse } from "msw";
 import { onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import { API_BASE_URL } from "../../../test/catalogHarness";
 import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
 import { server } from "../../../test/msw/server";
@@ -26,6 +11,8 @@ import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../../t
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../../test/workoutHarness";
 import { card, cardNames, editDoneButton, optionsButton } from "../../../test/sessionHelpers";
 import { EDIT_COPY } from "./editCopy";
+import { auth } from "../../../test/authStub";
+import { observability } from "../../../test/observabilityStub";
 
 const row = makeExercise({ id: exerciseId(1), name: "Row", modality: "weight_reps" });
 const retired = makeExercise({ id: exerciseId(2), name: "Old Lift", modality: "weight_reps", isActive: false });
@@ -34,7 +21,6 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
-  observability.track.mockReset();
   cleanupApp();
 });
 

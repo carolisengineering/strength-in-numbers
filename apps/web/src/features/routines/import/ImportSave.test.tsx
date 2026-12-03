@@ -11,20 +11,6 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-const observability = vi.hoisted(() => ({ track: vi.fn() }));
-vi.mock("../../../observability/track", () => ({ track: observability.track }));
-
 import { API_BASE_URL } from "../../../test/catalogHarness";
 import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
 import { importCatalog, toEditor } from "../../../test/importFixtures";
@@ -38,12 +24,13 @@ import { EXERCISE_LIMIT_MESSAGE } from "../../catalog/fieldErrors";
 import { createFailed } from "./messages";
 import { USER_DATA_KEY_PREFIXES } from "../../../storage/clearUserData";
 import { TIMER_PASTES } from "../../../../../../packages/core/test/fixtures/timerPastes";
+import { auth } from "../../../test/authStub";
+import { observability } from "../../../test/observabilityStub";
 
 const EXERCISES = /^\/v1\/exercises$/;
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
-  observability.track.mockReset();
 });
 afterEach(() => cleanupApp());
 

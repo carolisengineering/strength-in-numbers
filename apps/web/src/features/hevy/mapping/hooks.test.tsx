@@ -5,14 +5,6 @@ import type { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false, isAuthenticated: true, error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(), logout: vi.fn(), getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 import { API_BASE_URL, ME, makeQueryClient, stubAccountEnv, unstubAccountEnv } from "../../../test/accountHarness";
 import { USER_ID, VALID_KEY, clearHevyKey, setInstantPacing, userInfoOk } from "../../../test/hevyHarness";
 import { server } from "../../../test/msw/server";
@@ -30,6 +22,7 @@ vi.mock("./templatesProgress", async (importOriginal) => {
   return { ...actual, beginTemplatesRead: vi.fn(actual.beginTemplatesRead), reportTemplatesPage: vi.fn(actual.reportTemplatesPage) };
 });
 import { useMappingMutations, type PairInput } from "./useMappingMutations";
+import { auth } from "../../../test/authStub";
 
 const MAPPING_URL = `${API_BASE_URL}/v1/hevy/mapping`;
 const TEMPLATES_URL = "https://api.hevyapp.com/v1/exercise_templates";

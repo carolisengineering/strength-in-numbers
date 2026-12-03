@@ -3,22 +3,6 @@ import { onlineManager } from "@tanstack/react-query";
 import { http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import type { ProgressPoint } from "@sin/core";
 import { API_BASE_URL } from "../../test/catalogHarness";
 import { makeExercise } from "../../test/catalogFixtures";
@@ -28,6 +12,8 @@ import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
 import { exercisePath } from "../exercises/paths";
 import { recordLabel } from "../records/labels";
+import { auth } from "../../test/authStub";
+import { observability } from "../../test/observabilityStub";
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 8, 12) });
@@ -35,7 +21,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   onlineManager.setOnline(true);
-  observability.reportError.mockReset();
   cleanupApp();
 });
 

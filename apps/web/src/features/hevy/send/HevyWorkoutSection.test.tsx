@@ -3,20 +3,6 @@ import { focusManager } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-const observability = vi.hoisted(() => ({ reportError: vi.fn() }));
-vi.mock("../../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import { API_BASE_URL } from "../../../test/accountHarness";
 import { USER_ID, VALID_KEY } from "../../../test/hevyHarness";
 import { cleanupSendScreen, setupSendScreen, WORKOUT_ID } from "../../../test/hevySendHarness";
@@ -28,11 +14,12 @@ import { renderApp } from "../../../test/workoutHarness";
 import { HEVY_KEYS } from "../keys";
 import { hevyKeyStore } from "../keyStore";
 import { SENDING_RECHECK_MS } from "./useHevyLink";
+import { auth } from "../../../test/authStub";
+import { observability } from "../../../test/observabilityStub";
 
 afterEach(() => {
   cleanup();
   cleanupSendScreen();
-  observability.reportError.mockReset();
 });
 
 const HISTORY = `/app/history/${WORKOUT_ID}`;

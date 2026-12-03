@@ -3,18 +3,6 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 import { API_BASE_URL } from "../../../test/catalogHarness";
 import { cardGroups, importCatalog, readHiraya, toEditor } from "../../../test/importFixtures";
 import { server } from "../../../test/msw/server";
@@ -25,6 +13,7 @@ import { LIMIT_MESSAGE } from "../messages";
 import { IMPORT_EDIT_PATH, IMPORT_NAMES_PATH, IMPORT_PATH } from "../paths";
 import { ROUTINE_KEYS } from "../queries";
 import { PASTE_TITLE, TEXT_LABEL } from "./messages";
+import { auth } from "../../../test/authStub";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();

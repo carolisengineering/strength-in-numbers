@@ -1,10 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import { ApiError } from "../../api";
 import { routineId } from "../../test/workoutFixtures";
 import { deferred, fakeClient, makeQueryClient, wrapperWith } from "../../test/workoutHarness";
@@ -17,10 +13,9 @@ import { START_BLOCKED_MESSAGE } from "./messages";
 import { createOutbox } from "./outbox/outbox";
 import { OutboxContext } from "./outbox/OutboxContext";
 import type { FinishOp } from "./outbox/ops";
+import { observability } from "../../test/observabilityStub";
 
 afterEach(() => {
-  observability.track.mockReset();
-  observability.reportError.mockReset();
 });
 
 const workout = WorkoutSchema.parse(makeWorkoutDetail());
