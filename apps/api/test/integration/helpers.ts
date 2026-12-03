@@ -178,6 +178,14 @@ export function applyMigrationFile(url: string, migrationDir: string): void {
   );
 }
 
+/**
+ * A day-of-the-month helper for 2026 in UTC: `utcDay(8, 10)(15)` is 15 Sept 2026 at 10:00Z (`month` counts from 0, as
+ * `Date.UTC` does). The hour can be given per call.
+ */
+export function utcDay(month: number, hour: number): (d: number, h?: number) => Date {
+  return (d, h = hour) => new Date(Date.UTC(2026, month, d, h));
+}
+
 /** #21 — the one user fixture: a fresh id unless the test needs a known one; the column default timezone is UTC. */
 export async function insertUser(db: IntegrationDb, opts: { id?: string; timezone?: string } = {}): Promise<string> {
   const id = opts.id ?? uuidv7();
