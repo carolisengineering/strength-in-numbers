@@ -5,18 +5,11 @@ import { http, HttpResponse } from "msw";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false, isAuthenticated: true, error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(), logout: vi.fn(), getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 import { ACCOUNT_URL, EXPORT_URL, ME, ME_URL, deleteOk, makeQueryClient, problem, stubAccountEnv, unstubAccountEnv } from "../test/accountHarness";
 import { server } from "../test/msw/server";
 import { catalogHandlers, createWorkoutFake } from "../test/workoutFake";
 import { routes } from "./router";
+import { auth } from "../test/authStub";
 
 let requests: string[] = [];
 beforeEach(() => {

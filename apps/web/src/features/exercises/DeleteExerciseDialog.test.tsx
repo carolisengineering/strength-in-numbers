@@ -1,22 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { Exercise, Routine } from "@sin/core";
 import { API_BASE_URL, USER_ID } from "../../test/catalogHarness";
@@ -27,9 +11,10 @@ import { createWorkoutFake, problemResponse, type WorkoutFakeOptions, type Worko
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
 import { EXERCISES_COPY } from "./messages";
 import { EXERCISES_PATH, exercisePath } from "./paths";
+import { auth } from "../../test/authStub";
+import { observability } from "../../test/observabilityStub";
 
 afterEach(() => {
-  observability.track.mockReset();
   cleanupApp();
 });
 

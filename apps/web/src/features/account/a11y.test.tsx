@@ -3,13 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false, isAuthenticated: true, error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(), logout: vi.fn(), getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 vi.mock("./saveBlob", () => ({ saveBlob: vi.fn() }));
 
 import { server } from "../../test/msw/server";
@@ -17,6 +10,7 @@ import {
   ACCOUNT_URL, EXPORT_URL, ME, ME_URL, exportOk, problem, renderProfile, stubAccountEnv, unstubAccountEnv,
 } from "../../test/accountHarness";
 import { STEP_SETTLE_MS } from "./messages";
+import { auth } from "../../test/authStub";
 
 beforeEach(() => {
   stubAccountEnv();

@@ -4,14 +4,6 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false, isAuthenticated: true, error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(), logout: vi.fn(), getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 const saver = vi.hoisted(() => ({ saveBlob: vi.fn() }));
 vi.mock("./saveBlob", () => ({ saveBlob: saver.saveBlob }));
 
@@ -25,6 +17,7 @@ import {
 import { ME_QUERY_KEY, useMe } from "../me/useMe";
 import { AccountDataSection } from "./AccountDataSection";
 import { useExportAccount } from "./useExportAccount";
+import { auth } from "../../test/authStub";
 
 function Harness() {
   const exporter = useExportAccount();

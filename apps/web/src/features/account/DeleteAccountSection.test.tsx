@@ -5,13 +5,6 @@ import { ACCOUNT_PURGE_GRACE_DAYS } from "@sin/core";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false, isAuthenticated: true, error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(), logout: vi.fn(), getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 const saver = vi.hoisted(() => ({ saveBlob: vi.fn() }));
 vi.mock("./saveBlob", () => ({ saveBlob: saver.saveBlob }));
 
@@ -20,6 +13,7 @@ import { ACCOUNT_URL, EXPORT_FILENAME, EXPORT_URL, ME_URL, makeQueryClient, prob
 import { STEP_SETTLE_MS } from "./messages";
 import { DeleteAccountSection } from "./DeleteAccountSection";
 import { useExportAccount } from "./useExportAccount";
+import { auth } from "../../test/authStub";
 
 function Harness() {
   const exporter = useExportAccount();

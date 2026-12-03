@@ -2,18 +2,6 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 import { API_BASE_URL, USER_ID } from "../../test/catalogHarness";
 import { makeExercise } from "../../test/catalogFixtures";
 import { resetDesktop, setDesktop } from "../../test/desktop";
@@ -24,6 +12,7 @@ import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutH
 import { EXERCISE_KEYS } from "./keys";
 import { EXERCISES_COPY } from "./messages";
 import { EXERCISES_PATH } from "./paths";
+import { auth } from "../../test/authStub";
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 20, 12) });

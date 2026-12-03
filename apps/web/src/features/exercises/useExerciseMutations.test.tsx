@@ -9,10 +9,6 @@ const auth = vi.hoisted(() => ({
 }));
 vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import { resetConfigCache } from "../../config";
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { API_BASE_URL, CatalogTestProviders, seededStorage, stubWebEnv, USER_ID } from "../../test/catalogHarness";
@@ -21,6 +17,7 @@ import { deferred } from "../../test/workoutHarness";
 import { problemResponse } from "../../test/workoutFake";
 import { EXERCISE_KEYS } from "./keys";
 import { applyExerciseCaches, useDeleteExercise, useForkExercise, useUpdateExercise } from "./useExerciseMutations";
+import { observability } from "../../test/observabilityStub";
 
 const mine = makeExercise({ id: exerciseId(1), name: "Echo Bike", ownerUserId: USER_ID, modality: "calories" });
 const bench = makeExercise({ id: exerciseId(2), name: "Bench Press" });
@@ -30,8 +27,6 @@ beforeEach(() => {
   stubWebEnv();
   auth.state.getAccessTokenSilently = vi.fn().mockResolvedValue("test-token");
   auth.state.logout = vi.fn();
-  observability.track.mockReset();
-  observability.reportError.mockReset();
   server.use(http.get(EX, () => HttpResponse.json({ exercises: [], syncToken: "1.200" })));
 });
 afterEach(() => {

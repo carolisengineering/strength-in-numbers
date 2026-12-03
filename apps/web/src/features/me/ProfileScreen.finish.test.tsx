@@ -1,17 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 vi.mock("../../observability/track", () => ({ track: vi.fn() }));
 
 import { localStorageAdapter } from "../../storage/storage";
@@ -20,6 +9,7 @@ import { createWorkoutFake } from "../../test/workoutFake";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { outboxKey } from "../workouts/outbox/outbox";
+import { auth } from "../../test/authStub";
 
 let online: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
