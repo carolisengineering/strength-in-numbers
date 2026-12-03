@@ -3,6 +3,7 @@ import { normalizeExerciseName, type CreateExercise, type Exercise, type HevyMap
 import { ApiError } from "../../../api";
 import { reportError } from "../../../observability/reportError";
 import { EXERCISE_LIMIT_MESSAGE } from "../../catalog/fieldErrors";
+import { catalogNameIndex } from "../../catalog/nameIndex";
 import { classifyExerciseError } from "../../exercises/exerciseErrors";
 import type { PairInput } from "../mapping/useMappingMutations";
 import { classifyMappingError, reportMappingFailure } from "../mapping/useMappingMutations";
@@ -71,13 +72,7 @@ export async function savePairings(
       return { ok: false, message: classifyMappingError(error) === "offline" ? MAPPING_OFFLINE : MAPPING_SAVE_FAILED, stage: "refresh" };
     }
   }
-  const visible = retry ? deps.visibleRows() : [];
-  const visibleIds = new Set<string>(visible.map((row) => row.id));
-  const byName = new Map<string, Exercise>();
-  for (const row of visible) {
-    const key = normalizeExerciseName(row.name);
-    if (key !== "" && !byName.has(key)) byName.set(key, row);
-  }
+  const index = catalogNameIndex(retry ? deps.visibleRows() : []);
 
   const creates = decisions.filter((d): d is Extract<PairingDecision, { action: "create" }> => d.action === "create");
   const ids = new Map<string, string>();
@@ -95,8 +90,8 @@ export async function savePairings(
     if (signal?.aborted) return stopped;
     const nameKey = normalizeExerciseName(d.create.name);
     const earlier = record.created.get(d.template.id);
-    const found = retry ? byName.get(nameKey) : undefined;
-    if (earlier && earlier.nameKey === nameKey && (!retry || visibleIds.has(earlier.id))) {
+    const found = retry ? index.byNameKey.get(nameKey) : undefined;
+    if (earlier && earlier.nameKey === nameKey && (!retry || index.byId.has(earlier.id))) {
       ids.set(d.template.id, earlier.id);
     } else if (found) {
       record.created.set(d.template.id, { id: found.id, nameKey });

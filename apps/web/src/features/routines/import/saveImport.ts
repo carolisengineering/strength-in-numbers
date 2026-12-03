@@ -3,6 +3,7 @@ import { normalizeExerciseName, type CreateExercise, type Exercise } from "@sin/
 import { ApiError } from "../../../api";
 import { reportError } from "../../../observability/reportError";
 import { EXERCISE_LIMIT_MESSAGE } from "../../catalog/fieldErrors";
+import { catalogNameIndex } from "../../catalog/nameIndex";
 import { classifyExerciseError } from "../../exercises/exerciseErrors";
 import { LIMIT_MESSAGE, OFFLINE_SAVE, RATE_LIMITED } from "../messages";
 import type { PreparedBody } from "../RoutineEditor";
@@ -76,14 +77,8 @@ export async function prepareImportBody(
   if (retry) await deps.refresh(true);
   // On a retry, what is in the list now: a recorded exercise deleted elsewhere is not reused, and a create
   // whose response was lost is found by its name.
-  const visible = retry ? deps.visibleRows() : [];
-  const visibleIds = new Set<string>(visible.map((row) => row.id));
-  const byName = new Map<string, Exercise>();
-  for (const row of visible) {
-    const key = normalizeExerciseName(row.name);
-    // A name with no letter or digit normalizes to "": it names nothing, so it never matches (as `cards.ts` does).
-    if (key !== "" && !byName.has(key)) byName.set(key, row);
-  }
+  // A name with no letter or digit normalizes to "": the index leaves it out, so it never matches.
+  const index = catalogNameIndex(retry ? deps.visibleRows() : []);
 
   const ids = new Map<string, string>();
   for (const placeholder of referencedPending(draft, pending)) {
@@ -91,11 +86,11 @@ export async function prepareImportBody(
     const { input } = pending.get(placeholder)!;
     const nameKey = normalizeExerciseName(input.name);
     const earlier = record.created.get(placeholder);
-    if (earlier && earlier.nameKey === nameKey && (!retry || visibleIds.has(earlier.id))) {
+    if (earlier && earlier.nameKey === nameKey && (!retry || index.byId.has(earlier.id))) {
       ids.set(placeholder, earlier.id);
       continue;
     }
-    const found = retry ? byName.get(nameKey) : undefined;
+    const found = retry ? index.byNameKey.get(nameKey) : undefined;
     if (found) {
       record.created.set(placeholder, { id: found.id, nameKey });
       ids.set(placeholder, found.id);

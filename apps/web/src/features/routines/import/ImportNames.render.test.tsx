@@ -19,15 +19,19 @@ vi.mock("./cards", async (importOriginal) => {
     ...actual,
     keptSectionCount: vi.fn(actual.keptSectionCount),
     cardNames: vi.fn(actual.cardNames),
-    catalogIndex: vi.fn(actual.catalogIndex),
   };
+});
+vi.mock("../../catalog/nameIndex", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../catalog/nameIndex")>();
+  return { ...actual, catalogNameIndex: vi.fn(actual.catalogNameIndex) };
 });
 
 import { cardGroup, cardGroups, importCatalog, readHiraya } from "../../../test/importFixtures";
 import { createWorkoutFake } from "../../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../../test/workoutHarness";
+import { catalogNameIndex } from "../../catalog/nameIndex";
 import { IMPORT_PATH } from "../paths";
-import { cardNames, catalogIndex, keptSectionCount } from "./cards";
+import { cardNames, keptSectionCount } from "./cards";
 
 afterEach(() => cleanupApp());
 
@@ -61,9 +65,9 @@ describe("Minor 59 — the section count is not rebuilt on a keystroke", () => {
     await waitFor(() => expect(cardGroups()).toHaveLength(8));
     const name = within(await cardGroup("Hand Release Pushups")).getByLabelText("Name");
     // The screen builds the index itself (and hands it to cardProblems), so this spy sees every build.
-    expect(vi.mocked(catalogIndex)).toHaveBeenCalled();
-    vi.mocked(catalogIndex).mockClear();
+    expect(vi.mocked(catalogNameIndex)).toHaveBeenCalled();
+    vi.mocked(catalogNameIndex).mockClear();
     await user.type(name, "abcde");
-    expect(vi.mocked(catalogIndex).mock.calls.length).toBeLessThanOrEqual(1);
+    expect(vi.mocked(catalogNameIndex).mock.calls.length).toBeLessThanOrEqual(1);
   });
 });
