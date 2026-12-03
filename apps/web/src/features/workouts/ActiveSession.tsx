@@ -39,7 +39,6 @@ import { refusedDetailFor, type RefusedKind } from "./refusedDetail";
 import { summaryEntryState } from "./summaryEntry";
 import { useWaitingFinish } from "./useWaitingFinish";
 import { RESULT_COPY } from "./result/resultCopy";
-import { ResultSheet } from "./result/ResultSheet";
 import { useResultActions } from "./result/useResultActions";
 import { useResultMutations } from "./result/useResultMutations";
 import { project } from "./outbox/project";
@@ -50,6 +49,8 @@ import { resolveFailure, type Operation } from "./sessionErrors";
 import { RoutineNotePanel } from "./RoutineNotePanel";
 import { NewExercisesLine } from "./sections/NewExercisesLine";
 import { ExerciseList, listClasses } from "./ExerciseList";
+import { RemoveExerciseDialog } from "./RemoveExerciseDialog";
+import { SectionResultSheet } from "./SectionResultSheet";
 import { SECTION_COPY } from "./sections/sectionCopy";
 import { SectionDialogs } from "./sections/SectionDialogs";
 import { useSectionActions } from "./sections/useSectionActions";
@@ -1002,17 +1003,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
           return state === "none" ? undefined : state === "failed" ? RESULT_COPY.timerLockedFailed : RESULT_COPY.timerLocked;
         }}
       />
-      {resultActions.sheet ? (
-        <ResultSheet
-          key={resultActions.sheet.openCount}
-          open
-          section={resultActions.sheet.section}
-          busy={resultActions.busy}
-          formError={resultActions.formError}
-          onCancel={resultActions.close}
-          onSave={(draft) => void resultActions.save(draft)}
-        />
-      ) : null}
+      <SectionResultSheet actions={resultActions} />
       <ExercisePicker open={pickerOpen} onPick={(exercise) => void addExercise(exercise)} onClose={() => setPickerOpen(false)} />
       <ChangeTimeSheet
         key={changeTimeKey}
@@ -1024,16 +1015,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
         onVanished={() => gone("gone")}
       />
 
-      <ConfirmDialog
-        open={removing !== null}
-        title={removing ? `Remove ${removing.exerciseNameSnapshot}?` : "Remove exercise?"}
-        confirmLabel="Remove"
-        variant="danger"
-        onConfirm={() => removing && void removeExercise(removing)}
-        onCancel={() => setRemoving(null)}
-      >
-        <p>{removing ? `${plural(removing.sets.length, "set", "sets")} will be deleted.` : null}</p>
-      </ConfirmDialog>
+      <RemoveExerciseDialog exercise={removing} onConfirm={(exercise) => void removeExercise(exercise)} onCancel={() => setRemoving(null)} />
 
       <ConfirmDialog
         open={finishOpen}

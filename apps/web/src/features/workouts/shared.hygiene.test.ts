@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 // Refactor PR 8: the hooks both set screens share live in the workouts root, so the edit hygiene scan (`edit/`) does
 // not read them. They are held to the same anti-goal here: shared code takes its mutations, keys and clients as
 // arguments and names no live machinery. 8b adds its own files to this list.
-const SHARED = ["./useSetSheetForm.ts", "./useExerciseStructure.ts", "./ExerciseList.tsx"] as const;
+const SHARED = ["./useSetSheetForm.ts", "./useExerciseStructure.ts", "./ExerciseList.tsx", "./RemoveExerciseDialog.tsx", "./SectionResultSheet.tsx"] as const;
 
-const sources = import.meta.glob(["./useSetSheetForm.ts", "./useExerciseStructure.ts", "./ExerciseList.tsx"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const sources = import.meta.glob(["./useSetSheetForm.ts", "./useExerciseStructure.ts", "./ExerciseList.tsx", "./RemoveExerciseDialog.tsx", "./SectionResultSheet.tsx"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 /** Code only: a comment that explains why something is avoided is not a use of it (as `edit/edit.hygiene.test.ts`). */
 const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");

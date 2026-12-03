@@ -11,7 +11,6 @@ import { NotFound } from "../../../screens/NotFound";
 import { ActionBar, ActionBarHint } from "../../../ui/ActionBar";
 import { BackLink } from "../../../ui/BackLink";
 import { Button } from "../../../ui/Button";
-import { ConfirmDialog } from "../../../ui/ConfirmDialog";
 import { InlineNotice } from "../../../ui/InlineNotice";
 import { Screen } from "../../../ui/Screen";
 import { Spinner } from "../../../ui/Spinner";
@@ -32,6 +31,8 @@ import { ScreenModeContext, type EditOutcome, type EditScreenMode } from "../scr
 import { sectionSegments, segmentSlots } from "../sectionSegments";
 import { NewExercisesLine } from "../sections/NewExercisesLine";
 import { ExerciseList, listClasses } from "../ExerciseList";
+import { RemoveExerciseDialog } from "../RemoveExerciseDialog";
+import { SectionResultSheet } from "../SectionResultSheet";
 import { SECTION_COPY } from "../sections/sectionCopy";
 import { SectionDialogs } from "../sections/SectionDialogs";
 import { useSectionActions } from "../sections/useSectionActions";
@@ -56,12 +57,10 @@ import { editSucceeded, useEditAddExercise, useEditRemoveExercise, useIsEditWrit
 import { useEditSectionMutations } from "./useEditSectionMutations";
 import { useEditResultMutations } from "./useEditResultMutations";
 import { RESULT_COPY } from "../result/resultCopy";
-import { ResultSheet } from "../result/ResultSheet";
 import { isTimerMismatch } from "../result/timerMismatch";
 import { useResultActions } from "../result/useResultActions";
 import { resolveSectionFailure } from "../sections/resolveSectionFailure";
 import { useRevealMoved } from "../useRevealMoved";
-import { plural } from "../../../ui/text";
 import type { Banner } from "../messages";
 import { useSheetSession } from "../../../ui/useSheetSession";
 
@@ -556,29 +555,9 @@ function EditBody({
           />
         ) : null}
         <ExercisePicker open={pickerOpen} onPick={(exercise) => void addExercise(exercise)} onClose={() => setPickerOpen(false)} />
-        <ConfirmDialog
-          open={removing !== null}
-          title={removing ? `Remove ${removing.exerciseNameSnapshot}?` : "Remove exercise?"}
-          confirmLabel="Remove"
-          variant="danger"
-          busy={remove.isPending}
-          onConfirm={() => removing && void removeExercise(removing)}
-          onCancel={() => setRemoving(null)}
-        >
-          <p>{removing ? `${plural(removing.sets.length, "set", "sets")} will be deleted.` : null}</p>
-        </ConfirmDialog>
+        <RemoveExerciseDialog exercise={removing} busy={remove.isPending} onConfirm={(exercise) => void removeExercise(exercise)} onCancel={() => setRemoving(null)} />
         <SectionDialogs actions={sectionActions} sections={workout.sections} structureBusy={structureBusy} />
-        {resultActions.sheet ? (
-          <ResultSheet
-            key={resultActions.sheet.openCount}
-            open
-            section={resultActions.sheet.section}
-            busy={resultActions.busy}
-            formError={resultActions.formError}
-            onCancel={resultActions.close}
-            onSave={(draft) => void resultActions.save(draft)}
-          />
-        ) : null}
+        <SectionResultSheet actions={resultActions} />
         <LastSetDialog open={lastSetOpen} busy={deleteWorkout.isPending} workoutId={workoutId} onKeep={keepIt} onDelete={() => void deleteWholeWorkout(true)} />
 
         <ActionBar data-testid="edit-bar">
