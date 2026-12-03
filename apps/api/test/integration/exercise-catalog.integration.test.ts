@@ -1,7 +1,8 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { MODALITY_VALUES } from "@sin/core";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb, insertExercise, insertUser } from "./helpers.js";
+import { shouldRunIntegration, insertExercise, insertUser } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 
 /**
  * Spec 03.1 §4 / §10 — the `0002_create_exercise_catalog` schema, checked against
@@ -12,18 +13,7 @@ import { shouldRunIntegration, startIntegrationDb, type IntegrationDb, insertExe
 describe.skipIf(!shouldRunIntegration())(
   "Exercise catalog schema — integration (real Postgres)",
   () => {
-    let db: IntegrationDb;
-
-    beforeAll(async () => {
-      // `describe.skipIf` still runs `beforeAll` when the guard is wrong
-      // (CLAUDE.md), so gate the container start on the same condition.
-      if (!shouldRunIntegration()) return;
-      db = await startIntegrationDb();
-    }, 180_000);
-
-    afterAll(async () => {
-      await db?.stop();
-    });
+    const db = useIntegrationDb();
 
     beforeEach(async () => {
       if (!db) return;
