@@ -1,10 +1,11 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { AccountExportSchema, ExerciseSchema, MeSchema, RoutineItemSchema, RoutineSchema, RoutineSectionSchema, SetEntrySchema, WorkoutExerciseSchema, WorkoutSchema, WorkoutSectionSchema } from "@sin/core";
 import { createRoutineRepository } from "../../src/repositories/routine.prisma.js";
 import { createHevyRepository } from "../../src/repositories/hevy.prisma.js";
 import { lockUserRecords, recomputeRecordsForRoots } from "../../src/repositories/personal-record.prisma.js";
-import { shouldRunIntegration, startIntegrationDb, type AppIntegrationDb } from "./helpers.js";
+import { shouldRunIntegration } from "./helpers.js";
+import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, logWorkout } from "./records-helpers.js";
 import { routineFixture } from "./routine-helpers.js";
 import { addTimedSection, addWorkoutSection, recordRounds, setResult } from "./section-helpers.js";
@@ -13,15 +14,8 @@ import { bearer, makeAccountApp, TRUNCATE_ACCOUNTS } from "./account-helpers.js"
 const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000);
 
 describe.skipIf(!shouldRunIntegration())("Spec 11 — GET /v1/account/export (real Postgres)", () => {
-  let db: AppIntegrationDb;
+  const db = useIntegrationDb();
   let app: FastifyInstance | undefined;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
   afterEach(async () => {
     await app?.close();
     app = undefined;

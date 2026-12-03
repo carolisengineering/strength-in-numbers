@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import type { FastifyInstance } from "fastify";
 import { pino } from "pino";
@@ -17,7 +17,8 @@ import { rebuildRecords } from "../../src/records/rebuild.js";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { GENEROUS_LIMITS, testConfig } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
-import { shouldRunIntegration, startPrivateIntegrationDb, appRepositories, type AppIntegrationDb } from "./helpers.js";
+import { shouldRunIntegration, appRepositories } from "./helpers.js";
+import { usePrivateIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, TRUNCATE_ALL, type SetSpec } from "./records-helpers.js";
 
 const day = (d: number) => new Date(Date.UTC(2026, 9, d, 10));
@@ -27,17 +28,7 @@ const day = (d: number) => new Date(Date.UTC(2026, 9, d, 10));
  * a thin proxy over the client, so a test can say "no set query ran" without mocking the repository.
  */
 describe.skipIf(!shouldRunIntegration())("Spec 03.4 Phase A — the exercise type-change rule (real Postgres)", () => {
-  let db: AppIntegrationDb;
-  beforeAll(async () => {
-    if (!shouldRunIntegration()) return;
-    db = await startPrivateIntegrationDb();
-  }, 180_000);
-  afterAll(async () => {
-    await db?.stop();
-  });
-  afterEach(async () => {
-    if (db) await db.prisma.$executeRawUnsafe(TRUNCATE_ALL);
-  });
+  const db = usePrivateIntegrationDb({ truncate: TRUNCATE_ALL });
 
   /** The repository over a client that records every raw statement's text. */
   function watched() {
