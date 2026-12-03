@@ -45,7 +45,7 @@ vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake } from "../../test/workoutFake";
+import { type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 
 const bench = makeExercise({ id: exerciseId(1), name: "Bench Press", modality: "weight_reps" });
@@ -74,10 +74,10 @@ afterEach(() => {
 function setup(exercises: ExerciseSpec[]) {
   return startLiveSession(auth, { exercises, catalog: [bench] });
 }
-type Fake = ReturnType<typeof createWorkoutFake>;
+type Fake = WorkoutFake;
 type User = ReturnType<typeof renderApp>["user"];
 const bar = () => within(screen.getByTestId("session-bar")).getByRole("button", { name: /^Log / });
-const setPosts = (fake: Fake) => fake.requests.filter((r) => r.method === "POST" && r.path.endsWith("/sets"));
+const setPosts = (fake: Fake) => fake.requestsTo("POST", /\/sets$/);
 /** One log from the bar, waited on as ActiveSession.bar.test.tsx does; then past the 600 ms double-tap window. */
 async function logOnce(user: User, fake: Fake) {
   const before = setPosts(fake).length;

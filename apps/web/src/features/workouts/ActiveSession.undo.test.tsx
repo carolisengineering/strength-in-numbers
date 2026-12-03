@@ -27,7 +27,7 @@ vi.mock("../../observability/reportError", () => ({ reportError: observability.r
 
 import { card, deleteSetIn, logButton, makeCurrent, openSetOptions, optionsButton, restBetweenSets } from "../../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
+import { problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, fakeClient, makeQueryClient, renderApp, wrapperWith, startLiveSession } from "../../test/workoutHarness";
 import { localStorageAdapter } from "../../storage/storage";
 import { REST_KEY, type RestStore } from "./restStore";
@@ -55,7 +55,7 @@ afterEach(() => {
 });
 const online = stubOnline();
 
-type Fake = ReturnType<typeof createWorkoutFake>;
+type Fake = WorkoutFake;
 const ex = (name: string, o: Partial<ExerciseSpec> = {}): ExerciseSpec => ({ modality: "weight_reps", name, ...o });
 const planned = (n: number, weight = 100, repsLow = 5): PlannedSet[] => Array.from({ length: n }, () => ({ setType: "working", repsLow, repsHigh: repsLow, weight, weightUnit: "kg" }));
 const firstSet = (o: Record<string, unknown> = {}) => makeSet({ setNumber: 1, weight: 47.5, weightKg: 47.5, weightUnit: "kg", reps: 6, ...o });
@@ -290,8 +290,8 @@ describe("17.5 AC16 — keyboard up", () => {
   });
 });
 
-const deletes = (fake: Fake) => fake.requests.filter((r) => r.method === "DELETE" && r.path.startsWith("/v1/sets/"));
-const posts = (fake: Fake) => fake.requests.filter((r) => r.method === "POST" && r.path.endsWith("/sets"));
+const deletes = (fake: Fake) => fake.requestsTo("DELETE", /^\/v1\/sets\//);
+const posts = (fake: Fake) => fake.requestsTo("POST", /\/sets$/);
 const setsOf = (fake: Fake) => fake.state.active!.exercises[0]!.sets;
 const rows = (name: string, pattern: RegExp) => within(card(name)).queryAllByRole("button", { name: pattern });
 const announced = () => screen.getByTestId("session-announcement");

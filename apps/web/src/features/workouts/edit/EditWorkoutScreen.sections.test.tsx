@@ -24,7 +24,7 @@ import type { WorkoutDetail } from "@sin/core";
 import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
 import { card, makeCurrent, optionsButton } from "../../../test/sessionHelpers";
 import { makePersonalRecord, makeSet, makeWorkoutDetail, type ExerciseSpec, type WorkoutDetailOptions } from "../../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../../test/workoutHarness";
 import { HISTORY_KEYS } from "../../history/queries";
 import { SECTION_COPY } from "../sections/sectionCopy";
@@ -51,7 +51,7 @@ const ex = (name: string, sectionIndex: number | null = null, extra: Partial<Exe
   ...extra,
 });
 
-type Fake = ReturnType<typeof createWorkoutFake>;
+type Fake = WorkoutFake;
 
 async function openEdit(
   opts: WorkoutDetailOptions,
@@ -72,7 +72,7 @@ const sheet = (name: string) => within(screen.getByRole("dialog", { name }));
 const announcement = () => screen.getByTestId("edit-announcement");
 const regionNames = () => screen.queryAllByRole("region").map((r) => r.querySelector("h2")?.textContent);
 const sectionSelect = (name: string | RegExp) => within(card(name)).getByLabelText("Section");
-const detailReads = (fake: Fake, id: string) => fake.requests.filter((r) => r.method === "GET" && r.path === `/v1/workouts/${id}`).length;
+const detailReads = (fake: Fake, id: string) => fake.countOf("GET", `/v1/workouts/${id}`);
 const sectionWrites = (fake: Fake) =>
   fake.requests.filter((r) => r.method !== "GET" && (r.path.includes("/sections") || r.path.startsWith("/v1/workout-sections/") || r.path.startsWith("/v1/workout-exercises/")));
 

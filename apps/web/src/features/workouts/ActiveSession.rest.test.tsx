@@ -22,7 +22,7 @@ vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { card, discardWorkout, makeCurrent, optionsButton } from "../../test/sessionHelpers";
 import { type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
+import { problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { localStorageAdapter } from "../../storage/storage";
 import { REST_KEY } from "./restStore";
@@ -53,11 +53,11 @@ afterEach(() => {
 function setup(exercises: ExerciseSpec[]) {
   return startLiveSession(auth, { exercises, catalog: [bench] });
 }
-type Fake = ReturnType<typeof createWorkoutFake>;
+type Fake = WorkoutFake;
 type User = ReturnType<typeof renderApp>["user"];
 const bar = () => within(screen.getByTestId("session-bar")).getByRole("button", { name: /^Log / });
-const setPosts = (fake: Fake) => fake.requests.filter((r) => r.method === "POST" && r.path.endsWith("/sets"));
-const finishes = (fake: Fake) => fake.requests.filter((r) => r.method === "PATCH" && /\/v1\/workouts\//.test(r.path));
+const setPosts = (fake: Fake) => fake.requestsTo("POST", /\/sets$/);
+const finishes = (fake: Fake) => fake.requestsTo("PATCH", /\/v1\/workouts\//);
 /** One log from the bar, waited on as ActiveSession.bar.test.tsx does; then past the 600 ms double-tap window. */
 async function logOnce(user: User, fake: Fake) {
   const before = setPosts(fake).length;

@@ -21,7 +21,7 @@ import { localStorageAdapter } from "../../storage/storage";
 import { USER_ID } from "../../test/catalogHarness";
 import { finishButton, logButton } from "../../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake } from "../../test/workoutFake";
+import { createWorkoutFake, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { RECORDS_KEYS } from "../records/queries";
 import { __resetFinishListeners, onWorkoutFinished } from "./finishEvents";
@@ -66,7 +66,7 @@ async function setup({ exercises = oneSet, offline = false, routineIsOneOff = fa
 const dialog = () => screen.getByRole("dialog", { name: "Finish workout?" });
 const storedOps = () => (JSON.parse(localStorageAdapter().get(outboxKey(USER_ID)) ?? '{"ops":[]}') as { ops: FinishOp[] }).ops;
 const events = () => observability.track.mock.calls.map((c) => c[0] as string);
-const patches = (fake: ReturnType<typeof createWorkoutFake>) => fake.requests.filter((r) => r.method === "PATCH" && /^\/v1\/workouts\//.test(r.path));
+const patches = (fake: WorkoutFake) => fake.requestsTo("PATCH", /^\/v1\/workouts\//);
 
 describe("06.7 AC15 — a finish with no signal is not treated as in the cloud", () => {
   it("Finish offline opens the summary and does only the queued effects: rest cleared, workout_finish_queued; no Hevy event, no workout_finished, drafts kept, records untouched", async () => {

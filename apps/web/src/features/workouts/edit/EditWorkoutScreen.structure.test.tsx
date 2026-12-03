@@ -22,7 +22,7 @@ import { API_BASE_URL } from "../../../test/catalogHarness";
 import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
 import { server } from "../../../test/msw/server";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../../test/workoutHarness";
 import { card, cardNames, editDoneButton, optionsButton } from "../../../test/sessionHelpers";
 import { EDIT_COPY } from "./editCopy";
@@ -38,7 +38,7 @@ afterEach(() => {
   cleanupApp();
 });
 
-type Fake = ReturnType<typeof createWorkoutFake>;
+type Fake = WorkoutFake;
 
 const lift = (name: string, sets = 1, extra: Partial<ExerciseSpec> = {}): ExerciseSpec => ({
   modality: "weight_reps",
@@ -56,7 +56,7 @@ async function open(exercises: ExerciseSpec[]) {
   return { fake, workout, ...app };
 }
 const writes = (fake: Fake) => fake.requests.filter((r) => r.method !== "GET");
-const detailReads = (fake: Fake, id: string) => fake.requests.filter((r) => r.method === "GET" && r.path === `/v1/workouts/${id}`).length;
+const detailReads = (fake: Fake, id: string) => fake.countOf("GET", `/v1/workouts/${id}`);
 
 async function pick(user: Awaited<ReturnType<typeof open>>["user"], name: RegExp) {
   await user.click(screen.getByRole("button", { name: "Add exercise" }));

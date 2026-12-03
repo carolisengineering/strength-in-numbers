@@ -20,7 +20,7 @@ vi.mock("../../observability/reportError", () => ({ reportError: observability.r
 import { API_BASE_URL } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { card as cardByName, finishButton, linkToggle, makeCurrent, optionsButton, showLinks } from "../../test/sessionHelpers";
 
@@ -44,14 +44,14 @@ function setup(exercises: ExerciseSpec[]) {
   return startLiveSession(auth, { exercises });
 }
 
-type Fake = ReturnType<typeof createWorkoutFake>;
+type Fake = WorkoutFake;
 const nameOf = (fake: Fake, id: string) => fake.state.active?.exercises.find((e) => e.id === id)?.exerciseNameSnapshot ?? id;
 /** PATCHes as [exercise name, body], in order. Names are resolved against the fake's current state. */
 const patches = (fake: Fake) =>
   fake.requests
     .filter((r) => r.method === "PATCH" && r.path.startsWith("/v1/workout-exercises/"))
     .map((r) => [nameOf(fake, decodeURIComponent(r.path.split("/").pop()!)), r.body]);
-const activeReads = (fake: Fake) => fake.requests.filter((r) => r.method === "GET" && r.path === "/v1/workouts/active").length;
+const activeReads = (fake: Fake) => fake.countOf("GET", "/v1/workouts/active");
 /** Spec 17.7 AC19, AC23: the joint's toggle in the current card's Options, from either side. */
 const toggle = linkToggle;
 /** A superset member's article is named by its label ("B, superset 1"), so match the name up to the comma. */

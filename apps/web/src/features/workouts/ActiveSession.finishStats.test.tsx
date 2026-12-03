@@ -18,7 +18,7 @@ vi.mock("../../observability/track", () => ({ track: observability.track }));
 vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
 
 import { makeSet, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake } from "../../test/workoutFake";
+import { type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { finishButton } from "../../test/sessionHelpers";
 import { WORKOUT_KEYS } from "./queries";
@@ -51,7 +51,7 @@ const openEndEarly = async (user: Awaited<ReturnType<typeof setup>>["user"]) => 
   await user.click(screen.getByRole("button", { name: "Workout menu" }));
   await user.click(screen.getByRole("button", { name: "End workout early" }));
 };
-const patches = (fake: ReturnType<typeof createWorkoutFake>) => fake.requests.filter((r) => r.method === "PATCH" && /\/v1\/workouts\/[^/]+$/.test(r.path));
+const patches = (fake: WorkoutFake) => fake.requestsTo("PATCH", /\/v1\/workouts\/[^/]+$/);
 
 describe("17.2 AC1 / AC4 — the Finish dialog leads with what you did", () => {
   it("shows duration, exercises and sets; labels unchanged (amended by 18.0 D21: no can't-be-edited sentence)", async () => {

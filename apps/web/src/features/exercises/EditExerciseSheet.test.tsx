@@ -24,7 +24,7 @@ import { makeExercise } from "../../test/catalogFixtures";
 import { server } from "../../test/msw/server";
 import { sheetBody, sheetRow } from "../../test/sheetHelpers";
 import { makeProgressPoint } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse, type WorkoutFakeOptions } from "../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFakeOptions, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
 import { MODALITY_LABELS } from "../catalog/labels";
 import { EXERCISE_KEYS } from "./keys";
@@ -53,7 +53,7 @@ const openEdit = async (user: ReturnType<typeof setup>["user"]) => {
   return screen.findByRole("dialog", { name: "Edit exercise" });
 };
 const typeRadio = (sheet: HTMLElement, m: (typeof MODALITY_VALUES)[number]) => within(sheet).getByRole("radio", { name: MODALITY_LABELS[m] });
-const patches = (fake: ReturnType<typeof createWorkoutFake>) => fake.requests.filter((r) => r.method === "PATCH" && PATCH.test(r.path));
+const patches = (fake: WorkoutFake) => fake.requestsTo("PATCH", PATCH);
 
 describe("17.10 AC14, AC7, AC3 — the Edit exercise sheet uses the action row", () => {
   it("Cancel then Save in the row, none in the body; Save waits for a change", async () => {

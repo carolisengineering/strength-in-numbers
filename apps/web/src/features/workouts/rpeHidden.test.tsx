@@ -15,7 +15,7 @@ vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 
 import { USER_ID } from "../../test/catalogHarness";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
-import { createWorkoutFake } from "../../test/workoutFake";
+import { createWorkoutFake, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { logButton } from "../../test/sessionHelpers";
 import { localStorageAdapter } from "../../storage/storage";
@@ -23,7 +23,7 @@ import { DRAFTS_KEY } from "./drafts/draftStore";
 
 afterEach(() => cleanupApp());
 
-type Fake = ReturnType<typeof createWorkoutFake>;
+type Fake = WorkoutFake;
 const card = () => screen.getByRole("article", { name: "X" });
 const bodiesOf = (fake: Fake, method: string, path: RegExp) =>
   fake.requests.filter((r) => r.method === method && path.test(r.path)).map((r) => r.body as Record<string, unknown>);

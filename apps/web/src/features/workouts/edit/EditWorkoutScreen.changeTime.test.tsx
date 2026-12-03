@@ -18,7 +18,7 @@ vi.mock("../../../observability/track", () => ({ track: observability.track }));
 import { RETIME_MESSAGES, type WorkoutDetail } from "@sin/core";
 import { pinTimeZone } from "../../../test/timeZone";
 import { makeSet, makeWorkoutDetail } from "../../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../../test/workoutHarness";
 import { changeTimeButton, editDoneButton } from "../../../test/sessionHelpers";
 import { HISTORY_KEYS } from "../../history/queries";
@@ -33,7 +33,7 @@ afterEach(() => {
   cleanupApp();
 });
 
-type Fake = ReturnType<typeof createWorkoutFake>;
+type Fake = WorkoutFake;
 
 async function open(times: { startedAt?: string; endedAt?: string; tzOffsetMinutes?: number } = {}) {
   const workout = makeWorkoutDetail({

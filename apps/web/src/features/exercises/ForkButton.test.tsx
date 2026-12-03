@@ -16,7 +16,7 @@ vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 
 import { makeExercise } from "../../test/catalogFixtures";
 import { makeProgressPoint } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse, type WorkoutFakeOptions } from "../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFakeOptions, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { EXERCISE_LIMIT_MESSAGE } from "../catalog/fieldErrors";
 import { EXERCISES_COPY } from "./messages";
@@ -33,7 +33,7 @@ function setup(fakeOptions: WorkoutFakeOptions = {}) {
   prepareApp({ auth, fake, catalog: [plank] });
   return { fake, ...renderApp("/app/history") };
 }
-const forks = (fake: ReturnType<typeof createWorkoutFake>) => fake.requests.filter((r) => r.method === "POST" && FORK.test(r.path));
+const forks = (fake: WorkoutFake) => fake.requestsTo("POST", FORK);
 const copyButton = () => screen.findByRole("button", { name: EXERCISES_COPY.makeCopy });
 
 async function openPlank(router: ReturnType<typeof setup>["router"]) {

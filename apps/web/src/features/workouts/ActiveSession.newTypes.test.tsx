@@ -22,7 +22,7 @@ vi.mock("../../observability/track", () => ({ track: observability.track }));
 vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
 
 import { type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake } from "../../test/workoutFake";
+import { type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { card, logButton, makeCurrent } from "../../test/sessionHelpers";
 import { WORKOUT_KEYS } from "./queries";
@@ -34,7 +34,7 @@ afterEach(() => {
 });
 const online = stubOnline();
 
-type Fake = ReturnType<typeof createWorkoutFake>;
+type Fake = WorkoutFake;
 const BIKE: ExerciseSpec = { modality: "calories", name: "Bike" };
 const CARRY: ExerciseSpec = { modality: "weight_distance", name: "Carry" };
 const HOLD: ExerciseSpec = { modality: "weight_duration", name: "Hold" };
@@ -42,7 +42,7 @@ const HOLD: ExerciseSpec = { modality: "weight_duration", name: "Hold" };
 function setup(exercises: ExerciseSpec[] = [BIKE, CARRY, HOLD]) {
   return startLiveSession(auth, { exercises });
 }
-const setPosts = (fake: Fake) => fake.requests.filter((r) => r.method === "POST" && r.path.endsWith("/sets"));
+const setPosts = (fake: Fake) => fake.requestsTo("POST", /\/sets$/);
 const field = (name: string, label: string) => within(card(name)).getByLabelText(label);
 const measureKeys = (body: unknown) =>
   Object.keys(body as object).filter((k) => !["setType", "clientGeneratedId", "isComplete"].includes(k)).sort();

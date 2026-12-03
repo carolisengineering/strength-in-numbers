@@ -21,7 +21,7 @@ vi.mock("../../observability/reportError", () => ({ reportError: observability.r
 import { API_BASE_URL } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
 import { makeSet, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
+import { problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { card as cardByName, changeTimeButton, finishButton, linkToggle, logButton, makeCurrent, optionsButton, showLinks } from "../../test/sessionHelpers";
 
@@ -37,7 +37,7 @@ afterEach(() => {
 });
 
 type User = ReturnType<typeof renderApp>["user"];
-type Fake = ReturnType<typeof createWorkoutFake>;
+type Fake = WorkoutFake;
 
 const ex = (name: string, supersetGroup: number | null = null, extra: Partial<ExerciseSpec> = {}): ExerciseSpec => ({
   modality: "weight_reps",
@@ -76,7 +76,7 @@ const patches = (fake: Fake) =>
   fake.requests
     .filter((r) => r.method === "PATCH" && r.path.startsWith("/v1/workout-exercises/"))
     .map((r) => [nameOf(fake, decodeURIComponent(r.path.split("/").pop()!)), r.body]);
-const activeReads = (fake: Fake) => fake.requests.filter((r) => r.method === "GET" && r.path === "/v1/workouts/active").length;
+const activeReads = (fake: Fake) => fake.countOf("GET", "/v1/workouts/active");
 const storedOrder = (fake: Fake) => fake.state.active!.exercises.map((e) => e.exerciseNameSnapshot);
 const label = (name: string) => new RegExp(`^${name}(,|$)`);
 const card = (name: string) => cardByName(label(name));

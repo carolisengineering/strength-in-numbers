@@ -17,7 +17,7 @@ vi.mock("../../observability/track", () => ({ track: observability.track }));
 vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
 
 import { makeSet } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
+import { problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { linkToggleQuery, makeCurrent, optionsButton, showLinks, showOptions } from "../../test/sessionHelpers";
 import { stubOnline } from "../../test/onlineStub";
@@ -29,7 +29,7 @@ afterEach(() => {
 });
 const online = stubOnline();
 
-type Fake = ReturnType<typeof createWorkoutFake>;
+type Fake = WorkoutFake;
 
 function goOffline(fake: Fake) {
   online.set(false);

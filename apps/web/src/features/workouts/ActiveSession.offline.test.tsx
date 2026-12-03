@@ -22,7 +22,7 @@ import { localStorageAdapter } from "../../storage/storage";
 import { API_BASE_URL, USER_ID } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { deleteSetIn, finishButton, logButton, optionsButton } from "../../test/sessionHelpers";
 import { outboxKey } from "./outbox/outbox";
@@ -34,13 +34,13 @@ afterEach(() => {
 });
 const online = stubOnline();
 
-type Fake = ReturnType<typeof createWorkoutFake>;
+type Fake = WorkoutFake;
 
 function setup(sets = [makeSet({ setNumber: 1, weight: 60, reps: 8 })]) {
   return startLiveSession(auth, { detail: { exercises: [{ modality: "weight_reps", name: "X", sets }] } });
 }
 const card = () => within(screen.getByRole("article", { name: "X" }));
-const setPosts = (fake: Fake) => fake.requests.filter((r) => r.method === "POST" && r.path.endsWith("/sets"));
+const setPosts = (fake: Fake) => fake.requestsTo("POST", /\/sets$/);
 const activeReads = (fake: Fake) =>
   fake.requests.filter((r) => r.method === "GET" && r.path === "/v1/workouts/active").length;
 async function logSet(user: Awaited<ReturnType<typeof setup>>["user"], reps: string) {

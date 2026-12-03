@@ -19,7 +19,7 @@ vi.mock("../../../observability/reportError", () => ({ reportError: observabilit
 
 import type { WorkoutDetail } from "@sin/core";
 import { makeSet, makeWorkoutDetail } from "../../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../../test/workoutHarness";
 import { editDoneButton, openEditFromSummary } from "../../../test/sessionHelpers";
 import { sheetBody, sheetErrorRegion, sheetRow } from "../../../test/sheetHelpers";
@@ -31,7 +31,7 @@ afterEach(() => {
   cleanupApp();
 });
 
-type Fake = ReturnType<typeof createWorkoutFake>;
+type Fake = WorkoutFake;
 
 async function open(details: { title?: string | null; notes?: string | null } = {}) {
   const workout = makeWorkoutDetail({
@@ -47,7 +47,7 @@ async function open(details: { title?: string | null; notes?: string | null } = 
 }
 const panel = () => within(screen.getByRole("region", { name: "Details" }));
 const sheet = () => within(screen.getByRole("dialog", { name: "Details" }));
-const patches = (fake: Fake) => fake.requests.filter((r) => r.method === "PATCH" && r.path.startsWith("/v1/workouts/"));
+const patches = (fake: Fake) => fake.requestsTo("PATCH", /^\/v1\/workouts\//);
 const TITLE = "Heavy bench day"; // 15 characters
 const NOTES = "Shoulder felt tight on set 3.\nX"; // 31 characters
 

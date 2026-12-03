@@ -19,7 +19,7 @@ vi.mock("../../observability/reportError", () => ({ reportError: observability.r
 import type { PlannedSet } from "@sin/core";
 import { pinTimeZone } from "../../test/timeZone";
 import { makeSet, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake } from "../../test/workoutFake";
+import { type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { finishButton } from "../../test/sessionHelpers";
 
@@ -51,7 +51,7 @@ function setup(plan: number | null, plannedSets = 1) {
 }
 
 const finishDialog = () => within(screen.getByRole("dialog", { name: "Finish workout?" }));
-const finishBodies = (fake: ReturnType<typeof createWorkoutFake>) =>
+const finishBodies = (fake: WorkoutFake) =>
   fake.requests.filter((r) => r.method === "PATCH" && /^\/v1\/workouts\/[^/]+$/.test(r.path)).map((r) => r.body as { endedAt: string });
 
 describe("18.0 AC37 — Finish with a plan", () => {

@@ -42,7 +42,7 @@ vi.mock("./useWorkoutMutations", async (importOriginal) => {
 
 import { addSetButton, card, deleteSetIn, logButton, makeCurrent, openSetOptions, restBetweenSets, showOptions } from "../../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake } from "../../test/workoutFake";
+import { createWorkoutFake, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
 
 const read = (path: string): string => readFileSync(join(dirname(fileURLToPath(import.meta.url)), path), "utf8");
@@ -63,7 +63,7 @@ afterEach(() => cleanupApp());
 const planned = (n: number, weight = 100, repsLow = 5, repsHigh = 5): PlannedSet[] =>
   Array.from({ length: n }, () => ({ setType: "working", repsLow, repsHigh, weight, weightUnit: "kg" }));
 const ex = (name: string, o: Partial<ExerciseSpec> = {}): ExerciseSpec => ({ modality: "weight_reps", name, ...o });
-const setPosts = (fake: ReturnType<typeof createWorkoutFake>) => fake.requests.filter((r) => r.method === "POST" && r.path.endsWith("/sets"));
+const setPosts = (fake: WorkoutFake) => fake.requestsTo("POST", /\/sets$/);
 const status = () => screen.getByTestId("session-status");
 const panel = (name: string | RegExp) => within(card(name)).getByRole("form");
 const scrolled = () => scroll.mock.contexts as unknown[];

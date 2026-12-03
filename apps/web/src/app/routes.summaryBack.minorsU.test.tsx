@@ -16,7 +16,7 @@ vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 import { card, deleteSetIn, finishButton, openEditFromSummary } from "../test/sessionHelpers";
 import { resetDesktop, setDesktop } from "../test/desktop";
 import { makeSet, makeWorkoutDetail } from "../test/workoutFixtures";
-import { createWorkoutFake } from "../test/workoutFake";
+import { createWorkoutFake, type WorkoutFake } from "../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../test/workoutHarness";
 import { EDIT_COPY } from "../features/workouts/edit/editCopy";
 import { WORKOUT_KEYS } from "../features/workouts/queries";
@@ -75,7 +75,7 @@ async function deleteWholeFromEdit({ user }: App) {
 }
 
 /** The workout goes on the server, and the open summary re-reads it (another device deleted it). */
-async function goneElsewhere(app: App & { fake: ReturnType<typeof createWorkoutFake> }, id: string) {
+async function goneElsewhere(app: App & { fake: WorkoutFake }, id: string) {
   app.fake.state.finished.delete(id);
   await act(() => app.queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.detail(id) }));
 }

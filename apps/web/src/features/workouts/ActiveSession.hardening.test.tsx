@@ -42,7 +42,7 @@ import { API_BASE_URL } from "../../test/catalogHarness";
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { server } from "../../test/msw/server";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, makeQueryClient, prepareApp, renderApp } from "../../test/workoutHarness";
 import { deleteSetIn, finishButton, logButton, optionsButton } from "../../test/sessionHelpers";
 import { WORKOUT_KEYS } from "./queries";
@@ -116,7 +116,7 @@ async function setupHosted(exercises: ExerciseSpec[]) {
   return { fake, router, queryClient, user: userEvent.setup() };
 }
 
-const activeReads = (fake: ReturnType<typeof createWorkoutFake>) =>
+const activeReads = (fake: WorkoutFake) =>
   fake.requests.filter((r) => r.method === "GET" && r.path === "/v1/workouts/active").length;
 
 const oneSet: ExerciseSpec[] = [{ modality: "weight_reps", name: "X", sets: [makeSet({ setNumber: 1 })] }];
@@ -369,7 +369,7 @@ describe("06.4 AC10 — a set write answering 404 while the workout still exists
 // ---- AC4 ----------------------------------------------------------------------------------------
 
 describe("06.4 AC4 — Enter in an invalid, untouched entry row shows what is wrong", () => {
-  const setPosts = (fake: ReturnType<typeof createWorkoutFake>) =>
+  const setPosts = (fake: WorkoutFake) =>
     fake.requests.filter((r) => r.method === "POST" && r.path.endsWith("/sets"));
 
   it("sends nothing, reveals the field messages, and keeps Log set disabled", async () => {

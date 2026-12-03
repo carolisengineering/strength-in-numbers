@@ -21,7 +21,7 @@ import { onlineManager } from "@tanstack/react-query";
 import { clearUserData } from "../../storage/clearUserData";
 import { localStorageAdapter } from "../../storage/storage";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { finishButton, logButton, showOptions } from "../../test/sessionHelpers";
 import { LEGACY_OUTBOX_KEY, outboxKey } from "./outbox/outbox";
@@ -34,7 +34,7 @@ afterEach(() => {
 });
 const online = stubOnline();
 
-type Fake = ReturnType<typeof createWorkoutFake>;
+type Fake = WorkoutFake;
 
 function goOffline(fake: Fake) {
   online.set(false);

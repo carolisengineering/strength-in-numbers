@@ -18,7 +18,7 @@ vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 
 import { card, logButton, makeCurrent, optionsButton, restBetweenSets } from "../../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
+import { problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, fakeClient, makeQueryClient, startLiveSession } from "../../test/workoutHarness";
 import { EntryRow } from "./EntryRow";
 import { LogActionContext, createLogActionStore } from "./logAction";
@@ -34,7 +34,7 @@ const planned = (n: number, weight = 100, reps = 5): PlannedSet[] =>
   Array.from({ length: n }, () => ({ setType: "working", repsLow: reps, repsHigh: reps, weight, weightUnit: "kg" }));
 const ex = (name: string, o: Partial<ExerciseSpec> = {}): ExerciseSpec => ({ modality: "weight_reps", name, ...o });
 const bar = () => within(screen.getByTestId("session-bar"));
-const setPosts = (fake: ReturnType<typeof createWorkoutFake>) => fake.requests.filter((r) => r.method === "POST" && r.path.endsWith("/sets"));
+const setPosts = (fake: WorkoutFake) => fake.requestsTo("POST", /\/sets$/);
 const isCurrent = (name: string | RegExp) => within(card(name)).queryByRole("form") !== null;
 
 function setup(exercises: ExerciseSpec[]) {

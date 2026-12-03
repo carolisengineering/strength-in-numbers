@@ -23,7 +23,7 @@ import { API_BASE_URL, USER_ID } from "../../test/catalogHarness";
 import { makeExercise } from "../../test/catalogFixtures";
 import { server } from "../../test/msw/server";
 import { makeProgressPoint, makeRoutine, makeRoutineItem, routineId } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse, type WorkoutFakeOptions } from "../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFakeOptions, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
 import { EXERCISES_COPY } from "./messages";
 import { EXERCISES_PATH, exercisePath } from "./paths";
@@ -61,7 +61,7 @@ async function openDelete(user: ReturnType<typeof setup>["user"], name = "Echo B
   return screen.findByRole("dialog", { name: EXERCISES_COPY.deleteTitle(name) });
 }
 const confirmButton = (dialog: HTMLElement) => within(dialog).getByRole("button", { name: "Delete" });
-const routineReads = (fake: ReturnType<typeof createWorkoutFake>) => fake.requests.filter((r) => ROUTINES.test(r.path));
+const routineReads = (fake: WorkoutFake) => fake.requests.filter((r) => ROUTINES.test(r.path));
 
 describe("18.2 AC46 — the dialog opens and asks", () => {
   it("opening reads the routines; Delete waits for the answer; Cancel is focused; reopening asks again", async () => {
@@ -121,7 +121,7 @@ describe("18.2 AC46 / AC48 — a reopened dialog never shows the last answer", (
 });
 
 /** After `server.resetHandlers()`, put the fake's handlers back. */
-function prepareAgain(fake: ReturnType<typeof createWorkoutFake>) {
+function prepareAgain(fake: WorkoutFake) {
   server.use(...fake.handlers);
 }
 

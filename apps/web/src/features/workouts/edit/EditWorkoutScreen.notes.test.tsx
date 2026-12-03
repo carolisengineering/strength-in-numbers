@@ -18,7 +18,7 @@ vi.mock("../../../observability/track", () => ({ track: observability.track }));
 vi.mock("../../../observability/reportError", () => ({ reportError: observability.reportError }));
 
 import { makeSet, makeWorkoutDetail } from "../../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../../test/workoutHarness";
 import { card, optionsButton, showOptions } from "../../../test/sessionHelpers";
 import { EDIT_COPY } from "./editCopy";
@@ -39,7 +39,7 @@ async function open(notes: string | null = null) {
   await screen.findByRole("heading", { level: 1, name: "Edit workout" });
   return { fake, workout, ...app };
 }
-const patches = (fake: ReturnType<typeof createWorkoutFake>) => fake.requests.filter((r) => r.method === "PATCH");
+const patches = (fake: WorkoutFake) => fake.requests.filter((r) => r.method === "PATCH");
 const sheet = () => within(screen.getByRole("dialog", { name: "Note for Bench Press" }));
 
 async function typeNote(user: Awaited<ReturnType<typeof open>>["user"], text: string, button = "Add note for Bench Press") {

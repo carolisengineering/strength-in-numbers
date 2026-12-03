@@ -51,7 +51,7 @@ const sheet = (name: string) => within(screen.getByRole("dialog", { name }));
 const announcement = () => screen.getByTestId("session-announcement");
 const groupPatches = (fake: Setup["fake"]) =>
   fake.requests.filter((r) => r.method === "PATCH" && r.path.startsWith("/v1/workout-exercises/") && typeof r.body === "object" && r.body !== null && "supersetGroup" in r.body);
-const sectionPatchCount = (fake: Setup["fake"]) => fake.requests.filter((r) => r.method === "PATCH" && r.path.startsWith("/v1/workout-sections/")).length;
+const sectionPatchCount = (fake: Setup["fake"]) => fake.countOf("PATCH", /^\/v1\/workout-sections\//);
 const groupsIn = (fake: Setup["fake"], sectionName: string) => {
   const w = fake.state.active!;
   const id = w.sections.find((s) => s.name === sectionName)!.id;

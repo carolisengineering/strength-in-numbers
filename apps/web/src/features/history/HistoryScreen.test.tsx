@@ -25,7 +25,7 @@ import { makePersonalRecord, makeSet, makeWorkoutDetail, type WorkoutDetailOptio
 import { http, HttpResponse } from "msw";
 import { API_BASE_URL } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
 import { flattenHistory } from "./queries";
 
@@ -58,7 +58,7 @@ function setup(
   return { fake, ...renderApp("/app/history") };
 }
 
-const historyGets = (fake: ReturnType<typeof createWorkoutFake>) =>
+const historyGets = (fake: WorkoutFake) =>
   fake.requests.filter((r) => r.method === "GET" && r.path === "/v1/workouts");
 const rows = () => within(screen.getByRole("list", { name: "Finished workouts" })).getAllByRole("link");
 

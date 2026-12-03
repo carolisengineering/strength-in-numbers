@@ -47,7 +47,7 @@ vi.mock("./useWorkoutMutations", async (importOriginal) => {
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { card, logButton, makeCurrent } from "../../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake } from "../../test/workoutFake";
+import { createWorkoutFake, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
 
 const bench = makeExercise({ id: exerciseId(1), name: "Bench Press", modality: "weight_reps" });
@@ -107,7 +107,7 @@ describe("minor 767 — Undo doesn't pull the lifter back from a card they moved
 
 const undoButton = () => screen.queryByRole("button", { name: /^Undo set / });
 const firstSet = () => makeSet({ setNumber: 1, weight: 47.5, weightKg: 47.5, weightUnit: "kg", reps: 6 });
-const setPosts = (fake: ReturnType<typeof createWorkoutFake>) => fake.requests.filter((r) => r.method === "POST" && r.path.endsWith("/sets"));
+const setPosts = (fake: WorkoutFake) => fake.requestsTo("POST", /\/sets$/);
 
 describe("minor 711 — every open card sheet keeps the Undo offer off", () => {
   it("a log that lands while a set's sheet is open offers no Undo, then or after the sheet closes", async () => {

@@ -19,7 +19,7 @@ vi.mock("../../observability/reportError", () => ({ reportError: observability.r
 import { catalog } from "../../test/routineFixtures";
 import { finishButton } from "../../test/sessionHelpers";
 import { makeRoutine, makeRoutineItem, makeSet, routineId } from "../../test/workoutFixtures";
-import { createWorkoutFake } from "../../test/workoutFake";
+import { type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { ONE_OFF_TAG } from "../routines/messages";
 import { KEEP_IN_ROUTINES } from "./messages";
@@ -41,9 +41,9 @@ function setup() {
   });
 }
 const dialog = () => screen.getByRole("dialog", { name: "Finish workout?" });
-const listReadsAfter = (fake: ReturnType<typeof createWorkoutFake>, index: number) =>
+const listReadsAfter = (fake: WorkoutFake, index: number) =>
   fake.requests.slice(index + 1).filter((r) => r.method === "GET" && r.path === "/v1/routines").length;
-const lastPatch = (fake: ReturnType<typeof createWorkoutFake>) => fake.requests.findLastIndex((r) => r.method === "PATCH" && WORKOUT_PATCH.test(r.path));
+const lastPatch = (fake: WorkoutFake) => fake.requests.findLastIndex((r) => r.method === "PATCH" && WORKOUT_PATCH.test(r.path));
 type App = Awaited<ReturnType<typeof setup>>;
 
 async function toWorkouts({ user }: App) {

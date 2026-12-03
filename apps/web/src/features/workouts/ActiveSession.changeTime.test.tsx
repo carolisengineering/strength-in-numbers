@@ -19,7 +19,7 @@ import type { WorkoutDetail } from "@sin/core";
 import { localStorageAdapter } from "../../storage/storage";
 import { pinTimeZone } from "../../test/timeZone";
 import { makeSet, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
+import { problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { card, changeTimeButton, logButton } from "../../test/sessionHelpers";
 import { HISTORY_KEYS } from "../history/queries";
@@ -58,7 +58,7 @@ function setup(opts: { startedAt?: string; plan?: number | null; finished?: Work
 
 const sheet = () => within(screen.getByRole("dialog", { name: "Change time" }));
 const sheetOpen = () => screen.queryByRole("dialog", { name: "Change time" }) !== null;
-const patches = (fake: ReturnType<typeof createWorkoutFake>) =>
+const patches = (fake: WorkoutFake) =>
   fake.requests.filter((r) => r.method === "PATCH" && r.path.startsWith("/v1/workouts/")).map((r) => r.body);
 
 async function changeTime(user: ReturnType<typeof renderApp>["user"], values: { day?: string; time?: string; hours?: string; minutes?: string }) {

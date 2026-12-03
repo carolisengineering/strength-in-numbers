@@ -16,7 +16,7 @@ vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 import { localStorageAdapter } from "../../storage/storage";
 import { USER_ID } from "../../test/catalogHarness";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
-import { createWorkoutFake } from "../../test/workoutFake";
+import { createWorkoutFake, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { outboxKey } from "./outbox/outbox";
 import { stubOnline } from "../../test/onlineStub";
@@ -26,7 +26,7 @@ afterEach(() => {
 });
 const online = stubOnline();
 
-type Fake = ReturnType<typeof createWorkoutFake>;
+type Fake = WorkoutFake;
 
 /** A queued, never-sent set create for `workoutExerciseId`, as a reloaded tab would find it. */
 function seedQueuedCreate(workoutId: string, workoutExerciseId: string) {
@@ -103,7 +103,7 @@ describe("18.0 AC24 — a late op on a workout that is not active refreshes its 
     online.set(false);
     renderApp("/app/history");
     await screen.findByRole("heading", { name: "History" });
-    const listReads = () => fake.requests.filter((r) => r.method === "GET" && r.path === "/v1/workouts").length;
+    const listReads = () => fake.countOf("GET", "/v1/workouts");
     await waitFor(() => expect(listReads()).toBe(1));
     online.set(true);
     window.dispatchEvent(new Event("online"));

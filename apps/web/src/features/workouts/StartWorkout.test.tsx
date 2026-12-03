@@ -20,7 +20,7 @@ import { http } from "msw";
 import { API_BASE_URL } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
 import { makeWorkoutDetail } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
 
 afterEach(() => {
@@ -28,7 +28,7 @@ afterEach(() => {
   cleanupApp();
 });
 
-const startPosts = (fake: ReturnType<typeof createWorkoutFake>) =>
+const startPosts = (fake: WorkoutFake) =>
   fake.requests.filter((r) => r.method === "POST" && r.path === "/v1/workouts");
 
 async function setup(options: { active?: ReturnType<typeof makeWorkoutDetail> | null } = {}) {

@@ -24,7 +24,7 @@ import { API_BASE_URL } from "../../test/catalogHarness";
 import { makeExercise } from "../../test/catalogFixtures";
 import { server } from "../../test/msw/server";
 import { makePersonalRecord, makeProgressPoint } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
 import { exercisePath } from "../exercises/paths";
 import { recordLabel } from "../records/labels";
@@ -72,7 +72,7 @@ function setup(
   return { fake, ...renderApp(options.path ?? exercisePath(ID)) };
 }
 
-const seriesGets = (fake: ReturnType<typeof createWorkoutFake>) => fake.requests.filter((r) => SERIES.test(r.path));
+const seriesGets = (fake: WorkoutFake) => fake.requests.filter((r) => SERIES.test(r.path));
 const chart = () => screen.getByRole("img", { name: /^(Est\. 1-rep max|Top set|Volume|Reps),/ });
 const metricGroup = () => screen.getByRole("group", { name: "Metric" });
 const rangeGroup = () => screen.getByRole("group", { name: "Range" });

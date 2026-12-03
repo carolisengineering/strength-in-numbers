@@ -133,7 +133,7 @@ describe("BL-35 (06.1 AC24, AC25, AC29; 06.2 AC17, §6.1) — removing an exerci
 
   it("a removed exercise's unsent set never fails and never locks Finish", async () => {
     const { fake, rowId, user } = await setup();
-    const rowPosts = () => fake.requests.filter((r) => r.method === "POST" && r.path === `/v1/workout-exercises/${rowId}/sets`);
+    const rowPosts = () => fake.requestsTo("POST", `/v1/workout-exercises/${rowId}/sets`);
     await makeCurrent(user, "Row");
     // Gym wifi: the set's first send fails and backs off (at least 800 ms), so it is still queued when Row is removed.
     fake.failNext({ method: "POST", path: /\/sets$/ }, () => problemResponse(503, "about:blank"));
@@ -228,7 +228,7 @@ describe("BL-35 (06.1 AC24, AC25, AC29; 06.2 AC17, §6.1) — removing an exerci
     const sheet = screen.getByRole("dialog", { name: /Set 1/ });
     await user.type(within(sheet).getByLabelText("Reps"), "{Control>}a{/Control}9");
     fake.failNext({ method: "PATCH", path: /\/v1\/sets\// }, () => problemResponse(404, "not-found"));
-    const reads = () => fake.requests.filter((r) => r.method === "GET" && r.path === "/v1/workouts/active").length;
+    const reads = () => fake.countOf("GET", "/v1/workouts/active");
     const before = reads();
 
     await user.click(within(sheet).getByRole("button", { name: "Save" }));

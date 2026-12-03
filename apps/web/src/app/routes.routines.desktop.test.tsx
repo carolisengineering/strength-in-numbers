@@ -16,7 +16,7 @@ vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 import { resetDesktop, setDesktop } from "../test/desktop";
 import { catalog, pushA } from "../test/routineFixtures";
 import { makeRoutine, makeSet, makeWorkoutDetail, routineId } from "../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../test/workoutHarness";
 import { http } from "msw";
 import { server } from "../test/msw/server";
@@ -51,9 +51,9 @@ const panesReady = () => waitFor(() => expect(panes()).toHaveLength(2));
 const listPane = () => panes()[0]!;
 const detailPane = () => panes()[1]!;
 const rowOf = (name: string) => within(listPane()).getByRole("link", { name: new RegExp(`^${name}`) });
-const startPosts = (fake: ReturnType<typeof createWorkoutFake>) =>
+const startPosts = (fake: WorkoutFake) =>
   fake.requests.filter((r) => r.method === "POST" && r.path === "/v1/workouts");
-const gets = (fake: ReturnType<typeof createWorkoutFake>) =>
+const gets = (fake: WorkoutFake) =>
   fake.requests.filter((r) => r.method === "GET").map((r) => r.path);
 
 async function setup(path: string, options: { wide?: boolean; active?: ReturnType<typeof makeWorkoutDetail> | null } = {}) {

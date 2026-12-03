@@ -19,7 +19,7 @@ vi.mock("../../observability/track", () => ({ track: observability.track }));
 vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
 
 import { makePersonalRecord, makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
+import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { deleteSetIn, discardWorkout, finishButton, logButton } from "../../test/sessionHelpers";
 import { WORKOUT_KEYS } from "./queries";
@@ -44,7 +44,7 @@ function setup(exercises: ExerciseSpec[] = oneSet) {
   return startLiveSession(auth, { exercises });
 }
 
-const patches = (fake: ReturnType<typeof createWorkoutFake>) =>
+const patches = (fake: WorkoutFake) =>
   fake.requests.filter((r) => r.method === "PATCH" && /^\/v1\/workouts\//.test(r.path));
 const finishDialog = () => screen.getByRole("dialog", { name: "Finish workout?" });
 

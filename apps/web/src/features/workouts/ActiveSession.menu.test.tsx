@@ -18,7 +18,7 @@ vi.mock("../../observability/track", () => ({ track: observability.track }));
 vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
 
 import { makeSet, type ExerciseSpec } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
+import { problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 
 afterEach(() => {
@@ -34,7 +34,7 @@ function setup(exercises: ExerciseSpec[]) {
   return startLiveSession(auth, { exercises });
 }
 const openMenu = async (user: Awaited<ReturnType<typeof setup>>["user"]) => user.click(screen.getByRole("button", { name: "Workout menu" }));
-const finishes = (fake: ReturnType<typeof createWorkoutFake>) => fake.requests.filter((r) => r.method === "PATCH" && /\/v1\/workouts\/[^/]+$/.test(r.path));
+const finishes = (fake: WorkoutFake) => fake.requestsTo("PATCH", /\/v1\/workouts\/[^/]+$/);
 
 describe("17.1 AC32 — the Workout menu", () => {
   it("reveals End workout early and Discard workout inline; Discard's dialog is unchanged", async () => {

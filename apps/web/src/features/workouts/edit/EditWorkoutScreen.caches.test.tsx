@@ -20,7 +20,7 @@ import type { WorkoutDetail } from "@sin/core";
 import { localStorageAdapter } from "../../../storage/storage";
 import { USER_ID } from "../../../test/catalogHarness";
 import { makePersonalRecord, makeSet, makeWorkoutDetail } from "../../../test/workoutFixtures";
-import { createWorkoutFake } from "../../../test/workoutFake";
+import { createWorkoutFake, type WorkoutFake } from "../../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../../test/workoutHarness";
 import { addSetButton, card, deleteSetIn, editDoneButton, openEditFromSummary } from "../../../test/sessionHelpers";
 import { outboxKey } from "../outbox/outbox";
@@ -32,7 +32,7 @@ afterEach(() => {
 });
 const online = stubOnline();
 
-type Fake = ReturnType<typeof createWorkoutFake>;
+type Fake = WorkoutFake;
 
 const heaviest = (w: WorkoutDetail) => [
   makePersonalRecord({ workoutId: w.id, recordType: "heaviest_weight", exerciseName: "Bench Press", value: Math.max(...w.exercises[0]!.sets.map((s) => s.weightKg ?? 0)), previousValue: null }),

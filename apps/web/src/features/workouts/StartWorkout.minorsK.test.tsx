@@ -22,7 +22,7 @@ import { ProtectedLayout } from "../../app/ProtectedLayout";
 import { ProtectedRoute } from "../../app/ProtectedRoute";
 import { resetDesktop, setDesktop } from "../../test/desktop";
 import { makeRoutine, routineId } from "../../test/workoutFixtures";
-import { createWorkoutFake } from "../../test/workoutFake";
+import { createWorkoutFake, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, makeQueryClient, prepareApp } from "../../test/workoutHarness";
 import { Panes } from "../../ui/Panes";
 import { Screen } from "../../ui/Screen";
@@ -105,7 +105,7 @@ async function keepEditing() {
   guard.blocking = false;
   return { fake, router };
 }
-const starts = (fake: ReturnType<typeof createWorkoutFake>) => fake.requests.filter((r) => r.method === "POST" && r.path === "/v1/workouts");
+const starts = (fake: WorkoutFake) => fake.requestsTo("POST", "/v1/workouts");
 
 describe("minor 673 — a canceled leave disarms Start", () => {
   it("code review: Keep editing, then straight to an old startEmpty entry (Back, then Leave): nothing starts", async () => {

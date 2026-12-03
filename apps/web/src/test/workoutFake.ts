@@ -113,6 +113,10 @@ export interface WorkoutFake {
   };
   /** Every request seen, in order (including ones answered by `failNext`). */
   requests: RecordedRequest[];
+  /** The requests with this method and path, in order: a string path matches exactly, a `RegExp` is tested. */
+  requestsTo(method: string, path: string | RegExp): RecordedRequest[];
+  /** How many requests `requestsTo(method, path)` would give. */
+  countOf(method: string, path: string | RegExp): number;
   /** Answer the next `times` requests matching `match` with `response()` instead of the normal handler. */
   /** …and with `skip`, let the first `skip` matching requests through first (Spec 10.1: fail the k-th PATCH of a plan). */
   failNext(match: FailMatch, response: () => Response, times?: number, skip?: number): void;
@@ -1082,10 +1086,15 @@ export function createWorkoutFake(options: WorkoutFakeOptions = {}): WorkoutFake
     }),
   ];
 
+  const requestsTo = (method: string, path: string | RegExp) =>
+    requests.filter((r) => r.method === method && (typeof path === "string" ? r.path === path : path.test(r.path)));
+
   return {
     handlers,
     state,
     requests,
+    requestsTo,
+    countOf: (method, path) => requestsTo(method, path).length,
     failNext(match, response, times = 1, skip = 0) {
       failures.push({ match, response, remaining: times, skip });
     },
