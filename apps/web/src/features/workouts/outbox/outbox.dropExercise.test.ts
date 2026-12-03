@@ -1,9 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import type { SetEntry } from "@sin/core";
 import { ApiError } from "../../../api";
 import { makeSet } from "../../../test/workoutFixtures";
@@ -39,7 +35,6 @@ function hangingRest() {
 beforeEach(() => vi.useFakeTimers({ now: Date.parse("2026-11-28T09:00:00Z") }));
 afterEach(() => {
   vi.useRealTimers();
-  observability.reportError.mockReset();
 });
 
 describe("BL-35 — dropExercise", () => {

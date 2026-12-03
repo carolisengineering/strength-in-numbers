@@ -1,15 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import type { SetEntry, UpdatedWorkout, WorkoutDetail } from "@sin/core";
 import { ApiError } from "../../../api";
 import { makeSet, makeWorkoutDetail } from "../../../test/workoutFixtures";
 import { memoryStorageAdapter, type StorageAdapter } from "../../../storage/storage";
 import type { FinishMeta, FinishOp, OutboxOp } from "./ops";
 import { createOutbox, outboxKey, SEND_TIMEOUT_MS, type OutboxDeps } from "./outbox";
+import { observability } from "../../../test/observabilityStub";
 
 const KEY = "30000000-0000-4000-8000-000000000001";
 const KEY2 = "30000000-0000-4000-8000-000000000002";
@@ -93,8 +90,6 @@ const finishOf = (ops: readonly OutboxOp[]) => ops.find((o): o is FinishOp => o.
 beforeEach(() => vi.useFakeTimers({ now: Date.parse("2026-11-08T10:15:00Z") }));
 afterEach(() => {
   vi.useRealTimers();
-  observability.track.mockReset();
-  observability.reportError.mockReset();
 });
 
 describe("06.7 AC2 — at most one finish per workout, and it sends last", () => {

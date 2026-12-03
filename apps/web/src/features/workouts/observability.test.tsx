@@ -3,27 +3,13 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse } from "msw";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { card as cardOf, deleteSetIn, discardWorkout, finishButton, logButton, makeCurrent, optionsButton, restBetweenSets } from "../../test/sessionHelpers";
+import { auth } from "../../test/authStub";
+import { observability } from "../../test/observabilityStub";
 
 // Distinctive on purpose, so a leak is unmistakable in a scan.
 const SECRET_NAME = "Zebra Overhead Press";
@@ -100,8 +86,6 @@ afterEach(() => {
     expect(context["source"]).toBe("workouts");
     expect(OPERATIONS).toContain(context["op"]);
   }
-  observability.track.mockReset();
-  observability.reportError.mockReset();
   cleanupApp();
 });
 
