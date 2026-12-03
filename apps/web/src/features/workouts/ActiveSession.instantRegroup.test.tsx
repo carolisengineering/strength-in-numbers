@@ -3,34 +3,19 @@ import { focusManager, onlineManager } from "@tanstack/react-query";
 import { http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import { API_BASE_URL } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
 import { makeSet, type ExerciseSpec } from "../../test/workoutFixtures";
 import { problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { card as cardByName, changeTimeButton, finishButton, linkToggle, logButton, makeCurrent, optionsButton, showLinks } from "../../test/sessionHelpers";
+import { auth } from "../../test/authStub";
+import { observability } from "../../test/observabilityStub";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
-  observability.track.mockReset();
-  observability.reportError.mockReset();
   onlineManager.setOnline(true);
   focusManager.setFocused(undefined);
   cleanupApp();

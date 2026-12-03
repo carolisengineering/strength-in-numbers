@@ -3,21 +3,6 @@ import { segmented } from "../../test/controls";
 import { USER_ID } from "../../test/catalogHarness";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import type { RoundTime, SectionResult, SectionTimer } from "@sin/core";
 import { localStorageAdapter } from "../../storage/storage";
 import { makeSet, type ExerciseSpec } from "../../test/workoutFixtures";
@@ -25,6 +10,8 @@ import { problemResponse } from "../../test/workoutFake";
 import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { outboxKey } from "./outbox/outbox";
 import { stubOnline } from "../../test/onlineStub";
+import { auth } from "../../test/authStub";
+import { observability } from "../../test/observabilityStub";
 
 const consoleError = vi.spyOn(console, "error");
 beforeEach(() => {
@@ -32,8 +19,6 @@ beforeEach(() => {
   consoleError.mockClear();
 });
 afterEach(() => {
-  observability.track.mockReset();
-  observability.reportError.mockReset();
   cleanupApp();
 });
 const online = stubOnline();

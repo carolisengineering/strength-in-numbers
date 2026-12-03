@@ -1,21 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import { catalog } from "../../test/routineFixtures";
 import { finishButton } from "../../test/sessionHelpers";
 import { makeRoutine, makeRoutineItem, makeSet, routineId } from "../../test/workoutFixtures";
@@ -23,6 +8,7 @@ import { type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { ONE_OFF_TAG } from "../routines/messages";
 import { KEEP_IN_ROUTINES } from "./messages";
+import { auth } from "../../test/authStub";
 
 const cls = makeRoutine({ id: routineId(5), name: "Class Fri 16 Oct", oneOffUntil: "2099-10-30T12:00:00.000Z", items: [makeRoutineItem({ exerciseId: catalog[0]!.id })] });
 const pushA = makeRoutine({ id: routineId(6), name: "Push A", items: [makeRoutineItem({ exerciseId: catalog[0]!.id })] });

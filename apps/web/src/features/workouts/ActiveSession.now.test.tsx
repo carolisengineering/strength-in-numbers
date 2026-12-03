@@ -2,23 +2,12 @@ import type { PlannedSet } from "@sin/core";
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { card, linkToggleQuery, makeCurrent, optionsButton, showLinks } from "../../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
+import { auth } from "../../test/authStub";
 
 const bench = makeExercise({ id: exerciseId(1), name: "Bench Press", modality: "weight_reps" });
 const planned = (n: number, weight = 100, reps = 5): PlannedSet[] =>

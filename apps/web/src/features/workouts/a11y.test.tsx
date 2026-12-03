@@ -6,18 +6,6 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { chooseSegmentValue } from "../../test/controls";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { makePersonalRecord, makeProgressPoint, makeRoutine, makeRoutineItem, makeSet, makeWorkoutDetail, routineId } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
@@ -38,6 +26,7 @@ import { RESULT_COPY } from "./result/resultCopy";
 import type { TimedSection } from "./result/resultDraft";
 import { ResultSheet } from "./result/ResultSheet";
 import { stripTsComments } from "../../test/sourceScan";
+import { auth } from "../../test/authStub";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();

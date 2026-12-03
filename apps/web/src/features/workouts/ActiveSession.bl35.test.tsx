@@ -2,21 +2,6 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import type { WorkoutDetail } from "@sin/core";
 import { localStorageAdapter } from "../../storage/storage";
 import { USER_ID } from "../../test/catalogHarness";
@@ -30,6 +15,8 @@ import { outboxKey } from "./outbox/outbox";
 import { WORKOUT_KEYS } from "./queries";
 import { REST_KEY } from "./restStore";
 import { stubOnline } from "../../test/onlineStub";
+import { auth } from "../../test/authStub";
+import { observability } from "../../test/observabilityStub";
 
 /**
  * BL-35 (owner report 2026-10-27): removing an exercise mid-workout once took the lifter out of the workout. Two paths
@@ -44,7 +31,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
-  observability.track.mockReset();
   cleanupApp();
 });
 const online = stubOnline();

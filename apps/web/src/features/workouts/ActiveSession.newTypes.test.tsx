@@ -4,22 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { screen, waitFor, within } from "@testing-library/react";
 import { chooseSegmentValue } from "../../test/controls";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
+import { afterEach, describe, expect, it } from "vitest";
 
 import { type ExerciseSpec } from "../../test/workoutFixtures";
 import { type WorkoutFake } from "../../test/workoutFake";
@@ -27,9 +12,9 @@ import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { card, logButton, makeCurrent } from "../../test/sessionHelpers";
 import { WORKOUT_KEYS } from "./queries";
 import { stubOnline } from "../../test/onlineStub";
+import { auth } from "../../test/authStub";
 
 afterEach(() => {
-  observability.track.mockReset();
   cleanupApp();
 });
 const online = stubOnline();

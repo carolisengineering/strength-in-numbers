@@ -1,23 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import type { QueryClient } from "@tanstack/react-query";
 import type { PlannedSet, WorkoutDetail } from "@sin/core";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
+import { afterEach, describe, expect, it } from "vitest";
 
 import { makeSet, type ExerciseSpec } from "../../test/workoutFixtures";
 import { problemResponse } from "../../test/workoutFake";
@@ -28,6 +12,8 @@ import { USER_ID } from "../../test/catalogHarness";
 import { __resetFinishListeners, onWorkoutFinished, type WorkoutFinishedEvent } from "./finishEvents";
 import { outboxKey } from "./outbox/outbox";
 import { WORKOUT_KEYS } from "./queries";
+import { auth } from "../../test/authStub";
+import { observability } from "../../test/observabilityStub";
 
 /** Spec 06.7: the finish is an outbox op; a refusal or a failed reconcile leaves it `failed` in the stored file. */
 const storedFinish = () =>
@@ -35,7 +21,6 @@ const storedFinish = () =>
 
 afterEach(() => {
   __resetFinishListeners();
-  observability.track.mockReset();
   cleanupApp();
 });
 
