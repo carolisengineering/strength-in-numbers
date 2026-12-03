@@ -3,14 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false, isAuthenticated: true, error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(), logout: vi.fn(), getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 import { stubAccountEnv, unstubAccountEnv } from "../../test/accountHarness";
 import { server } from "../../test/msw/server";
 import { HEVY_COPY, LOADING_USERNAME, QUIET_MINUTE, KEY_NOT_PRO, KEY_NOT_REMEMBERED, KEY_REMOVED, KEY_SAVED, KEY_SAVED_VISIT, KEY_SHAPE_ERROR, REMOVE_TITLE, keyEnding, signedInAs } from "./messages";
@@ -29,6 +21,7 @@ import { join } from "node:path";
 import { HevyError } from "./client/hevyErrors";
 import { HEVY_KEYS } from "./keys";
 import { hevyKeyStorageKey, hevyKeyStore } from "./keyStore";
+import { auth } from "../../test/authStub";
 
 /** Every request to Hevy, with the key it carried. */
 let hevyRequests: { path: string; key: string | null }[] = [];

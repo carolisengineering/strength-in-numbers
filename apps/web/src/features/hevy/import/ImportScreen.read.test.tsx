@@ -1,18 +1,6 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { HevyFolderPageSchema, HevyRoutinePageSchema } from "@sin/core";
 
@@ -30,6 +18,7 @@ import { hevyKeyStore } from "../keyStore";
 import { HEVY_COPY } from "../messages";
 import { HEVY_PATH } from "../paths";
 import { HEVY_IMPORT_PATH } from "./paths";
+import { auth } from "../../../test/authStub";
 
 const EVERY_TRY = 1 + HEVY_GET_RETRY_WAITS_MS.length;
 const STATUS = { enabled: true, pairCount: 0, linkCount: 0, recordsStale: false };

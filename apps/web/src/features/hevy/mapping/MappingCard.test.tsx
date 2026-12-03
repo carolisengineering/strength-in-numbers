@@ -3,13 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false, isAuthenticated: true, error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(), logout: vi.fn(), getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 const saved = vi.hoisted(() => ({ blobs: [] as { blob: Blob; filename: string }[] }));
 vi.mock("../../account/saveBlob", () => ({ saveBlob: (blob: Blob, filename: string) => void saved.blobs.push({ blob, filename }) }));
 
@@ -19,6 +12,7 @@ import { server } from "../../../test/msw/server";
 import { hevyKeyStore } from "../keyStore";
 import { CHANGE_MARKERS, CHOOSE_MARKERS, DOWNLOAD_FAILED, MAPPING_OFFLINE, NO_MARKERS, markersLine, pairedCount } from "../messages";
 import { PAIRINGS_PATH } from "../paths";
+import { auth } from "../../../test/authStub";
 
 const MAPPING_URL = `${API_BASE_URL}/v1/hevy/mapping`;
 const pair = (id: string, role: string, exerciseId: string | null = null) => ({

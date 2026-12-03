@@ -5,14 +5,6 @@ import type { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false, isAuthenticated: true, error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(), logout: vi.fn(), getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 import { API_BASE_URL, ME, makeQueryClient, stubAccountEnv, unstubAccountEnv } from "../../../test/accountHarness";
 import { USER_ID } from "../../../test/hevyHarness";
 import { server } from "../../../test/msw/server";
@@ -22,6 +14,7 @@ import { CatalogProvider } from "../../catalog/CatalogProvider";
 import { ME_QUERY_KEY } from "../../me/useMe";
 import { HEVY_KEYS } from "../keys";
 import { useSavePairingsDeps } from "./useSavePairingsDeps";
+import { auth } from "../../../test/authStub";
 
 const MAPPING_URL = `${API_BASE_URL}/v1/hevy/mapping`;
 

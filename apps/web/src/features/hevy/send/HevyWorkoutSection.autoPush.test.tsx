@@ -2,17 +2,6 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 const observability = vi.hoisted(() => ({ reportError: vi.fn() }));
 vi.mock("../../../observability/reportError", () => ({ reportError: observability.reportError }));
 
@@ -23,6 +12,7 @@ import { server } from "../../../test/msw/server";
 import { makeSet, makeWorkoutDetail } from "../../../test/workoutFixtures";
 import { renderApp } from "../../../test/workoutHarness";
 import { HEVY_AUTO_PUSH_KEY, setHevyAutoPush } from "../../../ui/hevyAutoPush";
+import { auth } from "../../../test/authStub";
 
 const HISTORY = `/app/history/${WORKOUT_ID}`;
 const section = () => screen.findByRole("region", { name: "Hevy" });

@@ -3,19 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { Exercise, HevyFolder, HevyPair, HevyRoutine, HevyWorkout, Routine } from "@sin/core";
 
@@ -33,6 +21,7 @@ import { catalogKey } from "../../catalog/constants";
 import { localStorageAdapter } from "../../../storage/storage";
 import { PREPARING_FAILED } from "./messages";
 import { HEVY_IMPORT_PATH } from "./paths";
+import { auth } from "../../../test/authStub";
 
 const MAPPING_URL = `${API_BASE_URL}/v1/hevy/mapping`;
 const STATUS = { enabled: true, pairCount: 0, linkCount: 0, recordsStale: false };

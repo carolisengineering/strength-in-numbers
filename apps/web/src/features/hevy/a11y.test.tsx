@@ -5,14 +5,6 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false, isAuthenticated: true, error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(), logout: vi.fn(), getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 import { MAPPING_CSV_HEADER } from "@sin/core";
 import { http, HttpResponse } from "msw";
 
@@ -25,6 +17,7 @@ import { server } from "../../test/msw/server";
 import { filesUnder } from "../../test/sourceScan";
 import { hevyKeyStore } from "./keyStore";
 import { HEVY_COPY, KEY_SAVED, KEY_SHAPE_ERROR } from "./messages";
+import { auth } from "../../test/authStub";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 

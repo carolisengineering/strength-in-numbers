@@ -1,17 +1,5 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { HevyImportBatch, HevyImportOutcome } from "@sin/core";
 
@@ -21,6 +9,7 @@ import { importButton, realBatches, setupImportRun, toSummary } from "../../../t
 import { cleanupApp } from "../../../test/workoutHarness";
 import { hevyKeyStore } from "../keyStore";
 import { resetImportLaneForTests } from "./importLane";
+import { auth } from "../../../test/authStub";
 
 beforeEach(() => setInstantPacing());
 afterEach(() => {

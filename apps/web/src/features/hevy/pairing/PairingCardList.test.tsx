@@ -4,14 +4,6 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false, isAuthenticated: true, error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(), logout: vi.fn(), getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 import { stubAccountEnv, unstubAccountEnv } from "../../../test/accountHarness";
 import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
 import { renderHevyScreen } from "../../../test/hevyHarness";
@@ -19,6 +11,7 @@ import { server } from "../../../test/msw/server";
 import { useCatalog } from "../../catalog/useCatalog";
 import { CALORIES_RULE, NO_LONGER_IN_HEVY, RULE_NEEDED, usedIn } from "../messages";
 import { PairingCards, initialPairingCards, type PairingDecision, type PairingNeed } from "./index";
+import { auth } from "../../../test/authStub";
 
 const BENCH = makeExercise({ id: exerciseId(1), name: "Bench Press" });
 const SQUAT = makeExercise({ id: exerciseId(2), name: "Back Squat" });

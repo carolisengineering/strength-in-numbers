@@ -2,18 +2,6 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 import { API_BASE_URL } from "../../../test/accountHarness";
 import { setInstantPacing, USER_ID } from "../../../test/hevyHarness";
 import { generateHevyWorkouts } from "../../../test/hevyImportFakes";
@@ -25,6 +13,7 @@ import { HEVY_KEYS } from "../keys";
 import { hevyKeyStore } from "../keyStore";
 import { resetImportLaneForTests } from "./importLane";
 import { canStartRun } from "./useImportSession";
+import { auth } from "../../../test/authStub";
 
 pinTimeZone("UTC");
 beforeEach(() => setInstantPacing());

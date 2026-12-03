@@ -4,14 +4,6 @@ import { http, HttpResponse } from "msw";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false, isAuthenticated: true, error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(), logout: vi.fn(), getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 const reported = vi.hoisted(() => ({ calls: [] as unknown[][] }));
 vi.mock("../../observability/reportError", () => ({ reportError: (...args: unknown[]) => void reported.calls.push(args) }));
 
@@ -20,6 +12,7 @@ import { stubAccountEnv, unstubAccountEnv } from "../../test/accountHarness";
 import { HEVY_USER_INFO_URL, OTHER_KEY, clearHevyKey, renderHevyScreen, setInstantPacing, userInfoOk } from "../../test/hevyHarness";
 import { server } from "../../test/msw/server";
 import { HevyError } from "./client/hevyErrors";
+import { auth } from "../../test/authStub";
 
 /** A recognizable, valid-shaped key: any trace of it anywhere is a leak. */
 const PLANTED_KEY = "5ec7e7a1-0b5e-4c3d-9a8f-1234deadbeef";

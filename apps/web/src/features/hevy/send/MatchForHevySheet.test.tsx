@@ -1,17 +1,5 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
+import { afterEach, describe, expect, it } from "vitest";
 
 import { templatesHandler } from "../../../test/hevyHarness";
 import { cleanupSendScreen, setupSendScreen, WORKOUT_ID } from "../../../test/hevySendHarness";
@@ -21,6 +9,7 @@ import { server } from "../../../test/msw/server";
 import { findSheetError, sheetBody, sheetRow } from "../../../test/sheetHelpers";
 import { hevyFailureSentence } from "./messages";
 import { renderApp } from "../../../test/workoutHarness";
+import { auth } from "../../../test/authStub";
 
 afterEach(() => {
   cleanup();
