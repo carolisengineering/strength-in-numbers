@@ -1,7 +1,7 @@
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Navigate, useLocation, useNavigate, useParams } from "react-router";
-import { ROUTINE_SECTIONS_MAX, canLinkRule, type Exercise, type SessionOp, type SessionPatch, type SessionSlot, type WorkoutDetail, type WorkoutExerciseDetail } from "@sin/core";
+import { ROUTINE_SECTIONS_MAX, canLinkRule, type SessionOp, type SessionSlot, type WorkoutDetail, type WorkoutExerciseDetail } from "@sin/core";
 
 import { track } from "../../../observability/track";
 import { useReportedFailure } from "../../../observability/useReportedFailure";
@@ -37,7 +37,8 @@ import { SectionDialogs } from "../sections/SectionDialogs";
 import { useSectionActions } from "../sections/useSectionActions";
 import { supersetRows, type SupersetRow } from "../supersetRows";
 import type { SectionSegment } from "../sectionSegments";
-import { freshSlots, useRegroup } from "../useRegroup";
+import { useRegroup } from "../useRegroup";
+import { useExerciseStructure } from "../useExerciseStructure";
 import { useKeepMoveFocus, useStructureLock } from "../useStructureLock";
 import { rereadFresh } from "../readGuard";
 import { RetryingLine } from "../RetryingLine";
@@ -70,9 +71,6 @@ const NO_FLAGS: ReadonlySet<string> = new Set();
 const SECTION_LIMIT_ID = "edit-section-limit";
 
 const noop = () => {};
-
-/** `lowerId`: the exercise the tapped toggle names below `upperId`; a tap is dropped if the cache no longer has it there. */
-type RegroupRequest = { type: "move"; id: string; direction: "up" | "down" } | { type: "toggleLink"; upperId: string; lowerId: string };
 
 /** Spec 06.7 AC24: a workout whose finish is waiting can't be edited yet: its route goes to the summary. */
 export function EditWorkoutScreen({ section }: { section: SummarySection }) {
@@ -272,24 +270,9 @@ function EditBody({
   const structureBusy = ownBusy || regroup.saving;
   const moveFocus = useKeepMoveFocus(workout.exercises);
 
-  // Which segment a card is in and where it starts; a tap reads its order and groups from the cache (as on the live screen).
-  const plannerRef = useRef(new Map<string, { slots: SessionSlot[]; start: number }>());
-  useLayoutEffect(() => {
-    const next = new Map<string, { slots: SessionSlot[]; start: number }>();
-    for (const segment of segments) {
-      const slots = segmentSlots(segment);
-      for (const row of segment.rows) next.set(row.exercise.id, { slots, start: segment.start });
-    }
-    plannerRef.current = next;
-  }, [segments]);
-
   // An added card's heading is scrolled into view once it renders (AC9).
   const headingRefs = useRef(new Map<string, HTMLHeadingElement>());
   const reveal = useRef<string | null>(null);
-  const headingRefFor = (id: string) => (node: HTMLHeadingElement | null) => {
-    if (node) headingRefs.current.set(id, node);
-    else headingRefs.current.delete(id);
-  };
   useEffect(() => {
     if (reveal.current === null) return;
     const node = headingRefs.current.get(reveal.current);
@@ -404,80 +387,29 @@ function EditBody({
     }
   }
 
-  async function addExercise(exercise: Exercise) {
-    if (structureLock.current) return;
-    structureLock.current = true;
-    setBanner(null);
-    setPickerOpen(false);
-    setPending({ name: exercise.name });
-    try {
-      const added = await add.mutateAsync({ workoutId, exerciseId: exercise.id });
+  // Refactor PR 8b: add, remove, Move / Superset and a parked regroup failure, shared with the live screen.
+  const { runRegroup, addExercise, removeExercise, headingRefFor } = useExerciseStructure({
+    segments,
+    headingRefs,
+    regroup,
+    structureLock,
+    moveFocus,
+    readDetail: () => queryClient.getQueryData<WorkoutDetail>(WORKOUT_KEYS.detail(workoutId)),
+    offlineText: EDIT_COPY.offline,
+    setBanner,
+    handleFailure,
+    add: (exercise) => add.mutateAsync({ workoutId, exerciseId: exercise.id }),
+    remove: (exercise) => remove.mutateAsync({ workoutId, id: exercise.id }),
+    onAdded: (added, exercise) => {
       reveal.current = added.id;
       setAnnouncement(EDIT_COPY.exerciseAdded(exercise.name));
-      // Spec 10.7 AC22: placed in a timed section, it may join that section's superset.
-      if (added.sectionId !== null) await timedGrouping.couple(added.sectionId, { join: added.id }, "added");
-    } catch (error) {
-      await handleFailure("add-exercise", error);
-    } finally {
-      setPending(null);
-      structureLock.current = false;
-    }
-  }
-
-  /** Move / link (AC11): one plan at a time; a failed plain move offers Try again with the same absolute position. */
-  async function runRegroup(request: RegroupRequest, resend?: SessionPatch) {
-    // Spec 10.8: only the screen's own writes turn a tap away; a regroup that is saving queues the next one.
-    if (structureLock.own) return;
-    const anchor = request.type === "move" ? request.id : request.upperId;
-    const context = plannerRef.current.get(anchor);
-    if (!context) return;
-    // The segment as the cache has it now: a tap handled before the last redraw reached the screen plans from that redraw.
-    const slots = freshSlots(queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.detail(workoutId)), context.slots);
-    const joint = request.type === "toggleLink" ? slots.findIndex((s) => s.id === request.upperId) : -1;
-    // A toggle tapped before an earlier move reached the screen: the pair on the button is no longer a joint, so link nothing.
-    if (request.type === "toggleLink" && slots[joint + 1]?.id !== request.lowerId) return;
-    const op: SessionOp = request.type === "move" ? request : { type: "toggleLink", index: joint };
-    setBanner(null);
-    if (request.type === "move") moveFocus.remember();
-    const outcome = resend ? await regroup.resend(resend, op) : await regroup.run(slots, op, { positionOffset: context.start });
-    if (outcome.status !== "done" && outcome.status !== "failed") moveFocus.forget();
-    if (outcome.status === "refused") {
-      setBanner({ text: outcome.message, tone: "warning" });
-    } else if (outcome.status === "offline") {
-      setBanner({ text: EDIT_COPY.offline, tone: "error", ...(resend ? { retry: () => void runRegroup(request, resend) } : {}) });
-    } else if (outcome.status === "failed") {
-      const { retry } = outcome;
-      if (retry !== null) await handleFailure("move-exercise", outcome.error, () => void runRegroup(request, retry), { refetched: true });
-      else await handleFailure("regroup", outcome.error, undefined, { refetched: true });
-    }
-  }
-
-  // Spec 10.8 AC11: a change this screen's earlier instance queued failed after the lifter left; say so here.
-  const orphanedRegroup = regroup.orphan;
-  useEffect(() => {
-    if (!orphanedRegroup) return;
-    const failure = regroup.claimOrphan();
-    if (!failure) return;
-    const { op, retry, error } = failure;
-    if (retry !== null && op.type === "move") void handleFailure("move-exercise", error, () => void runRegroup(op, retry), { refetched: true });
-    else void handleFailure("regroup", error, undefined, { refetched: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- handleFailure / runRegroup are this render's; run only when a failure is parked
-  }, [orphanedRegroup]);
-
-  async function removeExercise(exercise: WorkoutExerciseDetail) {
-    if (structureLock.current) return;
-    structureLock.current = true;
-    setBanner(null);
-    setRemoving(null);
-    try {
-      await remove.mutateAsync({ workoutId, id: exercise.id });
-      setAnnouncement(EDIT_COPY.exerciseRemoved);
-    } catch (error) {
-      await handleFailure("remove-exercise", error, () => void removeExercise(exercise));
-    } finally {
-      structureLock.current = false;
-    }
-  }
+    },
+    onRemoved: () => setAnnouncement(EDIT_COPY.exerciseRemoved),
+    couple: timedGrouping.couple,
+    setPending,
+    setPickerOpen,
+    setRemoving,
+  });
 
   function renderRow(row: SupersetRow, k: number, segment: SectionSegment) {
     const { exercise, bracket, line, label, linkedBelow } = row;
