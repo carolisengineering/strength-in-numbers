@@ -6,22 +6,6 @@ import type { UserEvent } from "@testing-library/user-event";
 import type { MouseEvent } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
-const observability = vi.hoisted(() => ({ track: vi.fn(), reportError: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
-vi.mock("../../observability/reportError", () => ({ reportError: observability.reportError }));
-
 import { card, deleteSetIn, logButton, makeCurrent, openSetOptions, optionsButton, restBetweenSets } from "../../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { problemResponse, type WorkoutFake } from "../../test/workoutFake";
@@ -31,6 +15,8 @@ import { REST_KEY, type RestStore } from "./restStore";
 import { useUndoLastLog } from "./useUndoLastLog";
 import { stubOnline } from "../../test/onlineStub";
 import { readSource } from "../../test/sourceScan";
+import { auth } from "../../test/authStub";
+import { observability } from "../../test/observabilityStub";
 
 const read = (path: string): string => readSource(import.meta.url, path);
 const activeSessionCss = read("./ActiveSession.module.css");
@@ -46,7 +32,6 @@ const scroll = vi.fn();
 beforeEach(() => {
   Element.prototype.scrollIntoView = scroll;
   scroll.mockReset();
-  observability.track.mockClear();
 });
 afterEach(() => {
   cleanupApp();

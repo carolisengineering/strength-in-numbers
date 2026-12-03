@@ -1,13 +1,21 @@
 import "@testing-library/jest-dom/vitest";
 
 import { cleanup } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll } from "vitest";
+import { afterAll, afterEach, beforeAll, vi } from "vitest";
 
 import { resetUserDataWritesForTests } from "../storage/storage";
 import { resetKeepAwakeForTests } from "../ui/keepAwake";
 import { resetThemeForTests } from "../ui/theme";
+import { auth, resetAuth } from "./authStub";
 import { applyLocale } from "./locale";
 import { server } from "./msw/server";
+import { observability, resetObservability } from "./observabilityStub";
+
+// Every test file is signed in through `auth` and reports through `observability` (refactor PR 11c). A file that
+// mocks one of these modules itself gets its own mock: its `vi.mock` runs after this one and replaces it.
+vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
+vi.mock("../observability/track", () => ({ track: observability.track }));
+vi.mock("../observability/reportError", () => ({ reportError: observability.reportError }));
 
 // Spec 17.13 AC6: every file formats dates in en-US whatever the machine's locale. At module scope,
 // not in a beforeAll, because test tables can format while the file is collected.
@@ -22,6 +30,9 @@ afterEach(() => {
   // A device preference the browser refused to store is held in memory; don't let it leak across tests.
   resetKeepAwakeForTests();
   resetThemeForTests();
+  // The shared auth state and spies start each test fresh, as each file's own did once per file.
+  resetAuth();
+  resetObservability();
 });
 
 // Shared MSW lifecycle (Spec 04.0 §10). `error` on an unhandled request keeps a

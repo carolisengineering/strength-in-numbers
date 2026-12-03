@@ -8,14 +8,6 @@ import { fileURLToPath } from "node:url";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false, isAuthenticated: true, error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(), logout: vi.fn(), getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 import { routes } from "../../app/router";
 import { ME, ME_URL, makeQueryClient, stubAccountEnv, unstubAccountEnv } from "../../test/accountHarness";
 import { USER_ID, VALID_KEY, clearHevyKey, renderHevyScreen, setInstantPacing, userInfoOk } from "../../test/hevyHarness";
@@ -24,6 +16,7 @@ import { catalogHandlers, createWorkoutFake } from "../../test/workoutFake";
 import { HEVY_AUTO_PUSH_KEY } from "../../ui/hevyAutoPush";
 import { hevyKeyStore } from "./keyStore";
 import { HEVY_PATH } from "./paths";
+import { auth } from "../../test/authStub";
 
 const LABEL = "Send each workout to Hevy when I finish it";
 const HELP = "Works while the app is open. If something can't be sent, the workout's screen has a Send to Hevy button.";

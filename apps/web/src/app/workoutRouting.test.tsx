@@ -4,18 +4,6 @@ import { http, HttpResponse } from "msw";
 import { createMemoryRouter, RouterProvider, type InitialEntry } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: false,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
-
 // Probes: the real screens are tested in their own files; here we only need to know what they are
 // rendered inside of.
 vi.mock("../features/workouts/WorkoutsScreen", async () => {
@@ -51,6 +39,7 @@ import { catalogHandlers } from "../test/workoutFake";
 import { NAV_ITEMS } from "./navItems";
 import { routes } from "./router";
 import { ME } from "../test/env";
+import { auth } from "../test/authStub";
 
 const ME_URL = `${API_BASE_URL}/v1/me`;
 beforeEach(() => {

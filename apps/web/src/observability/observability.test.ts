@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// The test setup mocks both seams for every file (refactor PR 11c); this file checks the real ones.
+vi.unmock("./reportError");
+vi.unmock("./track");
 
 import { reportError } from "./reportError";
 import { track } from "./track";
@@ -9,6 +13,11 @@ import { track } from "./track";
  * so a caller can fire-and-forget from an error path without a try/catch.
  */
 describe("observability seams — reportError / track (Spec 04.1 §9)", () => {
+  it("are the real modules here, not the test setup's spies", () => {
+    expect(vi.isMockFunction(reportError)).toBe(false);
+    expect(vi.isMockFunction(track)).toBe(false);
+  });
+
   it("reportError accepts any error with or without context and returns undefined", () => {
     expect(reportError(new Error("boom"))).toBeUndefined();
     expect(reportError("a string", { boundary: "root" })).toBeUndefined();
