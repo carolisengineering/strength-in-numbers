@@ -1,17 +1,6 @@
 import { waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: true,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 // A spy that still counts, so the summary reads as usual.
 vi.mock("./cards", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./cards")>();
@@ -32,6 +21,7 @@ import { cleanupApp, prepareApp, renderApp } from "../../../test/workoutHarness"
 import { catalogNameIndex } from "../../catalog/nameIndex";
 import { IMPORT_PATH } from "../paths";
 import { cardNames, keptSectionCount } from "./cards";
+import { auth } from "../../../test/authStub";
 
 afterEach(() => cleanupApp());
 
