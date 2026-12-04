@@ -2,6 +2,7 @@
 import type { SectionTimer } from "../dto/section-timer.js";
 import { normalizeExerciseName } from "../exerciseMatch.js";
 import { movementTextOf, WORKOUT_TITLE, HEADING_SET, isStrictHeading, BARE_FOR_TIME } from "./patterns.js";
+import type { CleanResult } from "./clean.js";
 import { ocrKey, addBadges, cleanWorkoutText } from "./clean.js";
 import { TIME_CAP_LEAD, TIME_CAP_TAIL, AMRAP_LEAD, AMRAP_TAIL, timerLine, timerOfBadges } from "./timerLines.js";
 
@@ -140,17 +141,6 @@ function headingOf(line: string, last: boolean, listOpen: boolean, opts: { force
   if (HEADING_SET.has(bare.toLowerCase())) return { name: bare, workout: false };
   if (!last && !listOpen && isGenericTitle(line)) return { name: line, workout: false };
   return opts.forced ? { name: bare, workout: false } : null;
-}
-
-interface ReadState {
-  sections: MutableSection[];
-  items: MutableItem[];
-  routineNotes: string[];
-  section: number | null;
-  run: Run | null;
-  runs: number;
-  /** AC68: a lead-in line a scheme just replaced before any movement, and where in the notes it belongs. */
-  replacedLeadIn: { line: string; at: number | undefined } | null;
 }
 
 const SET_LINE = /^set\s+(\d{1,3})\s*:\s*(\d{1,4})\s+reps?(?:\s*@\s*(.+))?$/i;
@@ -316,193 +306,6 @@ function nameKeyOf(name: string): string {
   return key === "" ? `written:${name}` : key;
 }
 
-function pushItem(s: ReadState, item: Omit<MutableItem, "nameKey" | "section">): void {
-  s.items.push({ ...item, nameKey: nameKeyOf(item.name), section: s.section });
-}
-
-/** One movement under an open run (AC8–AC11): rows from the run, the rep form or leading distance as its note. */
-function pushMovement(
-  s: ReadState,
-  run: Exclude<Run, { kind: "list" }>,
-  text: string,
-  form: RepForm | null,
-  extraNotes: readonly string[] = [],
-  calories = false,
-): void {
-  const noteLines: string[] = [];
-  let name = text;
-  if (form) {
-    name = form.name;
-    if (run.kind === "scheme") noteLines.push(form.text);
-    else if (form.note) noteLines.push(form.note);
-  } else if (!calories) {
-    const measure = LEADING_MEASURE.exec(text);
-    if (measure) noteLines.push(measure[1]!);
-  }
-  noteLines.push(...extraNotes);
-  // Minor 88: a calorie line under a scheme takes the scheme's row count, never its reps (AC36: no reps or target).
-  const rows =
-    run.kind === "scheme"
-      ? run.reps.map((r) => (calories ? { repsLow: null, repsHigh: null } : { repsLow: r, repsHigh: r }))
-      : Array.from({ length: run.n }, () => form?.reps ?? { repsLow: null, repsHigh: null });
-  const repsText = run.kind === "scheme" ? (calories ? null : run.text) : (form?.text ?? null);
-  pushItem(s, { name, rows, quickReps: null, repsText, noteLines, run: run.id, calories });
-}
-
-/** Steps 3–8: place the line as a construct ("note" keeps it in the note with the run open), or null to leave it to the note. */
-function readConstruct(line: string, s: ReadState): LinePlacement | null {
-  const section = s.section === null ? null : s.sections[s.section]!;
-
-  // 3. Set lines: one strength item per section, named by the section's title (AC7).
-  const set = section ? SET_LINE.exec(line) : null;
-  if (set && section) {
-    s.run = null;
-    const reps = Number(set[2]);
-    if (!section.strength) {
-      pushItem(s, { name: section.name, rows: [], quickReps: null, repsText: null, noteLines: [], run: null, calories: false });
-      section.strength = s.items[s.items.length - 1]!;
-    }
-    const item = section.strength;
-    item.rows!.push({ repsLow: reps, repsHigh: reps });
-    item.repsText = item.rows!.map((r) => r.repsLow).join("-");
-    if (set[3] !== undefined) item.noteLines.push(`Set ${Number(set[1])} @ ${set[3]}`);
-    return "set-line";
-  }
-
-  // Minor 283 (owner ruling 2026-10-31): a scheme or lead-in may end in "for time" ("21-15-9 for time", "3 Rounds for
-  // time"). It opens its run as it would without it, and the line stays in the note, so how it is scored is kept.
-  const timed = takeForTime(line, FOR_TIME_HEAD);
-  const head = timed.text;
-  const scored = timed.forTime !== null;
-
-  // 4. A scheme opens a run (AC8).
-  if (SCHEME.test(head)) {
-    // AC68 (minor 284, owner ruling 2026-11-01): a scheme that replaces a lead-in with no movement yet keeps its line
-    // in the note ("3 Rounds" / "21-15-9" is those three rounds); the sets are the scheme's, never repeated.
-    const open = s.run;
-    if (open?.kind === "lead-in" && open.line !== undefined && !s.items.some((it) => it.run === open.id)) {
-      s.replacedLeadIn = { line: open.line, at: open.noteAt };
-    }
-    const reps = head.split(/\s*[-–]\s*/).map(Number);
-    s.run = { id: ++s.runs, kind: "scheme", reps, text: reps.join("-") };
-    return scored ? "note" : "scheme";
-  }
-
-  // 5. A lead-in opens a run of N sets (AC9); "N Sets, 1 Set Every M:SS" also stays in the note (AC48).
-  // AC48 reads the line as written: "3 Sets, for time" is "N Sets, …" and keeps coaching text out of the exercises.
-  const every = LEAD_IN_SETS_EVERY.exec(line);
-  if (every && Number(every[1]) >= 1) {
-    s.run = { id: ++s.runs, kind: "lead-in", n: Number(every[1]), strict: true };
-    return "note";
-  }
-  // AC61: "3-4 Sets" opens a run of the low end and stays in the note, so the range is not lost.
-  const range = LEAD_IN_RANGE.exec(head);
-  if (range && Number(range[1]) >= 1 && Number(range[1]) <= Number(range[2])) {
-    s.run = { id: ++s.runs, kind: "lead-in", n: Number(range[1]), ...(!scored && /sets?:?$/i.test(head) ? { sets: true as const } : {}) };
-    return "note";
-  }
-  const n = leadInCount(head);
-  if (n !== null) {
-    // `line` only when it is placed as a lead-in: a scored one is already in the note (AC68 must not add it twice).
-    const sets = !scored && LEAD_IN_SETS.test(head) ? { sets: true as const } : {};
-    s.run = scored ? { id: ++s.runs, kind: "lead-in", n, ...sets } : { id: ++s.runs, kind: "lead-in", n, line, ...sets };
-    return scored ? "note" : "lead-in";
-  }
-
-  // 6. A separator closes the open run.
-  if (SEPARATOR.test(line)) {
-    if (s.run === null) return null;
-    s.run = null;
-    return "separator";
-  }
-
-  // 7. A movement under an open run (AC8–AC11, AC49–AC51). Every leading bullet comes off (AC70, minor 371).
-  if (s.run !== null && s.run.kind !== "list") {
-    // Minor 280 (AC67): a bare "for time" is the run's note. The colon form only before the run's first movement:
-    // after them, "For Time:" heads a new block and closes the run, as before (final review).
-    const bare = movementTextOf(line).trim();
-    const runId = s.run.id;
-    const noMovementYet = () => !s.items.some((it) => it.run === runId);
-    if (BARE_FOR_TIME.test(bare) && (!bare.endsWith(":") || noMovementYet())) return "note";
-    // #262, #279: 10.4's "20 Minute Cap stays a note" also holds inside a run: every recognized Time Cap or AMRAP line
-    // ("15 Minute Cap", "15 Min.Cap", "Time Cap 12:00") is the section's note and the run stays open. A label
-    // ("Time cap: 12:00", "AMRAP 12:") closes the run, as "For Time:" does after the movements (owner ruling 2026-11-05).
-    // AC69 (minor 370, owner decision 2026-11-13): before the run's first movement a label is a note too, and keeps it.
-    // Minor 562 (owner decision 2026-11-14): only for a scheme or rounds run. A sets run ("4 Sets") closes at the label;
-    // its line goes to the note before the label, as AC68 does for a replaced lead-in.
-    const open = s.run;
-    const setsRun = open.kind === "lead-in" && open.sets === true;
-    if (isCapOrAmrapLine(bare) && (!isCapOrAmrapLabel(bare) || (noMovementYet() && !setsRun))) return "note";
-    if (setsRun && isCapOrAmrapLine(bare) && noMovementYet()) {
-      if (open.line !== undefined) s.replacedLeadIn = { line: open.line, at: open.noteAt };
-      return null;
-    }
-    // Item 74: a trailing "+" ("200 Meter Run+") joins the next line in the app; it is never part of a name.
-    // AC60: a load after " @ " goes last in the note; the rest of the line is read as before.
-    const { text: raw, load, forTime } = splitMovement(movementTextOf(line).replace(TRAILING_PLUS, ""));
-    const loadNote = load === null ? [] : [load];
-    const forTimeNote = forTime === null ? [] : [forTime];
-    // Final review of minor 215: a line that only reads as structure once its "for time" is off ("Rounds for time",
-    // with no count) is the run's note and keeps it open. A scheme or lead-in with "for time" ("21-15-9 for time",
-    // "3 Rounds for time") never gets here: steps 4–5 open its run (minor 283).
-    // Code review: AC8's movement test counts the words as written, "for time" included, so a cue sentence that ends in
-    // it ("Finish with a 1 mile run for time") stays a note and closes the run, as before minor 215. An "A + B" line is
-    // tested part by part below (AC51), as before.
-    if (forTime !== null && !PLUS.test(raw) && !isMovementText(`${raw} ${forTime}`)) return null;
-    if (forTime !== null && (!isMovementText(raw) || isStructureName(raw))) return "note";
-    // AC49: lines that describe the interval go to the note and keep the run open.
-    // A parenthesized cue ("(each leg)") is a note too.
-    if (WORK_REST.test(raw) || raw.endsWith(",") || isRestLine(raw) || RX_LINE.test(raw) || PARENTHESIZED.test(raw)) return "note";
-    // AC51: "A + B" with a rep form on every side is one exercise per side; a load belongs to the last side.
-    // A part's own "for time" ("10 Squats for time + 10 Burpees") is that part's note; the line's goes to every part.
-    const parts = raw.split(PLUS).map((part) => takeForTime(part));
-    if (parts.length > 1 && parts.every((p) => isMovementText(p.text) && repFormOf(p.text) !== null)) {
-      const run = s.run;
-      parts.forEach((part, i) =>
-        pushMovement(s, run, part.text, repFormOf(part.text), [
-          ...(part.forTime === null ? [] : [part.forTime]),
-          ...forTimeNote,
-          ...(i === parts.length - 1 ? loadNote : []),
-        ]),
-      );
-      return "movement";
-    }
-    // AC50: "Max Cal X with remaining time" → X, with "Max Cal, with remaining time" as its note.
-    // "Max" is a rep count, never part of a name: "Max Hang" is Hang (owner, 2026-10-24; replaces item 70's fix).
-    const max = MAX_LINE.exec(raw);
-    if (max && isMovementText(max[2]!)) {
-      pushMovement(s, s.run, max[2]!, null, [maxNote(max), ...forTimeNote, ...loadNote], MAX_CAL.test(max[1]!));
-      return "movement";
-    }
-    // Spec 05.3 AC36: "20 Cal Row" → Row, with "20 Cal" as its note and the calories hint.
-    const cal = leadingCalorieOf(raw);
-    if (cal) {
-      pushMovement(s, s.run, cal.movement, null, [cal.measure, ...forTimeNote, ...loadNote], true);
-      return "movement";
-    }
-    // AC48: coaching text after "N Sets, 1 Set Every M:SS" ("Build to a heavy 5") is a note, not an exercise.
-    if (s.run.kind === "lead-in" && s.run.strict && repFormOf(raw) === null && !LEADING_MEASURE.test(raw)) return "note";
-    if (!isMovementText(raw)) return null;
-    pushMovement(s, s.run, raw, repFormOf(raw), [...forTimeNote, ...loadNote]);
-    return "movement";
-  }
-
-  // 8. A bare bullet with a rep form, or a Max form, is a rowless item (AC10, AC50). It closes an AC62 list. One bullet
-  // makes the line bulleted; every leading bullet comes off its text (AC70, minor 371).
-  if (BULLET.test(line)) {
-    s.run = null;
-    const { text, load, forTime } = splitMovement(movementTextOf(line).replace(TRAILING_PLUS, ""));
-    const item = rowlessItemOf(text, { max: "any", counted: false });
-    // Code review: "- 3 Rounds for time" is structure, never an exercise named "Rounds".
-    if (!item || (forTime !== null && isStructureName(item.name))) return null;
-    pushItem(s, { ...item, noteLines: [...item.noteLines, ...(forTime === null ? [] : [forTime]), ...(load === null ? [] : [load])], run: null });
-    return "movement";
-  }
-
-  // 9. AC62 (owner ruling 2026-10-26): inside a section, a counted line with no lead-in is a rowless exercise.
-  return section && countedLineOf(line, s) ? "movement" : null;
-}
-
 /** Words that qualify a count rather than name a movement ("1 More Round", "5 Each Side", "100 Meters Easy"). */
 const QUALIFIER_WORDS = new Set([
   "each", "side", "sides", "per", "total", "more", "easy", "attempt", "attempts", "then", "rest", "round", "rounds",
@@ -550,29 +353,6 @@ function countedFormOf(text: string, counted: boolean): CountedItem | null {
   return LETTER.test(rest) && !isStructureName(rest) ? { name: text, rows: null, quickReps: null, repsText: null, noteLines: [distance[1]!], calories: false } : null;
 }
 
-/**
- * AC62: an un-bulleted line starting with reps, calories or a distance is a rowless exercise; consecutive ones are one
- * list (a superset). "A + B" is one exercise per side (AC51). Reached only inside a non-Warmup section, outside a run,
- * before a variant label.
- */
-function countedLineOf(line: string, s: ReadState): boolean {
-  const { text, load, forTime } = splitMovement(line.replace(TRAILING_PLUS, ""));
-  if (text.endsWith(",") || WORK_REST.test(text) || isRestLine(text) || RX_LINE.test(text) || PARENTHESIZED.test(text)) return false;
-  // A part's own "for time" is that part's note (minor 108 on "A for time + B"); the line's goes to every part.
-  const parts = text.split(PLUS).map((part) => takeForTime(part));
-  const items = parts.map((part) => rowlessItemOf(part.text, { max: "calories", counted: true }));
-  if (items.some((it) => it === null)) return false;
-  if (s.run?.kind !== "list") s.run = { id: ++s.runs, kind: "list" };
-  const run = s.run.id;
-  const forTimeNote = forTime === null ? [] : [forTime];
-  items.forEach((it, i) => {
-    const own = parts[i]!.forTime === null ? [] : [parts[i]!.forTime!];
-    const lastLoad = load !== null && i === items.length - 1 ? [load] : [];
-    pushItem(s, { ...it!, noteLines: [...it!.noteLines, ...own, ...forTimeNote, ...lastLoad], run });
-  });
-  return true;
-}
-
 /** AC52: the first words that name an alternative version of the workout (lowercase). */
 const VARIANT_WORDS = new Set([
   "scaled", "scale", "outdoor", "outdoors", "indoor", "modified", "beginner", "intermediate", "advanced",
@@ -596,112 +376,365 @@ function isVariantLabel(line: string): boolean {
   return word !== undefined && VARIANT_WORDS.has(word) && (line.endsWith(":") || !line.includes(" "));
 }
 
-export function readWorkoutText(raw: string): ReadResult {
-  const clean = cleanWorkoutText(raw);
-  const s: ReadState = { sections: [], items: [], routineNotes: [], section: null, run: null, runs: 0, replacedLeadIn: null };
-  const placed: { text: string; as: LinePlacement }[] = [];
-  let name: string | null = null;
-  let nameFromWorkout = false;
+/**
+ * Refactor PR 13b: one read of one cleaned text. Its state is private, so only its own steps change it;
+ * `readWorkoutText` makes a new one per call.
+ */
+class WorkoutTextReader {
+  readonly #clean: CleanResult;
+  // What `ReadState` held: the sections and items read so far, the routine's own notes, the open section and run.
+  readonly #sections: MutableSection[] = [];
+  readonly #items: MutableItem[] = [];
+  readonly #routineNotes: string[] = [];
+  #section: number | null = null;
+  #run: Run | null = null;
+  #runs = 0;
+  /** AC68: a lead-in line a scheme just replaced before any movement, and where in the notes it belongs. */
+  #replacedLeadIn: { line: string; at: number | undefined } | null = null;
+  // What the loop kept as locals: every input line's placement, the routine's name and whether a `Workout:` line gave it.
+  readonly #placed: { text: string; as: LinePlacement }[] = [];
+  #name: string | null = null;
+  #nameFromWorkout = false;
+  /** AC45: when the paste has header badges, only the lines above them head sections. */
+  readonly #badgeMode: boolean;
 
-  // AC45: when the paste has header badges, only the lines above them head sections.
-  const badgeMode = clean.tagged.some(Boolean);
+  constructor(clean: CleanResult) {
+    this.#clean = clean;
+    this.#badgeMode = clean.tagged.some(Boolean);
+  }
 
-  clean.lines.forEach((line, i) => {
-    const heading = badgeMode
-      ? clean.tagged[i]
+  /** The open run closes (a heading, a variant label, a separator, a set line, a bullet, or a line left to the note). */
+  #closeRun(): void {
+    this.#run = null;
+  }
+
+  /** Where the current line's note goes: the open section's notes, or the routine's before any section. */
+  #notes(): string[] {
+    return this.#section === null ? this.#routineNotes : this.#sections[this.#section]!.notes;
+  }
+
+  read(): ReadResult {
+    this.#clean.lines.forEach((line, i) => {
+      if (this.#heading(line, i)) return;
+      const current = this.#section === null ? null : this.#sections[this.#section]!;
+      // AC47: the card repeats its header as its first line ("Warmup" under Warmup).
+      if (current?.fresh && headerKey(line) === headerKey(current.name)) {
+        current.fresh = false;
+        this.#placed.push({ text: line, as: "heading" });
+        return;
+      }
+      if (current) current.fresh = false;
+      // AC6: a Warmup is note-only; AC52: so is the rest of a section after a variant label.
+      if (current && (current.warmup || current.notesOnly || isVariantLabel(line))) {
+        if (!current.warmup) {
+          current.notesOnly = true;
+          this.#closeRun();
+        }
+        current.notes.push(line);
+        this.#placed.push({ text: line, as: "note" });
+        return;
+      }
+      const as = this.#construct(line);
+      const notes = this.#notes();
+      // AC68: a lead-in remembers where in the notes it would sit, so a note line kept between it and the scheme
+      // ("for time", "Rx") stays after it (line order).
+      // Order 1: noteAt is set here, after #construct has opened the lead-in run, never inside it.
+      if (as === "lead-in" && this.#run?.kind === "lead-in") this.#run.noteAt = notes.length;
+      // Order 2: the replaced lead-in is spliced in before this line's own note is pushed below.
+      // Order 3: #construct may have returned null with a replaced lead-in set (a sets run closed by a cap label); the
+      // splice still runs, then the line closes the run and goes to the note.
+      if (this.#replacedLeadIn !== null) {
+        // AC68: the replaced lead-in goes to the note in line order, and is placed as a note.
+        const { line: leadIn, at } = this.#replacedLeadIn;
+        this.#replacedLeadIn = null;
+        notes.splice(at ?? notes.length, 0, leadIn);
+        for (let i = this.#placed.length - 1; i >= 0; i -= 1) {
+          if (this.#placed[i]!.as === "lead-in" && this.#placed[i]!.text === leadIn) {
+            this.#placed[i] = { text: leadIn, as: "note" };
+            break;
+          }
+        }
+      }
+      if (as === "note") (current ? current.notes : this.#routineNotes).push(line);
+      if (as) {
+        this.#placed.push({ text: line, as });
+        return;
+      }
+      this.#closeRun();
+      (current ? current.notes : this.#routineNotes).push(line);
+      this.#placed.push({ text: line, as: "note" });
+    });
+
+    const names: { key: string; written: string; sections: string[]; calories: boolean }[] = [];
+    for (const item of this.#items) {
+      let entry = names.find((n) => n.key === item.nameKey);
+      if (!entry) names.push((entry = { key: item.nameKey, written: item.name, sections: [], calories: item.calories }));
+      // Minor 90 (owner ruling O1): the hint holds only while every item with the key came from a calorie form.
+      else if (!item.calories) entry.calories = false;
+      const sectionName = item.section === null ? null : this.#sections[item.section]!.name;
+      if (sectionName !== null && !entry.sections.includes(sectionName)) entry.sections.push(sectionName);
+    }
+
+    return {
+      name: this.#name,
+      notes: this.#routineNotes.join("\n"),
+      sections: this.#sections.map(({ name: n, notes, warmup, badges }) => {
+        // Spec 10.7 AC46–AC48: one post-pass per section; the timing lines stay in the note (D10).
+        const timer = timerOfBadges(badges, notes);
+        return { name: n, notes: notes.join("\n"), warmup, ...(timer ? { timer } : {}) };
+      }),
+      items: this.#items.map((it) => ({ ...it })),
+      names,
+      chunks: this.#clean.chunks,
+      lines: { input: this.#clean.input, furniture: this.#clean.furniture, overlap: this.#clean.overlap, placed: this.#placed },
+    };
+  }
+
+  /** The heading branches of the loop: a heading line opens a section (or continues the open one), and is placed. */
+  #heading(line: string, i: number): boolean {
+    const heading = this.#badgeMode
+      ? this.#clean.tagged[i]
         ? headingOf(line, false, false, { forced: true })
         : isStrictHeading(line)
           ? headingOf(line, false, false)
           : null
       : // An AC62 list does not hold off a generic title: a bulleted list of the same lines would not.
-        headingOf(line, i === clean.lines.length - 1, s.run !== null && s.run.kind !== "list");
-    const open = s.section === null ? null : s.sections[s.section]!;
+        headingOf(line, i === this.#clean.lines.length - 1, this.#run !== null && this.#run.kind !== "list");
+    const open = this.#section === null ? null : this.#sections[this.#section]!;
     // AC46: the same header again (the next screenshot, overlap not removed) continues its section.
     if (heading && open && headerKey(heading.name) === headerKey(open.name)) {
-      s.run = null;
+      this.#closeRun();
       // Review Focus 2: the badge may show only on the repeated header.
-      addBadges(open.badges, clean.badges[i] ?? []);
-      placed.push({ text: line, as: "heading" });
-      return;
+      addBadges(open.badges, this.#clean.badges[i] ?? []);
+      this.#placed.push({ text: line, as: "heading" });
+      return true;
     }
     if (heading) {
-      s.run = null;
+      this.#closeRun();
       const warmup = WARMUP.test(heading.name);
-      s.sections.push({ name: heading.name, notes: [], warmup, strength: null, fresh: true, notesOnly: false, badges: [...(clean.badges[i] ?? [])] });
-      s.section = s.sections.length - 1;
-      if (heading.workout && !nameFromWorkout) {
-        name = heading.name;
-        nameFromWorkout = true;
-      } else if (name === null && !warmup) name = heading.name;
-      placed.push({ text: line, as: "heading" });
-      return;
+      this.#sections.push({ name: heading.name, notes: [], warmup, strength: null, fresh: true, notesOnly: false, badges: [...(this.#clean.badges[i] ?? [])] });
+      this.#section = this.#sections.length - 1;
+      if (heading.workout && !this.#nameFromWorkout) {
+        this.#name = heading.name;
+        this.#nameFromWorkout = true;
+      } else if (this.#name === null && !warmup) this.#name = heading.name;
+      this.#placed.push({ text: line, as: "heading" });
+      return true;
     }
-    const current = s.section === null ? null : s.sections[s.section]!;
-    // AC47: the card repeats its header as its first line ("Warmup" under Warmup).
-    if (current?.fresh && headerKey(line) === headerKey(current.name)) {
-      current.fresh = false;
-      placed.push({ text: line, as: "heading" });
-      return;
-    }
-    if (current) current.fresh = false;
-    // AC6: a Warmup is note-only; AC52: so is the rest of a section after a variant label.
-    if (current && (current.warmup || current.notesOnly || isVariantLabel(line))) {
-      if (!current.warmup) {
-        current.notesOnly = true;
-        s.run = null;
-      }
-      current.notes.push(line);
-      placed.push({ text: line, as: "note" });
-      return;
-    }
-    const as = readConstruct(line, s);
-    const notes = current ? current.notes : s.routineNotes;
-    // AC68: a lead-in remembers where in the notes it would sit, so a note line kept between it and the scheme
-    // ("for time", "Rx") stays after it (line order).
-    if (as === "lead-in" && s.run?.kind === "lead-in") s.run.noteAt = notes.length;
-    if (s.replacedLeadIn !== null) {
-      // AC68: the replaced lead-in goes to the note in line order, and is placed as a note.
-      const { line: leadIn, at } = s.replacedLeadIn;
-      s.replacedLeadIn = null;
-      notes.splice(at ?? notes.length, 0, leadIn);
-      for (let i = placed.length - 1; i >= 0; i -= 1) {
-        if (placed[i]!.as === "lead-in" && placed[i]!.text === leadIn) {
-          placed[i] = { text: leadIn, as: "note" };
-          break;
-        }
-      }
-    }
-    if (as === "note") (current ? current.notes : s.routineNotes).push(line);
-    if (as) {
-      placed.push({ text: line, as });
-      return;
-    }
-    s.run = null;
-    (current ? current.notes : s.routineNotes).push(line);
-    placed.push({ text: line, as: "note" });
-  });
-
-  const names: { key: string; written: string; sections: string[]; calories: boolean }[] = [];
-  for (const item of s.items) {
-    let entry = names.find((n) => n.key === item.nameKey);
-    if (!entry) names.push((entry = { key: item.nameKey, written: item.name, sections: [], calories: item.calories }));
-    // Minor 90 (owner ruling O1): the hint holds only while every item with the key came from a calorie form.
-    else if (!item.calories) entry.calories = false;
-    const sectionName = item.section === null ? null : s.sections[item.section]!.name;
-    if (sectionName !== null && !entry.sections.includes(sectionName)) entry.sections.push(sectionName);
+    return false;
   }
 
-  return {
-    name,
-    notes: s.routineNotes.join("\n"),
-    sections: s.sections.map(({ name: n, notes, warmup, badges }) => {
-      // Spec 10.7 AC46–AC48: one post-pass per section; the timing lines stay in the note (D10).
-      const timer = timerOfBadges(badges, notes);
-      return { name: n, notes: notes.join("\n"), warmup, ...(timer ? { timer } : {}) };
-    }),
-    items: s.items.map((it) => ({ ...it })),
-    names,
-    chunks: clean.chunks,
-    lines: { input: clean.input, furniture: clean.furniture, overlap: clean.overlap, placed },
-  };
+  /** Steps 3–8: place the line as a construct ("note" keeps it in the note with the run open), or null to leave it to the note. */
+  #construct(line: string): LinePlacement | null {
+    const section = this.#section === null ? null : this.#sections[this.#section]!;
+
+    // 3. Set lines: one strength item per section, named by the section's title (AC7).
+    const set = section ? SET_LINE.exec(line) : null;
+    if (set && section) {
+      this.#closeRun();
+      const reps = Number(set[2]);
+      if (!section.strength) {
+        this.#pushItem({ name: section.name, rows: [], quickReps: null, repsText: null, noteLines: [], run: null, calories: false });
+        section.strength = this.#items[this.#items.length - 1]!;
+      }
+      const item = section.strength;
+      item.rows!.push({ repsLow: reps, repsHigh: reps });
+      item.repsText = item.rows!.map((r) => r.repsLow).join("-");
+      if (set[3] !== undefined) item.noteLines.push(`Set ${Number(set[1])} @ ${set[3]}`);
+      return "set-line";
+    }
+
+    // Minor 283 (owner ruling 2026-10-31): a scheme or lead-in may end in "for time" ("21-15-9 for time", "3 Rounds for
+    // time"). It opens its run as it would without it, and the line stays in the note, so how it is scored is kept.
+    const timed = takeForTime(line, FOR_TIME_HEAD);
+    const head = timed.text;
+    const scored = timed.forTime !== null;
+
+    // 4. A scheme opens a run (AC8).
+    if (SCHEME.test(head)) {
+      // AC68 (minor 284, owner ruling 2026-11-01): a scheme that replaces a lead-in with no movement yet keeps its line
+      // in the note ("3 Rounds" / "21-15-9" is those three rounds); the sets are the scheme's, never repeated.
+      const open = this.#run;
+      if (open?.kind === "lead-in" && open.line !== undefined && !this.#items.some((it) => it.run === open.id)) {
+        this.#replacedLeadIn = { line: open.line, at: open.noteAt };
+      }
+      const reps = head.split(/\s*[-–]\s*/).map(Number);
+      this.#run = { id: ++this.#runs, kind: "scheme", reps, text: reps.join("-") };
+      return scored ? "note" : "scheme";
+    }
+
+    // 5. A lead-in opens a run of N sets (AC9); "N Sets, 1 Set Every M:SS" also stays in the note (AC48).
+    // AC48 reads the line as written: "3 Sets, for time" is "N Sets, …" and keeps coaching text out of the exercises.
+    const every = LEAD_IN_SETS_EVERY.exec(line);
+    if (every && Number(every[1]) >= 1) {
+      this.#run = { id: ++this.#runs, kind: "lead-in", n: Number(every[1]), strict: true };
+      return "note";
+    }
+    // AC61: "3-4 Sets" opens a run of the low end and stays in the note, so the range is not lost.
+    const range = LEAD_IN_RANGE.exec(head);
+    if (range && Number(range[1]) >= 1 && Number(range[1]) <= Number(range[2])) {
+      this.#run = { id: ++this.#runs, kind: "lead-in", n: Number(range[1]), ...(!scored && /sets?:?$/i.test(head) ? { sets: true as const } : {}) };
+      return "note";
+    }
+    const n = leadInCount(head);
+    if (n !== null) {
+      // `line` only when it is placed as a lead-in: a scored one is already in the note (AC68 must not add it twice).
+      const sets = !scored && LEAD_IN_SETS.test(head) ? { sets: true as const } : {};
+      this.#run = scored ? { id: ++this.#runs, kind: "lead-in", n, ...sets } : { id: ++this.#runs, kind: "lead-in", n, line, ...sets };
+      return scored ? "note" : "lead-in";
+    }
+
+    // 6. A separator closes the open run.
+    if (SEPARATOR.test(line)) {
+      if (this.#run === null) return null;
+      this.#closeRun();
+      return "separator";
+    }
+
+    // 7. A movement under an open run (AC8–AC11, AC49–AC51). Every leading bullet comes off (AC70, minor 371).
+    if (this.#run !== null && this.#run.kind !== "list") {
+      // Minor 280 (AC67): a bare "for time" is the run's note. The colon form only before the run's first movement:
+      // after them, "For Time:" heads a new block and closes the run, as before (final review).
+      const bare = movementTextOf(line).trim();
+      const runId = this.#run.id;
+      const noMovementYet = () => !this.#items.some((it) => it.run === runId);
+      if (BARE_FOR_TIME.test(bare) && (!bare.endsWith(":") || noMovementYet())) return "note";
+      // #262, #279: 10.4's "20 Minute Cap stays a note" also holds inside a run: every recognized Time Cap or AMRAP line
+      // ("15 Minute Cap", "15 Min.Cap", "Time Cap 12:00") is the section's note and the run stays open. A label
+      // ("Time cap: 12:00", "AMRAP 12:") closes the run, as "For Time:" does after the movements (owner ruling 2026-11-05).
+      // AC69 (minor 370, owner decision 2026-11-13): before the run's first movement a label is a note too, and keeps it.
+      // Minor 562 (owner decision 2026-11-14): only for a scheme or rounds run. A sets run ("4 Sets") closes at the label;
+      // its line goes to the note before the label, as AC68 does for a replaced lead-in.
+      const open = this.#run;
+      const setsRun = open.kind === "lead-in" && open.sets === true;
+      if (isCapOrAmrapLine(bare) && (!isCapOrAmrapLabel(bare) || (noMovementYet() && !setsRun))) return "note";
+      if (setsRun && isCapOrAmrapLine(bare) && noMovementYet()) {
+        if (open.line !== undefined) this.#replacedLeadIn = { line: open.line, at: open.noteAt };
+        return null;
+      }
+      // Item 74: a trailing "+" ("200 Meter Run+") joins the next line in the app; it is never part of a name.
+      // AC60: a load after " @ " goes last in the note; the rest of the line is read as before.
+      const { text: raw, load, forTime } = splitMovement(movementTextOf(line).replace(TRAILING_PLUS, ""));
+      const loadNote = load === null ? [] : [load];
+      const forTimeNote = forTime === null ? [] : [forTime];
+      // Final review of minor 215: a line that only reads as structure once its "for time" is off ("Rounds for time",
+      // with no count) is the run's note and keeps it open. A scheme or lead-in with "for time" ("21-15-9 for time",
+      // "3 Rounds for time") never gets here: steps 4–5 open its run (minor 283).
+      // Code review: AC8's movement test counts the words as written, "for time" included, so a cue sentence that ends in
+      // it ("Finish with a 1 mile run for time") stays a note and closes the run, as before minor 215. An "A + B" line is
+      // tested part by part below (AC51), as before.
+      if (forTime !== null && !PLUS.test(raw) && !isMovementText(`${raw} ${forTime}`)) return null;
+      if (forTime !== null && (!isMovementText(raw) || isStructureName(raw))) return "note";
+      // AC49: lines that describe the interval go to the note and keep the run open.
+      // A parenthesized cue ("(each leg)") is a note too.
+      if (WORK_REST.test(raw) || raw.endsWith(",") || isRestLine(raw) || RX_LINE.test(raw) || PARENTHESIZED.test(raw)) return "note";
+      // AC51: "A + B" with a rep form on every side is one exercise per side; a load belongs to the last side.
+      // A part's own "for time" ("10 Squats for time + 10 Burpees") is that part's note; the line's goes to every part.
+      const parts = raw.split(PLUS).map((part) => takeForTime(part));
+      if (parts.length > 1 && parts.every((p) => isMovementText(p.text) && repFormOf(p.text) !== null)) {
+        const run = this.#run;
+        parts.forEach((part, i) =>
+          this.#pushMovement(run, part.text, repFormOf(part.text), [
+            ...(part.forTime === null ? [] : [part.forTime]),
+            ...forTimeNote,
+            ...(i === parts.length - 1 ? loadNote : []),
+          ]),
+        );
+        return "movement";
+      }
+      // AC50: "Max Cal X with remaining time" → X, with "Max Cal, with remaining time" as its note.
+      // "Max" is a rep count, never part of a name: "Max Hang" is Hang (owner, 2026-10-24; replaces item 70's fix).
+      const max = MAX_LINE.exec(raw);
+      if (max && isMovementText(max[2]!)) {
+        this.#pushMovement(this.#run, max[2]!, null, [maxNote(max), ...forTimeNote, ...loadNote], MAX_CAL.test(max[1]!));
+        return "movement";
+      }
+      // Spec 05.3 AC36: "20 Cal Row" → Row, with "20 Cal" as its note and the calories hint.
+      const cal = leadingCalorieOf(raw);
+      if (cal) {
+        this.#pushMovement(this.#run, cal.movement, null, [cal.measure, ...forTimeNote, ...loadNote], true);
+        return "movement";
+      }
+      // AC48: coaching text after "N Sets, 1 Set Every M:SS" ("Build to a heavy 5") is a note, not an exercise.
+      if (this.#run.kind === "lead-in" && this.#run.strict && repFormOf(raw) === null && !LEADING_MEASURE.test(raw)) return "note";
+      if (!isMovementText(raw)) return null;
+      this.#pushMovement(this.#run, raw, repFormOf(raw), [...forTimeNote, ...loadNote]);
+      return "movement";
+    }
+
+    // 8. A bare bullet with a rep form, or a Max form, is a rowless item (AC10, AC50). It closes an AC62 list. One bullet
+    // makes the line bulleted; every leading bullet comes off its text (AC70, minor 371).
+    if (BULLET.test(line)) {
+      this.#closeRun();
+      const { text, load, forTime } = splitMovement(movementTextOf(line).replace(TRAILING_PLUS, ""));
+      const item = rowlessItemOf(text, { max: "any", counted: false });
+      // Code review: "- 3 Rounds for time" is structure, never an exercise named "Rounds".
+      if (!item || (forTime !== null && isStructureName(item.name))) return null;
+      this.#pushItem({ ...item, noteLines: [...item.noteLines, ...(forTime === null ? [] : [forTime]), ...(load === null ? [] : [load])], run: null });
+      return "movement";
+    }
+
+    // 9. AC62 (owner ruling 2026-10-26): inside a section, a counted line with no lead-in is a rowless exercise.
+    return section && this.#countedLine(line) ? "movement" : null;
+  }
+
+  /**
+   * AC62: an un-bulleted line starting with reps, calories or a distance is a rowless exercise; consecutive ones are one
+   * list (a superset). "A + B" is one exercise per side (AC51). Reached only inside a non-Warmup section, outside a run,
+   * before a variant label.
+   */
+  #countedLine(line: string): boolean {
+    const { text, load, forTime } = splitMovement(line.replace(TRAILING_PLUS, ""));
+    if (text.endsWith(",") || WORK_REST.test(text) || isRestLine(text) || RX_LINE.test(text) || PARENTHESIZED.test(text)) return false;
+    // A part's own "for time" is that part's note (minor 108 on "A for time + B"); the line's goes to every part.
+    const parts = text.split(PLUS).map((part) => takeForTime(part));
+    const items = parts.map((part) => rowlessItemOf(part.text, { max: "calories", counted: true }));
+    if (items.some((it) => it === null)) return false;
+    if (this.#run?.kind !== "list") this.#run = { id: ++this.#runs, kind: "list" };
+    const run = this.#run.id;
+    const forTimeNote = forTime === null ? [] : [forTime];
+    items.forEach((it, i) => {
+      const own = parts[i]!.forTime === null ? [] : [parts[i]!.forTime!];
+      const lastLoad = load !== null && i === items.length - 1 ? [load] : [];
+      this.#pushItem({ ...it!, noteLines: [...it!.noteLines, ...own, ...forTimeNote, ...lastLoad], run });
+    });
+    return true;
+  }
+
+  #pushItem(item: Omit<MutableItem, "nameKey" | "section">): void {
+    this.#items.push({ ...item, nameKey: nameKeyOf(item.name), section: this.#section });
+  }
+
+  /** One movement under an open run (AC8–AC11): rows from the run, the rep form or leading distance as its note. */
+  #pushMovement(
+    run: Exclude<Run, { kind: "list" }>,
+    text: string,
+    form: RepForm | null,
+    extraNotes: readonly string[] = [],
+    calories = false,
+  ): void {
+    const noteLines: string[] = [];
+    let name = text;
+    if (form) {
+      name = form.name;
+      if (run.kind === "scheme") noteLines.push(form.text);
+      else if (form.note) noteLines.push(form.note);
+    } else if (!calories) {
+      const measure = LEADING_MEASURE.exec(text);
+      if (measure) noteLines.push(measure[1]!);
+    }
+    noteLines.push(...extraNotes);
+    // Minor 88: a calorie line under a scheme takes the scheme's row count, never its reps (AC36: no reps or target).
+    const rows =
+      run.kind === "scheme"
+        ? run.reps.map((r) => (calories ? { repsLow: null, repsHigh: null } : { repsLow: r, repsHigh: r }))
+        : Array.from({ length: run.n }, () => form?.reps ?? { repsLow: null, repsHigh: null });
+    const repsText = run.kind === "scheme" ? (calories ? null : run.text) : (form?.text ?? null);
+    this.#pushItem({ name, rows, quickReps: null, repsText, noteLines, run: run.id, calories });
+  }
+}
+
+export function readWorkoutText(raw: string): ReadResult {
+  const clean = cleanWorkoutText(raw);
+  return new WorkoutTextReader(clean).read();
 }
