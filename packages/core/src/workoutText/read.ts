@@ -1,7 +1,7 @@
 /** Spec 10.4 §6.1, reading (AC5–AC13): one pass over the cleaned lines with a small state machine (refactor PR 13a). */
 import type { SectionTimer } from "../dto/section-timer.js";
 import { normalizeExerciseName } from "../exerciseMatch.js";
-import { strictHeadingOf, isStrictHeading, BARE_FOR_TIME, movementTextOf } from "./patterns.js";
+import { DIGIT, LETTER, strictHeadingOf, isStrictHeading, BARE_FOR_TIME, movementTextOf } from "./patterns.js";
 import type { CleanResult } from "./clean.js";
 import { ocrKey, addBadges, cleanWorkoutText } from "./clean.js";
 import { TIME_CAP_LEAD, TIME_CAP_TAIL, AMRAP_LEAD, AMRAP_TAIL, timerLine, timerOfBadges } from "./timerLines.js";
@@ -80,8 +80,6 @@ export interface ReadResult {
 }
 const WARMUP = /^warm[\s-]?up$/i;
 const TITLE_PUNCTUATION = /[:.!?,;]/;
-const DIGIT = /\d/;
-const LETTER = /\p{L}/u;
 const UPPER_START = /^\p{Lu}/u;
 const LEADING_BULLET_MARK = /^[-•*]/;
 
@@ -125,7 +123,7 @@ function isGenericTitle(line: string): boolean {
   const words = line.split(" ");
   if (words.length > 5) return false;
   if (line === line.toUpperCase()) return true;
-  const firstLetter = line.match(/\p{L}/u)![0];
+  const firstLetter = line.match(LETTER)![0];
   if (!UPPER_START.test(firstLetter)) return false;
   return words.every((w) => (w.match(/\p{L}/gu)?.length ?? 0) < 4 || UPPER_START.test(w));
 }

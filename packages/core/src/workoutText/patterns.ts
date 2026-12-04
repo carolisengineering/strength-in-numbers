@@ -9,6 +9,10 @@ export function collapseLine(line: string): string {
   return line.replace(CONTROLS, " ").replace(/\s+/g, " ").trim();
 }
 
+/** A digit, and a letter in any script: written once for cleaning and the reader (refactor PR 13b). */
+export const DIGIT = /\d/;
+export const LETTER = /\p{L}/u;
+
 /** #276: every leading bullet (a bullet, then any mix of bullets and spaces), so `- - 15 Minute Cap` reads as a cap. */
 const LEADING_BULLETS = /^[-•*][-•*\s]*/;
 /** AC71 (minor 563): a bulleted line whose whole text is markdown bold ("* **10 Squats**", "- __10 Squats__"). */
