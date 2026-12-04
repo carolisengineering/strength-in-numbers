@@ -461,13 +461,13 @@ class WorkoutTextReader {
           }
         }
       }
-      if (as === "note") (current ? current.notes : this.#routineNotes).push(line);
+      if (as === "note") notes.push(line);
       if (as) {
         this.#placed.push({ text: line, as });
         return;
       }
       this.#closeRun();
-      (current ? current.notes : this.#routineNotes).push(line);
+      notes.push(line);
       this.#placed.push({ text: line, as: "note" });
     });
 
