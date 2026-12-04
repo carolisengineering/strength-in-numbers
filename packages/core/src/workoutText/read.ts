@@ -297,6 +297,15 @@ function isMovementText(text: string): boolean {
 }
 
 /**
+ * Refactor PR 13b: a line that describes the interval or cues it, never a movement: a trailing comma, a work/rest
+ * line, a rest line, an Rx line, or a parenthesized cue (AC49). Under a run it is the run's note; as a counted line it
+ * isn't counted. Each caller passes the text it has.
+ */
+function isNotMovement(text: string): boolean {
+  return text.endsWith(",") || WORK_REST.test(text) || isRestLine(text) || RX_LINE.test(text) || PARENTHESIZED.test(text);
+}
+
+/**
  * #169: a name with no letter or digit ("!!!", a section title used by its set lines) normalizes to "", which would
  * make every such name one Check card. It gets its own key per written form instead; a real key is only letters and
  * digits, so the ":" keeps the two kinds apart.
@@ -627,7 +636,7 @@ class WorkoutTextReader {
       if (forTime !== null && (!isMovementText(raw) || isStructureName(raw))) return "note";
       // AC49: lines that describe the interval go to the note and keep the run open.
       // A parenthesized cue ("(each leg)") is a note too.
-      if (WORK_REST.test(raw) || raw.endsWith(",") || isRestLine(raw) || RX_LINE.test(raw) || PARENTHESIZED.test(raw)) return "note";
+      if (isNotMovement(raw)) return "note";
       // AC51: "A + B" with a rep form on every side is one exercise per side; a load belongs to the last side.
       // A part's own "for time" ("10 Squats for time + 10 Burpees") is that part's note; the line's goes to every part.
       const parts = raw.split(PLUS).map((part) => takeForTime(part));
@@ -685,7 +694,7 @@ class WorkoutTextReader {
    */
   #countedLine(line: string): boolean {
     const { text, load, forTime } = splitMovement(line.replace(TRAILING_PLUS, ""));
-    if (text.endsWith(",") || WORK_REST.test(text) || isRestLine(text) || RX_LINE.test(text) || PARENTHESIZED.test(text)) return false;
+    if (isNotMovement(text)) return false;
     // A part's own "for time" is that part's note (minor 108 on "A for time + B"); the line's goes to every part.
     const parts = text.split(PLUS).map((part) => takeForTime(part));
     const items = parts.map((part) => rowlessItemOf(part.text, { max: "calories", counted: true }));
