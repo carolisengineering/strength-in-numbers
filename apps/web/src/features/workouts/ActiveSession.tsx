@@ -31,12 +31,10 @@ import type { BarAction } from "./LogBarButton";
 import { findIncompleteWorkingSets } from "./incomplete";
 import { isNetworkFailure } from "./outbox/classify";
 import { useOutbox, useOutboxState } from "./outbox/OutboxContext";
-import { finishRefusal } from "./outbox/finish";
 import { failedRowCount, sectionOpsState, unsavedNotes, unsavedSets, unsavedTimerEntries } from "./outbox/ops";
 import { FINISH_OFFLINE_NOTE, REFUSED_LEAD, finishLocked, finishUnsentNote } from "./outbox/finishMessages";
-import { refusedDetailFor, type RefusedKind } from "./refusedDetail";
+import { refusedDetailFor } from "./refusedDetail";
 import { summaryEntryState } from "./summaryEntry";
-import { useWaitingFinish } from "./useWaitingFinish";
 import { RESULT_COPY } from "./result/resultCopy";
 import { useResultActions } from "./result/useResultActions";
 import { useResultMutations } from "./result/useResultMutations";
@@ -68,6 +66,7 @@ import { useSessionReveal } from "./useSessionReveal";
 import { useGonePath } from "./useGonePath";
 import { useExerciseStructure } from "./useExerciseStructure";
 import { useFlaggedRows } from "./useFlaggedRows";
+import { useRefusedFinish } from "./useRefusedFinish";
 import { useRegroup } from "./useRegroup";
 import { useKeepMoveFocus, useStructureLock } from "./useStructureLock";
 import { rereadFresh } from "./readGuard";
@@ -79,7 +78,6 @@ import { useUndoLastLog } from "./useUndoLastLog";
 import { useToday } from "./useToday";
 import { WorkoutMenu } from "./WorkoutMenu";
 import { barMode, unloggedPlanned } from "./unloggedPlanned";
-import { firstScrollOf } from "./refusalScroll";
 import {
   useAddExercise,
   useDeleteWorkout,
@@ -170,8 +168,6 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     setKeepOneOff(false);
     setEndEarlyOpen(true);
   };
-  // Minor 638: the refused op whose re-read set `flaggedIds`; until it matches, the banner says the lead alone.
-  const [rereadFor, setRereadFor] = useState<string | null>(null);
   const [banner, setBanner] = useState<Banner | null>(null);
   // Synchronous guards: React state would not have updated before a second tap lands.
   const structureLock = useStructureLock(regroup.isSaving);
@@ -616,39 +612,16 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   // after them (AC2). A write the server refused does: finishing past it would leave it behind (§6.7, D13).
   // Minor 642: refused rows, not ops, so a set whose create and edit both failed is one, as the banner says.
   const refused = failedRowCount(outboxState.ops, workout.id, outboxState.idMap);
-  // Spec 06.7 AC29, §6.7: a refused finish op is the banner's memory; the workout is live again (AC19).
-  const refusedFinish = useWaitingFinish(workout.id);
-  const refusedOp = refusedFinish.failed ? refusedFinish.op : null;
-  const refusedKind: RefusedKind | null = refusedOp === null ? null : finishRefusal(refusedOp, failedCount);
-  // The server's 409 carries no ids (05.1 AC13): re-read (it may hold sets this screen hasn't seen), then flag them.
-  const refusedOpId = refusedOp?.id ?? null;
-  useEffect(() => {
-    if (refusedKind !== "incomplete" || refusedOpId === null) return;
-    void refetchActive().then(() => {
-      if (!mounted.current) return;
-      const fresh = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
-      const ids = fresh ? findIncompleteWorkingSets(fresh) : [];
-      track("finish_blocked", { incompleteCount: ids.length });
-      flagAndScroll(ids);
-      setRereadFor(refusedOpId);
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per refused op
-  }, [refusedKind, refusedOpId]);
-  // The screen reveals the current panel on open (17.1 AC9), which leaves a banner at the top above the fold: bring the
-  // refused banner into view once per refused op, after that reveal (a flagged row's own scroll still comes later).
-  const refusedRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    // Minor 637: once per op for the page, so a return to the workout keeps the reveal of the current panel.
-    if (refusedOpId === null || !firstScrollOf(refusedOpId)) return;
-    refusedRef.current?.scrollIntoView?.({ block: "nearest" });
-  }, [refusedOpId]);
+  // Refactor PR 12c: the refused finish op, its re-read and the banner's scroll. Called after every other hook and
+  // effect: the banner's scroll must follow the open-panel reveal (Spec 06.7 AC29, 17.1 AC9).
+  const { refusedOp, refusedKind, rereadDone, bannerRef } = useRefusedFinish({ workout, failedCount, flagAndScroll, refetchActive, mounted });
   // Rows, not ops: a create and its edit are one row (minor 642), and the banner says what the line says (minor 697).
   const refusedDetail =
     refusedKind === null
       ? null
       : refusedDetailFor({
           kind: refusedKind,
-          rereadDone: rereadFor === refusedOpId,
+          rereadDone,
           flagged: flaggedIds.size,
           online: outboxState.online,
           refusedRows: refused,
@@ -723,7 +696,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
 
       {refusedText !== null && refusedOp !== null ? (
         // Spec 06.7 AC29: Dismiss removes only the refused finish op; Finish again replaces it (AC2).
-        <div ref={refusedRef}>
+        <div ref={bannerRef}>
           <InlineNotice
             tone="error"
             requestId={refusedKind === "other" || refusedKind === "clock" ? (refusedOp.failure?.requestId ?? null) : null}
