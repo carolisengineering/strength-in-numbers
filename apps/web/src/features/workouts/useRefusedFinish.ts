@@ -1,0 +1,69 @@
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import type { WorkoutDetail } from "@sin/core";
+
+import { track } from "../../observability/track";
+import { findIncompleteWorkingSets } from "./incomplete";
+import { finishRefusal } from "./outbox/finish";
+import type { FinishOp } from "./outbox/ops";
+import { WORKOUT_KEYS } from "./queries";
+import { firstScrollOf } from "./refusalScroll";
+import type { RefusedKind } from "./refusedDetail";
+import { useWaitingFinish } from "./useWaitingFinish";
+
+/**
+ * The live screen's refused finish (refactor PR 12c): the refused finish op, the re-read that flags the incomplete sets,
+ * and the banner's ref and scroll. Its two effects must be the screen's last: the screen calls it after every other
+ * hook and effect, so the banner's scroll still follows the open-panel reveal. The banner's text and markup stay in the
+ * screen, which builds the text from `refusedKind` and `rereadDone`.
+ */
+export function useRefusedFinish({
+  workout,
+  failedCount,
+  flagAndScroll,
+  refetchActive,
+  mounted,
+}: {
+  workout: WorkoutDetail;
+  failedCount: number;
+  flagAndScroll: (ids: readonly string[]) => void;
+  refetchActive: () => Promise<void>;
+  mounted: MutableRefObject<boolean>;
+}): {
+  refusedOp: FinishOp | null;
+  refusedKind: RefusedKind | null;
+  rereadDone: boolean;
+  bannerRef: MutableRefObject<HTMLDivElement | null>;
+} {
+  const queryClient = useQueryClient();
+  // Minor 638: the refused op whose re-read set `flaggedIds`; until it matches, the banner says the lead alone.
+  const [rereadFor, setRereadFor] = useState<string | null>(null);
+  // Spec 06.7 AC29, §6.7: a refused finish op is the banner's memory; the workout is live again (AC19).
+  const refusedFinish = useWaitingFinish(workout.id);
+  const refusedOp = refusedFinish.failed ? refusedFinish.op : null;
+  const refusedKind: RefusedKind | null = refusedOp === null ? null : finishRefusal(refusedOp, failedCount);
+  // The server's 409 carries no ids (05.1 AC13): re-read (it may hold sets this screen hasn't seen), then flag them.
+  const refusedOpId = refusedOp?.id ?? null;
+  useEffect(() => {
+    if (refusedKind !== "incomplete" || refusedOpId === null) return;
+    void refetchActive().then(() => {
+      if (!mounted.current) return;
+      const fresh = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
+      const ids = fresh ? findIncompleteWorkingSets(fresh) : [];
+      track("finish_blocked", { incompleteCount: ids.length });
+      flagAndScroll(ids);
+      setRereadFor(refusedOpId);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per refused op
+  }, [refusedKind, refusedOpId]);
+  // The screen reveals the current panel on open (17.1 AC9), which leaves a banner at the top above the fold: bring the
+  // refused banner into view once per refused op, after that reveal (a flagged row's own scroll still comes later).
+  const bannerRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    // Minor 637: once per op for the page, so a return to the workout keeps the reveal of the current panel.
+    if (refusedOpId === null || !firstScrollOf(refusedOpId)) return;
+    bannerRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [refusedOpId]);
+
+  return { refusedOp, refusedKind, rereadDone: rereadFor === refusedOpId, bannerRef };
+}

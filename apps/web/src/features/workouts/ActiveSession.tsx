@@ -31,12 +31,10 @@ import type { BarAction } from "./LogBarButton";
 import { findIncompleteWorkingSets } from "./incomplete";
 import { isNetworkFailure } from "./outbox/classify";
 import { useOutbox, useOutboxState } from "./outbox/OutboxContext";
-import { finishRefusal } from "./outbox/finish";
 import { failedRowCount, sectionOpsState, unsavedNotes, unsavedSets, unsavedTimerEntries } from "./outbox/ops";
 import { FINISH_OFFLINE_NOTE, REFUSED_LEAD, finishLocked, finishUnsentNote } from "./outbox/finishMessages";
-import { refusedDetailFor, type RefusedKind } from "./refusedDetail";
+import { refusedDetailFor } from "./refusedDetail";
 import { summaryEntryState } from "./summaryEntry";
-import { useWaitingFinish } from "./useWaitingFinish";
 import { RESULT_COPY } from "./result/resultCopy";
 import { useResultActions } from "./result/useResultActions";
 import { useResultMutations } from "./result/useResultMutations";
@@ -67,6 +65,8 @@ import { useCurrentExercise } from "./useCurrentExercise";
 import { useSessionReveal } from "./useSessionReveal";
 import { useGonePath } from "./useGonePath";
 import { useExerciseStructure } from "./useExerciseStructure";
+import { useFlaggedRows } from "./useFlaggedRows";
+import { useRefusedFinish } from "./useRefusedFinish";
 import { useRegroup } from "./useRegroup";
 import { useKeepMoveFocus, useStructureLock } from "./useStructureLock";
 import { rereadFresh } from "./readGuard";
@@ -78,7 +78,6 @@ import { useUndoLastLog } from "./useUndoLastLog";
 import { useToday } from "./useToday";
 import { WorkoutMenu } from "./WorkoutMenu";
 import { barMode, unloggedPlanned } from "./unloggedPlanned";
-import { firstScrollOf } from "./refusalScroll";
 import {
   useAddExercise,
   useDeleteWorkout,
@@ -107,7 +106,6 @@ export interface ActiveSessionProps {
 /** A structure write, finish or discard that failed at the network (Spec 06.2 AC15). */
 const OFFLINE_MESSAGE = EDIT_COPY.offline;
 const SECTION_LIMIT_ID = "session-section-limit";
-const EMPTY_IDS: ReadonlySet<string> = new Set();
 /** Spec 10.7 AC39: a timed section's heading tag. */
 const SYNC_TAG = { pending: RESULT_COPY.notSaved, failed: RESULT_COPY.notSavedFailed } as const;
 
@@ -170,9 +168,6 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     setKeepOneOff(false);
     setEndEarlyOpen(true);
   };
-  const [flaggedIds, setFlaggedIds] = useState<ReadonlySet<string>>(EMPTY_IDS);
-  // Minor 638: the refused op whose re-read set `flaggedIds`; until it matches, the banner says the lead alone.
-  const [rereadFor, setRereadFor] = useState<string | null>(null);
   const [banner, setBanner] = useState<Banner | null>(null);
   // Synchronous guards: React state would not have updated before a second tap lands.
   const structureLock = useStructureLock(regroup.isSaving);
@@ -269,26 +264,6 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   const structureBusy = ownBusy || regroup.saving;
   const moveFocus = useKeepMoveFocus(workout.exercises);
 
-  // A flag lasts only while the set is still incomplete: fixing or deleting it clears the marker.
-  const flagged = useMemo(() => {
-    if (flaggedIds.size === 0) return EMPTY_IDS;
-    return new Set(findIncompleteWorkingSets(workout).filter((id) => flaggedIds.has(id)));
-  }, [flaggedIds, workout]);
-
-  // The first flagged row in display order (exercise position, then set order) gets the ref.
-  const firstFlagged = useMemo(() => {
-    for (const exercise of exercises) {
-      const set = exercise.sets.find((s) => flagged.has(s.id));
-      if (set) return { setId: set.id, exerciseId: exercise.id };
-    }
-    return null;
-  }, [exercises, flagged]);
-  const firstFlaggedId = firstFlagged?.setId ?? null;
-  const firstFlaggedRef = useRef<HTMLButtonElement | null>(null);
-  const setFirstFlaggedRef = useCallback((node: HTMLButtonElement | null) => {
-    firstFlaggedRef.current = node;
-  }, []);
-
   // ---- outbox (Spec 06.2) ------------------------------------------------------------------------
   const outbox = useOutbox();
   const outboxState = useOutboxState();
@@ -301,51 +276,9 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   // Spec 10.7 AC39: a timed section's round / result entries, counted apart from sets and notes.
   const { pending: timerPending, failed: timerFailed } = unsavedTimerEntries(outboxState.ops, workout.id);
   const timerUnsaved = timerPending + timerFailed;
-  const firstFailed = useMemo(() => {
-    for (const exercise of exercises) {
-      if (sync.get(exercise.id)?.state === "failed") return { rowId: exercise.id, exerciseId: exercise.id }; // a failed note sits above its exercise's sets
-      const set = exercise.sets.find((s) => sync.get(s.id)?.state === "failed");
-      if (set) return { rowId: set.id, exerciseId: exercise.id };
-    }
-    return null;
-  }, [exercises, sync]);
-  const firstFailedId = firstFailed?.rowId ?? null;
-  const failedRowRef = useRef<HTMLElement | null>(null);
-  const setFailedRowRef = useCallback((node: HTMLElement | null) => {
-    failedRowRef.current = node;
-  }, []);
-
-  // Bring the first offending row into view when Finish is blocked. Spec 17.1 AC17: its card may be collapsed, so make
-  // that exercise current first; the row then renders and the effect runs again once its ref is set.
-  const scrollPending = useRef(false);
-  useEffect(() => {
-    if (!scrollPending.current || firstFlagged === null) return;
-    if (firstFlagged.exerciseId !== current.currentId) {
-      selectCurrent(firstFlagged.exerciseId);
-      return;
-    }
-    if (firstFlaggedRef.current === null) return;
-    scrollPending.current = false;
-    firstFlaggedRef.current.scrollIntoView?.({ block: "center" });
-  }, [flaggedIds, firstFlagged, current.currentId, selectCurrent]);
-
-  // Spec 17.1 AC17: "Show" on a failed write in a collapsed card makes it current, then scrolls after commit.
-  const showFailedPending = useRef(false);
-  function showFailed() {
-    if (firstFailed === null) return;
-    if (firstFailed.exerciseId === current.currentId) {
-      failedRowRef.current?.scrollIntoView?.({ block: "center" });
-      return;
-    }
-    showFailedPending.current = true;
-    undo.end();
-    selectCurrent(firstFailed.exerciseId);
-  }
-  useEffect(() => {
-    if (!showFailedPending.current || failedRowRef.current === null) return;
-    showFailedPending.current = false;
-    failedRowRef.current.scrollIntoView?.({ block: "center" });
-  }, [current.currentId]);
+  // Refactor PR 12c: the flagged and failed rows, their refs and their two scroll effects, in today's place.
+  const { flaggedIds, flagged, firstFlaggedId, setFirstFlaggedRef, firstFailedId, setFailedRowRef, firstFailed, showFailed, flagAndScroll } =
+    useFlaggedRows({ workout, exercises, sync, current, onShowFailed: () => undo.end() });
 
   const refetchActive = () => queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
 
@@ -490,8 +423,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   /** The incomplete working sets (05.1 AC13's rule, D5): flag the rows, say how many, scroll to the first. */
   function showIncomplete(ids: readonly string[]) {
     track("finish_blocked", { incompleteCount: ids.length });
-    scrollPending.current = ids.length > 0;
-    setFlaggedIds(new Set(ids));
+    flagAndScroll(ids);
     setBanner({
       tone: "warning",
       text: `${ids.length} working ${ids.length === 1 ? "set is" : "sets are"} missing data. Fix or delete them, then finish again.`,
@@ -680,40 +612,16 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   // after them (AC2). A write the server refused does: finishing past it would leave it behind (§6.7, D13).
   // Minor 642: refused rows, not ops, so a set whose create and edit both failed is one, as the banner says.
   const refused = failedRowCount(outboxState.ops, workout.id, outboxState.idMap);
-  // Spec 06.7 AC29, §6.7: a refused finish op is the banner's memory; the workout is live again (AC19).
-  const refusedFinish = useWaitingFinish(workout.id);
-  const refusedOp = refusedFinish.failed ? refusedFinish.op : null;
-  const refusedKind: RefusedKind | null = refusedOp === null ? null : finishRefusal(refusedOp, failedCount);
-  // The server's 409 carries no ids (05.1 AC13): re-read (it may hold sets this screen hasn't seen), then flag them.
-  const refusedOpId = refusedOp?.id ?? null;
-  useEffect(() => {
-    if (refusedKind !== "incomplete" || refusedOpId === null) return;
-    void refetchActive().then(() => {
-      if (!mounted.current) return;
-      const fresh = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
-      const ids = fresh ? findIncompleteWorkingSets(fresh) : [];
-      track("finish_blocked", { incompleteCount: ids.length });
-      scrollPending.current = ids.length > 0;
-      setFlaggedIds(new Set(ids));
-      setRereadFor(refusedOpId);
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per refused op
-  }, [refusedKind, refusedOpId]);
-  // The screen reveals the current panel on open (17.1 AC9), which leaves a banner at the top above the fold: bring the
-  // refused banner into view once per refused op, after that reveal (a flagged row's own scroll still comes later).
-  const refusedRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    // Minor 637: once per op for the page, so a return to the workout keeps the reveal of the current panel.
-    if (refusedOpId === null || !firstScrollOf(refusedOpId)) return;
-    refusedRef.current?.scrollIntoView?.({ block: "nearest" });
-  }, [refusedOpId]);
+  // Refactor PR 12c: the refused finish op, its re-read and the banner's scroll. Called after every other hook and
+  // effect: the banner's scroll must follow the open-panel reveal (Spec 06.7 AC29, 17.1 AC9).
+  const { refusedOp, refusedKind, rereadDone, bannerRef } = useRefusedFinish({ workout, failedCount, flagAndScroll, refetchActive, mounted });
   // Rows, not ops: a create and its edit are one row (minor 642), and the banner says what the line says (minor 697).
   const refusedDetail =
     refusedKind === null
       ? null
       : refusedDetailFor({
           kind: refusedKind,
-          rereadDone: rereadFor === refusedOpId,
+          rereadDone,
           flagged: flaggedIds.size,
           online: outboxState.online,
           refusedRows: refused,
@@ -788,7 +696,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
 
       {refusedText !== null && refusedOp !== null ? (
         // Spec 06.7 AC29: Dismiss removes only the refused finish op; Finish again replaces it (AC2).
-        <div ref={refusedRef}>
+        <div ref={bannerRef}>
           <InlineNotice
             tone="error"
             requestId={refusedKind === "other" || refusedKind === "clock" ? (refusedOp.failure?.requestId ?? null) : null}
