@@ -20,6 +20,7 @@ import { useHevyClient } from "../useHevyClient";
 import { useHevyKey } from "../useHevyKey";
 import { useHevyStatus } from "../useHevyStatus";
 import { createRoutines } from "./createRoutines";
+import { deviceZone } from "./deviceZone";
 import { finishImport, needsFinish } from "./finishImport";
 import {
   importSession,
@@ -38,7 +39,6 @@ import { runBatches, runImport } from "./runImport";
 import { runDryRun } from "./dryRun";
 import { ImportReplyError, useHevyImportClient } from "./hevyImportClient";
 import { sortNewestFirst, toImportWorkout } from "./importRequest";
-import { deviceZone } from "./PreflightStep";
 import { readHevy, ReadStageError, type ReadStage } from "./readHevy";
 import { routineNameKey, tickAllInFolder, toggle, type PickContext, type RoutineGroup } from "./routinePicks";
 
@@ -162,6 +162,9 @@ export function useImportSession() {
   /** Leaves routines (or markers, once the sheet closes): the preparing step decides what comes next. */
   const continueFlow = useCallback(() => dispatch({ type: "goto", step: "preparing" }), []);
   const skipMarkers = useCallback(() => dispatch({ type: "markersSkip" }), []);
+  // Stable: PairingCards reports validity from an effect that depends on this callback.
+  const onCards = useCallback((cards: ImportState["cards"]) => dispatch({ type: "namesCards", cards }), []);
+  const onValidity = useCallback((v: { valid: boolean; decisions: NonNullable<ImportState["decisions"]> }) => dispatch({ type: "namesValidity", ...v }), []);
 
   /** AC10: creates the new exercises one at a time and saves the pairs; leaving the screen stops further creates. */
   const saveNames = useCallback(async () => {
@@ -470,7 +473,6 @@ export function useImportSession() {
     importBlocked,
     canImport: canStartRun(startContext),
     state,
-    dispatch,
     recheck,
     back,
     backToNames,
@@ -483,9 +485,10 @@ export function useImportSession() {
     tickAll,
     continueFlow,
     skipMarkers,
+    onCards,
+    onValidity,
     saveNames,
     mapping,
-    catalog,
     /** The mapping, or the first catalog sync, failed while the flow waited for it. */
     preparingFailed: state.step === "preparing" && (mapping.isError || (!synced && catalog.state.status === "error")),
     retryPreparing: () => {

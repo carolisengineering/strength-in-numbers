@@ -16,10 +16,8 @@ import {
 } from "./messages";
 import { StaleRecordsBanner } from "./StaleRecordsBanner";
 import { ImportStep } from "./ImportStep";
+import { deviceZone } from "./deviceZone";
 import styles from "./ImportScreen.module.css";
-
-/** The device zone (D10: Hevy stores none, so the device decides). */
-export const deviceZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** Spec 20.1 AC2, §5.1: what the import does, said before anything is read. Text, not a form. */
 export function PreflightStep({ onStart, headingRef }: { onStart: () => void; headingRef: Ref<HTMLHeadingElement> }) {

@@ -1,9 +1,9 @@
-import { useCallback, type Ref } from "react";
+import type { Ref } from "react";
 
 import { Button } from "../../../ui/Button";
 import { useCatalog } from "../../catalog/useCatalog";
 import { PairingCards } from "../pairing";
-import type { ImportAction, ImportState } from "./importSession";
+import type { ImportState } from "./importSession";
 import { customExerciseRoom } from "./importNeeds";
 import { BACK, CONTINUE, createsLine, creatingLine, NAMES_TITLE } from "./messages";
 import { ImportStep } from "./ImportStep";
@@ -16,13 +16,16 @@ import styles from "./ImportScreen.module.css";
  */
 export function NamesStep({
   state,
-  dispatch,
+  onCards,
+  onValidity,
   onSave,
   onBack,
   headingRef,
 }: {
   state: ImportState;
-  dispatch: (action: ImportAction) => void;
+  /** Stable: PairingCards reports validity from an effect that depends on it. */
+  onCards: (cards: ImportState["cards"]) => void;
+  onValidity: (v: { valid: boolean; decisions: NonNullable<ImportState["decisions"]> }) => void;
   onSave: () => void;
   onBack: (() => void) | null;
   headingRef: Ref<HTMLHeadingElement>;
@@ -32,12 +35,6 @@ export function NamesStep({
   const creates = state.decisions !== null ? state.decisions.filter((d) => d.action === "create").length : state.cards.filter((c) => c.selected === "new").length;
   const roomLeft = customExerciseRoom(visible);
   const blocked = state.decisions === null || creates > roomLeft;
-  // Stable: PairingCards reports validity from an effect that depends on this callback.
-  const onCardsChange = useCallback((cards: ImportState["cards"]) => dispatch({ type: "namesCards", cards }), [dispatch]);
-  const onValidityChange = useCallback(
-    (v: { valid: boolean; decisions: NonNullable<ImportState["decisions"]> }) => dispatch({ type: "namesValidity", ...v }),
-    [dispatch],
-  );
 
   return (
     <ImportStep title={NAMES_TITLE} headingRef={headingRef}>
@@ -51,8 +48,8 @@ export function NamesStep({
         <PairingCards
           needs={state.needs}
           cards={state.cards}
-          onCardsChange={onCardsChange}
-          onValidityChange={onValidityChange}
+          onCardsChange={onCards}
+          onValidityChange={onValidity}
         />
       )}
       <p className={styles.status} role="status">
