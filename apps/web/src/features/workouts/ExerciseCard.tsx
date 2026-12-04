@@ -7,6 +7,7 @@ import { MODALITY_LABELS } from "../catalog/labels";
 import { LinkToggle } from "../routines/LinkToggle";
 import { EntryRow, type DraftRestore, type LoggedEvent } from "./EntryRow";
 import { EditNoteSheet } from "./edit/EditNoteSheet";
+import { useLiveCard } from "./liveCard";
 import { NoteSheet } from "./NoteSheet";
 import { useScreenMode } from "./screenMode";
 import type { RowSync } from "./outbox/project";
@@ -30,21 +31,8 @@ export interface ExerciseCardProps {
   moveBusy?: boolean;
   onMove: (direction: "up" | "down") => void;
   onRemove: () => void;
-  /** Working sets the server refused to finish over (§5.6): marked with visible "Needs data" text. */
-  flaggedIds: ReadonlySet<string>;
-  /** The session's first flagged set (in display order): its row gets `firstFlaggedRef`, for scroll-into-view. */
-  firstFlaggedId?: string | null;
-  firstFlaggedRef?: (node: HTMLButtonElement | null) => void;
   /** Weight and distance units default from the profile (D26). */
   unitPreference: "kg" | "lb";
-  /** The workout is gone or finished elsewhere (§5.8 gone path); `reason` feeds `workout_conflict`. */
-  onGone: (reason: "gone" | "finished") => void;
-  /** Per-row sync state from the outbox projection (Spec 06.2 AC14); synced rows are absent. */
-  sync?: ReadonlyMap<string, RowSync>;
-  onDiscardOp?: (opId: string) => void;
-  /** The session's first failed row gets `failedRowRef` (the status line's "Show"). */
-  firstFailedId?: string | null;
-  failedRowRef?: (node: HTMLElement | null) => void;
   /** Spec 10.1 AC16: the routine's targets for this exercise; `""` when none. */
   targetLine?: string;
   /** Spec 10.1 AC17: the card's name when it sits in a superset run; `null` names it by its heading. */
@@ -57,8 +45,6 @@ export interface ExerciseCardProps {
   onLogged?: (event: LoggedEvent) => void;
   /** Spec 17.1 AC27: Finish mode. */
   logExtra?: boolean;
-  /** Spec 17.5 AC8, minor 711: a sheet from this card (a set, Add set, the note) is open (`true`) or closed (`false`). */
-  onOverlayChange?: (open: boolean) => void;
   /** Spec 17.5: passed straight through to `EntryRow`. */
   restore?: DraftRestore;
   onRestoreDone?: (token: number) => void;
@@ -137,22 +123,13 @@ export function ExerciseCard({
   moveBusy = structureBusy,
   onMove,
   onRemove,
-  flaggedIds,
-  firstFlaggedId = null,
-  firstFlaggedRef,
   unitPreference,
-  onGone,
-  sync = NO_SYNC,
-  onDiscardOp,
-  firstFailedId = null,
-  failedRowRef,
   targetLine = "",
   accessibleName = null,
   moveReasons = NO_REASONS,
   headingRef,
   onLogged,
   logExtra,
-  onOverlayChange,
   restore,
   onRestoreDone,
   sections,
@@ -161,6 +138,9 @@ export function ExerciseCard({
   linkAbove,
   linkBelow,
 }: ExerciseCardProps) {
+  // Refactor PR 12d: the values every card on the live screen shares, provided once; the edit screen provides none.
+  const { flaggedIds, firstFlaggedId = null, firstFlaggedRef, onGone, sync = NO_SYNC, onDiscardOp, firstFailedId = null, failedRowRef, onOverlayChange } =
+    useLiveCard();
   const reasonId = useId();
   const headingId = useId();
   // Spec 18.0 D3: on the edit screen the card keeps its header and set rows and drops the live-only parts.

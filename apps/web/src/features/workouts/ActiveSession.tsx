@@ -64,6 +64,7 @@ import { beginFinishTap, currentFinishTap, endFinishTap } from "./finishTap";
 import { useCurrentExercise } from "./useCurrentExercise";
 import { useSessionReveal } from "./useSessionReveal";
 import { useGonePath } from "./useGonePath";
+import { LiveCardContext, type LiveCard } from "./liveCard";
 import { useExerciseStructure } from "./useExerciseStructure";
 import { useFlaggedRows } from "./useFlaggedRows";
 import { useRefusedFinish } from "./useRefusedFinish";
@@ -528,6 +529,23 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     }
   }
 
+  // Refactor PR 12d: what every card on this screen shares, provided once around the list. Memoized so that
+  // `onOverlayChange` keeps its identity for the card's `useReportOpen` layout effect.
+  const liveCard = useMemo<LiveCard>(
+    () => ({
+      sync,
+      flaggedIds: flagged,
+      firstFlaggedId,
+      firstFlaggedRef: setFirstFlaggedRef,
+      firstFailedId,
+      failedRowRef: setFailedRowRef,
+      onDiscardOp: (opId) => outbox?.discard(opId),
+      onGone: gone,
+      onOverlayChange,
+    }),
+    [sync, flagged, firstFlaggedId, setFirstFlaggedRef, firstFailedId, setFailedRowRef, outbox, gone, onOverlayChange],
+  );
+
   function renderRow(row: SupersetRow, k: number, segment: SectionSegment) {
     const { exercise, bracket, line, label, linkedBelow } = row;
     const below = segment.rows[k + 1]?.exercise;
@@ -560,21 +578,12 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
               isLast={k === segment.rows.length - 1}
               structureBusy={structureBusy}
               moveBusy={moveBusy}
-              flaggedIds={flagged}
-              firstFlaggedId={firstFlaggedId}
-              firstFlaggedRef={setFirstFlaggedRef}
               onMove={(direction) => void runRegroup({ type: "move", id: exercise.id, direction })}
               moveReasons={moveReasonsAt(segment, k, workout.exercises.length)}
               onRemove={() => (exercise.sets.length === 0 ? void removeExercise(exercise) : setRemoving(exercise))}
               unitPreference={unitPreference}
-              onGone={gone}
-              sync={sync}
-              onDiscardOp={(opId) => outbox?.discard(opId)}
-              firstFailedId={firstFailedId}
-              failedRowRef={setFailedRowRef}
               headingRef={headingRefFor(exercise.id)}
               onLogged={onLogged}
-              onOverlayChange={onOverlayChange}
               {...(undo.restore?.exerciseId === exercise.id ? { restore: undo.restore, onRestoreDone: undo.restoreDone } : {})}
               sections={workout.sections}
               linked={bracket !== "none"}
@@ -735,47 +744,49 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
 
       {workout.routineNotes !== null ? <RoutineNotePanel name={workout.routineName} notes={workout.routineNotes} /> : null}
 
-      <ExerciseList
-        busy={regroup.saving}
-        hint="Add your first exercise"
-        empty={exercises.length === 0}
-        segments={segments}
-        renderRow={renderRow}
-        sectionActions={sectionActions}
-        resultActions={resultActions}
-        sectionExtras={(segment) => ({ sync: sync.get(segment.sectionId!), syncText: SYNC_TAG })}
-        pending={pending}
-      >
-        {/* Spec 10.6 AC3–AC4: the list end is always there, so a section can be made before any exercise. */}
-        <NewExercisesLine sections={workout.sections} />
-        <div className={listClasses.listEnd}>
-          {exercises.length > 0 ? (
-            <Button variant="secondary" disabled={structureBusy} onClick={() => setPickerOpen(true)}>
-              Add exercise
+      <LiveCardContext.Provider value={liveCard}>
+        <ExerciseList
+          busy={regroup.saving}
+          hint="Add your first exercise"
+          empty={exercises.length === 0}
+          segments={segments}
+          renderRow={renderRow}
+          sectionActions={sectionActions}
+          resultActions={resultActions}
+          sectionExtras={(segment) => ({ sync: sync.get(segment.sectionId!), syncText: SYNC_TAG })}
+          pending={pending}
+        >
+          {/* Spec 10.6 AC3–AC4: the list end is always there, so a section can be made before any exercise. */}
+          <NewExercisesLine sections={workout.sections} />
+          <div className={listClasses.listEnd}>
+            {exercises.length > 0 ? (
+              <Button variant="secondary" disabled={structureBusy} onClick={() => setPickerOpen(true)}>
+                Add exercise
+              </Button>
+            ) : null}
+            <Button
+              variant="secondary"
+              ref={sectionActions.addSectionRef}
+              disabled={structureBusy || atSectionCap}
+              {...(atSectionCap ? { "aria-describedby": SECTION_LIMIT_ID } : {})}
+              onClick={sectionActions.openAdd}
+            >
+              {SECTION_COPY.addSection}
             </Button>
+            {/* D14: a workout with no plan has no Finish mode, so Finish lives here. */}
+            {exercises.length > 0 && freeForm ? (
+              <Button variant="secondary" disabled={finishDisabled} onClick={openFinish}>
+                Finish workout
+              </Button>
+            ) : null}
+          </div>
+          {atSectionCap ? (
+            <p id={SECTION_LIMIT_ID} className={listClasses.limit}>
+              {SECTION_COPY.limit}
+            </p>
           ) : null}
-          <Button
-            variant="secondary"
-            ref={sectionActions.addSectionRef}
-            disabled={structureBusy || atSectionCap}
-            {...(atSectionCap ? { "aria-describedby": SECTION_LIMIT_ID } : {})}
-            onClick={sectionActions.openAdd}
-          >
-            {SECTION_COPY.addSection}
-          </Button>
-          {/* D14: a workout with no plan has no Finish mode, so Finish lives here. */}
-          {exercises.length > 0 && freeForm ? (
-            <Button variant="secondary" disabled={finishDisabled} onClick={openFinish}>
-              Finish workout
-            </Button>
-          ) : null}
-        </div>
-        {atSectionCap ? (
-          <p id={SECTION_LIMIT_ID} className={listClasses.limit}>
-            {SECTION_COPY.limit}
-          </p>
-        ) : null}
-      </ExerciseList>
+        </ExerciseList>
+      </LiveCardContext.Provider>
 
       <p role="status" data-testid="session-announcement">
         <VisuallyHidden>{announcement}</VisuallyHidden>

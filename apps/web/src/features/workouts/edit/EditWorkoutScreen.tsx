@@ -66,10 +66,7 @@ import { useSheetSession } from "../../../ui/useSheetSession";
 
 type StructureOp = Extract<EditOperation, "add-exercise" | "move-exercise" | "regroup" | "remove-exercise">;
 
-const NO_FLAGS: ReadonlySet<string> = new Set();
 const SECTION_LIMIT_ID = "edit-section-limit";
-
-const noop = () => {};
 
 /** Spec 06.7 AC24: a workout whose finish is waiting can't be edited yet: its route goes to the summary. */
 export function EditWorkoutScreen({ section }: { section: SummarySection }) {
@@ -430,9 +427,7 @@ function EditBody({
             onMove={(direction) => void runRegroup({ type: "move", id: exercise.id, direction })}
             moveReasons={moveReasonsAt(segment, k, workout.exercises.length)}
             onRemove={() => (exercise.sets.length === 0 ? void removeExercise(exercise) : setRemoving(exercise))}
-            flaggedIds={NO_FLAGS}
             unitPreference={unitPreference}
-            onGone={noop}
             headingRef={headingRefFor(exercise.id)}
             sections={workout.sections}
             linked={bracket !== "none"}
