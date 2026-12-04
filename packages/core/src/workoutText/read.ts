@@ -1,7 +1,7 @@
 /** Spec 10.4 §6.1, reading (AC5–AC13): one pass over the cleaned lines with a small state machine (refactor PR 13a). */
 import type { SectionTimer } from "../dto/section-timer.js";
 import { normalizeExerciseName } from "../exerciseMatch.js";
-import { movementTextOf, WORKOUT_TITLE, HEADING_SET, isStrictHeading, BARE_FOR_TIME } from "./patterns.js";
+import { strictHeadingOf, isStrictHeading, BARE_FOR_TIME, movementTextOf } from "./patterns.js";
 import type { CleanResult } from "./clean.js";
 import { ocrKey, addBadges, cleanWorkoutText } from "./clean.js";
 import { TIME_CAP_LEAD, TIME_CAP_TAIL, AMRAP_LEAD, AMRAP_TAIL, timerLine, timerOfBadges } from "./timerLines.js";
@@ -135,11 +135,10 @@ function isGenericTitle(line: string): boolean {
  * a header badge) always heads a section, named by the line less a trailing colon.
  */
 function headingOf(line: string, last: boolean, listOpen: boolean, opts: { forced?: true } = {}): { name: string; workout: boolean } | null {
-  const titled = WORKOUT_TITLE.exec(line);
-  if (titled) return { name: titled[1]!, workout: true };
-  const bare = line.endsWith(":") ? line.slice(0, -1).trimEnd() : line;
-  if (HEADING_SET.has(bare.toLowerCase())) return { name: bare, workout: false };
+  const strict = strictHeadingOf(line);
+  if (strict) return strict;
   if (!last && !listOpen && isGenericTitle(line)) return { name: line, workout: false };
+  const bare = line.endsWith(":") ? line.slice(0, -1).trimEnd() : line;
   return opts.forced ? { name: bare, workout: false } : null;
 }
 
