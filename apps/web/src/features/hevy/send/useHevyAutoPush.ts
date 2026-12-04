@@ -9,7 +9,7 @@ import { isHevyAutoPushOn } from "../../../ui/hevyAutoPush";
 import { useCatalogStore } from "../../catalog/CatalogProvider";
 import type { CatalogStore } from "../../catalog/catalogStore";
 import { onWorkoutFinished } from "../../workouts/finishEvents";
-import { readWhenRegroupIdle, useWorkoutClient, WORKOUT_KEYS } from "../../workouts/queries";
+import { useWorkoutClient } from "../../workouts/queries";
 import type { WorkoutClient } from "../../workouts/workoutClient";
 import type { HevyClient } from "../client/hevyClient";
 import { HEVY_KEYS } from "../keys";
@@ -19,6 +19,7 @@ import { hevyStatusQuery } from "../useHevyStatus";
 import { rootOfRows } from "./rootOf";
 import { hevyLinkQuery } from "./useHevyLink";
 import { useSendRunner, type SendReads } from "./useSendToHevy";
+import { workoutDetailOnce } from "./workoutDetailOnce";
 
 /**
  * Spec 20.2 AC25–AC29: with "Send each workout to Hevy when I finish it" on, a finished workout is sent through the
@@ -66,7 +67,7 @@ async function shouldSend(workoutId: string, read: () => Current): Promise<SendR
     await ensureOwner(read());
     const c = read();
     // 5. Fresh, and finished.
-    const detail = await c.queryClient.fetchQuery({ queryKey: WORKOUT_KEYS.detail(workoutId), queryFn: () => readWhenRegroupIdle(c.queryClient, WORKOUT_KEYS.detail(workoutId), () => c.workouts.getById(workoutId)), staleTime: 0, ...once });
+    const detail = await c.queryClient.fetchQuery(workoutDetailOnce(c.queryClient, c.workouts, workoutId));
     if (detail.endedAt === null) return null;
     // 6–7. Every exercise matched (O1: an unmatched one waits for the button).
     const mapping = await c.queryClient.fetchQuery({ ...hevyMappingQuery(c.api), ...once });

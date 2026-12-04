@@ -7,7 +7,7 @@ import { useApi } from "../../../auth/useApi";
 import { reportError } from "../../../observability/reportError";
 import { useCatalogStore } from "../../catalog/CatalogProvider";
 import type { CatalogStore } from "../../catalog/catalogStore";
-import { readWhenRegroupIdle, useWorkoutClient, WORKOUT_KEYS } from "../../workouts/queries";
+import { useWorkoutClient } from "../../workouts/queries";
 import type { WorkoutClient } from "../../workouts/workoutClient";
 import type { HevyClient } from "../client/hevyClient";
 import { HEVY_KEYS, HEVY_SEND_KEYS } from "../keys";
@@ -17,6 +17,7 @@ import { useHevyClient } from "../useHevyClient";
 import { rootOfRows } from "./rootOf";
 import { runSend, type SendIntent, type SendOutcome } from "./runSend";
 import { sendRegistryFor, type Landed } from "./sendRegistry";
+import { workoutDetailOnce } from "./workoutDetailOnce";
 
 export type { Landed } from "./sendRegistry";
 
@@ -70,8 +71,7 @@ export function sendMutationOptions(queryClient: QueryClient, ctx: SendContext, 
       return runSend(intent, {
         workoutId,
         // AC16: both reads fail at once offline (`networkMode: "always"`), never paused and sent later.
-        getDetail: () =>
-          queryClient.fetchQuery({ queryKey: WORKOUT_KEYS.detail(workoutId), queryFn: () => readWhenRegroupIdle(queryClient, WORKOUT_KEYS.detail(workoutId), () => ctx.workouts.getById(workoutId)), staleTime: 0, retry: false, networkMode: "always" }),
+        getDetail: () => queryClient.fetchQuery(workoutDetailOnce(queryClient, ctx.workouts, workoutId)),
         getMapping: () => (reads ? Promise.resolve(reads.mapping) : queryClient.fetchQuery({ ...hevyMappingQuery(ctx.api), networkMode: "always" })),
         rootOf,
         hevy: ctx.hevy,
