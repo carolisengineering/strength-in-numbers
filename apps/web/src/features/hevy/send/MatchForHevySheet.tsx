@@ -1,6 +1,6 @@
 import { sinEquipmentToHevy, sinMuscleToHevy, type HevyTemplate, type HevyType, type UnmappedExercise } from "@sin/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import { reportError } from "../../../observability/reportError";
 import { Button } from "../../../ui/Button";
@@ -15,7 +15,20 @@ import { useHevyMapping } from "../mapping/useHevyMapping";
 import { mappingErrorMessage, useMappingMutations } from "../mapping/useMappingMutations";
 import { hevyTemplatesQuery, useHevyTemplates } from "../mapping/useHevyTemplates";
 import { useHevyClient } from "../useHevyClient";
-import { acceptableTemplates, allowedHevyTypes, canContinue, createDraftFor, initialExportCards, leftOut, upsertsFor, type CreateDraft, type ExportCard } from "./exportPairing";
+import {
+  acceptableTemplates,
+  allowedHevyTypes,
+  canContinue,
+  cardOf,
+  createDraftFor,
+  initialExportCards,
+  leftOut,
+  matchReducer,
+  upsertsFor,
+  type CreateDraft,
+  type ExportCard,
+  type MatchMode,
+} from "./exportPairing";
 import { hevyExerciseCreateBody } from "./hevyExerciseCreateBody";
 import { HEVY_SEND_COPY as C, hevyFailureSentence } from "./messages";
 import { rootOfRows } from "./rootOf";
@@ -28,8 +41,6 @@ const CREATED = "Created in Hevy.";
 const pairedWith = (title: string) => `Paired with ${title}`;
 const LEFT_OUT = "Left out of this workout.";
 const CHANGE = "Change";
-
-type Mode = "choose" | "pick" | "create";
 
 // Plan copy.
 const ALREADY_IN_HEVY = "Hevy already has an exercise with this title. Pick it instead.";
@@ -71,17 +82,10 @@ export function MatchForHevySheet({
   // Minor 265: the send's own lookup, so the sheet and the send agree on which pair an exercise has.
   const rootOf = useMemo(() => rootOfRows(rows), [rows]);
   const [cards, setCards] = useState<ExportCard[]>(() => initialExportCards(unmapped, mapping.data ?? { pairs: [], sectionRules: [] }, rootOf));
-  const [modes, setModes] = useState<Record<string, Mode>>({});
-  const [searches, setSearches] = useState<Record<string, string>>({});
-  const [drafts, setDrafts] = useState<Record<string, CreateDraft>>({});
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  /** Each card's mode, search, draft, error and unsure create (refactor PR 14b). */
+  const [match, dispatchMatch] = useReducer(matchReducer, {});
   const [saveError, setSaveError] = useState<SheetError | null>(null);
   const [saving, setSaving] = useState(false);
-  /**
-   * Minor 259: the cards whose create failed without a clear answer, with the draft that was sent; they offer Check
-   * Hevy instead of Create, and the check looks for what was sent, whatever the fields say now.
-   */
-  const [unsure, setUnsure] = useState<Record<string, CreateDraft | undefined>>({});
   /** AC14: one create per card, never twice (a ref, so two clicks in one tick make one request). */
   const creating = useRef(new Set<string>());
   /**
@@ -101,7 +105,7 @@ export function MatchForHevySheet({
   }, []);
 
   const setChoice = (id: string, choice: ExportCard["choice"]) => setCards((cs) => cs.map((c) => (c.exercise.exerciseId === id ? { ...c, choice } : c)));
-  const setMode = (id: string, mode: Mode) => setModes((m) => ({ ...m, [id]: mode }));
+  const setMode = (id: string, mode: MatchMode) => dispatchMatch({ type: "setMode", id, mode });
 
   const startCreate = (exercise: UnmappedExercise) => {
     const made = created.current.get(exercise.exerciseId);
@@ -110,38 +114,48 @@ export function MatchForHevySheet({
       return;
     }
     const row = rows.find((r) => r.id === exercise.exerciseId);
-    setDrafts((d) => ({ ...d, [exercise.exerciseId]: d[exercise.exerciseId] ?? createDraftFor(exercise, row) }));
-    setErrors((e) => ({ ...e, [exercise.exerciseId]: "" }));
-    setMode(exercise.exerciseId, "create");
+    dispatchMatch({ type: "startCreate", id: exercise.exerciseId, initial: () => createDraftFor(exercise, row) });
+  };
+
+  /**
+   * What Create and Check Hevy share: one at a time per card (AC14), the card's error cleared, and Hevy's list read
+   * fresh for `fn`. Each caller catches its own failures.
+   */
+  const withCardCreate = async (id: string, fn: (templates: HevyTemplate[]) => Promise<void>) => {
+    if (client === null || creating.current.has(id)) return;
+    creating.current.add(id);
+    dispatchMatch({ type: "setError", id, error: "" });
+    try {
+      const fresh = await queryClient.fetchQuery({ ...hevyTemplatesQuery(client), staleTime: 0 });
+      await fn(fresh);
+    } finally {
+      creating.current.delete(id);
+    }
   };
 
   const confirmCreate = async (exercise: UnmappedExercise) => {
     const id = exercise.exerciseId;
-    const draft = drafts[id];
-    if (!draft || client === null || creating.current.has(id)) return;
-    creating.current.add(id);
-    setErrors((e) => ({ ...e, [id]: "" }));
+    const draft = cardOf(match, id).draft;
+    if (!draft || client === null) return;
     try {
       // Hevy can't delete a custom exercise: read its list fresh, and never make a second one with this title (a lost
       // reply may have made the first; code review 1/2).
-      const fresh = await queryClient.fetchQuery({ ...hevyTemplatesQuery(client), staleTime: 0 });
-      if (hasCustomTitled(fresh, draft.title)) return;
-      const reply = await client.createTemplate(hevyExerciseCreateBody(draft));
-      took(exercise, draft, reply.id);
+      await withCardCreate(id, async (fresh) => {
+        if (hasCustomTitled(fresh, draft.title)) return;
+        const reply = await client.createTemplate(hevyExerciseCreateBody(draft));
+        took(exercise, draft, reply.id);
+      });
     } catch (err) {
       if (err instanceof HevyError && err.kind === "limit") {
-        setErrors((e) => ({ ...e, [id]: C.templateLimit }));
+        dispatchMatch({ type: "createLimited", id, error: C.templateLimit });
         setChoice(id, null);
-        setMode(id, "choose");
       } else {
         const kind = hevyKindOf(err);
         if (kind === "server" || kind === "unexpected_reply") reportError(err, { source: "hevy-send", op: "create-template" });
         // Minor 259: Hevy may have made it; a second tap could make a second, so the card asks Hevy instead.
-        if (mayHaveCreated(err)) setUnsure((u) => ({ ...u, [id]: draft }));
-        setErrors((e) => ({ ...e, [id]: mayHaveCreated(err) ? NOT_SURE_CREATED : hevyFailureSentence(kind) }));
+        if (mayHaveCreated(err)) dispatchMatch({ type: "createUnsure", id, sent: draft, error: NOT_SURE_CREATED });
+        else dispatchMatch({ type: "setError", id, error: hevyFailureSentence(kind) });
       }
-    } finally {
-      creating.current.delete(id);
     }
   };
 
@@ -150,7 +164,7 @@ export function MatchForHevySheet({
     created.current.set(exercise.exerciseId, { draft, id: hevyId });
     const choice = { kind: "create" as const, draft, created: { id: hevyId } };
     setChoice(exercise.exerciseId, choice);
-    setUnsure((u) => ({ ...u, [exercise.exerciseId]: undefined }));
+    dispatchMatch({ type: "setUnsure", id: exercise.exerciseId, unsure: undefined });
     // Saved at once, so a Cancel can't leave Hevy holding an exercise nothing pairs (Continue saves it again).
     patch.mutateAsync({ upsert: upsertsFor([{ exercise, choice }]) }).catch(() => {});
   };
@@ -158,20 +172,17 @@ export function MatchForHevySheet({
   /** Minor 259: after an unclear create, read Hevy's list fresh: found, the card takes it; not there, Create is back. */
   const checkCreate = async (exercise: UnmappedExercise) => {
     const id = exercise.exerciseId;
-    const draft = unsure[id];
-    if (!draft || client === null || creating.current.has(id)) return;
-    creating.current.add(id);
-    setErrors((e) => ({ ...e, [id]: "" }));
+    const draft = cardOf(match, id).unsure;
+    if (!draft || client === null) return;
     try {
-      const fresh = await queryClient.fetchQuery({ ...hevyTemplatesQuery(client), staleTime: 0 });
-      const found = customTitled(fresh, draft.title);
-      if (found) took(exercise, draft, found.id);
-      else setUnsure((u) => ({ ...u, [id]: undefined }));
+      await withCardCreate(id, async (fresh) => {
+        const found = customTitled(fresh, draft.title);
+        if (found) took(exercise, draft, found.id);
+        else dispatchMatch({ type: "setUnsure", id, unsure: undefined });
+      });
     } catch (err) {
       const kind = hevyKindOf(err);
-      setErrors((e) => ({ ...e, [id]: hevyFailureSentence(kind) }));
-    } finally {
-      creating.current.delete(id);
+      dispatchMatch({ type: "setError", id, error: hevyFailureSentence(kind) });
     }
   };
 
@@ -197,17 +208,18 @@ export function MatchForHevySheet({
       <div ref={marker} className={styles.body}>
         {cards.map(({ exercise, choice }) => {
           const id = exercise.exerciseId;
-          const mode = choice !== null ? null : (modes[id] ?? "choose");
-          const draft = drafts[id];
-          const query = (searches[id] ?? "").trim().toLowerCase();
+          const card = cardOf(match, id);
+          const mode = choice !== null ? null : card.mode;
+          const draft = card.draft;
+          const query = card.search.trim().toLowerCase();
           const options = acceptableTemplates(templates.data ?? [], exercise.modality).filter((t) => t.title.toLowerCase().includes(query));
           return (
             <fieldset key={id} className={styles.card}>
               <legend className={styles.name}>{exercise.name}</legend>
               <p className={styles.meta}>{`${MODALITY_LABELS[exercise.modality]} · ${C.usedHere}`}</p>
-              {errors[id] ? (
+              {card.error ? (
                 <p className={styles.error} role="alert">
-                  {errors[id]}
+                  {card.error}
                 </p>
               ) : null}
               {choice !== null ? (
@@ -239,8 +251,8 @@ export function MatchForHevySheet({
                     type="search"
                     className={styles.search}
                     aria-label={SEARCH_LABEL}
-                    value={searches[id] ?? ""}
-                    onChange={(e) => setSearches((s) => ({ ...s, [id]: e.target.value }))}
+                    value={card.search}
+                    onChange={(e) => dispatchMatch({ type: "setSearch", id, search: e.target.value })}
                   />
                   {templates.isPending ? <p className={styles.text}>{LOADING}</p> : null}
                   {templates.isError && templates.data === undefined ? (
@@ -271,11 +283,11 @@ export function MatchForHevySheet({
                 <div className={styles.create}>
                   <label className={styles.field}>
                     <span>Title</span>
-                    <input type="text" value={draft.title} onChange={(e) => setDrafts((d) => ({ ...d, [id]: { ...draft, title: e.target.value } }))} />
+                    <input type="text" value={draft.title} onChange={(e) => dispatchMatch({ type: "editDraft", id, draft: { ...draft, title: e.target.value } })} />
                   </label>
                   <label className={styles.field}>
                     <span>Hevy type</span>
-                    <Select value={draft.hevyType} onChange={(e) => setDrafts((d) => ({ ...d, [id]: { ...draft, hevyType: e.target.value as HevyType } }))}>
+                    <Select value={draft.hevyType} onChange={(e) => dispatchMatch({ type: "editDraft", id, draft: { ...draft, hevyType: e.target.value as HevyType } })}>
                       {allowedHevyTypes(exercise.modality).map((t) => (
                         <option key={t} value={t}>
                           {HEVY_TYPE_LABELS[t]}
@@ -291,7 +303,7 @@ export function MatchForHevySheet({
                     <Button variant="secondary" onClick={() => setMode(id, "choose")}>
                       {C.cancel}
                     </Button>
-                    {unsure[id] !== undefined ? (
+                    {card.unsure !== undefined ? (
                       <Button variant="secondary" onClick={() => void checkCreate(exercise)}>
                         {C.checkHevy}
                       </Button>
