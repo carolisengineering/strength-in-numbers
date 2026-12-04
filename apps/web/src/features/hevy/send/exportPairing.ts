@@ -90,3 +90,71 @@ export function upsertsFor(cards: readonly ExportCard[]): HevyPairInput[] {
 export function leftOut(cards: readonly ExportCard[]): Set<string> {
   return new Set(cards.filter((c) => c.choice?.kind === "leave").map((c) => c.exercise.exerciseId));
 }
+
+/** What a card without a choice shows: the three choices, Pick's list, or Create's fields. */
+export type MatchMode = "choose" | "pick" | "create";
+
+/**
+ * Refactor PR 14b: one card's view state on the sheet. Nothing here is reset by Change, a pick or Cancel, so a typed
+ * search and an edited draft survive them; `error` is drawn whatever the mode.
+ */
+export interface MatchCardState {
+  mode: MatchMode;
+  search: string;
+  /** Made on the first Create in Hevy, from `createDraftFor`, then edited in place. */
+  draft?: CreateDraft;
+  error: string;
+  /**
+   * Minor 259: the draft that was sent by a create that failed without a clear answer; the card offers Check Hevy
+   * instead of Create, and the check looks for what was sent, whatever the fields say now.
+   */
+  unsure?: CreateDraft;
+}
+
+/** By exercise id; a missing entry is `INITIAL_CARD`. */
+export type MatchState = Readonly<Record<string, MatchCardState>>;
+
+export const INITIAL_CARD: MatchCardState = Object.freeze({ mode: "choose", search: "", error: "" });
+
+export function cardOf(state: MatchState, id: string): MatchCardState {
+  return state[id] ?? INITIAL_CARD;
+}
+
+export type MatchAction =
+  | { type: "setMode"; id: string; mode: MatchMode }
+  | { type: "setSearch"; id: string; search: string }
+  /** Opens Create in Hevy and clears the error; the draft is made only if the card has none. */
+  | { type: "startCreate"; id: string; initial: () => CreateDraft }
+  | { type: "editDraft"; id: string; draft: CreateDraft }
+  | { type: "setError"; id: string; error: string }
+  | { type: "setUnsure"; id: string; unsure: CreateDraft | undefined }
+  /** Hevy's custom-exercise limit: the error, and the card is back on its three choices. */
+  | { type: "createLimited"; id: string; error: string }
+  /** Minor 259: a create that may have reached Hevy: the draft that was sent, and the error. */
+  | { type: "createUnsure"; id: string; sent: CreateDraft; error: string };
+
+function withCard(state: MatchState, id: string, change: Partial<MatchCardState>): MatchState {
+  return { ...state, [id]: { ...cardOf(state, id), ...change } };
+}
+
+/** Refactor PR 14b: Match for Hevy's per-card state. Pure; a new object for each change. */
+export function matchReducer(state: MatchState, action: MatchAction): MatchState {
+  switch (action.type) {
+    case "setMode":
+      return withCard(state, action.id, { mode: action.mode });
+    case "setSearch":
+      return withCard(state, action.id, { search: action.search });
+    case "startCreate":
+      return withCard(state, action.id, { mode: "create", error: "", draft: cardOf(state, action.id).draft ?? action.initial() });
+    case "editDraft":
+      return withCard(state, action.id, { draft: action.draft });
+    case "setError":
+      return withCard(state, action.id, { error: action.error });
+    case "setUnsure":
+      return withCard(state, action.id, { unsure: action.unsure });
+    case "createLimited":
+      return withCard(state, action.id, { error: action.error, mode: "choose" });
+    case "createUnsure":
+      return withCard(state, action.id, { unsure: action.sent, error: action.error });
+  }
+}
