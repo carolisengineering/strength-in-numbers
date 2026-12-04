@@ -67,6 +67,7 @@ import { useCurrentExercise } from "./useCurrentExercise";
 import { useSessionReveal } from "./useSessionReveal";
 import { useGonePath } from "./useGonePath";
 import { useExerciseStructure } from "./useExerciseStructure";
+import { useFlaggedRows } from "./useFlaggedRows";
 import { useRegroup } from "./useRegroup";
 import { useKeepMoveFocus, useStructureLock } from "./useStructureLock";
 import { rereadFresh } from "./readGuard";
@@ -107,7 +108,6 @@ export interface ActiveSessionProps {
 /** A structure write, finish or discard that failed at the network (Spec 06.2 AC15). */
 const OFFLINE_MESSAGE = EDIT_COPY.offline;
 const SECTION_LIMIT_ID = "session-section-limit";
-const EMPTY_IDS: ReadonlySet<string> = new Set();
 /** Spec 10.7 AC39: a timed section's heading tag. */
 const SYNC_TAG = { pending: RESULT_COPY.notSaved, failed: RESULT_COPY.notSavedFailed } as const;
 
@@ -170,7 +170,6 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     setKeepOneOff(false);
     setEndEarlyOpen(true);
   };
-  const [flaggedIds, setFlaggedIds] = useState<ReadonlySet<string>>(EMPTY_IDS);
   // Minor 638: the refused op whose re-read set `flaggedIds`; until it matches, the banner says the lead alone.
   const [rereadFor, setRereadFor] = useState<string | null>(null);
   const [banner, setBanner] = useState<Banner | null>(null);
@@ -269,26 +268,6 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   const structureBusy = ownBusy || regroup.saving;
   const moveFocus = useKeepMoveFocus(workout.exercises);
 
-  // A flag lasts only while the set is still incomplete: fixing or deleting it clears the marker.
-  const flagged = useMemo(() => {
-    if (flaggedIds.size === 0) return EMPTY_IDS;
-    return new Set(findIncompleteWorkingSets(workout).filter((id) => flaggedIds.has(id)));
-  }, [flaggedIds, workout]);
-
-  // The first flagged row in display order (exercise position, then set order) gets the ref.
-  const firstFlagged = useMemo(() => {
-    for (const exercise of exercises) {
-      const set = exercise.sets.find((s) => flagged.has(s.id));
-      if (set) return { setId: set.id, exerciseId: exercise.id };
-    }
-    return null;
-  }, [exercises, flagged]);
-  const firstFlaggedId = firstFlagged?.setId ?? null;
-  const firstFlaggedRef = useRef<HTMLButtonElement | null>(null);
-  const setFirstFlaggedRef = useCallback((node: HTMLButtonElement | null) => {
-    firstFlaggedRef.current = node;
-  }, []);
-
   // ---- outbox (Spec 06.2) ------------------------------------------------------------------------
   const outbox = useOutbox();
   const outboxState = useOutboxState();
@@ -301,51 +280,9 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   // Spec 10.7 AC39: a timed section's round / result entries, counted apart from sets and notes.
   const { pending: timerPending, failed: timerFailed } = unsavedTimerEntries(outboxState.ops, workout.id);
   const timerUnsaved = timerPending + timerFailed;
-  const firstFailed = useMemo(() => {
-    for (const exercise of exercises) {
-      if (sync.get(exercise.id)?.state === "failed") return { rowId: exercise.id, exerciseId: exercise.id }; // a failed note sits above its exercise's sets
-      const set = exercise.sets.find((s) => sync.get(s.id)?.state === "failed");
-      if (set) return { rowId: set.id, exerciseId: exercise.id };
-    }
-    return null;
-  }, [exercises, sync]);
-  const firstFailedId = firstFailed?.rowId ?? null;
-  const failedRowRef = useRef<HTMLElement | null>(null);
-  const setFailedRowRef = useCallback((node: HTMLElement | null) => {
-    failedRowRef.current = node;
-  }, []);
-
-  // Bring the first offending row into view when Finish is blocked. Spec 17.1 AC17: its card may be collapsed, so make
-  // that exercise current first; the row then renders and the effect runs again once its ref is set.
-  const scrollPending = useRef(false);
-  useEffect(() => {
-    if (!scrollPending.current || firstFlagged === null) return;
-    if (firstFlagged.exerciseId !== current.currentId) {
-      selectCurrent(firstFlagged.exerciseId);
-      return;
-    }
-    if (firstFlaggedRef.current === null) return;
-    scrollPending.current = false;
-    firstFlaggedRef.current.scrollIntoView?.({ block: "center" });
-  }, [flaggedIds, firstFlagged, current.currentId, selectCurrent]);
-
-  // Spec 17.1 AC17: "Show" on a failed write in a collapsed card makes it current, then scrolls after commit.
-  const showFailedPending = useRef(false);
-  function showFailed() {
-    if (firstFailed === null) return;
-    if (firstFailed.exerciseId === current.currentId) {
-      failedRowRef.current?.scrollIntoView?.({ block: "center" });
-      return;
-    }
-    showFailedPending.current = true;
-    undo.end();
-    selectCurrent(firstFailed.exerciseId);
-  }
-  useEffect(() => {
-    if (!showFailedPending.current || failedRowRef.current === null) return;
-    showFailedPending.current = false;
-    failedRowRef.current.scrollIntoView?.({ block: "center" });
-  }, [current.currentId]);
+  // Refactor PR 12c: the flagged and failed rows, their refs and their two scroll effects, in today's place.
+  const { flaggedIds, flagged, firstFlaggedId, setFirstFlaggedRef, firstFailedId, setFailedRowRef, firstFailed, showFailed, flagAndScroll } =
+    useFlaggedRows({ workout, exercises, sync, current, onShowFailed: () => undo.end() });
 
   const refetchActive = () => queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
 
@@ -490,8 +427,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   /** The incomplete working sets (05.1 AC13's rule, D5): flag the rows, say how many, scroll to the first. */
   function showIncomplete(ids: readonly string[]) {
     track("finish_blocked", { incompleteCount: ids.length });
-    scrollPending.current = ids.length > 0;
-    setFlaggedIds(new Set(ids));
+    flagAndScroll(ids);
     setBanner({
       tone: "warning",
       text: `${ids.length} working ${ids.length === 1 ? "set is" : "sets are"} missing data. Fix or delete them, then finish again.`,
@@ -693,8 +629,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
       const fresh = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
       const ids = fresh ? findIncompleteWorkingSets(fresh) : [];
       track("finish_blocked", { incompleteCount: ids.length });
-      scrollPending.current = ids.length > 0;
-      setFlaggedIds(new Set(ids));
+      flagAndScroll(ids);
       setRereadFor(refusedOpId);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per refused op

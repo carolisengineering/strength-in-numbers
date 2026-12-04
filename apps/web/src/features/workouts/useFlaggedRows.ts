@@ -1,0 +1,132 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { WorkoutDetail, WorkoutExerciseDetail } from "@sin/core";
+
+import { findIncompleteWorkingSets } from "./incomplete";
+import type { RowSync } from "./outbox/project";
+import type { CurrentExercise } from "./useCurrentExercise";
+
+const EMPTY_IDS: ReadonlySet<string> = new Set();
+
+/**
+ * The live screen's flagged and failed rows (refactor PR 12c): the rows a blocked finish flags, the first failed write,
+ * their refs and the two scroll effects. `flagAndScroll` is the one way to set the flags and ask for the scroll. It is
+ * called right after the screen's outbox block (it reads `sync`), where those effects were declared, so the screen
+ * scrolls in the same order. `onShowFailed` is read through a ref a layout effect writes, so the latest one runs.
+ */
+export function useFlaggedRows({
+  workout,
+  exercises,
+  sync,
+  current,
+  onShowFailed,
+}: {
+  workout: WorkoutDetail;
+  exercises: readonly WorkoutExerciseDetail[];
+  sync: ReadonlyMap<string, RowSync>;
+  current: CurrentExercise;
+  onShowFailed: () => void;
+}): {
+  flaggedIds: ReadonlySet<string>;
+  flagged: ReadonlySet<string>;
+  firstFlaggedId: string | null;
+  setFirstFlaggedRef: (node: HTMLButtonElement | null) => void;
+  firstFailedId: string | null;
+  setFailedRowRef: (node: HTMLElement | null) => void;
+  firstFailed: { rowId: string; exerciseId: string } | null;
+  showFailed: () => void;
+  flagAndScroll: (ids: readonly string[]) => void;
+} {
+  const { select: selectCurrent } = current;
+  const [flaggedIds, setFlaggedIds] = useState<ReadonlySet<string>>(EMPTY_IDS);
+
+  // A flag lasts only while the set is still incomplete: fixing or deleting it clears the marker.
+  const flagged = useMemo(() => {
+    if (flaggedIds.size === 0) return EMPTY_IDS;
+    return new Set(findIncompleteWorkingSets(workout).filter((id) => flaggedIds.has(id)));
+  }, [flaggedIds, workout]);
+
+  // The first flagged row in display order (exercise position, then set order) gets the ref.
+  const firstFlagged = useMemo(() => {
+    for (const exercise of exercises) {
+      const set = exercise.sets.find((s) => flagged.has(s.id));
+      if (set) return { setId: set.id, exerciseId: exercise.id };
+    }
+    return null;
+  }, [exercises, flagged]);
+  const firstFlaggedId = firstFlagged?.setId ?? null;
+  const firstFlaggedRef = useRef<HTMLButtonElement | null>(null);
+  const setFirstFlaggedRef = useCallback((node: HTMLButtonElement | null) => {
+    firstFlaggedRef.current = node;
+  }, []);
+
+  const firstFailed = useMemo(() => {
+    for (const exercise of exercises) {
+      if (sync.get(exercise.id)?.state === "failed") return { rowId: exercise.id, exerciseId: exercise.id }; // a failed note sits above its exercise's sets
+      const set = exercise.sets.find((s) => sync.get(s.id)?.state === "failed");
+      if (set) return { rowId: set.id, exerciseId: exercise.id };
+    }
+    return null;
+  }, [exercises, sync]);
+  const firstFailedId = firstFailed?.rowId ?? null;
+  const failedRowRef = useRef<HTMLElement | null>(null);
+  const setFailedRowRef = useCallback((node: HTMLElement | null) => {
+    failedRowRef.current = node;
+  }, []);
+
+  // Bring the first offending row into view when Finish is blocked. Spec 17.1 AC17: its card may be collapsed, so make
+  // that exercise current first; the row then renders and the effect runs again once its ref is set.
+  const scrollPending = useRef(false);
+  useEffect(() => {
+    if (!scrollPending.current || firstFlagged === null) return;
+    if (firstFlagged.exerciseId !== current.currentId) {
+      selectCurrent(firstFlagged.exerciseId);
+      return;
+    }
+    if (firstFlaggedRef.current === null) return;
+    scrollPending.current = false;
+    firstFlaggedRef.current.scrollIntoView?.({ block: "center" });
+  }, [flaggedIds, firstFlagged, current.currentId, selectCurrent]);
+
+  /** Flag these rows and ask for the scroll to the first (none: clear the flags, no scroll). */
+  const flagAndScroll = useCallback((ids: readonly string[]) => {
+    scrollPending.current = ids.length > 0;
+    setFlaggedIds(new Set(ids));
+  }, []);
+
+  // The undo offer is made after this hook is called, so `showFailed` ends the latest one through this ref. A layout
+  // effect writes it, as the screen's `currentIdRef` is written, so the screen's passive effects are unchanged.
+  const onShowFailedRef = useRef(onShowFailed);
+  useLayoutEffect(() => {
+    onShowFailedRef.current = onShowFailed;
+  });
+
+  // Spec 17.1 AC17: "Show" on a failed write in a collapsed card makes it current, then scrolls after commit.
+  const showFailedPending = useRef(false);
+  function showFailed() {
+    if (firstFailed === null) return;
+    if (firstFailed.exerciseId === current.currentId) {
+      failedRowRef.current?.scrollIntoView?.({ block: "center" });
+      return;
+    }
+    showFailedPending.current = true;
+    onShowFailedRef.current();
+    selectCurrent(firstFailed.exerciseId);
+  }
+  useEffect(() => {
+    if (!showFailedPending.current || failedRowRef.current === null) return;
+    showFailedPending.current = false;
+    failedRowRef.current.scrollIntoView?.({ block: "center" });
+  }, [current.currentId]);
+
+  return {
+    flaggedIds,
+    flagged,
+    firstFlaggedId,
+    setFirstFlaggedRef,
+    firstFailedId,
+    setFailedRowRef,
+    firstFailed,
+    showFailed,
+    flagAndScroll,
+  };
+}

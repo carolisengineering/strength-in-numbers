@@ -1,0 +1,150 @@
+import { act, renderHook } from "@testing-library/react";
+import { useCallback, useLayoutEffect, useState } from "react";
+import { describe, expect, it, vi } from "vitest";
+import type { WorkoutDetail } from "@sin/core";
+
+import type { RowSync } from "./outbox/project";
+import type { CurrentExercise } from "./useCurrentExercise";
+import { useFlaggedRows } from "./useFlaggedRows";
+
+// Refactor PR 12c: the live screen's flagged and failed rows, moved out of `ActiveSession`. jsdom doesn't scroll, so
+// each row is a fake element whose `scrollIntoView` records the call. The harness gives the rows of exercise `e2` their
+// elements only while `e2` is current, in a layout effect, as the screen's card does when it mounts its rows: the refs
+// are set before the hook's passive effects run.
+
+const NOOP = () => {};
+
+function set(id: string, weight: number | null, reps: number | null) {
+  return { id, setType: "working", weight, reps };
+}
+
+function workoutWith(s2: { weight: number | null; reps: number | null }): WorkoutDetail {
+  return {
+    id: "w1",
+    exercises: [
+      { id: "e2", position: 1, modalitySnapshot: "weight_reps", sets: [set("s2", s2.weight, s2.reps)] },
+      { id: "e1", position: 0, modalitySnapshot: "weight_reps", sets: [set("s1", 60, 5)] },
+    ],
+  } as unknown as WorkoutDetail;
+}
+
+const INCOMPLETE = workoutWith({ weight: null, reps: 5 });
+const COMPLETE = workoutWith({ weight: 60, reps: 5 });
+const NO_SYNC: ReadonlyMap<string, RowSync> = new Map();
+const failed = (rowId: string): ReadonlyMap<string, RowSync> => new Map([[rowId, { state: "failed", opId: "op1", status: 422 }]]);
+
+interface Props {
+  workout: WorkoutDetail;
+  sync: ReadonlyMap<string, RowSync>;
+  onShowFailed: () => void;
+}
+
+function setup(initial: Partial<Props> = {}) {
+  const calls: string[] = [];
+  const flagRow = { scrollIntoView: vi.fn(() => calls.push("scroll flagged")) } as unknown as HTMLButtonElement;
+  const failedRow = { scrollIntoView: vi.fn(() => calls.push("scroll failed")) } as unknown as HTMLElement;
+  const hook = renderHook(
+    (props: Props) => {
+      const [currentId, setCurrentId] = useState<string | null>("e1");
+      const select = useCallback((id: string) => {
+        calls.push(`select ${id}`);
+        setCurrentId(id);
+      }, []);
+      const current: CurrentExercise = { currentId, select, selectWhenAdded: NOOP, advanceFrom: NOOP, choiceNow: () => 0 };
+      const exercises = [...props.workout.exercises].sort((a, b) => a.position - b.position);
+      const rows = useFlaggedRows({ workout: props.workout, exercises, sync: props.sync, current, onShowFailed: props.onShowFailed });
+      useLayoutEffect(() => {
+        rows.setFirstFlaggedRef(currentId === "e2" && rows.firstFlaggedId === "s2" ? flagRow : null);
+        rows.setFailedRowRef(currentId === rows.firstFailed?.exerciseId ? failedRow : null);
+      });
+      return { ...rows, currentId };
+    },
+    { initialProps: { workout: INCOMPLETE, sync: NO_SYNC, onShowFailed: NOOP, ...initial } },
+  );
+  return { hook, calls, flagRow, failedRow };
+}
+
+describe("useFlaggedRows — the live screen's flagged and failed rows", () => {
+  it("flagAndScroll makes the first flagged row's exercise current, then scrolls to it once", () => {
+    const { hook, calls, flagRow } = setup();
+
+    act(() => hook.result.current.flagAndScroll(["s2"]));
+
+    expect(hook.result.current.flaggedIds).toEqual(new Set(["s2"]));
+    expect(hook.result.current.flagged).toEqual(new Set(["s2"]));
+    expect(hook.result.current.firstFlaggedId).toBe("s2");
+    expect(hook.result.current.currentId).toBe("e2");
+    expect(calls).toEqual(["select e2", "scroll flagged"]);
+    expect(flagRow.scrollIntoView).toHaveBeenCalledWith({ block: "center" });
+
+    // A later render (a refetch, a tap) doesn't scroll again: the request was spent.
+    hook.rerender({ workout: workoutWith({ weight: null, reps: 5 }), sync: NO_SYNC, onShowFailed: NOOP });
+    expect(flagRow.scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it("flagAndScroll with no ids clears the flags and asks for no scroll", () => {
+    const { hook, calls } = setup();
+    act(() => hook.result.current.flagAndScroll(["s2"]));
+    calls.length = 0;
+
+    act(() => hook.result.current.flagAndScroll([]));
+
+    expect(hook.result.current.flaggedIds.size).toBe(0);
+    expect(hook.result.current.firstFlaggedId).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  it("a flag lasts only while its set is incomplete", () => {
+    const { hook } = setup();
+    act(() => hook.result.current.flagAndScroll(["s2"]));
+
+    hook.rerender({ workout: COMPLETE, sync: NO_SYNC, onShowFailed: NOOP });
+
+    expect(hook.result.current.flagged.size).toBe(0);
+    expect(hook.result.current.firstFlaggedId).toBeNull();
+  });
+
+  it("firstFailed follows sync's first failed row in display order, a failed note before its exercise's sets", () => {
+    const { hook } = setup();
+    expect(hook.result.current.firstFailed).toBeNull();
+    expect(hook.result.current.firstFailedId).toBeNull();
+
+    hook.rerender({ workout: INCOMPLETE, sync: failed("s2"), onShowFailed: NOOP });
+    expect(hook.result.current.firstFailed).toEqual({ rowId: "s2", exerciseId: "e2" });
+
+    hook.rerender({ workout: INCOMPLETE, sync: new Map([...failed("s2"), ...failed("s1")]), onShowFailed: NOOP });
+    expect(hook.result.current.firstFailedId).toBe("s1");
+
+    hook.rerender({ workout: INCOMPLETE, sync: new Map([...failed("s2"), ...failed("e2")]), onShowFailed: NOOP });
+    expect(hook.result.current.firstFailed).toEqual({ rowId: "e2", exerciseId: "e2" });
+  });
+
+  it("showFailed on another exercise ends the latest undo offer, makes that exercise current, then scrolls once", () => {
+    const first = vi.fn();
+    const latest = vi.fn();
+    const { hook, calls, failedRow } = setup({ sync: failed("s2"), onShowFailed: first });
+    // A `showFailed` from an earlier render (a closure kept by a child) still ends the offer made since.
+    const earlier = hook.result.current.showFailed;
+    hook.rerender({ workout: INCOMPLETE, sync: failed("s2"), onShowFailed: () => (latest(), calls.push("end undo")) });
+
+    act(() => earlier());
+
+    expect(first).not.toHaveBeenCalled();
+    expect(latest).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual(["end undo", "select e2", "scroll failed"]);
+    expect(failedRow.scrollIntoView).toHaveBeenCalledWith({ block: "center" });
+
+    hook.rerender({ workout: INCOMPLETE, sync: failed("s2"), onShowFailed: latest });
+    expect(failedRow.scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it("showFailed on the current exercise scrolls at once and keeps the undo offer", () => {
+    const onShowFailed = vi.fn();
+    const { hook, calls } = setup({ sync: failed("s1"), onShowFailed });
+
+    act(() => hook.result.current.showFailed());
+
+    expect(onShowFailed).not.toHaveBeenCalled();
+    expect(calls).toEqual(["scroll failed"]);
+  });
+});
