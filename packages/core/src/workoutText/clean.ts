@@ -1,5 +1,5 @@
 /** Spec 10.4 §6.1 — cleaning a pasted Live Text: the furniture lines, the screenshot overlap and the badges (refactor PR 13a). */
-import { collapseLine, isStrictHeading } from "./patterns.js";
+import { collapseLine, DIGIT, isStrictHeading } from "./patterns.js";
 
 /** The paste box's limit (Phase B); the reader itself accepts any length. */
 export const IMPORT_TEXT_MAX = 40_000;
@@ -27,7 +27,6 @@ const LATIN_OR_DIGIT = /[A-Za-z0-9\u00C0-\u024F]/;
 const NON_ASCII = /[^ -~]/;
 /** The signal-strength bars as Live Text reads them: a dot, then up to three bar-like characters. */
 const SIGNAL_BARS = /^[•·][•·.0oOlI|]{0,3}$/;
-const DIGIT_CHAR = /\d/;
 const DIGIT_START = /^\d/;
 /** AC57: the trophy icon as Live Text reads it (`Y'`, `只'`). */
 const TROPHY_MAX = 3;
@@ -269,7 +268,7 @@ export function cleanWorkoutText(raw: string): CleanResult {
     }
     // AC57: the trophy just above "RESULTS (n)" and the card's score just below it ("49", "3 + 0", "5 @ 130 Lbs").
     // The trophy reads with a mark (`Y'`, `只'`); a plain short word there (`Run`, `Rx`) is the card's text.
-    const trophy = line.length <= TROPHY_MAX && !DIGIT_CHAR.test(line) && TROPHY_MARK.test(line) && RESULTS_LINE.test(all[i + 1] ?? "");
+    const trophy = line.length <= TROPHY_MAX && !DIGIT.test(line) && TROPHY_MARK.test(line) && RESULTS_LINE.test(all[i + 1] ?? "");
     // A line with a badge under it is a header ("12 Days of Christmas" on a card with no score yet), never a score;
     // status-bar lines and clocks can sit between the two.
     const score =

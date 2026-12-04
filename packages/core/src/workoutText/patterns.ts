@@ -9,6 +9,10 @@ export function collapseLine(line: string): string {
   return line.replace(CONTROLS, " ").replace(/\s+/g, " ").trim();
 }
 
+/** A digit, and a letter in any script: written once for cleaning and the reader (refactor PR 13b). */
+export const DIGIT = /\d/;
+export const LETTER = /\p{L}/u;
+
 /** #276: every leading bullet (a bullet, then any mix of bullets and spaces), so `- - 15 Minute Cap` reads as a cap. */
 const LEADING_BULLETS = /^[-•*][-•*\s]*/;
 /** AC71 (minor 563): a bulleted line whose whole text is markdown bold ("* **10 Squats**", "- __10 Squats__"). */
@@ -24,13 +28,24 @@ export const HEADING_WORDS: readonly string[] = [
 ];
 
 // The title must hold a non-space character: `Workout: " "` is a note, like `Workout: ""`.
-export const WORKOUT_TITLE = /^workout\s*:\s*["“”]\s*(\S(?:.*\S)?)\s*["“”]$/i;
-export const HEADING_SET = new Set(HEADING_WORDS.map((w) => w.toLowerCase()));
+const WORKOUT_TITLE = /^workout\s*:\s*["“”]\s*(\S(?:.*\S)?)\s*["“”]$/i;
+const HEADING_SET = new Set(HEADING_WORDS.map((w) => w.toLowerCase()));
+
+/**
+ * A `Workout: "X"` title or a known section word: a header even without its badge. The section it starts, or null
+ * (refactor PR 13b: the reader's `headingOf` starts with it, so the rule is written once).
+ */
+export function strictHeadingOf(line: string): { name: string; workout: boolean } | null {
+  const titled = WORKOUT_TITLE.exec(line);
+  if (titled) return { name: titled[1]!, workout: true };
+  const bare = line.endsWith(":") ? line.slice(0, -1).trimEnd() : line;
+  if (HEADING_SET.has(bare.toLowerCase())) return { name: bare, workout: false };
+  return null;
+}
 
 /** A `Workout: "X"` title or a known section word: a header even without its badge. */
 export function isStrictHeading(line: string): boolean {
-  const bare = line.endsWith(":") ? line.slice(0, -1).trimEnd() : line;
-  return WORKOUT_TITLE.test(line) || HEADING_SET.has(bare.toLowerCase());
+  return strictHeadingOf(line) !== null;
 }
 /** Minor 280 (AC67): a line that is only "for time" (after any bullet) under an open run is the run's note (step 7). */
 export const BARE_FOR_TIME = /^for time\s*[:.!]?$/i; // OCR may add a space or a period (code review)
