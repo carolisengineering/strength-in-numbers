@@ -84,7 +84,15 @@ describe("10.4 AC1 — total, linear, pure", () => {
     }
   });
   it("the three modules import only core siblings and carry no `message:`", () => {
-    for (const f of ["workoutText.ts", "exerciseMatch.ts", "importPlan.ts"]) {
+    for (const f of [
+      "workoutText.ts",
+      "workoutText/patterns.ts",
+      "workoutText/clean.ts",
+      "workoutText/timerLines.ts",
+      "workoutText/read.ts",
+      "exerciseMatch.ts",
+      "importPlan.ts",
+    ]) {
       const src = readFileSync(join(SRC, f), "utf8");
       expect(src, f).not.toMatch(/\bmessage\s*:/);
       for (const m of src.matchAll(/from\s+["']([^"']+)["']/g)) expect(m[1], f).toMatch(/^\.\.?\//);

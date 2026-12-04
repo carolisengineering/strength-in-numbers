@@ -1,0 +1,36 @@
+/** Spec 10.4 §6.1 — the patterns cleaning, the timer rules and the reader share (refactor PR 13a split them out of `workoutText.ts`). */
+
+// C0 controls, DEL, C1 controls and the zero-width space / word joiner; `\s` covers NBSP and BOM.
+// eslint-disable-next-line no-control-regex -- turning control characters into spaces is the point
+const CONTROLS = /[\u0000-\u001f\u007f-\u009f\u200b\u2060]/g;
+
+/** Control characters become spaces, whitespace runs collapse to one space, ends trimmed. */
+export function collapseLine(line: string): string {
+  return line.replace(CONTROLS, " ").replace(/\s+/g, " ").trim();
+}
+
+/** #276: every leading bullet (a bullet, then any mix of bullets and spaces), so `- - 15 Minute Cap` reads as a cap. */
+const LEADING_BULLETS = /^[-•*][-•*\s]*/;
+/** AC71 (minor 563): a bulleted line whose whole text is markdown bold ("* **10 Squats**", "- __10 Squats__"). */
+// The inside never holds the marker again, so two bold spans on one line ("**10 Squats** then **10 Lunges**") are
+// not one pair (code review).
+const BULLETED_BOLD = /^[-•*][-•*\s]*?(\*\*|__)(\S(?:(?:(?!\1).)*\S)?)\1\s*$/;
+/** A movement line's text: every leading bullet off (AC70), and a whole-text bold pair after them (AC71). */
+export const movementTextOf = (line: string): string => BULLETED_BOLD.exec(line)?.[2] ?? line.replace(LEADING_BULLETS, "");
+
+export const HEADING_WORDS: readonly string[] = [
+  "Warmup", "Warm-up", "Warm up", "Strength", "Accessory", "Accessories", "Conditioning", "Metcon", "Finisher",
+  "Cooldown", "Cool down", "Core", "Skill", "Mobility", "Gymnastics",
+];
+
+// The title must hold a non-space character: `Workout: " "` is a note, like `Workout: ""`.
+export const WORKOUT_TITLE = /^workout\s*:\s*["“”]\s*(\S(?:.*\S)?)\s*["“”]$/i;
+export const HEADING_SET = new Set(HEADING_WORDS.map((w) => w.toLowerCase()));
+
+/** A `Workout: "X"` title or a known section word: a header even without its badge. */
+export function isStrictHeading(line: string): boolean {
+  const bare = line.endsWith(":") ? line.slice(0, -1).trimEnd() : line;
+  return WORKOUT_TITLE.test(line) || HEADING_SET.has(bare.toLowerCase());
+}
+/** Minor 280 (AC67): a line that is only "for time" (after any bullet) under an open run is the run's note (step 7). */
+export const BARE_FOR_TIME = /^for time\s*[:.!]?$/i;
