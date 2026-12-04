@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { lineageRootId, normalizeExerciseName, translateHevyRoutine, type HevyImportResult, type HevyImportWorkout } from "@sin/core";
+import { lineageRootId, normalizeExerciseName, translateHevyRoutine } from "@sin/core";
 
 import { ApiError } from "../../../api";
 import { reportError } from "../../../observability/reportError";
@@ -9,9 +9,8 @@ import { useCatalog } from "../../catalog/useCatalog";
 import { ME_QUERY_KEY, useMe } from "../../me/useMe";
 import { applyImportedCaches } from "../../records/cache";
 import { HevyError } from "../client/hevyErrors";
-import { HEVY_KEYS } from "../keys";
 import { useHevyMapping } from "../mapping/useHevyMapping";
-import { fetchHevyTemplates, type TemplatesRead } from "../mapping/useHevyTemplates";
+import { fetchHevyTemplates } from "../mapping/useHevyTemplates";
 import { initialPairingCards, savePairings } from "../pairing";
 import { useSavePairingsDeps } from "../pairing/useSavePairingsDeps";
 // Spec 20.1 D11 / D16 (owner ruling 2026-10-29): the one file in features/hevy that may use the routines list and create.
@@ -21,6 +20,7 @@ import { useHevyClient } from "../useHevyClient";
 import { useHevyKey } from "../useHevyKey";
 import { useHevyStatus } from "../useHevyStatus";
 import { createRoutines } from "./createRoutines";
+import { deviceZone } from "./deviceZone";
 import { finishImport, needsFinish } from "./finishImport";
 import {
   importSession,
@@ -31,6 +31,7 @@ import {
   type ImportState,
   type ReadFailure,
 } from "./importSession";
+import { ImportIo } from "./importIo";
 import { importWait } from "./importWait";
 import { reportable } from "./reportable";
 import { ADD_KEY_FIRST, CHECK_OFFLINE, IMPORT_UNAVAILABLE, MAPPING_UNAVAILABLE } from "./messages";
@@ -38,7 +39,6 @@ import { runBatches, runImport } from "./runImport";
 import { runDryRun } from "./dryRun";
 import { ImportReplyError, useHevyImportClient } from "./hevyImportClient";
 import { sortNewestFirst, toImportWorkout } from "./importRequest";
-import { deviceZone } from "./PreflightStep";
 import { readHevy, ReadStageError, type ReadStage } from "./readHevy";
 import { routineNameKey, tickAllInFolder, toggle, type PickContext, type RoutineGroup } from "./routinePicks";
 
@@ -64,28 +64,16 @@ export function useImportSession() {
   /** One ledger per screen mount (never stored), so a second Continue reuses what an earlier one created. */
   const saveRecord = useRef(new CreatedExerciseLedger());
   const importClient = useHevyImportClient();
-  const checking = useRef(false);
-
-  const generation = useRef(state.generation);
-  const controller = useRef<AbortController | null>(null);
-  /** Minors 231, 245, 272: this import's latest template read; the shared read is canceled only while it owns it. */
-  const startedTemplates = useRef<Pick<TemplatesRead, "owned"> | null>(null);
+  /** The run state: the I/O controller, template ownership, the generation, the dry run, the runner and Stop. */
+  const [io] = useState(() => new ImportIo(queryClient));
   const stateRef = useRef<ImportState>(state);
   stateRef.current = state;
 
-  const stopIo = useCallback(() => {
-    controller.current?.abort();
-    controller.current = null;
-    if (startedTemplates.current?.owned()) void queryClient.cancelQueries({ queryKey: HEVY_KEYS.templates });
-    startedTemplates.current = null;
-  }, [queryClient]);
+  const stopIo = useCallback(() => io.stopIo(), [io]);
 
   useEffect(() => stopIo, [stopIo]);
 
-  const nextGeneration = () => {
-    generation.current = Math.max(generation.current, stateRef.current.generation) + 1;
-    return generation.current;
-  };
+  const nextGeneration = () => io.nextGeneration(stateRef.current.generation);
 
   const runRead = useCallback(
     (gen: number, from?: ReadStage, previous?: ReadFailure) => {
@@ -93,26 +81,24 @@ export function useImportSession() {
         dispatch({ type: "readFailed", generation: gen, failure: { kind: "bad_key" } });
         return;
       }
-      stopIo();
-      const io = new AbortController();
-      controller.current = io;
+      const reading = io.beginIo();
       const templates = () => {
         const handle = fetchHevyTemplates(queryClient, client);
-        startedTemplates.current = handle;
+        io.ownTemplates(handle);
         return handle.promise;
       };
       readHevy(client, {
-        signal: io.signal,
+        signal: reading.signal,
         templates,
         ...(from ? { from } : {}),
         ...(previous?.kind === "stage" ? { previous: previous.partial } : {}),
         onProgress: (progress) => dispatch({ type: "readProgress", generation: gen, progress }),
       }).then(
         (read) => {
-          if (!io.signal.aborted) dispatch({ type: "readDone", generation: gen, read });
+          if (!reading.signal.aborted) dispatch({ type: "readDone", generation: gen, read });
         },
         (err: unknown) => {
-          if (io.signal.aborted) return;
+          if (reading.signal.aborted) return;
           if (err instanceof ReadStageError) {
             if (err.cause.kind === "server") reportError(err.cause, { source: "hevy-import", op: "read" });
             const cause = err.cause.kind === "network" ? "network" : "other";
@@ -126,7 +112,7 @@ export function useImportSession() {
         },
       );
     },
-    [client, queryClient, stopIo],
+    [client, queryClient, io],
   );
 
   const start = useCallback(() => {
@@ -145,7 +131,7 @@ export function useImportSession() {
 
   const cancel = useCallback(() => {
     stopIo();
-    generation.current = Math.max(generation.current, stateRef.current.generation) + 1;
+    nextGeneration();
     dispatch({ type: "cancel" });
   }, [stopIo]);
 
@@ -176,22 +162,23 @@ export function useImportSession() {
   /** Leaves routines (or markers, once the sheet closes): the preparing step decides what comes next. */
   const continueFlow = useCallback(() => dispatch({ type: "goto", step: "preparing" }), []);
   const skipMarkers = useCallback(() => dispatch({ type: "markersSkip" }), []);
+  // Stable: PairingCards reports validity from an effect that depends on this callback.
+  const onCards = useCallback((cards: ImportState["cards"]) => dispatch({ type: "namesCards", cards }), []);
+  const onValidity = useCallback((v: { valid: boolean; decisions: NonNullable<ImportState["decisions"]> }) => dispatch({ type: "namesValidity", ...v }), []);
 
   /** AC10: creates the new exercises one at a time and saves the pairs; leaving the screen stops further creates. */
   const saveNames = useCallback(async () => {
     const decisions = stateRef.current.decisions;
     if (decisions === null || stateRef.current.step !== "names") return;
-    stopIo();
-    const io = new AbortController();
-    controller.current = io;
+    const save = io.beginIo();
     const creates = decisions.filter((d) => d.action === "create").length;
     dispatch({ type: "namesSaving" });
     const result = await savePairings(
-      { decisions, record: saveRecord.current, signal: io.signal, onProgress: (p) => dispatch({ type: "namesProgress", ...p }) },
+      { decisions, record: saveRecord.current, signal: save.signal, onProgress: (p) => dispatch({ type: "namesProgress", ...p }) },
       saveDeps,
     );
-    if (io.signal.aborted) return;
-    controller.current = null;
+    if (save.signal.aborted) return;
+    io.ioSettled();
     const ledger = saveRecord.current;
     if (!result.ok) {
       // AC10: what was created stays and is reused. Its card now picks that exercise, because as a New card the name
@@ -208,7 +195,7 @@ export function useImportSession() {
     // AC24: the catalog is refreshed once after exercises were created.
     if (creates > 0 || ledger.size > 0) await catalog.refresh(true);
     dispatch({ type: "namesSaved", created: ledger.size });
-  }, [saveDeps, stopIo, catalog]);
+  }, [saveDeps, io, catalog]);
 
   /**
    * AC11: the summary's dry run, against the mapping as saved now. Unreadable workouts (AC6, O2) are never sent; the
@@ -217,10 +204,8 @@ export function useImportSession() {
   const runCheck = useCallback(() => {
     const current = stateRef.current;
     if (current.read === null || mapping.data === undefined) return;
-    stopIo();
-    const io = new AbortController();
-    controller.current = io;
-    checking.current = true;
+    const check = io.beginIo();
+    io.checking = true;
     const gen = nextGeneration();
     const zone = deviceZone();
     const unreadable: string[] = [];
@@ -234,35 +219,35 @@ export function useImportSession() {
     // Minor 273: these handlers clear `checking` before testing `aborted`; harmless while no control leaves the
     // checking step mid-check (minor 246). If one is added, hold the run's AbortController in the ref and clear it
     // only for its own run.
-    runDryRun(importClient, workouts, { signal: io.signal, onProgress: (done, total) => dispatch({ type: "checkProgress", generation: gen, done, total }) }).then(
+    runDryRun(importClient, workouts, { signal: check.signal, onProgress: (done, total) => dispatch({ type: "checkProgress", generation: gen, done, total }) }).then(
       (results) => {
-        checking.current = false;
-        if (!io.signal.aborted) dispatch({ type: "checked", generation: gen, results });
+        io.checking = false;
+        if (!check.signal.aborted) dispatch({ type: "checked", generation: gen, results });
       },
       (err: unknown) => {
-        checking.current = false;
-        if (io.signal.aborted) return;
+        io.checking = false;
+        if (check.signal.aborted) return;
         const network = err instanceof ApiError && err.isNetworkError;
         const failure = err instanceof ImportReplyError ? "reply" : network ? "network" : "failed";
         if (reportable(err)) reportError(err, { source: "hevy-import", op: "summary" });
         dispatch({ type: "checkFailed", generation: gen, failure });
       },
     );
-  }, [mapping.data, importClient, stopIo]);
+  }, [mapping.data, importClient, io]);
 
   useEffect(() => {
-    if (state.step !== "checking" || state.results !== null || state.summaryError !== null || checking.current) return;
+    if (state.step !== "checking" || state.results !== null || state.summaryError !== null || io.checking) return;
     runCheck();
-  }, [state.step, state.results, state.summaryError, runCheck]);
+  }, [state.step, state.results, state.summaryError, runCheck, io]);
 
   /** Back to an earlier step: anything in flight stops first, so a late reply can't land on the step left. */
   const back = useCallback(
     (to: ImportState["step"]) => {
       stopIo();
-      checking.current = false;
+      io.checking = false;
       dispatch({ type: "back", to });
     },
-    [stopIo],
+    [stopIo, io],
   );
 
   /**
@@ -270,20 +255,18 @@ export function useImportSession() {
    * exercise retired), so read it again before the flow derives the needs.
    */
   const backToNames = useCallback(async () => {
-    stopIo();
-    const io = new AbortController();
-    controller.current = io;
+    const reread = io.beginIo();
     await mapping.refetch();
     // A Back, Cancel or unmount while the mapping was read wins: the late answer moves nothing.
-    if (io.signal.aborted || stateRef.current.step !== "summary") return;
-    controller.current = null;
+    if (reread.signal.aborted || stateRef.current.step !== "summary") return;
+    io.ioSettled();
     dispatch({ type: "goto", step: "preparing" });
-  }, [mapping, stopIo]);
+  }, [mapping, io]);
 
   const recheck = useCallback(() => {
-    checking.current = false;
+    io.checking = false;
     dispatch({ type: "recheck" });
-  }, []);
+  }, [io]);
 
   // ---- Phase B: the run, the finish, the routines (AC16–AC28) ----
 
@@ -298,14 +281,7 @@ export function useImportSession() {
     alive.current = controller;
     return () => controller.abort();
   }, []);
-  /** AC20: one runner at a time (a run, a resume, a finish up or a finish retry), guarded by a ref. */
-  const busy = useRef(false);
-  const stopRequested = useRef(false);
-  const stopController = useRef<AbortController | null>(null);
   const [stopping, setStopping] = useState(false);
-  const batchesRef = useRef<HevyImportWorkout[][]>([]);
-  /** The run's results as the runner reports them (the reducer's copy lags a render behind the last batch). */
-  const runResults = useRef<HevyImportResult[]>([]);
   const current = { status: status.data, refetchStatus: status.refetch, mapping: mapping.data, rows: catalog.state.rows, unit: me.data?.unitPreference, create: createRoutine.mutateAsync };
   const latest = useRef(current);
   latest.current = current;
@@ -326,12 +302,12 @@ export function useImportSession() {
       // The step leaves "running" first, so a Stop is no longer offered once nothing is left to stop.
       dispatch({ type: "finishStart" });
       let stale = latest.current.status?.recordsStale === true;
-      if (!runResults.current.some((r) => r.outcome === "create")) {
+      if (!io.results.some((r) => r.outcome === "create")) {
         const fresh = await latest.current.refetchStatus();
         if (signal.aborted) return;
         stale = fresh.isSuccess ? fresh.data.recordsStale : true;
       }
-      if (needsFinish(runResults.current, { recordsStale: stale })) {
+      if (needsFinish(io.results, { recordsStale: stale })) {
         const outcome = await finishImport(importClient);
         // AC24: a finish that lands after the screen is gone still refreshes what it changed.
         if (outcome === "ok") applyImportedCaches(queryClient);
@@ -361,7 +337,7 @@ export function useImportSession() {
       if (signal.aborted) return;
       dispatch({ type: "routinesDone", outcomes });
     },
-    [importClient, queryClient],
+    [importClient, queryClient, io],
   );
 
   /**
@@ -376,26 +352,24 @@ export function useImportSession() {
       reportError(err, { source: "hevy-import", op: "run" });
       if (!signal.aborted) dispatch({ type: "runFailed" });
     } finally {
-      busy.current = false;
+      io.end();
     }
-  }, []);
+  }, [io]);
 
   /** AC16–AC20: drives `runImport` from batch `from`; a late event of an older generation is dropped by the reducer. */
   const drive = useCallback(
     async (gen: number, from: number, signal: AbortSignal) => {
-      const stop = new AbortController();
-      stopController.current = stop;
-      stopRequested.current = false;
-      const batches = batchesRef.current;
+      const stopSignal = io.armStop();
+      const batches = io.batches;
       let ended = false;
       try {
         await runImport(
-          { importBatch: (body, s) => importClient.importBatch(body, s), sleep: importWait, signal, stopSignal: stop.signal, shouldStop: () => stopRequested.current },
+          { importBatch: (body, s) => importClient.importBatch(body, s), sleep: importWait, signal, stopSignal, shouldStop: () => io.shouldStop() },
           batches,
           from,
           {
             batchDone: (index, results) => {
-              runResults.current = [...runResults.current, ...results];
+              io.addResults(results);
               dispatch({ type: "batchDone", generation: gen, results, nextDate: batches[index + 1]?.[0]?.startTime ?? null });
             },
             paused: (_index, reason, err) => {
@@ -414,7 +388,7 @@ export function useImportSession() {
           },
         );
       } finally {
-        stopController.current = null;
+        io.disarmStop();
         setStopping(false);
       }
       // AC24: what the run wrote is on the server now (a batch in flight always lands first), even if the screen is gone.
@@ -422,32 +396,31 @@ export function useImportSession() {
       if (signal.aborted || !ended) return;
       await wrapUp(signal);
     },
-    [importClient, queryClient, wrapUp],
+    [importClient, queryClient, wrapUp, io],
   );
 
   /** AC16 **Import**: the dry run's `create` and `duplicate` workouts, newest first, in real batches. */
   const run = useCallback(() => {
     const current = stateRef.current;
-    if (busy.current || current.step !== "summary" || current.results === null || current.read === null || !canStartRun(startRef.current)) return;
-    busy.current = true;
-    batchesRef.current = runBatches(current.results, current.read.workouts, deviceZone());
-    runResults.current = [];
-    const total = batchesRef.current.reduce((n, b) => n + b.length, 0);
+    if (current.step !== "summary" || current.results === null || current.read === null || !canStartRun(startRef.current)) return;
+    if (!io.tryBegin()) return;
+    io.startRun(runBatches(current.results, current.read.workouts, deviceZone()));
+    const total = io.batches.reduce((n, b) => n + b.length, 0);
     const gen = nextGeneration();
-    dispatch({ type: "runStart", generation: gen, total, batchDate: batchesRef.current[0]?.[0]?.startTime ?? null });
+    dispatch({ type: "runStart", generation: gen, total, batchDate: io.batches[0]?.[0]?.startTime ?? null });
     void runSafely((signal) => drive(gen, 0, signal));
-  }, [drive, runSafely]);
+  }, [drive, runSafely, io]);
 
   /** AC19 / AC20 **Resume**: re-sends from the first batch not done (the failed one); the server skips what landed. */
   const resume = useCallback(() => {
     const current = stateRef.current;
-    if (busy.current || (current.step !== "paused" && current.step !== "stopped") || current.run === null) return;
-    busy.current = true;
+    if ((current.step !== "paused" && current.step !== "stopped") || current.run === null) return;
+    if (!io.tryBegin()) return;
     const gen = nextGeneration();
     const from = current.run.batchesDone;
     dispatch({ type: "resume", generation: gen });
     void runSafely((signal) => drive(gen, from, signal));
-  }, [drive, runSafely]);
+  }, [drive, runSafely, io]);
 
   /** AC20 **Stop**: the batch in flight finishes, then the run stops; a pending wait ends at once. */
   const stop = useCallback(() => {
@@ -457,22 +430,19 @@ export function useImportSession() {
       return;
     }
     if (current.step !== "running") return;
-    stopRequested.current = true;
-    stopController.current?.abort();
+    io.requestStop();
     setStopping(true);
-  }, []);
+  }, [io]);
 
   /** AC20 / §6.8 **Finish up** after a stop: the finish if needed, then the routines, then done. */
   const finishUp = useCallback(() => {
-    if (busy.current || stateRef.current.step !== "stopped") return;
-    busy.current = true;
+    if (stateRef.current.step !== "stopped" || !io.tryBegin()) return;
     void runSafely(wrapUp);
-  }, [wrapUp, runSafely]);
+  }, [wrapUp, runSafely, io]);
 
   /** AC22 **Try again** on the done screen. */
   const retryFinish = useCallback(() => {
-    if (busy.current || stateRef.current.step !== "done") return;
-    busy.current = true;
+    if (stateRef.current.step !== "done" || !io.tryBegin()) return;
     void runSafely(async (signal) => {
       dispatch({ type: "finishStart" });
       const outcome = await finishImport(importClient);
@@ -480,7 +450,7 @@ export function useImportSession() {
       if (signal.aborted) return;
       dispatch({ type: "finishDone", ok: outcome === "ok" });
     });
-  }, [importClient, queryClient, runSafely]);
+  }, [importClient, queryClient, runSafely, io]);
 
   /** AC19: coming back online while paused offers Resume (it never resumes by itself). */
   const [backOnline, setBackOnline] = useState(false);
@@ -503,7 +473,6 @@ export function useImportSession() {
     importBlocked,
     canImport: canStartRun(startContext),
     state,
-    dispatch,
     recheck,
     back,
     backToNames,
@@ -516,9 +485,10 @@ export function useImportSession() {
     tickAll,
     continueFlow,
     skipMarkers,
+    onCards,
+    onValidity,
     saveNames,
     mapping,
-    catalog,
     /** The mapping, or the first catalog sync, failed while the flow waited for it. */
     preparingFailed: state.step === "preparing" && (mapping.isError || (!synced && catalog.state.status === "error")),
     retryPreparing: () => {

@@ -8,6 +8,7 @@ import { Spinner } from "../../../ui/Spinner";
 import { useLeaveGuard } from "../../../ui/useLeaveGuard";
 import { HEVY_PATH } from "../paths";
 import { CheckingStep } from "./CheckingStep";
+import { deviceZone } from "./deviceZone";
 import { DoneStep } from "./DoneStep";
 import { backFromSummary, isSummaryStale, type ImportState } from "./importSession";
 import { ImportSteps } from "./ImportSteps";
@@ -15,7 +16,7 @@ import { ImportSummaryView } from "./ImportSummaryView";
 import { BACK_TO_HEVY, IMPORT_TITLE, LEAVE_BODY, LEAVE_CONFIRM, LEAVE_TITLE, PREPARING, PREPARING_FAILED, reconcileLine, TRY_AGAIN } from "./messages";
 import { MarkersStep } from "./MarkersStep";
 import { NamesStep } from "./NamesStep";
-import { deviceZone, PreflightStep } from "./PreflightStep";
+import { PreflightStep } from "./PreflightStep";
 import { reconcile } from "./readHevy";
 import { ReadingStep } from "./ReadingStep";
 import { RoutinePicksStep } from "./RoutinePicksStep";
@@ -96,7 +97,8 @@ export function ImportScreen({ onRunStarted }: { onRunStarted?: () => void } = {
         {state.step === "names" || state.step === "saving_names" ? (
           <NamesStep
             state={state}
-            dispatch={session.dispatch}
+            onCards={session.onCards}
+            onValidity={session.onValidity}
             onSave={() => void session.saveNames()}
             onBack={state.read !== null && state.read.routines.length > 0 ? () => session.back("routines") : null}
             headingRef={headingRef}
