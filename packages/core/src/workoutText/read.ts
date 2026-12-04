@@ -217,7 +217,7 @@ function splitLoad(text: string): { text: string; load: string | null } {
 /** Minors 108, 215: "1 Mile Run for time" names the run; "for time" is how it is scored, so it goes to the note. */
 const FOR_TIME = /(?:,\s*|\s+)(for time)$/i;
 /** Minor 283: a scheme or lead-in may also end in a colon ("21-15-9 For Time:", "3 Rounds For Time:"). */
-const FOR_TIME_HEAD = /(?:,\s*|\s+)(for time):?$/i; // OCR may add a space or a period (code review)
+const FOR_TIME_HEAD = /(?:,\s*|\s+)(for time):?$/i;
 /** A trailing "for time" (after a space or a comma, with or without a space) off `text`. */
 function takeForTime(text: string, pattern: RegExp = FOR_TIME): { text: string; forTime: string | null } {
   const m = pattern.exec(text);

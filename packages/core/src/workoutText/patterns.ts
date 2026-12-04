@@ -33,4 +33,4 @@ export function isStrictHeading(line: string): boolean {
   return WORKOUT_TITLE.test(line) || HEADING_SET.has(bare.toLowerCase());
 }
 /** Minor 280 (AC67): a line that is only "for time" (after any bullet) under an open run is the run's note (step 7). */
-export const BARE_FOR_TIME = /^for time\s*[:.!]?$/i;
+export const BARE_FOR_TIME = /^for time\s*[:.!]?$/i; // OCR may add a space or a period (code review)
