@@ -167,7 +167,7 @@ function makeHandler(state) {
     } else if (m === "POST" && (seg = /^\/v1\/exercises\/([^/]+)\/fork$/.exec(p))) {
       const catalog = state.catalog ?? D.exercises;
       const origin = catalog.find((e) => e.id === decodeURIComponent(seg[1]));
-      const at = new Date().toISOString();
+      const at = new Date(D.FIXED_NOW).toISOString();
       const copy = { ...origin, id: crypto.randomUUID(), catalogKey: null, ownerUserId: D.me.id, forkedFromExerciseId: origin.id, createdAt: at, updatedAt: at };
       state.catalog = [...catalog, copy];
       res = json(copy, 201);
@@ -176,7 +176,7 @@ function makeHandler(state) {
       const row = catalog.find((e) => e.id === decodeURIComponent(seg[1]));
       res = state.typeLocked
         ? problem(409, "exercise-type-locked", "Exercise type locked")
-        : json({ ...row, ...JSON.parse(req.postData() ?? "{}"), updatedAt: new Date().toISOString() });
+        : json({ ...row, ...JSON.parse(req.postData() ?? "{}"), updatedAt: new Date(D.FIXED_NOW).toISOString() });
     } else if (m === "DELETE" && (seg = /^\/v1\/exercises\/([^/]+)$/.exec(p))) {
       state.catalog = (state.catalog ?? D.exercises).filter((e) => e.id !== decodeURIComponent(seg[1]));
       res = { status: 204, body: "" };
@@ -209,7 +209,7 @@ function makeHandler(state) {
       res = state.active ? json(live) : problem(404, "not-found", "No active workout");
     } else if (m === "PATCH" && state.oneOffActive && (seg = /^\/v1\/workouts\/([^/]+)$/.exec(p))) {
       // The one-off finish: the server removes the routine (Spec 09.3); the detail no longer reads as one-off.
-      state.finishedOneOff = { ...D.activeOneOff, endedAt: new Date().toISOString(), plannedDurationSeconds: null, routineIsOneOff: false };
+      state.finishedOneOff = { ...D.activeOneOff, endedAt: new Date(D.FIXED_NOW).toISOString(), plannedDurationSeconds: null, routineIsOneOff: false };
       state.classGone = true;
       res = json({ ...state.finishedOneOff, newRecords: [] });
     } else if (m === "GET" && p === "/v1/workouts") res = json(state.historyTimed ? D.historyTimed : D.history);
@@ -245,7 +245,7 @@ function makeHandler(state) {
       // Spec 18.0: an edit-screen save answers the stored set merged with the change.
       const id = decodeURIComponent(seg[1]);
       const set = D.allWorkouts.flatMap((w) => w.exercises.flatMap((e) => e.sets)).find((s) => s.id === id);
-      res = set ? json({ ...set, ...JSON.parse(req.postData() ?? "{}"), updatedAt: new Date().toISOString() }) : problem(404, "not-found", "Not found");
+      res = set ? json({ ...set, ...JSON.parse(req.postData() ?? "{}"), updatedAt: new Date(D.FIXED_NOW).toISOString() }) : problem(404, "not-found", "Not found");
     } else if (m === "DELETE" && (seg = /^\/v1\/sets\/([^/]+)$/.exec(p))) {
       // Spec 18.0 AC18: the one-set workout's only set cannot go; the API refuses with workout-would-be-empty.
       const id = decodeURIComponent(seg[1]);
@@ -254,7 +254,7 @@ function makeHandler(state) {
     } else if (m === "POST" && (seg = /^\/v1\/workout-exercises\/([^/]+)\/sets$/.exec(p))) {
       const b = JSON.parse(req.postData() ?? "{}");
       const we = (state.almostDone ?? D.active).exercises.find((e) => e.id === decodeURIComponent(seg[1]));
-      const t = new Date().toISOString();
+      const t = new Date(D.FIXED_NOW).toISOString();
       const weId = decodeURIComponent(seg[1]);
       const created = {
         id: crypto.randomUUID(), workoutExerciseId: weId, clientGeneratedId: b.clientGeneratedId ?? null,
@@ -361,7 +361,7 @@ function sectionRoute(w, m, p, raw) {
     const ex = D.exercises.find((e) => e.id === body.exerciseId);
     if (!ex) return problem(404, "not-found", "Not found");
     const target = sectionForNewExercise(w.sections);
-    const t = new Date().toISOString();
+    const t = new Date(D.FIXED_NOW).toISOString();
     const row = {
       id: crypto.randomUUID(), workoutId: w.id, position: w.exercises.length, exerciseId: ex.id, exerciseNameSnapshot: ex.name,
       modalitySnapshot: ex.modality, notes: null, createdAt: t, updatedAt: t, targetSets: null, targetRepsLow: null, targetRepsHigh: null,

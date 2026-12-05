@@ -43,3 +43,15 @@ describe("AC19 — the harness's fake Auth0 cannot reach production", () => {
     expect(readFileSync(join(WEB, "scripts", "assert-build-output.mjs"), "utf8")).toContain(marker);
   });
 });
+
+describe("#459 — one fixed instant", () => {
+  it("data.mjs exports FIXED_NOW and reads no wall clock", () => {
+    const data = readFileSync(join(HARNESS, "data.mjs"), "utf8");
+    expect(data).toContain('export const FIXED_NOW = Date.parse("2026-06-10T15:30:00.000Z");');
+    expect(data).not.toMatch(/Date\.now\(\)|new Date\(\)/);
+  });
+
+  it("the fake API stamps times from FIXED_NOW, not the wall clock", () => {
+    expect(readFileSync(join(HARNESS, "capture.mjs"), "utf8")).not.toContain("new Date().toISOString()");
+  });
+});
