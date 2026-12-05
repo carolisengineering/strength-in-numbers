@@ -23,8 +23,9 @@ import { apiProgram, overlayPath, rel, srcFiles, srcProgram } from "./helpers/ts
  * helpers are followed one level only: a helper that hands its client, outside any loop, to a second helper that loops
  * is not seen. A looping method called through an interface-typed repository object is not resolved to its
  * implementation (minor 745). The known instance of the closure limit (minor 772) is `importBatch`
- * (`src/repositories/hevy-import.prisma.ts`): its loop calls `writeImportedWorkout(userId, …)`, which opens one scoped
- * transaction per workout through the repository's own handle, bounded at 25 workouts per batch by the route.
+ * (`src/repositories/hevy-import.prisma.ts`): its loop calls `run.importOne(w)` (`HevyImportRun`, refactor 16b), which
+ * calls `writeImportedWorkout(userId, …)`, which opens one scoped transaction per workout through the repository's own
+ * handle, bounded at 25 workouts per batch by the route.
  */
 
 const ARRAY_CALLBACKS = new Set(["map", "forEach", "flatMap", "filter", "reduce", "some", "every"]);
@@ -37,7 +38,7 @@ const ALLOWED: Record<string, string> = {
     "the guarded UPDATE's bounded retry (≤ 2 rounds, Spec 03.4 minor 225; the UPDATE itself is the `write` closure, unseen here): re-reads why it matched nothing, only on a miss (a race or a type lock)",
   "src/repositories/exercise.prisma.ts#updateExercise: lineageHasSets":
     "the same bounded retry, only for a guarded type change that missed (≤ 2)",
-  "src/repositories/hevy-import.prisma.ts#importBatch: findCandidates":
+  "src/repositories/hevy-import.prisma.ts##matchDuplicate: findCandidates":
     "one duplicate-candidate read per workout of a batch (≤ 25 workouts × ≤ 2 attempts); it sits between the per-workout write transactions and also serves the dry run, which opens none",
   "src/records/rebuild.ts#rebuildRecords: $transaction":
     "records:rebuild, an operator command on the owner login: one transaction per user on purpose (Spec 07.0 §6.5, D11), so each user's records lock is short and memory stays bounded; on the owner login as() sends no setting",

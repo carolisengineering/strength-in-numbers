@@ -22,7 +22,7 @@ import { roundTimesJson, timerFromColumns, timerToColumns } from "./section-time
 import type { RawClient, UserScopedDb } from "../db/scoped.js";
 import type { WorkoutRepository } from "./workout.js";
 import { toWorkoutSectionRecord, type WorkoutSectionDbRow } from "./workout.prisma.js";
-import { assertStillLive, noRecompute, withWriteMode, type WriteMode } from "./write-mode.js";
+import { assertStillLive, finishedEditFor, noRecompute, withWriteMode, type WriteMode } from "./write-mode.js";
 import { workoutMissing } from "./not-found.js";
 
 /**
@@ -199,7 +199,7 @@ export function workoutSectionMethods(scoped: UserScopedDb): SectionMethods {
           ...toWorkoutSectionRecord(inserted[0]!),
           workoutId,
           sectionCount: n + 1,
-          finishedEdit: mode === "finished" ? noRecompute(workoutId) : null,
+          finishedEdit: finishedEditFor(mode, workoutId),
         };
       });
     },
@@ -253,7 +253,7 @@ export function workoutSectionMethods(scoped: UserScopedDb): SectionMethods {
           notesChanged,
           timerChanged,
           resultCleared,
-          finishedEdit: mode === "finished" ? noRecompute(pre.workout_id) : null,
+          finishedEdit: finishedEditFor(mode, pre.workout_id),
         };
       });
     },
@@ -285,7 +285,7 @@ export function workoutSectionMethods(scoped: UserScopedDb): SectionMethods {
         return {
           workoutId: pre.workout_id,
           exerciseCount: counted[0]!.n,
-          finishedEdit: mode === "finished" ? noRecompute(pre.workout_id) : null,
+          finishedEdit: finishedEditFor(mode, pre.workout_id),
         };
       });
     },
@@ -314,7 +314,7 @@ export function workoutSectionMethods(scoped: UserScopedDb): SectionMethods {
           roundTimes: sortedRoundTimes([...current.roundTimes.filter((r) => r.round !== round), { round, seconds }]),
           workoutId: pre.workout_id,
           changed: true,
-          finishedEdit: mode === "finished" ? noRecompute(pre.workout_id) : null,
+          finishedEdit: finishedEditFor(mode, pre.workout_id),
         };
       });
     },
@@ -365,7 +365,7 @@ export function workoutSectionMethods(scoped: UserScopedDb): SectionMethods {
           ...toWorkoutSectionRecord(updated[0]!),
           workoutId: pre.workout_id,
           changed: true,
-          finishedEdit: mode === "finished" ? noRecompute(pre.workout_id) : null,
+          finishedEdit: finishedEditFor(mode, pre.workout_id),
         };
       });
     },

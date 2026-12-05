@@ -61,7 +61,7 @@ import {
   repeatedRootOfWorkoutExercise,
   rootsForWorkout,
 } from "./personal-record.prisma.js";
-import { assertStillLive, noRecompute, recomputeTimed, withWriteMode, type FinishedEdit } from "./write-mode.js";
+import { assertStillLive, finishedEditFor, noRecompute, recomputeTimed, withWriteMode, type FinishedEdit } from "./write-mode.js";
 import { listFinishedWorkouts as listFinishedWorkoutsQuery } from "./workout-history.prisma.js";
 import { groupBy } from "../util.js";
 import { workoutExerciseMissing, workoutMissing } from "./not-found.js";
@@ -162,6 +162,10 @@ function toExerciseRecord(r: WorkoutExerciseDbRow): WorkoutExerciseRecord {
     sectionId: r.section_id,
   };
 }
+
+/** `createWorkout`'s four counts: the insert's, or none for a re-read stored row. */
+type StartCounts = Pick<CreateWorkoutResult, "copiedCount" | "plannedSetCount" | "sectionCount" | "timedSectionCount">;
+const NO_START_COUNTS: StartCounts = Object.freeze({ copiedCount: 0, plannedSetCount: 0, sectionCount: 0, timedSectionCount: 0 });
 
 type InsertOutcome =
   | { kind: "inserted"; row: WorkoutDbRow; copiedCount: number; plannedSetCount: number; sectionCount: number; timedSectionCount: number }
@@ -525,46 +529,40 @@ export function createWorkoutRepository(
             )
           : tryInsert(c, uuidv7(), actingUserId, fields, tzOffsetMinutes, localDate);
 
+      // Refactor 16b: the one result builder. The counts are required, so an insert outcome missing one fails to
+      // compile; a re-read stored row is not this request's insert and passes NO_START_COUNTS.
+      const startResult = (
+        row: WorkoutDbRow,
+        created: boolean,
+        { copiedCount, plannedSetCount, sectionCount, timedSectionCount }: StartCounts,
+      ): CreateWorkoutResult => ({ workout: toRecord(row), created, copiedCount, plannedSetCount, sectionCount, timedSectionCount });
+
       const attempt1 = await attempt();
 
       if (attempt1.kind === "inserted") {
-        return {
-          workout: toRecord(attempt1.row),
-          created: true,
-          copiedCount: attempt1.copiedCount,
-          plannedSetCount: attempt1.plannedSetCount,
-          sectionCount: attempt1.sectionCount,
-          timedSectionCount: attempt1.timedSectionCount,
-        };
+        return startResult(attempt1.row, true, attempt1);
       }
 
       if (attempt1.kind === "active-conflict") {
         const stored = await findByClientGeneratedId(c, actingUserId, fields.clientGeneratedId);
-        if (stored) return { workout: toRecord(stored), created: false, copiedCount: 0, plannedSetCount: 0, sectionCount: 0, timedSectionCount: 0 };
+        if (stored) return startResult(stored, false, NO_START_COUNTS);
         throw new WorkoutInProgressExistsError();
       }
 
       // attempt1.kind === "no-row": the idempotency key already existed *or*
       // its row was concurrently deleted between the insert and this re-read.
       const stored1 = await findByClientGeneratedId(c, actingUserId, fields.clientGeneratedId);
-      if (stored1) return { workout: toRecord(stored1), created: false, copiedCount: 0, plannedSetCount: 0, sectionCount: 0, timedSectionCount: 0 };
+      if (stored1) return startResult(stored1, false, NO_START_COUNTS);
 
       // Delete race: retry the insert exactly once (§6.2 step 3, D40).
       const attempt2 = await attempt();
 
       if (attempt2.kind === "inserted") {
-        return {
-          workout: toRecord(attempt2.row),
-          created: true,
-          copiedCount: attempt2.copiedCount,
-          plannedSetCount: attempt2.plannedSetCount,
-          sectionCount: attempt2.sectionCount,
-          timedSectionCount: attempt2.timedSectionCount,
-        };
+        return startResult(attempt2.row, true, attempt2);
       }
 
       const stored2 = await findByClientGeneratedId(c, actingUserId, fields.clientGeneratedId);
-      if (stored2) return { workout: toRecord(stored2), created: false, copiedCount: 0, plannedSetCount: 0, sectionCount: 0, timedSectionCount: 0 };
+      if (stored2) return startResult(stored2, false, NO_START_COUNTS);
 
       if (attempt2.kind === "active-conflict") {
         // The retry raced a *different* in-progress workout: a genuine
@@ -826,7 +824,7 @@ export function createWorkoutRepository(
         `;
         const added = toExerciseRecord(insertedRows[0]!);
         // 07.4 §6.2: an added card has no sets yet, so it can affect no record.
-        return { ...added, finishedEdit: mode === "finished" ? noRecompute(workoutId) : null };
+        return { ...added, finishedEdit: finishedEditFor(mode, workoutId) };
       });
     },
     async updateWorkoutExercise(
@@ -838,10 +836,12 @@ export function createWorkoutRepository(
       if (!isWorkoutExerciseId(id)) {
         throw workoutExerciseMissing();
       }
-      // Ownership is resolved through the workout_exercise -> workout join --
-      // a workout_exercise row carries no user_id of its own (§6.7, §5's
-      // 404-not-403 rule). This also doubles as §6.6-style phase 1: a cheap
-      // early exit on the root client, ahead of any lock.
+      // Ownership is checked on the workout this joins for its ended_at (§6.7,
+      // §5's 404-not-403 rule). A workout_exercise row also carries its own
+      // user_id (Spec 21.1, 0019), kept equal to its workout's by a trigger and
+      // a composite foreign key (ownership.ts), so either filter answers the
+      // same. This also doubles as §6.6-style phase 1: a cheap early exit on the
+      // root client, ahead of any lock.
       const rows = await c.$queryRaw<
         {
           id: string;
@@ -970,10 +970,12 @@ export function createWorkoutRepository(
       if (!isWorkoutExerciseId(id)) {
         throw workoutExerciseMissing();
       }
-      // Ownership is resolved through the workout_exercise -> workout join --
-      // a workout_exercise row carries no user_id of its own (§6.7, §5's
-      // 404-not-403 rule). This also doubles as §6.6-style phase 1: a cheap
-      // early exit on the root client, ahead of any lock.
+      // Ownership is checked on the workout this joins for its ended_at (§6.7,
+      // §5's 404-not-403 rule). A workout_exercise row also carries its own
+      // user_id (Spec 21.1, 0019), kept equal to its workout's by a trigger and
+      // a composite foreign key (ownership.ts), so either filter answers the
+      // same. This also doubles as §6.6-style phase 1: a cheap early exit on the
+      // root client, ahead of any lock.
       const rows = await c.$queryRaw<
         { id: string; workout_id: string; user_id: string; ended_at: Date | null }[]
       >`
