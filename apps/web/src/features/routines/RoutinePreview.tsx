@@ -21,7 +21,6 @@ import {
   KEEP_AS_ROUTINE,
   KEEP_FAILED,
   KEPT_STATUS,
-  LOAD_ONE_FAILED,
   OFFLINE_DELETE,
   OFFLINE_KEEP,
   RATE_LIMITED,
@@ -31,14 +30,16 @@ import {
 import { OneOffTag } from "./OneOffTag";
 import { isOneOff, oneOffNote } from "./oneOff";
 import { EDITOR_FROM_BACK, routineDuplicatePath, routineEditPath, WORKOUTS_PATH } from "./paths";
-import { ROUTINE_KEYS, useRoutine } from "./queries";
+import { useRoutine } from "./queries";
 import { reportRoutineUnexpected } from "./reportRoutine";
 import { runPosition } from "./routineDraft";
 import { routineGroups } from "./routineSections";
 import { classifyRoutineError, type ClassifiedRoutineError } from "./routineErrors";
 import styles from "./RoutinePreview.module.css";
 import { itemAccessibleName, targetLine } from "./targetFormat";
-import { useDeleteRoutine, useKeepRoutine } from "./useRoutineMutations";
+import { forgetRoutineAndRefetch, useDeleteRoutine, useKeepRoutine } from "./useRoutineMutations";
+// RoutineLoader.tsx imports BackToWorkouts and RoutineGone from here: safe, each name is used only while rendering.
+import { RoutineLoader } from "./RoutineLoader";
 
 /** `/app/workouts/routines/:id` — keyed by id, so moving between routines mounts a fresh preview (one start key each). */
 export function RoutinePreviewRoute() {
@@ -53,33 +54,14 @@ function RoutinePreview({ id }: { id: string }) {
   const keepGone = isNotFound(keep.error);
   // While deleting / deleted the id is about to vanish: never fall back to a detail read for it (§6.4).
   const lookup = useRoutine(id, { suspend: remove.isPending || remove.isSuccess || keepGone });
-  const error = lookup.status === "error" ? lookup.error : null;
-
-  useEffect(() => {
-    if (error) reportRoutineUnexpected("load-routine", error);
-  }, [error]);
-
+  // Checked before the loader: after Keep's 404 the detail is removed and suspended, so the lookup alone would read
+  // pending, never gone (and never an error, so the loader's report has nothing to miss).
   if (keepGone) return <RoutineGone />;
-  if (lookup.status === "pending") {
-    return (
-      <Screen title="Routine" lead={<BackToWorkouts />}>
-        <p role="status" className={styles.status}>
-          Loading routine…
-        </p>
-      </Screen>
-    );
-  }
-  if (lookup.status === "not-found") return <RoutineGone />;
-  if (lookup.status === "error") {
-    return (
-      <Screen title="Routine" lead={<BackToWorkouts />}>
-        <InlineNotice tone="error" requestId={classifyRoutineError(lookup.error).requestId} actionLabel="Retry" onAction={lookup.retry}>
-          {LOAD_ONE_FAILED}
-        </InlineNotice>
-      </Screen>
-    );
-  }
-  return <PreviewBody routine={lookup.routine} remove={remove} keep={keep} />;
+  return (
+    <RoutineLoader lookup={lookup} title="Routine" statusClassName={styles.status}>
+      {(routine) => <PreviewBody routine={routine} remove={remove} keep={keep} />}
+    </RoutineLoader>
+  );
 }
 
 export function RoutineGone() {
@@ -228,10 +210,7 @@ function PreviewBody({
       // Forget the routine only once this preview unmounts: cleared earlier, a list refetch could land
       // first and flash this screen's own "gone" state before the navigation renders.
       const goneId = routine.id;
-      forgetOnUnmount.current = () => {
-        queryClient.removeQueries({ queryKey: ROUTINE_KEYS.detail(goneId), exact: true });
-        void queryClient.invalidateQueries({ queryKey: ROUTINE_KEYS.list });
-      };
+      forgetOnUnmount.current = () => forgetRoutineAndRefetch(queryClient, goneId);
       goToWorkouts({ notice: "routine-gone" });
     }
   }

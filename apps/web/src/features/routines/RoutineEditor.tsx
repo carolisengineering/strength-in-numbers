@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
 import type { Routine } from "@sin/core";
 import { ROUTINE_ITEMS_MAX, ROUTINE_SECTIONS_MAX } from "@sin/core";
 import { ActionBar } from "../../ui/ActionBar";
@@ -24,37 +23,24 @@ import sectionStyles from "./Sections.module.css";
 import {
   ADJUSTED_NOTICE,
   ITEMS_CAP_MESSAGE,
-  LIMIT_MESSAGE,
-  LOAD_ONE_FAILED,
-  OFFLINE_SAVE,
-  RATE_LIMITED,
   ROUTINE_GONE,
-  SAVE_FAILED,
   SECTION_EMPTY_HINT,
   SECTION_UNLINK_NOTICE,
   SECTIONS_CAP_MESSAGE,
 } from "./messages";
 import { cameFromBack, routinePath, WORKOUTS_PATH } from "./paths";
-import { ROUTINE_KEYS, useRoutine, useRoutines, type RoutineLookup } from "./queries";
+import { useRoutine, useRoutines } from "./queries";
 import { reportRoutineUnexpected } from "./reportRoutine";
 import { GROUP_CAP_LINE } from "../sectionTimer/timerCopy";
 import { actions, canLink, groupCapShown, initialDraft, isLinked, plannedRowsOf, reduce, runPosition, draftFromRoutine, type Draft } from "./routineDraft";
-import { classifyRoutineError, serverIssuesFor } from "./routineErrors";
 import { copyName } from "./copyName";
-import { BackToWorkouts, RoutineGone } from "./RoutinePreview";
+import { LoadingRoutine, RoutineLoader } from "./RoutineLoader";
 import { fieldMessagesFor, itemMessage, rowMessagesFor, sectionError, sectionMessagesFor } from "./sheetIssues";
 import styles from "./RoutineEditor.module.css";
 import { itemAccessibleName, targetLine } from "./targetFormat";
 import { useCreateRoutine, useReplaceRoutine } from "./useRoutineMutations";
-import {
-  FORM_INVALID,
-  NAME_TAKEN,
-  nameTaken,
-  toRoutineInput,
-  validateDraft,
-  type DraftIssue,
-  type RoutineWriteInput,
-} from "./validateDraft";
+import { useRoutineSave } from "./useRoutineSave";
+import { NAME_TAKEN, nameTaken, validateDraft, type DraftIssue, type RoutineWriteInput } from "./validateDraft";
 import { useSheetSession } from "../../ui/useSheetSession";
 
 export function RoutineEditorRoute({ mode }: { mode: "create" | "edit" }) {
@@ -104,34 +90,6 @@ function DuplicateLoader({ id }: { id: string }) {
   );
 }
 
-function LoadingRoutine({ title }: { title: string }) {
-  return (
-    <Screen title={title} lead={<BackToWorkouts />}>
-      <p role="status">Loading routine…</p>
-    </Screen>
-  );
-}
-
-/** An editor's routine read: pending, gone and failed states, then `children(routine)` (Spec 10.0 AC25). */
-function RoutineLoader({ lookup, title, children }: { lookup: RoutineLookup; title: string; children: (routine: Routine) => ReactNode }) {
-  const error = lookup.status === "error" ? lookup.error : null;
-  useEffect(() => {
-    if (error) reportRoutineUnexpected("load-routine", error);
-  }, [error]);
-  if (lookup.status === "pending") return <LoadingRoutine title={title} />;
-  if (lookup.status === "not-found") return <RoutineGone />;
-  if (lookup.status === "error") {
-    return (
-      <Screen title={title} lead={<BackToWorkouts />}>
-        <InlineNotice tone="error" requestId={classifyRoutineError(lookup.error).requestId} actionLabel="Retry" onAction={lookup.retry}>
-          {LOAD_ONE_FAILED}
-        </InlineNotice>
-      </Screen>
-    );
-  }
-  return children(lookup.routine);
-}
-
 /** Where to show each issue (AC31). */
 function issueFor(issues: readonly DraftIssue[], scope: DraftIssue["scope"], itemKey?: string): string | null {
   const found = issues.find((i) => i.scope === scope && (itemKey === undefined || (i.scope === "item" && i.itemKey === itemKey)));
@@ -160,7 +118,6 @@ export function RoutineEditor({ routine, initial }: { routine: Routine | null; i
   const [draft, dispatch] = useReducer(reduce, routine, (r) => (r ? draftFromRoutine(r) : (initial?.draft ?? initialDraft())));
   const navigate = useNavigate();
   const unitPreference = useUnitPreference();
-  const queryClient = useQueryClient();
   /** Opened from a screen one Back away: leave by going Back, so history stays [..., that screen]. */
   const back = cameFromBack(useLocation().state);
   const lookupExercise = useExerciseLookup();
@@ -188,27 +145,6 @@ export function RoutineEditor({ routine, initial }: { routine: Routine | null; i
   const routines = useRoutines();
   const create = useCreateRoutine();
   const replace = useReplaceRoutine();
-  const [attempted, setAttempted] = useState(false);
-  const [gone, setGone] = useState(false);
-  const [formError, setFormError] = useState<{ text: string; requestId: string | null } | null>(null);
-  /** Server-side name conflict, kept while the name is unchanged. */
-  const [takenName, setTakenName] = useState<string | null>(null);
-  /** Field issues from a 422, valid only for the exact draft that was sent (they vanish on the next edit). */
-  const [serverIssues, setServerIssues] = useState<{ draft: typeof draft; issues: DraftIssue[] } | null>(null);
-  const inFlight = useRef(false);
-  /** False once the editor unmounts: a save that lands after the lifter left must not move them. */
-  const mounted = useRef(true);
-  /** Cache cleanup for a routine the server says is gone — run on unmount, so this editor's own lookup
-   * does not refetch and replace the draft (and its notice) while the lifter is still reading it. */
-  const gonePending = useRef<(() => void) | null>(null);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      gonePending.current?.();
-    };
-  }, []);
-  const nameInput = useRef<HTMLInputElement | null>(null);
   const reportedBug = useRef(false);
 
   useEffect(() => {
@@ -223,115 +159,27 @@ export function RoutineEditor({ routine, initial }: { routine: Routine | null; i
   // this editor unmounts, and a Back in that gap must not be blocked by a draft the lifter already discarded).
   const leave = useLeaveGuard(draft.dirty);
 
-  const showErrors = draft.dirty || attempted;
-  const issues: DraftIssue[] = [
-    ...(showErrors ? validation.issues : []),
-    ...(serverIssues?.draft === draft ? serverIssues.issues : []),
-    ...(takenName !== null && takenName === draft.name ? [{ scope: "name" as const, message: NAME_TAKEN }] : []),
-  ];
-  const duplicateWarning =
-    routines.data !== undefined && nameTaken(draft.name, routines.data, routine?.id) ? NAME_TAKEN : null;
-  const [saved, setSaved] = useState(false);
-  /** Spec 10.4 AC31: `initial.prepareBody` is running (an import creating its exercises): Save is busy, the form locked. */
-  const [preparing, setPreparing] = useState(false);
-  /** Aborted when the editor unmounts, so a discarded Save stops between `prepareBody`'s steps. */
-  const prepareAbort = useRef(new AbortController());
-  useEffect(() => {
-    // A fresh controller per mount: StrictMode's dev re-mount must not leave Save with an aborted signal.
-    const controller = new AbortController();
-    prepareAbort.current = controller;
-    return () => controller.abort();
-  }, []);
-  const saving = create.isPending || replace.isPending || saved || preparing;
-  const [focusName, setFocusName] = useState(false);
-  useEffect(() => {
-    if (!focusName || saving) return;
-    setFocusName(false);
-    nameInput.current?.focus();
-  }, [focusName, saving]);
-  const canSave = validation.ok && !saving && !gone;
-
-  async function save() {
-    setAttempted(true);
-    if (!validation.ok || gone || inFlight.current) return;
-    inFlight.current = true;
-    const sent = draft;
-    let body = toRoutineInput(sent, { modalityOf: (id) => lookupExercise(id).modality });
-    const keys = sent.items.map((i) => i.key);
-    setFormError(null);
-    setServerIssues(null);
-    try {
-      if (initial?.prepareBody) {
-        setPreparing(true);
-        let prepared: PreparedBody;
-        try {
-          prepared = await initial.prepareBody(body, sent, prepareAbort.current.signal);
-        } finally {
-          if (mounted.current) setPreparing(false);
-        }
-        // Discarded while the exercises were being created: write no routine (what was created stays, Spec 10.4 D5).
-        if (!mounted.current) {
-          inFlight.current = false;
-          return;
-        }
-        if (!prepared.ok) {
-          inFlight.current = false;
-          setFormError({ text: prepared.message, requestId: prepared.requestId });
-          return;
-        }
-        body = prepared.body;
-      }
-      const saved = routine ? await replace.mutateAsync({ id: routine.id, body }) : await create.mutateAsync(initial?.oneOff ? { body, oneOff: true } : { body });
+  /** The routine write. The import's create carries its one-off flag here: `useRoutineSave` never names it (the scan). */
+  const write = (body: RoutineWriteInput) =>
+    routine ? replace.mutateAsync({ id: routine.id, body }) : create.mutateAsync(initial?.oneOff ? { body, oneOff: true } : { body });
+  const { save, saving, canSave, attempted, issues, formError, gone, nameInput } = useRoutineSave({
+    draft,
+    validation,
+    dispatch,
+    routineId: routine?.id ?? null,
+    prepare: initial?.prepareBody,
+    write,
+    writing: create.isPending || replace.isPending,
+    onSaved: (saved) => {
       leave.disarm(); // before navigating (AC34)
-      // The latch stays closed: until the editor unmounts, a late second tap must not send a second write.
-      setSaved(true);
-      if (!mounted.current) return;
       if (routine && back) navigate(-1); // the preview behind us reads the saved copy from the cache
       else if (initial?.leaveTo) initial.leaveTo(routinePath(saved.id));
       else navigate(routinePath(saved.id), { replace: true });
-    } catch (caught) {
-      inFlight.current = false; // only a failure reopens Save
-      reportRoutineUnexpected("save-routine", caught);
-      const failure = classifyRoutineError(caught);
-      switch (failure.kind) {
-        case "name-taken":
-          setTakenName(sent.name);
-          setFocusName(true); // after the form unlocks: a disabled input cannot take focus
-          break;
-        case "limit":
-          setFormError({ text: LIMIT_MESSAGE, requestId: null });
-          break;
-        case "retired":
-          dispatch(actions.markRetired(failure.retiredIndexes.flatMap((i) => (keys[i] === undefined ? [] : [keys[i]!]))));
-          break;
-        case "validation": {
-          const { issues: mapped, unmatched } = serverIssuesFor(failure.fieldErrors, sent);
-          setServerIssues({ draft: sent, issues: mapped });
-          if (unmatched) setFormError({ text: FORM_INVALID, requestId: failure.requestId });
-          break;
-        }
-        case "not-found":
-          setGone(true);
-          // Deleted elsewhere: forget it, so no list or preview offers it again (the editor shows the notice).
-          if (routine) {
-            const goneId = routine.id;
-            gonePending.current = () => {
-              queryClient.removeQueries({ queryKey: ROUTINE_KEYS.detail(goneId), exact: true });
-              queryClient.setQueryData<Routine[]>(ROUTINE_KEYS.list, (old) => old?.filter((r) => r.id !== goneId));
-            };
-          }
-          break;
-        case "rate-limited":
-          setFormError({ text: RATE_LIMITED, requestId: null });
-          break;
-        case "network":
-          setFormError({ text: OFFLINE_SAVE, requestId: null });
-          break;
-        default:
-          setFormError({ text: SAVE_FAILED, requestId: failure.requestId });
-      }
-    }
-  }
+    },
+  });
+
+  const duplicateWarning =
+    routines.data !== undefined && nameTaken(draft.name, routines.data, routine?.id) ? NAME_TAKEN : null;
 
   useLayoutEffect(() => {
     const target = pendingFocus.current;
