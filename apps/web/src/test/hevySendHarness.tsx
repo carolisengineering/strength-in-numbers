@@ -2,7 +2,7 @@ import { http, HttpResponse } from "msw";
 import type { HevyMapping, WorkoutDetail } from "@sin/core";
 
 import { hevyKeyStore } from "../features/hevy/keyStore";
-import { resetSendState, setSendSleepForTests } from "../features/hevy/send/useSendToHevy";
+import { setSendSleepForTests } from "../features/hevy/send/useSendToHevy";
 import { API_BASE_URL } from "./accountHarness";
 import { setInstantPacing, USER_ID, VALID_KEY } from "./hevyHarness";
 import { fakeHevyLink, fakeHevyWrites, hevyApiHandlers, hevyLinkHandlers, sendFixture, WORKOUT_ID } from "./hevySendFakes";
@@ -70,7 +70,6 @@ export function setupSendScreen(
 }
 
 export function cleanupSendScreen(): void {
-  resetSendState(WORKOUT_ID);
   hevyKeyStore.remove(USER_ID);
   cleanupApp();
 }

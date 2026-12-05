@@ -18,7 +18,7 @@ import type { WorkoutClient } from "../../workouts/workoutClient";
 import { HEVY_SEND_KEYS } from "../keys";
 import { hevyKeyStore } from "../keyStore";
 import { useHevyLink } from "./useHevyLink";
-import { resetSendState, setSendSleepForTests, useSendToHevy } from "./useSendToHevy";
+import { setSendSleepForTests, useSendToHevy } from "./useSendToHevy";
 import { auth } from "../../../test/authStub";
 
 const STATUS_OK = http.get(`${API_BASE_URL}/v1/hevy/status`, () => HttpResponse.json({ enabled: true, pairCount: 2, linkCount: 0, recordsStale: false }));
@@ -68,7 +68,6 @@ beforeEach(() => {
   server.use(http.get(`${API_BASE_URL}/v1/exercises`, () => HttpResponse.json({ exercises: [], syncToken: "1.100" })));
 });
 afterEach(() => {
-  resetSendState(WORKOUT_ID);
   clearHevyKey();
   unstubAccountEnv();
 });

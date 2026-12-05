@@ -22,7 +22,7 @@ import { WorkoutClientContext } from "../../workouts/queries";
 import type { WorkoutClient } from "../../workouts/workoutClient";
 import { hevyKeyStore } from "../keyStore";
 import { HevyAutoPush, resetAutoPushState } from "./useHevyAutoPush";
-import { resetSendState, setSendSleepForTests } from "./useSendToHevy";
+import { setSendSleepForTests } from "./useSendToHevy";
 import { auth } from "../../../test/authStub";
 import { observability } from "../../../test/observabilityStub";
 
@@ -97,7 +97,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  resetSendState(WORKOUT_ID);
   resetAutoPushState();
   __resetFinishListeners();
   setHevyAutoPush(false);
@@ -247,11 +246,14 @@ describe("20.2 AC28 — exactly once", () => {
 });
 
 describe("20.2 AC26 — never blocks", () => {
-  it("emit returns before any request resolves", () => {
+  it("emit returns before any request resolves", async () => {
     const s = setupHook();
     emitWorkoutFinished({ workoutId: WORKOUT_ID });
     expect(s.link.log).toEqual([]);
     expect(s.n).toEqual({ status: 0, mapping: 0 });
+    // The run goes on after the emit: let it land here, or it begins against the next test's fakes (each test's client
+    // has its own SendRegistry since refactor PR 14c, so the next test's run no longer joins it).
+    await waitFor(() => expect(linkMethods(s)).toContain("PUT"));
   });
 
   it("Review Focus 3: unmounting right after the event still reaches complete", async () => {
