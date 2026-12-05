@@ -18,7 +18,7 @@ Categories:
 
 ## Summary
 
-244 statements: 115 user-filtered, 51 anchored, 30 shared on purpose, 14 cross-user maintenance, 31 fragment, 3 uncategorized. **17 need review.**
+244 statements: 115 user-filtered, 51 anchored, 30 shared on purpose, 14 cross-user maintenance, 34 fragment.
 
 ### Statements that rely on an earlier check (anchored)
 
