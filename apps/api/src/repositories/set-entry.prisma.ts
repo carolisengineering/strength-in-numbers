@@ -233,8 +233,9 @@ export function createSetEntryMethods(
       const c = scoped.as(actingUserId);
       if (!isWorkoutExerciseId(workoutExerciseId)) throw workoutExerciseMissing();
 
-      // Phase 1 (§6.2 step 1): ownership through the join (a workout_exercise
-      // carries no user_id), plus a cheap finished check on the root client.
+      // Phase 1 (§6.2 step 1): ownership on the joined workout (a workout_exercise's
+      // own user_id is kept equal to it, ownership.ts), plus a cheap finished
+      // check on the root client.
       // The authoritative finished check is the FOR SHARE re-check below.
       const parents = await c.$queryRaw<
         { workout_id: string; modality_snapshot: string; ended_at: Date | null }[]

@@ -59,6 +59,11 @@ export function noRecompute(workoutId: string): FinishedEdit {
   return { workoutId, recordsRecomputed: false, rootCount: 0, recomputeMs: 0 };
 }
 
+/** Refactor 16b: a write that can't affect records carries `noRecompute` in finished mode and nothing in live mode. */
+export function finishedEditFor(mode: WriteMode, workoutId: string): FinishedEdit | null {
+  return mode === "finished" ? noRecompute(workoutId) : null;
+}
+
 /** `recomputeRecordsForRoots` (unchanged, 07.0) with the timing §9 logs; no roots, no query. */
 export async function recomputeTimed(
   tx: RawClient,
