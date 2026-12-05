@@ -22,6 +22,7 @@
     "assert:render-yaml": "node scripts/assert-render-yaml.mjs",
     "assert:css-tokens": "node scripts/assert-css-tokens.mjs",
     "screens": "node scripts/screens/run.mjs",
+    "screens:compare": "node scripts/screens/compare.mjs",
     "icons": "node scripts/icons/render.mjs",
     "assert:firebase-json": "node scripts/assert-firebase-json.mjs"
   },

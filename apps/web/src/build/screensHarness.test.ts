@@ -22,6 +22,12 @@ describe("AC18 — the screenshot harness is portable", () => {
     expect(pkg.scripts.screens).toBe("node scripts/screens/run.mjs");
     expect(readFileSync(join(WEB, "..", "..", ".gitignore"), "utf8")).toMatch(/^apps\/web\/\.screens\/$/m);
   });
+
+  it("#459 — screens:compare is a package script whose report folder is gitignored", () => {
+    const pkg = JSON.parse(readFileSync(join(WEB, "package.json"), "utf8")) as { scripts: Record<string, string> };
+    expect(pkg.scripts["screens:compare"]).toBe("node scripts/screens/compare.mjs");
+    expect(readFileSync(join(WEB, "..", "..", ".gitignore"), "utf8")).toMatch(/^apps\/web\/\.screens-compare\/$/m);
+  });
 });
 
 describe("AC19 — the harness's fake Auth0 cannot reach production", () => {
