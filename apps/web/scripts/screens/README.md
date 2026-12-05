@@ -18,6 +18,32 @@ This renders every logged-in screen with a fake Auth0 module and fake API data, 
 - **Desktop** (Spec 17.12 AC11, AC12). `desktopPass` captures `DESKTOP_SCREENS` (Workouts, History, Exercises, Profile, the routine editor: `d1`–`d5`) in both themes at 1440 × 900, 1280 × 800 and 1024 × 768 (`desktop-1440/`, `desktop-1280/`, `desktop-1024/`), at 820 × 1180 (`tablet-820/`), and as a 1280 × 800 window at 200% zoom (`desktop-1280-200pct/`, AC31): 640 × 400 CSS px at twice the pixel density, as a browser lays it out, so the phone shell. Raising only the root font size would keep the desktop layout, a page no lifter sees. A shot fails on sideways scroll, a rail link under 44 px tall, or an overlap; the wide sizes must show the rail and no header or bottom nav, the tablet the header and bottom nav and no rail, and at 1024 `<main>` must be 784 px wide (AC12, ± 1). `d6-long-name` (1024, a 60-character display name, `makeHandler`'s `meName`) checks the rail stays 240 px and its user link doesn't overflow. The 200% shots count as zoom shots for the run-wide checks (`ZOOM_SHOT`). Phases B–D add their shots to `DESKTOP_SCREENS`; an entry with `panes: true` also gets `checkPanes` at the three desktop sizes (one `h1`; one `nav`, one `main` and the two panes, which carry no role of their own, D7; no two regions sharing a name; both panes scroll on their own; a list row with `aria-current`), and `editBar: true` checks the edit screen's Done bar ends at the detail pane's bottom (± 1 px). History's are `d2`, `d7-history-workout` and `d8-history-edit`. Results go to `_report.json` under `desktop`; an empty `desktop` on a desktop run fails too.
 - **Keypad frame.** In `01k-workout-keyboard-up` the header has no box, `<main>` ends at or above the frame's bottom, and it scrolls (`keyboardFrame`).
 
+**Repeatable runs, kept runs and comparing (#459)**
+
+Two runs of the same code produce the same files, byte for byte, so a comparison shows only what a change changed.
+- **One instant.** Every fixture time and every page's clock start at `FIXED_NOW` in `data.mjs`: Wednesday 10 June 2026, 10:30 in Chicago (the harness's time zone). That is why every shot shows that day, and why elapsed clocks read the same on every run.
+- **The page clock.** Each context opens through `openContext`, which installs Playwright's clock at that instant and pauses it. The Hevy steps are the exception: they open with `{ clock: "running" }`, because the pacer's waits are real network spacing. Each `tryStep` puts every paused clock back to `FIXED_NOW`. A paused clock also holds back timers due now, so a small pump fires only those (`runFor(0)`, every 25 ms), and page time never moves by itself. `settle` advances the clock 1 s (past `useNow`'s tick, the draft debounce and the step settle delay), then waits, in real time, until no request is in flight and the page's markup has held still for 150 ms.
+- **A new wait.** A wait on one of the app's own timers is `appWait(page, ms)`: it advances the paused clock (no real time passes). A wait on the browser (layout, scrolling, focus) is `page.waitForTimeout` with a `// browser: <reason>` comment on its line; a unit test fails on a bare one.
+- **Screenshots** disable animations and hide the caret.
+- **`.screens/` is emptied** at the start of every run, so no earlier, wider run's files linger in it. Vite's dependency cache (`.screens/.vite-cache`) stays: Vite serves from it during the run. The store and comparisons leave it out.
+- **Chromium runs with `--disable-partial-raster`.** Otherwise it redraws only what changed, and an edge's anti-aliasing depends on the order of earlier repaints, which varies with timing.
+- **The fake API's own ids** (a copy, a set, a section, an added exercise) are numbered in request order per context (`a9000000-…`), never random, so URLs and orders match between runs.
+
+**The store.** A passed run can be kept, under a key for exactly what it draws: the git trees of `apps/web` and `packages`, `pnpm-lock.yaml` (which pins Playwright and so Chromium), `tsconfig.base.json`, `.npmrc`, the theme and device selection, and the machine's platform. Kept runs live in `<git common dir>/sin-screens/<key>/`, shared by every worktree and tracked by none.
+- `SCREENS_CACHE=1 pnpm --filter @sin/web run screens`: on a kept key, copy the kept run into `.screens/` and shoot nothing; otherwise shoot, and keep the run if it passed.
+- `SCREENS_CACHE=refresh`: shoot, then replace the kept run.
+- A tree with uncommitted changes under those paths never reads or writes the store (it says so), because its key can't name what it draws.
+- `pnpm --filter @sin/web run screens:compare --prune` keeps the newest 6 (`SCREENS_CACHE_KEEP` overrides); a comparison mentions the size once the store is over 3 GiB.
+
+**Comparing two commits**
+
+```
+pnpm --filter @sin/web run screens:compare main
+pnpm --filter @sin/web run screens:compare <base-ref> [--head <ref>] [--no-cache]
+```
+
+The base is shot in a temporary detached worktree (install, build `@sin/web`'s dependencies, then `run.mjs` on a free port), unless a passed run of it is kept. The head is the working tree, or `--head <ref>` the same way as the base. `--no-cache` shoots both and keeps nothing. The counts and each path that differs or is on one side only are printed and written to `apps/web/.screens-compare/report.txt`, with both copies of each differing file beside it (`<name>.base.png`, `<name>.head.png`). `_report.json` is compared with the server's port masked. Exit 0: every file matches; 1: something differs or is on one side only; 2: no comparison (a bad ref, a failed base run, or a head run that failed its checks, after still writing the report). A base from before the fixed clock is refused, because its runs never match themselves.
+
 **How it works**
 - `run.mjs` starts Vite with `vite.config.mjs`. That config aliases `@auth0/auth0-react` to `fake-auth0-react.js`, which reports a signed-in user. `capture.mjs` then drives Playwright's Chromium.
 - Playwright intercepts `/v1/*` and serves `data.mjs`. Before capturing anything, the script checks every payload against the real `@sin/core` schemas, so the app's strict local parsing accepts them.

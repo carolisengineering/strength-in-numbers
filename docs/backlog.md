@@ -883,7 +883,9 @@ checked by hand at the slider's top step.
 
 **The screenshot harness is slow, and two runs never match byte for byte.**
 
-**Status: Open.** Raised by Carol on 2026-12-02 during refactor PR 8a's screens comparison.
+**Status: Open.** Raised by Carol on 2026-12-02 during refactor PR 8a's screens comparison. Steps 1 and 2 are done
+(issue #459: the fixed clock, the store and `screens:compare`; see `apps/web/scripts/screens/README.md`); step 3
+(parallel runs) stays open.
 
 **What is wrong:** `pnpm --filter @sin/web run screens` (`apps/web/scripts/screens/capture.mjs`) runs in one browser,
 one step after another: the four theme × viewport combinations, then `zoomPass`, then `desktopPass`, about 1,900 PNGs.
