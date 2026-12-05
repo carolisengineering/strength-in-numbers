@@ -19,6 +19,7 @@ import {
   type WorkoutExerciseDbRow,
   type WorkoutSectionDbRow,
 } from "./workout.prisma.js";
+import { WORKOUT_COLUMNS, WORKOUT_EXERCISE_COLUMNS } from "./workout-columns.js";
 import type { SetEntryRecord, WorkoutDetailRecord, WorkoutExerciseDetailRecord } from "./workout.js";
 import { groupBy } from "../util.js";
 
@@ -92,16 +93,13 @@ export function createAccountExportRepository(
             ROUTINE_WITH_ITEMS(Prisma.sql`r.user_id = ${userId}::uuid`, Prisma.sql`ORDER BY lower(r.name), r.id`),
           );
           const workoutRows = await tx.$queryRaw<WorkoutExportDbRow[]>`
-            SELECT id, user_id, title, notes, started_at, ended_at, local_date,
-                   tz_offset_minutes, client_generated_id, source, created_at, updated_at, routine_name_snapshot, planned_duration_s,
+            SELECT ${WORKOUT_COLUMNS},
                    routine_notes_snapshot, ${workoutSectionsJson('"workout".id')} AS sections,
                    ${routineIsOneOffSql('"workout"')} AS routine_is_one_off
             FROM "workout" WHERE user_id = ${userId}::uuid
             ORDER BY started_at, id`;
           const exerciseOfWorkoutRows = await tx.$queryRaw<WorkoutExerciseDbRow[]>`
-            SELECT id, workout_id, position, exercise_id, exercise_name_snapshot, modality_snapshot, notes,
-                   created_at, updated_at, target_sets, target_reps_low, target_reps_high, target_rpe,
-                   rest_seconds, superset_group, section_id, ${WE_PLANNED_SETS} AS planned_sets
+            SELECT ${WORKOUT_EXERCISE_COLUMNS}, ${WE_PLANNED_SETS} AS planned_sets
             FROM "workout_exercise"
             WHERE workout_id IN (SELECT id FROM "workout" WHERE user_id = ${userId}::uuid)
             ORDER BY workout_id, position`;
