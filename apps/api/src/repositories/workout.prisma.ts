@@ -64,8 +64,9 @@ import {
 } from "./personal-record.prisma.js";
 import { assertStillLive, noRecompute, recomputeTimed, withWriteMode, type FinishedEdit } from "./write-mode.js";
 import { listFinishedWorkouts as listFinishedWorkoutsQuery } from "./workout-history.prisma.js";
-import { groupBy, isoDate } from "../util.js";
+import { groupBy } from "../util.js";
 import { workoutExerciseMissing, workoutMissing } from "./not-found.js";
+import { toRecord, type WorkoutDbRow } from "./workout-columns.js";
 
 /**
  * Prisma-backed WorkoutRepository (Spec 05.0 §6, "Wiring points"). Raw SQL
@@ -74,42 +75,7 @@ import { workoutExerciseMissing, workoutMissing } from "./not-found.js";
  * Prisma's query builder.
  */
 
-export interface WorkoutDbRow {
-  id: string;
-  user_id: string;
-  title: string | null;
-  notes: string | null;
-  started_at: Date;
-  ended_at: Date | null;
-  local_date: Date;
-  tz_offset_minutes: number;
-  client_generated_id: string;
-  source: string;
-  created_at: Date;
-  updated_at: Date;
-  routine_name_snapshot: string | null;
-  /** Spec 07.4 §4 (migration 0012): NULL unless a live workout has a planned "took". */
-  planned_duration_s: number | null;
-}
-
-function toRecord(r: WorkoutDbRow): WorkoutRecord {
-  return {
-    id: r.id,
-    userId: r.user_id,
-    title: r.title,
-    notes: r.notes,
-    startedAt: r.started_at,
-    endedAt: r.ended_at,
-    localDate: isoDate(r.local_date),
-    tzOffsetMinutes: r.tz_offset_minutes,
-    clientGeneratedId: r.client_generated_id,
-    source: r.source,
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
-    routineName: r.routine_name_snapshot,
-    plannedDurationS: r.planned_duration_s ?? null,
-  };
-}
+export type { WorkoutDbRow };
 
 export interface WorkoutExerciseDbRow {
   id: string;
