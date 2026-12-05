@@ -31,14 +31,14 @@ import {
 import { OneOffTag } from "./OneOffTag";
 import { isOneOff, oneOffNote } from "./oneOff";
 import { EDITOR_FROM_BACK, routineDuplicatePath, routineEditPath, WORKOUTS_PATH } from "./paths";
-import { ROUTINE_KEYS, useRoutine } from "./queries";
+import { useRoutine } from "./queries";
 import { reportRoutineUnexpected } from "./reportRoutine";
 import { runPosition } from "./routineDraft";
 import { routineGroups } from "./routineSections";
 import { classifyRoutineError, type ClassifiedRoutineError } from "./routineErrors";
 import styles from "./RoutinePreview.module.css";
 import { itemAccessibleName, targetLine } from "./targetFormat";
-import { useDeleteRoutine, useKeepRoutine } from "./useRoutineMutations";
+import { forgetRoutineAndRefetch, useDeleteRoutine, useKeepRoutine } from "./useRoutineMutations";
 
 /** `/app/workouts/routines/:id` — keyed by id, so moving between routines mounts a fresh preview (one start key each). */
 export function RoutinePreviewRoute() {
@@ -228,10 +228,7 @@ function PreviewBody({
       // Forget the routine only once this preview unmounts: cleared earlier, a list refetch could land
       // first and flash this screen's own "gone" state before the navigation renders.
       const goneId = routine.id;
-      forgetOnUnmount.current = () => {
-        queryClient.removeQueries({ queryKey: ROUTINE_KEYS.detail(goneId), exact: true });
-        void queryClient.invalidateQueries({ queryKey: ROUTINE_KEYS.list });
-      };
+      forgetOnUnmount.current = () => forgetRoutineAndRefetch(queryClient, goneId);
       goToWorkouts({ notice: "routine-gone" });
     }
   }

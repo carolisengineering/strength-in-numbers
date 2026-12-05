@@ -13,6 +13,25 @@ import type { RoutineWriteInput } from "./validateDraft";
  */
 
 /**
+ * Forget a routine that is gone (refactor PR 15): its detail leaves the cache and its row leaves the cached list,
+ * with no request. The editor's save 404 and a delete.
+ */
+export function forgetRoutine(queryClient: QueryClient, id: string): void {
+  queryClient.removeQueries({ queryKey: ROUTINE_KEYS.detail(id), exact: true });
+  queryClient.setQueryData<Routine[]>(ROUTINE_KEYS.list, (old) => old?.filter((r) => r.id !== id));
+}
+
+/**
+ * Forget a routine that is gone and let the server say what the list holds now (refactor PR 15): the detail leaves
+ * the cache and the list is invalidated, so it refetches only while a screen shows it. The preview's start 404 and
+ * Keep's 404.
+ */
+export function forgetRoutineAndRefetch(queryClient: QueryClient, id: string): void {
+  queryClient.removeQueries({ queryKey: ROUTINE_KEYS.detail(id), exact: true });
+  void queryClient.invalidateQueries({ queryKey: ROUTINE_KEYS.list });
+}
+
+/**
  * The server's order (Spec 09.3 AC3): one-offs first, newest created first; then lowercase name, then id
  * (O7: non-ASCII may differ until the next refetch, and so may a sub-millisecond `createdAt` tie, 10.5 §6.2).
  */
@@ -73,10 +92,7 @@ export function useDeleteRoutine(): UseMutationResult<void, Error, string> {
         if (!isNotFound(error)) throw error;
       }
     },
-    onSuccess: (_, id) => {
-      queryClient.removeQueries({ queryKey: ROUTINE_KEYS.detail(id), exact: true });
-      queryClient.setQueryData<Routine[]>(ROUTINE_KEYS.list, (old) => old?.filter((r) => r.id !== id));
-    },
+    onSuccess: (_, id) => forgetRoutine(queryClient, id),
   });
 }
 
@@ -102,8 +118,7 @@ export function useKeepRoutine(): UseMutationResult<void, Error, string> {
     },
     onError: (error, id) => {
       if (!isNotFound(error)) return;
-      queryClient.removeQueries({ queryKey: ROUTINE_KEYS.detail(id), exact: true });
-      void queryClient.invalidateQueries({ queryKey: ROUTINE_KEYS.list });
+      forgetRoutineAndRefetch(queryClient, id);
     },
   });
 }

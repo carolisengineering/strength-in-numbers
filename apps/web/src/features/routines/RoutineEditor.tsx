@@ -35,7 +35,7 @@ import {
   SECTIONS_CAP_MESSAGE,
 } from "./messages";
 import { cameFromBack, routinePath, WORKOUTS_PATH } from "./paths";
-import { ROUTINE_KEYS, useRoutine, useRoutines, type RoutineLookup } from "./queries";
+import { useRoutine, useRoutines, type RoutineLookup } from "./queries";
 import { reportRoutineUnexpected } from "./reportRoutine";
 import { GROUP_CAP_LINE } from "../sectionTimer/timerCopy";
 import { actions, canLink, groupCapShown, initialDraft, isLinked, plannedRowsOf, reduce, runPosition, draftFromRoutine, type Draft } from "./routineDraft";
@@ -45,7 +45,7 @@ import { BackToWorkouts, RoutineGone } from "./RoutinePreview";
 import { fieldMessagesFor, itemMessage, rowMessagesFor, sectionError, sectionMessagesFor } from "./sheetIssues";
 import styles from "./RoutineEditor.module.css";
 import { itemAccessibleName, targetLine } from "./targetFormat";
-import { useCreateRoutine, useReplaceRoutine } from "./useRoutineMutations";
+import { forgetRoutine, useCreateRoutine, useReplaceRoutine } from "./useRoutineMutations";
 import {
   FORM_INVALID,
   NAME_TAKEN,
@@ -315,10 +315,7 @@ export function RoutineEditor({ routine, initial }: { routine: Routine | null; i
           // Deleted elsewhere: forget it, so no list or preview offers it again (the editor shows the notice).
           if (routine) {
             const goneId = routine.id;
-            gonePending.current = () => {
-              queryClient.removeQueries({ queryKey: ROUTINE_KEYS.detail(goneId), exact: true });
-              queryClient.setQueryData<Routine[]>(ROUTINE_KEYS.list, (old) => old?.filter((r) => r.id !== goneId));
-            };
+            gonePending.current = () => forgetRoutine(queryClient, goneId);
           }
           break;
         case "rate-limited":
