@@ -23,20 +23,18 @@ import sectionStyles from "./Sections.module.css";
 import {
   ADJUSTED_NOTICE,
   ITEMS_CAP_MESSAGE,
-  LOAD_ONE_FAILED,
   ROUTINE_GONE,
   SECTION_EMPTY_HINT,
   SECTION_UNLINK_NOTICE,
   SECTIONS_CAP_MESSAGE,
 } from "./messages";
 import { cameFromBack, routinePath, WORKOUTS_PATH } from "./paths";
-import { useRoutine, useRoutines, type RoutineLookup } from "./queries";
+import { useRoutine, useRoutines } from "./queries";
 import { reportRoutineUnexpected } from "./reportRoutine";
 import { GROUP_CAP_LINE } from "../sectionTimer/timerCopy";
 import { actions, canLink, groupCapShown, initialDraft, isLinked, plannedRowsOf, reduce, runPosition, draftFromRoutine, type Draft } from "./routineDraft";
-import { classifyRoutineError } from "./routineErrors";
 import { copyName } from "./copyName";
-import { BackToWorkouts, RoutineGone } from "./RoutinePreview";
+import { LoadingRoutine, RoutineLoader } from "./RoutineLoader";
 import { fieldMessagesFor, itemMessage, rowMessagesFor, sectionError, sectionMessagesFor } from "./sheetIssues";
 import styles from "./RoutineEditor.module.css";
 import { itemAccessibleName, targetLine } from "./targetFormat";
@@ -90,34 +88,6 @@ function DuplicateLoader({ id }: { id: string }) {
       {() => <LoadingRoutine title="New routine" />}
     </RoutineLoader>
   );
-}
-
-function LoadingRoutine({ title }: { title: string }) {
-  return (
-    <Screen title={title} lead={<BackToWorkouts />}>
-      <p role="status">Loading routine…</p>
-    </Screen>
-  );
-}
-
-/** An editor's routine read: pending, gone and failed states, then `children(routine)` (Spec 10.0 AC25). */
-function RoutineLoader({ lookup, title, children }: { lookup: RoutineLookup; title: string; children: (routine: Routine) => ReactNode }) {
-  const error = lookup.status === "error" ? lookup.error : null;
-  useEffect(() => {
-    if (error) reportRoutineUnexpected("load-routine", error);
-  }, [error]);
-  if (lookup.status === "pending") return <LoadingRoutine title={title} />;
-  if (lookup.status === "not-found") return <RoutineGone />;
-  if (lookup.status === "error") {
-    return (
-      <Screen title={title} lead={<BackToWorkouts />}>
-        <InlineNotice tone="error" requestId={classifyRoutineError(lookup.error).requestId} actionLabel="Retry" onAction={lookup.retry}>
-          {LOAD_ONE_FAILED}
-        </InlineNotice>
-      </Screen>
-    );
-  }
-  return children(lookup.routine);
 }
 
 /** Where to show each issue (AC31). */
