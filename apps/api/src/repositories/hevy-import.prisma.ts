@@ -1,5 +1,5 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { toScoped, type RawClient, type UserScopedDb } from "../db/scoped.js";
+import { toScoped, type RawClient, type ScopedClient, type UserScopedDb } from "../db/scoped.js";
 import {
   isDuplicateWorkout,
   parseWorkoutId,
@@ -298,124 +298,9 @@ export function createHevyImportRepository(db: UserScopedDb | PrismaClient, seam
     // §6.1: loaded once per request, so the whole batch is translated against one consistent mapping.
     const ctx = await loadContext(c, userId, now);
     const links = await findLinks(c, userId, batch.workouts.map((w) => w.hevyWorkoutId));
-    // What this request has already decided, so a dry run answers as the real run will (D6, Review Focus 1 and 4).
-    const decided = new Map<string, HevyLinkHit["origin"]>();
-    const claimed = new Set<string>();
-    const results: HevyImportResult[] = [];
-    // Minor 210: this batch's own totals; the caller's tally gets the same counts as each workout is answered.
-    let setsCreated = 0;
-    let setsDropped = 0;
-
-    for (const w of batch.workouts) {
-      const base: HevyImportResult = {
-        hevyWorkoutId: w.hevyWorkoutId,
-        outcome: "create",
-        workoutId: null,
-        matchedWorkoutId: null,
-        unpaired: [],
-        drops: [],
-        notices: [],
-        exerciseCount: 0,
-        setCount: 0,
-      };
-      const answer = (r: Partial<HevyImportResult>) => {
-        const result = { ...base, ...r };
-        results.push(result);
-        tally.results += 1;
-        tally.outcomes[result.outcome] = (tally.outcomes[result.outcome] ?? 0) + 1;
-      };
-
-      // 1. AC20: a link decides, before any translation.
-      const link = links.get(w.hevyWorkoutId);
-      if (link !== undefined) {
-        answer({ outcome: link.workoutId === null ? "deleted_in_sin" : OUTCOME_FOR_ORIGIN[link.origin] });
-        continue;
-      }
-      const earlier = decided.get(w.hevyWorkoutId);
-      if (earlier !== undefined) {
-        answer({ outcome: OUTCOME_FOR_ORIGIN[earlier] });
-        continue;
-      }
-
-      // 2. Translate.
-      const t = translateHevyWorkout(w, ctx);
-      if (t.outcome === "time_invalid") {
-        answer({ outcome: "time_invalid" });
-        continue;
-      }
-      if (t.outcome === "unpaired") {
-        answer({ outcome: "unpaired", unpaired: t.unpaired });
-        continue;
-      }
-      if (t.outcome === "no_usable_sets") {
-        answer({ outcome: "no_usable_sets", drops: t.drops, notices: t.notices });
-        continue;
-      }
-
-      // 3. AC21: duplicates. A candidate a concurrent Send took is dropped and the step re-run once.
-      const hevySide = { localDate: t.workout.localDate, startedAt: t.workout.startedAt, title: t.workout.title, rootIds: t.workout.rootIds };
-      const dropped = new Set<string>();
-      let matched: string | null = null;
-      let alreadyImported = false;
-      for (let attempt = 0; attempt < 2 && matched === null && !alreadyImported; attempt++) {
-        const candidates = await findCandidates(c, userId, hevySide.localDate, hevySide.startedAt);
-        const best = nearestMatch(hevySide, candidates.filter((c) => !claimed.has(c.id) && !dropped.has(c.id)));
-        if (best === null) break;
-        if (batch.dryRun) {
-          matched = best;
-          break;
-        }
-        const linked = await insertMatchedLink(userId, w.hevyWorkoutId, best);
-        if (linked === "linked") matched = best;
-        else if (linked === "already_imported") alreadyImported = true;
-        else dropped.add(best);
-      }
-      if (alreadyImported) {
-        answer({ outcome: "already_imported" });
-        continue;
-      }
-      if (matched !== null) {
-        claimed.add(matched);
-        decided.set(w.hevyWorkoutId, "matched");
-        answer({ outcome: "duplicate", matchedWorkoutId: parseWorkoutId(matched) });
-        continue;
-      }
-
-      // 4. A dry run stops here; 5. the write.
-      const created = {
-        drops: t.drops,
-        notices: t.notices,
-        exerciseCount: t.workout.exercises.length,
-        setCount: t.workout.exercises.reduce((n, e) => n + e.sets.length, 0),
-      };
-      let workoutId: string | null = null;
-      // The real run's pure re-check, once for both runs, so a translator bug reads `rejected` in both (minors 155,
-      // 213). `writeImportedWorkout` keeps its own guard: it is the write's test seam.
-      if (importableProblem(t.workout) !== null) {
-        answer({ outcome: "rejected" });
-        continue;
-      }
-      if (!batch.dryRun) {
-        const out = await writeImportedWorkout(userId, w.hevyWorkoutId, t.workout);
-        if (out.kind === "already_linked") {
-          answer({ outcome: "already_imported" });
-          continue;
-        }
-        if (out.kind === "rejected") {
-          answer({ outcome: "rejected" });
-          continue;
-        }
-        workoutId = out.workoutId;
-      }
-      decided.set(w.hevyWorkoutId, "imported");
-      const droppedHere = t.drops.reduce((n, d) => n + (d.code === "exercise_no_sets" ? 0 : d.count), 0);
-      setsCreated += created.setCount;
-      setsDropped += droppedHere;
-      tally.setsCreated += created.setCount;
-      tally.setsDropped += droppedHere;
-      answer({ outcome: "create", workoutId: workoutId === null ? null : parseWorkoutId(workoutId), ...created });
-    }
-    return { results, setsCreated, setsDropped };
+    const run = new HevyImportRun({ client: c, userId, insertMatchedLink, writeImportedWorkout }, batch, ctx, links, tally);
+    for (const w of batch.workouts) await run.importOne(w);
+    return run.result();
   }
 
   /**
@@ -441,6 +326,190 @@ export function createHevyImportRepository(db: UserScopedDb | PrismaClient, seam
   }
 
   return { importBatch, writeImportedWorkout, finishImport };
+}
+
+/** What `HevyImportRun` calls: the request's scoped client and user, and the repository's two write transactions. */
+interface HevyImportRunDeps {
+  client: ScopedClient;
+  userId: string;
+  insertMatchedLink(userId: string, hevyWorkoutId: string, sinWorkoutId: string): Promise<"linked" | "taken" | "already_imported">;
+  writeImportedWorkout(userId: string, hevyWorkoutId: string, w: ImportedWorkout): Promise<WriteOutcome>;
+}
+
+type HevyImportWorkout = HevyImportBatch["workouts"][number];
+type TranslatedWorkout = Extract<ReturnType<typeof translateHevyWorkout>, { outcome: "create" }>;
+
+/**
+ * Refactor 16b: one `importBatch` request's state, one instance per call. `importOne` answers one workout through the
+ * five phases in order; each phase answers and returns `true`, or hands on. Only `#matchDuplicate` and `#write` read
+ * `batch.dryRun`, and both the dry-run path and the write path record a decision through `#decide`.
+ */
+class HevyImportRun {
+  readonly #deps: HevyImportRunDeps;
+  readonly #batch: HevyImportBatch;
+  readonly #ctx: HevyImportContext;
+  readonly #links: Map<string, HevyLinkHit>;
+  readonly #tally: HevyImportTally;
+  // What this request has already decided, so a dry run answers as the real run will (D6, Review Focus 1 and 4).
+  readonly #decided = new Map<string, HevyLinkHit["origin"]>();
+  readonly #claimed = new Set<string>();
+  readonly #results: HevyImportResult[] = [];
+  // Minor 210: this batch's own totals; the caller's tally gets the same counts as each workout is answered.
+  #setsCreated = 0;
+  #setsDropped = 0;
+
+  constructor(
+    deps: HevyImportRunDeps,
+    batch: HevyImportBatch,
+    ctx: HevyImportContext,
+    links: Map<string, HevyLinkHit>,
+    tally: HevyImportTally,
+  ) {
+    this.#deps = deps;
+    this.#batch = batch;
+    this.#ctx = ctx;
+    this.#links = links;
+    this.#tally = tally;
+  }
+
+  async importOne(w: HevyImportWorkout): Promise<void> {
+    const base: HevyImportResult = {
+      hevyWorkoutId: w.hevyWorkoutId,
+      outcome: "create",
+      workoutId: null,
+      matchedWorkoutId: null,
+      unpaired: [],
+      drops: [],
+      notices: [],
+      exerciseCount: 0,
+      setCount: 0,
+    };
+    // 1. AC20: a link decides, before any translation.
+    if (this.#byLink(w, base)) return;
+    // 2. Translate.
+    const t = this.#translate(w, base);
+    if (t === null) return;
+    // 3. AC21: duplicates.
+    if (await this.#matchDuplicate(w, t, base)) return;
+    // 4. A dry run stops here; 5. the write.
+    await this.#write(w, t, base);
+  }
+
+  result(): HevyImportBatchRecord {
+    return { results: this.#results, setsCreated: this.#setsCreated, setsDropped: this.#setsDropped };
+  }
+
+  /** The result and the caller's tally move together, so a throw later in the batch leaves the tally exact. */
+  #answer(base: HevyImportResult, r: Partial<HevyImportResult>): void {
+    const result = { ...base, ...r };
+    this.#results.push(result);
+    this.#tally.results += 1;
+    this.#tally.outcomes[result.outcome] = (this.#tally.outcomes[result.outcome] ?? 0) + 1;
+  }
+
+  /** What this request decided for a Hevy workout (and the SIN workout a match claimed), for the dry run and the real run alike. */
+  #decide(hevyWorkoutId: string, origin: HevyLinkHit["origin"], claimedWorkoutId?: string): void {
+    if (claimedWorkoutId !== undefined) this.#claimed.add(claimedWorkoutId);
+    this.#decided.set(hevyWorkoutId, origin);
+  }
+
+  #byLink(w: HevyImportWorkout, base: HevyImportResult): boolean {
+    const link = this.#links.get(w.hevyWorkoutId);
+    if (link !== undefined) {
+      this.#answer(base, { outcome: link.workoutId === null ? "deleted_in_sin" : OUTCOME_FOR_ORIGIN[link.origin] });
+      return true;
+    }
+    const earlier = this.#decided.get(w.hevyWorkoutId);
+    if (earlier !== undefined) {
+      this.#answer(base, { outcome: OUTCOME_FOR_ORIGIN[earlier] });
+      return true;
+    }
+    return false;
+  }
+
+  #translate(w: HevyImportWorkout, base: HevyImportResult): TranslatedWorkout | null {
+    const t = translateHevyWorkout(w, this.#ctx);
+    if (t.outcome === "time_invalid") {
+      this.#answer(base, { outcome: "time_invalid" });
+      return null;
+    }
+    if (t.outcome === "unpaired") {
+      this.#answer(base, { outcome: "unpaired", unpaired: t.unpaired });
+      return null;
+    }
+    if (t.outcome === "no_usable_sets") {
+      this.#answer(base, { outcome: "no_usable_sets", drops: t.drops, notices: t.notices });
+      return null;
+    }
+    return t;
+  }
+
+  /** AC21: a candidate a concurrent Send took is dropped and the step re-run once. */
+  async #matchDuplicate(w: HevyImportWorkout, t: TranslatedWorkout, base: HevyImportResult): Promise<boolean> {
+    const { client, userId } = this.#deps;
+    const hevySide = { localDate: t.workout.localDate, startedAt: t.workout.startedAt, title: t.workout.title, rootIds: t.workout.rootIds };
+    const dropped = new Set<string>();
+    let matched: string | null = null;
+    let alreadyImported = false;
+    for (let attempt = 0; attempt < 2 && matched === null && !alreadyImported; attempt++) {
+      const candidates = await findCandidates(client, userId, hevySide.localDate, hevySide.startedAt);
+      const best = nearestMatch(hevySide, candidates.filter((c) => !this.#claimed.has(c.id) && !dropped.has(c.id)));
+      if (best === null) break;
+      if (this.#batch.dryRun) {
+        matched = best;
+        break;
+      }
+      const linked = await this.#deps.insertMatchedLink(userId, w.hevyWorkoutId, best);
+      if (linked === "linked") matched = best;
+      else if (linked === "already_imported") alreadyImported = true;
+      else dropped.add(best);
+    }
+    if (alreadyImported) {
+      this.#answer(base, { outcome: "already_imported" });
+      return true;
+    }
+    if (matched !== null) {
+      this.#decide(w.hevyWorkoutId, "matched", matched);
+      this.#answer(base, { outcome: "duplicate", matchedWorkoutId: parseWorkoutId(matched) });
+      return true;
+    }
+    return false;
+  }
+
+  async #write(w: HevyImportWorkout, t: TranslatedWorkout, base: HevyImportResult): Promise<void> {
+    const created = {
+      drops: t.drops,
+      notices: t.notices,
+      exerciseCount: t.workout.exercises.length,
+      setCount: t.workout.exercises.reduce((n, e) => n + e.sets.length, 0),
+    };
+    let workoutId: string | null = null;
+    // The real run's pure re-check, once for both runs, so a translator bug reads `rejected` in both (minors 155,
+    // 213). `writeImportedWorkout` keeps its own guard: it is the write's test seam.
+    if (importableProblem(t.workout) !== null) {
+      this.#answer(base, { outcome: "rejected" });
+      return;
+    }
+    if (!this.#batch.dryRun) {
+      const out = await this.#deps.writeImportedWorkout(this.#deps.userId, w.hevyWorkoutId, t.workout);
+      if (out.kind === "already_linked") {
+        this.#answer(base, { outcome: "already_imported" });
+        return;
+      }
+      if (out.kind === "rejected") {
+        this.#answer(base, { outcome: "rejected" });
+        return;
+      }
+      workoutId = out.workoutId;
+    }
+    this.#decide(w.hevyWorkoutId, "imported");
+    const droppedHere = t.drops.reduce((n, d) => n + (d.code === "exercise_no_sets" ? 0 : d.count), 0);
+    this.#setsCreated += created.setCount;
+    this.#setsDropped += droppedHere;
+    this.#tally.setsCreated += created.setCount;
+    this.#tally.setsDropped += droppedHere;
+    this.#answer(base, { outcome: "create", workoutId: workoutId === null ? null : parseWorkoutId(workoutId), ...created });
+  }
 }
 
 const OUTCOME_FOR_ORIGIN: Readonly<Record<HevyLinkHit["origin"], HevyImportResult["outcome"]>> = Object.freeze({
