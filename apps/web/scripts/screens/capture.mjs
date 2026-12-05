@@ -3338,6 +3338,8 @@ try {
       await openDetails();
       await xp.getByRole("button", { name: "Edit" }).click();
       await editSheet().waitFor();
+      // #459: the sheet enables its types once its usage read lands; settle before a shot or a click relies on them.
+      await settle(xp);
       await shoot(xp, device, "82-edit-unlogged", "Edit sheet, never logged: all eight types enabled, the rename note (Spec 18.2 AC35, AC37, AC40)");
       await xp.keyboard.press("Escape");
 
@@ -3345,6 +3347,7 @@ try {
       await openDetails();
       await xp.getByRole("button", { name: "Edit" }).click();
       await editSheet().getByText("can only change to").waitFor();
+      await settle(xp);
       await shoot(xp, device, "83-edit-locked", "Edit sheet with logged sets: the other types disabled and muted, the note (Spec 18.2 AC37)");
       await editSheet().getByRole("radio", { name: "Weighted bodyweight" }).check();
       await editSheet().getByText("counts only the added weight", { exact: false }).scrollIntoViewIfNeeded();
@@ -3355,6 +3358,8 @@ try {
       await open(D.ids.pushPress);
       await openDetails();
       await xp.getByRole("button", { name: "Edit" }).click();
+      await editSheet().waitFor();
+      await settle(xp);
       await editSheet().getByRole("radio", { name: "Calories" }).check();
       await editSheet().getByRole("button", { name: "Save" }).click();
       await editSheet().getByText("already has logged sets", { exact: false }).waitFor();
@@ -4136,6 +4141,7 @@ try {
         const page = await ctx.newPage();
         page.setDefaultTimeout(8000);
         await page.goto(BASE + `/app/exercises/${D.ids.bench}`);
+        await settle(page); // #459: the series read lands before the chart is waited on
         await page.locator("svg text").first().waitFor();
         // The x-axis labels: the svg texts that read as a date, with their boxes.
         const { ticks, width } = await page.evaluate(() => ({
