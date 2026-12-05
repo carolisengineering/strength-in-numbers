@@ -1,0 +1,137 @@
+// #459: kept screens runs. A passed run is stored under a key for exactly what it draws (the web and packages
+// trees, the lockfile, which pins Playwright and so Chromium, the root build settings, the run's selection and the
+// machine), in the main checkout's .git, so every worktree shares it and none tracks it. When in doubt, re-shoot:
+// a dirty tree never reads or writes the store, and an entry still being written is never found.
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+export const KEY_VERSION = 1;
+export const KEY_FILES = ["pnpm-lock.yaml", "tsconfig.base.json", ".npmrc"];
+export const KEY_PATHS = ["apps/web", "packages", ...KEY_FILES];
+/** Vite's dependency cache, inside .screens (vite.config.mjs `cacheDir`): served from during a run, not part of it. */
+export const VITE_CACHE = ".vite-cache";
+/** A `fs.cpSync` filter that copies a run without Vite's cache. */
+export const notViteCache = (src) => path.basename(src) !== VITE_CACHE;
+
+function git(cwd, ...args) {
+  return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+}
+
+function oidAt(repoRoot, ref, rel) {
+  try {
+    return git(repoRoot, "rev-parse", "--verify", "--quiet", `${ref}:${rel}`);
+  } catch {
+    return null;
+  }
+}
+
+const listOf = (value, fallback) => (value ?? fallback).split(",").map((s) => s.trim()).filter(Boolean).sort();
+
+/** The run's selection, as run.mjs and capture.mjs read it, in one order. */
+export function selectionFrom(env) {
+  return { themes: listOf(env.SCREENS_THEMES, "light,dark"), devices: listOf(env.SCREENS_DEVICES, "mobile,desktop") };
+}
+
+/** Everything a run at `ref` draws from. */
+export function keyInputs(repoRoot, ref = "HEAD", env = process.env) {
+  const blobs = {};
+  for (const file of KEY_FILES) blobs[file] = oidAt(repoRoot, ref, file);
+  return {
+    version: KEY_VERSION,
+    webTree: oidAt(repoRoot, ref, "apps/web"),
+    packagesTree: oidAt(repoRoot, ref, "packages"),
+    blobs,
+    selection: selectionFrom(env),
+    platform: `${process.platform}-${process.arch}`,
+  };
+}
+
+export function cacheKey(inputs) {
+  const canonical = JSON.stringify([
+    inputs.version,
+    inputs.webTree,
+    inputs.packagesTree,
+    KEY_FILES.map((f) => [f, inputs.blobs[f] ?? null]),
+    inputs.selection.themes,
+    inputs.selection.devices,
+    inputs.platform,
+  ]);
+  return createHash("sha256").update(canonical).digest("hex");
+}
+
+/** Uncommitted or untracked changes under anything the key reads. */
+export function isDirty(repoRoot) {
+  return git(repoRoot, "status", "--porcelain", "--", ...KEY_PATHS) !== "";
+}
+
+export function storeRoot(repoRoot) {
+  return path.join(path.resolve(repoRoot, git(repoRoot, "rev-parse", "--git-common-dir")), "sin-screens");
+}
+
+export function lookup(root, key) {
+  const dir = path.join(root, key);
+  return fs.existsSync(path.join(dir, "meta.json")) ? dir : null;
+}
+
+/** Copies `fromDir` in as `key`: to `<key>.partial` first, meta.json last, then renamed into place. */
+export function keep(root, key, fromDir, meta) {
+  const partial = path.join(root, `${key}.partial`);
+  const final = path.join(root, key);
+  fs.rmSync(partial, { recursive: true, force: true });
+  fs.mkdirSync(root, { recursive: true });
+  fs.cpSync(fromDir, partial, { recursive: true, filter: notViteCache });
+  fs.writeFileSync(path.join(partial, "meta.json"), JSON.stringify({ ...meta, key, createdAt: new Date().toISOString() }, null, 1));
+  fs.rmSync(final, { recursive: true, force: true });
+  fs.renameSync(partial, final);
+  return final;
+}
+
+/** Keeps the newest `keepN` entries; removes the rest and any `.partial` left behind. Returns the removed keys. */
+export function prune(root, keepN) {
+  if (!fs.existsSync(root)) return [];
+  const entries = [];
+  for (const name of fs.readdirSync(root)) {
+    const dir = path.join(root, name);
+    if (name.endsWith(".partial")) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      continue;
+    }
+    try {
+      entries.push({ name, at: JSON.parse(fs.readFileSync(path.join(dir, "meta.json"), "utf8")).createdAt ?? "" });
+    } catch { /* not an entry */ }
+  }
+  entries.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+  const removed = entries.slice(keepN).map((e) => e.name);
+  for (const name of removed) fs.rmSync(path.join(root, name), { recursive: true, force: true });
+  return removed;
+}
+
+export function storeBytes(root) {
+  let total = 0;
+  const walk = (dir) => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(p);
+      else total += fs.statSync(p).size;
+    }
+  };
+  if (fs.existsSync(root)) walk(root);
+  return total;
+}
+
+/** Runs `fn(dir)` in a temporary detached worktree at `commit`, and always removes the worktree. */
+export async function withTempWorktree(repoRoot, commit, fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sin-screens-base-"));
+  git(repoRoot, "worktree", "add", "--detach", "--quiet", dir, commit);
+  try {
+    return await fn(dir);
+  } finally {
+    try {
+      git(repoRoot, "worktree", "remove", "--force", dir);
+    } catch { /* already gone */ }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
