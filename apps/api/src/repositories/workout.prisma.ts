@@ -163,6 +163,10 @@ function toExerciseRecord(r: WorkoutExerciseDbRow): WorkoutExerciseRecord {
   };
 }
 
+/** `createWorkout`'s four counts: the insert's, or none for a re-read stored row. */
+type StartCounts = Pick<CreateWorkoutResult, "copiedCount" | "plannedSetCount" | "sectionCount" | "timedSectionCount">;
+const NO_START_COUNTS: StartCounts = Object.freeze({ copiedCount: 0, plannedSetCount: 0, sectionCount: 0, timedSectionCount: 0 });
+
 type InsertOutcome =
   | { kind: "inserted"; row: WorkoutDbRow; copiedCount: number; plannedSetCount: number; sectionCount: number; timedSectionCount: number }
   | { kind: "no-row" }
@@ -525,16 +529,12 @@ export function createWorkoutRepository(
             )
           : tryInsert(c, uuidv7(), actingUserId, fields, tzOffsetMinutes, localDate);
 
-      // Refactor 16b: the one result builder. A re-read stored row is not this request's insert: no counts.
+      // Refactor 16b: the one result builder. The counts are required, so an insert outcome missing one fails to
+      // compile; a re-read stored row is not this request's insert and passes NO_START_COUNTS.
       const startResult = (
         row: WorkoutDbRow,
-        created = false,
-        {
-          copiedCount = 0,
-          plannedSetCount = 0,
-          sectionCount = 0,
-          timedSectionCount = 0,
-        }: Partial<Pick<CreateWorkoutResult, "copiedCount" | "plannedSetCount" | "sectionCount" | "timedSectionCount">> = {},
+        created: boolean,
+        { copiedCount, plannedSetCount, sectionCount, timedSectionCount }: StartCounts,
       ): CreateWorkoutResult => ({ workout: toRecord(row), created, copiedCount, plannedSetCount, sectionCount, timedSectionCount });
 
       const attempt1 = await attempt();
@@ -545,14 +545,14 @@ export function createWorkoutRepository(
 
       if (attempt1.kind === "active-conflict") {
         const stored = await findByClientGeneratedId(c, actingUserId, fields.clientGeneratedId);
-        if (stored) return startResult(stored);
+        if (stored) return startResult(stored, false, NO_START_COUNTS);
         throw new WorkoutInProgressExistsError();
       }
 
       // attempt1.kind === "no-row": the idempotency key already existed *or*
       // its row was concurrently deleted between the insert and this re-read.
       const stored1 = await findByClientGeneratedId(c, actingUserId, fields.clientGeneratedId);
-      if (stored1) return startResult(stored1);
+      if (stored1) return startResult(stored1, false, NO_START_COUNTS);
 
       // Delete race: retry the insert exactly once (§6.2 step 3, D40).
       const attempt2 = await attempt();
@@ -562,7 +562,7 @@ export function createWorkoutRepository(
       }
 
       const stored2 = await findByClientGeneratedId(c, actingUserId, fields.clientGeneratedId);
-      if (stored2) return startResult(stored2);
+      if (stored2) return startResult(stored2, false, NO_START_COUNTS);
 
       if (attempt2.kind === "active-conflict") {
         // The retry raced a *different* in-progress workout: a genuine
