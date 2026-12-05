@@ -18,7 +18,7 @@ Categories:
 
 ## Summary
 
-241 statements: 115 user-filtered, 51 anchored, 30 shared on purpose, 14 cross-user maintenance, 31 fragment.
+244 statements: 115 user-filtered, 51 anchored, 30 shared on purpose, 14 cross-user maintenance, 34 fragment.
 
 ### Statements that rely on an earlier check (anchored)
 
@@ -143,8 +143,8 @@ Categories:
 | `src/repositories/account-export.prisma.ts#snapshot#2` | query | user-filtered | ok | — | `650c3f88eaf7` | the user's own row by id, through USER_COLUMNS (minor 409) |
 | `src/repositories/account-export.prisma.ts#snapshot#3` | query | user-filtered | ok | — | `3b7cff4e4d00` | Reads exercise |
 | `src/repositories/account-export.prisma.ts#snapshot#4` | query | user-filtered | ok | — | `0245bc5106b2` | Reads routine_item, routine_section, routine |
-| `src/repositories/account-export.prisma.ts#snapshot#5` | query | user-filtered | ok | — | `ad30541bf656` | Reads workout, workout_section, workout_section_round, routine |
-| `src/repositories/account-export.prisma.ts#snapshot#6` | query | user-filtered | ok | — | `f206d7f2bd07` | Reads workout_exercise, workout |
+| `src/repositories/account-export.prisma.ts#snapshot#5` | query | user-filtered | ok | — | `e701a51cee28` | Reads workout, workout_section, workout_section_round, routine |
+| `src/repositories/account-export.prisma.ts#snapshot#6` | query | user-filtered | ok | — | `e910faf6ea55` | Reads workout_exercise, workout |
 | `src/repositories/account-export.prisma.ts#snapshot#7` | query | user-filtered | ok | — | `fa15da9058a3` | Reads set_entry, workout_exercise, workout |
 
 ## src/repositories/exercise.prisma.ts
@@ -335,13 +335,21 @@ Categories:
 | `src/repositories/user.prisma.ts#updateProfile#1` | query | user-filtered | ok | — | `85936da0da37` | Updates user profile by id |
 | `src/repositories/user.prisma.ts#markDeleted#1` | query | user-filtered | ok | — | `b95aa720c9bd` | Updates user |
 
+## src/repositories/workout-columns.ts
+
+| Key | Kind | Category | Status | Anchor / callers | Fingerprint | Description |
+|---|---|---|---|---|---|---|
+| `src/repositories/workout-columns.ts#WORKOUT_COLUMNS#1` | fragment | fragment | ok | callers: src/repositories/account-export.prisma.ts#snapshot#5, src/repositories/workout.prisma.ts#finishedPatch#1, src/repositories/workout.prisma.ts#readWorkoutDetail#1, src/repositories/workout.prisma.ts#tryInsert#1, src/repositories/workout.prisma.ts#insertFromRoutine#7, src/repositories/workout.prisma.ts#findByClientGeneratedId#1, src/repositories/workout.prisma.ts#getActiveWorkout#1, src/repositories/workout.prisma.ts#updateWorkout#1, src/repositories/workout.prisma.ts#updateWorkout#2 | `b5c19821c25c` | The workout row's columns |
+| `src/repositories/workout-columns.ts#WORKOUT_COLUMNS_W#1` | fragment | fragment | ok | callers: src/repositories/workout-history.prisma.ts#listFinishedWorkouts#2 | `81b309ae8503` | The workout row's columns, prefixed w. |
+| `src/repositories/workout-columns.ts#WORKOUT_EXERCISE_COLUMNS#1` | fragment | fragment | ok | callers: src/repositories/account-export.prisma.ts#snapshot#6, src/repositories/workout.prisma.ts#loadExercises#1, src/repositories/workout.prisma.ts#addWorkoutExercise#2, src/repositories/workout.prisma.ts#updateWorkoutExercise#6 | `10cc83578a8e` | The workout_exercise row's columns (planned_sets excepted) |
+
 ## src/repositories/workout-history.prisma.ts
 
 | Key | Kind | Category | Status | Anchor / callers | Fingerprint | Description |
 |---|---|---|---|---|---|---|
 | `src/repositories/workout-history.prisma.ts#loadWorkingSetRows#1` | query | user-filtered | ok | — | `b7c9327626ed` | Reads set_entry, workout_exercise; filtered on the workout exercise's own user_id (Spec 21.1) |
 | `src/repositories/workout-history.prisma.ts#listFinishedWorkouts#1` | fragment | fragment | ok | callers: src/repositories/workout-history.prisma.ts#listFinishedWorkouts#2 | `0d1812a17fd9` | SQL piece composed into the callers listed |
-| `src/repositories/workout-history.prisma.ts#listFinishedWorkouts#2` | query | user-filtered | ok | — | `68ca593ac0c5` | Reads workout_exercise, set_entry, personal_record, workout_section, workout, workout_section_round |
+| `src/repositories/workout-history.prisma.ts#listFinishedWorkouts#2` | query | user-filtered | ok | — | `442a3a150b6e` | Reads workout_exercise, set_entry, personal_record, workout_section, workout, workout_section_round |
 
 ## src/repositories/workout-retime.prisma.ts
 
@@ -386,35 +394,35 @@ Categories:
 | `src/repositories/workout.prisma.ts#workoutSectionsJson#1` | fragment | fragment | ok | callers: src/repositories/account-export.prisma.ts#snapshot#5, src/repositories/workout.prisma.ts#loadSectionSnapshot#1 | `c36f43831ce5` | SQL piece composed into the callers listed |
 | `src/repositories/workout.prisma.ts#routineIsOneOffSql#1` | fragment | fragment | ok | callers: src/repositories/account-export.prisma.ts#snapshot#5, src/repositories/workout.prisma.ts#loadSectionSnapshot#1 | `edf8850fe9fc` | SQL piece composed into the callers listed |
 | `src/repositories/workout.prisma.ts#WE_PLANNED_SETS#1` | fragment | fragment | ok | callers: src/repositories/account-export.prisma.ts#snapshot#6, src/repositories/workout.prisma.ts#loadExercises#1, src/repositories/workout.prisma.ts#updateWorkoutExercise#6 | `b16fa3e38f4d` | SQL piece composed into the callers listed |
-| `src/repositories/workout.prisma.ts#finishedPatch#1` | query | user-filtered | ok | — | `a4076e54d0db` | updates the finished workout's details, by id and user_id (minor 392) |
-| `src/repositories/workout.prisma.ts#loadExercises#1` | query | user-filtered | ok | — | `2b7aa90b02d4` | Reads workout_exercise; filtered on its own user_id (Spec 21.1) |
+| `src/repositories/workout.prisma.ts#finishedPatch#1` | query | user-filtered | ok | — | `206176b8f5cd` | updates the finished workout's details, by id and user_id (minor 392) |
+| `src/repositories/workout.prisma.ts#loadExercises#1` | query | user-filtered | ok | — | `abcb27a9358d` | Reads workout_exercise; filtered on its own user_id (Spec 21.1) |
 | `src/repositories/workout.prisma.ts#loadSectionSnapshot#1` | query | user-filtered | ok | — | `548377d8a4a9` | Reads workout, workout_section, workout_section_round, routine |
-| `src/repositories/workout.prisma.ts#readWorkoutDetail#1` | query | user-filtered | ok | — | `f6f11fd550f1` | Reads workout |
+| `src/repositories/workout.prisma.ts#readWorkoutDetail#1` | query | user-filtered | ok | — | `b52700c6185a` | Reads workout |
 | `src/repositories/workout.prisma.ts#countExercises#1` | query | anchored | ok | src/repositories/workout.prisma.ts#updateWorkout#1, src/repositories/workout.prisma.ts#deleteWorkout#1, src/repositories/workout-section.prisma.ts#lockWorkoutStructure#3 | `1982892da0bb` | counts a workout's exercises under the caller's workout lock (finish, delete, or the structure lock) (§6.7 #7) |
 | `src/repositories/workout.prisma.ts#countAndLastSection#1` | query | anchored | ok | src/repositories/workout-section.prisma.ts#lockWorkoutStructure#3 | `c5f2bff2caf7` | the exercise count and last section of the locked workout (§6.7 #7) |
-| `src/repositories/workout.prisma.ts#tryInsert#1` | query | user-filtered | ok | — | `696577b3ee00` | Inserts into workout |
+| `src/repositories/workout.prisma.ts#tryInsert#1` | query | user-filtered | ok | — | `321c98d1731e` | Inserts into workout |
 | `src/repositories/workout.prisma.ts#insertFromRoutine#1` | query | user-filtered | ok | — | `3047ac339129` | Reads routine (FOR SHARE) |
 | `src/repositories/workout.prisma.ts#insertFromRoutine#2` | query | anchored | ok | src/repositories/workout.prisma.ts#insertFromRoutine#1 | `4aaf4a8be480` | copies the routine's sections, under the routine FOR SHARE … user_id (§6.7 #11) |
 | `src/repositories/workout.prisma.ts#insertFromRoutine#3` | query | anchored | ok | src/repositories/workout.prisma.ts#insertFromRoutine#1 | `117209f862ee` | reads the routine's items, under the routine FOR SHARE … user_id (§6.7 #11) |
 | `src/repositories/workout.prisma.ts#insertFromRoutine#4` | fragment | fragment | ok | callers: src/repositories/workout.prisma.ts#insertFromRoutine#5 | `97b34c54d81b` | SQL piece composed into the callers listed |
 | `src/repositories/workout.prisma.ts#insertFromRoutine#5` | query | anchored | ok | src/repositories/workout.prisma.ts#insertFromRoutine#1 | `7df3528437b6` | inserts the copied exercises into the new workout (§6.7 #11) |
 | `src/repositories/workout.prisma.ts#insertFromRoutine#6` | query | anchored | ok | src/repositories/workout.prisma.ts#insertFromRoutine#1 | `d450311ec288` | copies the items' planned sets, under the routine FOR SHARE … user_id (§6.7 #11) |
-| `src/repositories/workout.prisma.ts#insertFromRoutine#7` | query | user-filtered | ok | — | `6e804223ce8c` | stamps the routine snapshot on the workout this transaction just inserted, by id and user_id (minor 392) |
-| `src/repositories/workout.prisma.ts#findByClientGeneratedId#1` | query | user-filtered | ok | — | `6167fd753c80` | Reads workout |
-| `src/repositories/workout.prisma.ts#getActiveWorkout#1` | query | user-filtered | ok | — | `cbb672239342` | Reads workout |
-| `src/repositories/workout.prisma.ts#updateWorkout#1` | query | user-filtered | ok | — | `971726a2eda0` | Reads workout (FOR UPDATE) |
-| `src/repositories/workout.prisma.ts#updateWorkout#2` | query | user-filtered | ok | — | `aaae9c1d8ee2` | updates the workout locked FOR UPDATE, by id and user_id (minor 392) |
+| `src/repositories/workout.prisma.ts#insertFromRoutine#7` | query | user-filtered | ok | — | `86b1e9a4e22e` | stamps the routine snapshot on the workout this transaction just inserted, by id and user_id (minor 392) |
+| `src/repositories/workout.prisma.ts#findByClientGeneratedId#1` | query | user-filtered | ok | — | `2b9c4505dc06` | Reads workout |
+| `src/repositories/workout.prisma.ts#getActiveWorkout#1` | query | user-filtered | ok | — | `24c686823395` | Reads workout |
+| `src/repositories/workout.prisma.ts#updateWorkout#1` | query | user-filtered | ok | — | `bd0a9719d792` | Reads workout (FOR UPDATE) |
+| `src/repositories/workout.prisma.ts#updateWorkout#2` | query | user-filtered | ok | — | `22a66a4fba2c` | updates the workout locked FOR UPDATE, by id and user_id (minor 392) |
 | `src/repositories/workout.prisma.ts#deleteWorkout#1` | query | user-filtered | ok | — | `f01d78b411df` | Reads workout (FOR UPDATE) |
 | `src/repositories/workout.prisma.ts#deleteWorkout#2` | query | user-filtered | ok | — | `137959eba37e` | Deletes from hevy_link |
 | `src/repositories/workout.prisma.ts#deleteWorkout#3` | query | user-filtered | ok | — | `8f4869d85ea0` | Deletes from workout |
 | `src/repositories/workout.prisma.ts#addWorkoutExercise#1` | query | anchored | ok | src/repositories/workout-section.prisma.ts#lockWorkoutStructure#3 | `1f7b9b0b1657` | shifts positions in the locked workout (§6.7 #7) |
-| `src/repositories/workout.prisma.ts#addWorkoutExercise#2` | query | anchored | ok | src/repositories/workout-section.prisma.ts#lockWorkoutStructure#3 | `e018db9c8475` | inserts the exercise into the locked workout (§6.7 #7) |
+| `src/repositories/workout.prisma.ts#addWorkoutExercise#2` | query | anchored | ok | src/repositories/workout-section.prisma.ts#lockWorkoutStructure#3 | `259374dfa789` | inserts the exercise into the locked workout (§6.7 #7) |
 | `src/repositories/workout.prisma.ts#updateWorkoutExercise#1` | query | user-filtered | ok | — | `9904c515f01f` | Reads workout_exercise, workout |
 | `src/repositories/workout.prisma.ts#updateWorkoutExercise#2` | query | anchored | ok | src/repositories/workout-section.prisma.ts#lockWorkoutStructure#3 | `415c6f6f97ae` | locks the request's workout exercise, tied to the locked workout (workout_id = anchor) (§6.7 #8) |
 | `src/repositories/workout.prisma.ts#updateWorkoutExercise#3` | query | anchored | ok | src/repositories/workout-section.prisma.ts#lockWorkoutStructure#3 | `363d15c6bf2c` | the target section, tied to the locked workout (workout_id = anchor) |
 | `src/repositories/workout.prisma.ts#updateWorkoutExercise#4` | query | anchored | ok | src/repositories/workout-section.prisma.ts#lockWorkoutStructure#3 | `18fbce02e2e8` | shifts positions in the locked workout (§6.7 #7) |
 | `src/repositories/workout.prisma.ts#updateWorkoutExercise#5` | query | anchored | ok | src/repositories/workout-section.prisma.ts#lockWorkoutStructure#3 | `d3f3af3316dc` | shifts positions in the locked workout (§6.7 #7) |
-| `src/repositories/workout.prisma.ts#updateWorkoutExercise#6` | query | anchored | ok | src/repositories/workout-section.prisma.ts#lockWorkoutStructure#3 | `a56cc1845d83` | updates the workout exercise #2 tied to the anchor (§6.7 #9) |
+| `src/repositories/workout.prisma.ts#updateWorkoutExercise#6` | query | anchored | ok | src/repositories/workout-section.prisma.ts#lockWorkoutStructure#3 | `8e7c2ea7a86d` | updates the workout exercise #2 tied to the anchor (§6.7 #9) |
 | `src/repositories/workout.prisma.ts#deleteWorkoutExercise#1` | query | user-filtered | ok | — | `8f1a9374d4a6` | Reads workout_exercise, workout |
 | `src/repositories/workout.prisma.ts#deleteWorkoutExercise#2` | query | anchored | ok | src/repositories/workout-section.prisma.ts#lockWorkoutStructure#3 | `7d711890955f` | locks the request's workout exercise, tied to the locked workout (workout_id = anchor) (§6.7 #8) |
 | `src/repositories/workout.prisma.ts#deleteWorkoutExercise#3` | query | anchored | ok | src/repositories/workout-section.prisma.ts#lockWorkoutStructure#3 | `0219f26c3a15` | counts the sets of the workout exercise #2 tied to the anchor (§6.7 #9) |

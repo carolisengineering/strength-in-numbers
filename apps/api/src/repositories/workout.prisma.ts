@@ -34,7 +34,6 @@ import type {
   WorkoutExerciseDetailRecord,
   WorkoutExerciseRecord,
   WithFinishedEdit,
-  WorkoutRecord,
   WorkoutSectionRecord,
   WorkoutRepository,
 } from "./workout.js";
@@ -64,8 +63,9 @@ import {
 } from "./personal-record.prisma.js";
 import { assertStillLive, noRecompute, recomputeTimed, withWriteMode, type FinishedEdit } from "./write-mode.js";
 import { listFinishedWorkouts as listFinishedWorkoutsQuery } from "./workout-history.prisma.js";
-import { groupBy, isoDate } from "../util.js";
+import { groupBy } from "../util.js";
 import { workoutExerciseMissing, workoutMissing } from "./not-found.js";
+import { toRecord, WORKOUT_COLUMNS, WORKOUT_EXERCISE_COLUMNS, type WorkoutDbRow } from "./workout-columns.js";
 
 /**
  * Prisma-backed WorkoutRepository (Spec 05.0 §6, "Wiring points"). Raw SQL
@@ -74,42 +74,7 @@ import { workoutExerciseMissing, workoutMissing } from "./not-found.js";
  * Prisma's query builder.
  */
 
-export interface WorkoutDbRow {
-  id: string;
-  user_id: string;
-  title: string | null;
-  notes: string | null;
-  started_at: Date;
-  ended_at: Date | null;
-  local_date: Date;
-  tz_offset_minutes: number;
-  client_generated_id: string;
-  source: string;
-  created_at: Date;
-  updated_at: Date;
-  routine_name_snapshot: string | null;
-  /** Spec 07.4 §4 (migration 0012): NULL unless a live workout has a planned "took". */
-  planned_duration_s: number | null;
-}
-
-function toRecord(r: WorkoutDbRow): WorkoutRecord {
-  return {
-    id: r.id,
-    userId: r.user_id,
-    title: r.title,
-    notes: r.notes,
-    startedAt: r.started_at,
-    endedAt: r.ended_at,
-    localDate: isoDate(r.local_date),
-    tzOffsetMinutes: r.tz_offset_minutes,
-    clientGeneratedId: r.client_generated_id,
-    source: r.source,
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
-    routineName: r.routine_name_snapshot,
-    plannedDurationS: r.planned_duration_s ?? null,
-  };
-}
+export type { WorkoutDbRow };
 
 export interface WorkoutExerciseDbRow {
   id: string;
@@ -257,8 +222,7 @@ async function finishedPatch(
       SET title = ${nextTitle}, notes = ${nextNotes}, started_at = ${next.startedAt}, ended_at = ${next.endedAt},
           local_date = ${calendar.localDate}::date, tz_offset_minutes = ${calendar.tzOffsetMinutes}, updated_at = now()
       WHERE id = ${current.id}::uuid AND user_id = ${userId}::uuid
-      RETURNING id, user_id, title, notes, started_at, ended_at, local_date,
-                tz_offset_minutes, client_generated_id, source, created_at, updated_at, routine_name_snapshot, planned_duration_s
+      RETURNING ${WORKOUT_COLUMNS}
     `;
     row = updated[0]!;
   }
@@ -282,8 +246,7 @@ async function finishedPatch(
 /** The detail's exercises; user-filtered itself (Spec 21.0 §6.7 #5). Exported for the weak-spot test. */
 export async function loadExercises(db: RawClient, actingUserId: string, workoutId: string): Promise<WorkoutExerciseRecord[]> {
   const rows = await db.$queryRaw<WorkoutExerciseDbRow[]>`
-    SELECT id, workout_id, position, exercise_id, exercise_name_snapshot,
-           modality_snapshot, notes, created_at, updated_at, target_sets, target_reps_low, target_reps_high, target_rpe, rest_seconds, superset_group, section_id,
+    SELECT ${WORKOUT_EXERCISE_COLUMNS},
            ${WE_PLANNED_SETS} AS planned_sets
     FROM "workout_exercise"
     WHERE workout_id = ${workoutId}::uuid AND user_id = ${actingUserId}::uuid
@@ -334,8 +297,7 @@ export async function toDetailWith(db: RawClient, actingUserId: string, w: Worko
 export async function readWorkoutDetail(db: RawClient, userId: string, id: string): Promise<WorkoutDetailRecord | null> {
   if (!isWorkoutId(id)) return null;
   const rows = await db.$queryRaw<WorkoutDbRow[]>`
-    SELECT id, user_id, title, notes, started_at, ended_at, local_date,
-           tz_offset_minutes, client_generated_id, source, created_at, updated_at, routine_name_snapshot, planned_duration_s
+    SELECT ${WORKOUT_COLUMNS}
     FROM "workout"
     WHERE id = ${id}::uuid AND user_id = ${userId}::uuid
   `;
@@ -398,8 +360,7 @@ export function createWorkoutRepository(
            ${fields.startedAt}, ${localDate}::date, ${tzOffsetMinutes},
            ${fields.clientGeneratedId}::uuid, 'manual', now(), now())
         ON CONFLICT (user_id, client_generated_id) DO NOTHING
-        RETURNING id, user_id, title, notes, started_at, ended_at, local_date,
-                  tz_offset_minutes, client_generated_id, source, created_at, updated_at, routine_name_snapshot, planned_duration_s
+        RETURNING ${WORKOUT_COLUMNS}
       `;
       const insertedRow = rows[0];
       return insertedRow
@@ -509,8 +470,7 @@ export function createWorkoutRepository(
           UPDATE "workout" SET routine_id = ${routine.id}::uuid, routine_name_snapshot = ${routine.name},
                  routine_notes_snapshot = ${routine.notes}
           WHERE id = ${id}::uuid AND user_id = ${actingUserId}::uuid
-          RETURNING id, user_id, title, notes, started_at, ended_at, local_date,
-                    tz_offset_minutes, client_generated_id, source, created_at, updated_at, routine_name_snapshot, planned_duration_s
+          RETURNING ${WORKOUT_COLUMNS}
         `;
         return { kind: "inserted", row: updated[0]!, copiedCount: items.length, plannedSetCount, sectionCount, timedSectionCount } as InsertOutcome;
       });
@@ -528,8 +488,7 @@ export function createWorkoutRepository(
     clientGeneratedId: string,
   ): Promise<WorkoutDbRow | undefined> {
     const rows = await c.$queryRaw<WorkoutDbRow[]>`
-      SELECT id, user_id, title, notes, started_at, ended_at, local_date,
-             tz_offset_minutes, client_generated_id, source, created_at, updated_at, routine_name_snapshot, planned_duration_s
+      SELECT ${WORKOUT_COLUMNS}
       FROM "workout"
       WHERE user_id = ${actingUserId}::uuid AND client_generated_id = ${clientGeneratedId}::uuid
     `;
@@ -623,8 +582,7 @@ export function createWorkoutRepository(
     async getActiveWorkout(actingUserId: string): Promise<WorkoutDetailRecord> {
       const c = scoped.as(actingUserId);
       const rows = await c.$queryRaw<WorkoutDbRow[]>`
-        SELECT id, user_id, title, notes, started_at, ended_at, local_date,
-               tz_offset_minutes, client_generated_id, source, created_at, updated_at, routine_name_snapshot, planned_duration_s
+        SELECT ${WORKOUT_COLUMNS}
         FROM "workout"
         WHERE user_id = ${actingUserId}::uuid AND ended_at IS NULL
       `;
@@ -677,8 +635,7 @@ export function createWorkoutRepository(
         // later spec's own check (05.1's set-integrity rule) can sit between
         // this lock and the write with no restructuring.
         const rows = await tx.$queryRaw<WorkoutDbRow[]>`
-          SELECT id, user_id, title, notes, started_at, ended_at, local_date,
-                 tz_offset_minutes, client_generated_id, source, created_at, updated_at, routine_name_snapshot, planned_duration_s
+          SELECT ${WORKOUT_COLUMNS}
           FROM "workout"
           WHERE id = ${id}::uuid AND user_id = ${actingUserId}::uuid
           FOR UPDATE
@@ -722,8 +679,7 @@ export function createWorkoutRepository(
               local_date = ${calendar.localDate}::date, tz_offset_minutes = ${calendar.tzOffsetMinutes},
               planned_duration_s = ${next.plannedDurationS}, updated_at = now()
           WHERE id = ${id}::uuid AND user_id = ${actingUserId}::uuid
-          RETURNING id, user_id, title, notes, started_at, ended_at, local_date,
-                    tz_offset_minutes, client_generated_id, source, created_at, updated_at, routine_name_snapshot, planned_duration_s
+          RETURNING ${WORKOUT_COLUMNS}
         `;
         // §9: `exercise_count` for the `workout_finished` log line comes from
         // this transaction (the lock above already holds the row), not a
@@ -865,8 +821,7 @@ export function createWorkoutRepository(
           VALUES
             (${id}::uuid, ${workoutId}::uuid, ${position}, ${exercise.id}::uuid,
              ${exercise.name}, ${exercise.modality}, ${fields.notes ?? null}, ${sectionId}::uuid, now(), now())
-          RETURNING id, workout_id, position, exercise_id, exercise_name_snapshot,
-                    modality_snapshot, notes, created_at, updated_at, target_sets, target_reps_low, target_reps_high, target_rpe, rest_seconds, superset_group, section_id,
+          RETURNING ${WORKOUT_EXERCISE_COLUMNS},
                     '[]'::json AS planned_sets
         `;
         const added = toExerciseRecord(insertedRows[0]!);
@@ -995,8 +950,7 @@ export function createWorkoutRepository(
           SET position = ${nextPosition}, notes = ${nextNotes}, superset_group = ${nextGroup},
               section_id = ${nextSection}::uuid, updated_at = now()
           WHERE id = ${id}::uuid
-          RETURNING id, workout_id, position, exercise_id, exercise_name_snapshot,
-                    modality_snapshot, notes, created_at, updated_at, target_sets, target_reps_low, target_reps_high, target_rpe, rest_seconds, superset_group, section_id,
+          RETURNING ${WORKOUT_EXERCISE_COLUMNS},
                     ${WE_PLANNED_SETS} AS planned_sets
         `;
         const exercise = toExerciseRecord(updatedRows[0]!);

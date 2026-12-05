@@ -3,9 +3,10 @@ import { Prisma } from "@prisma/client";
 import { HISTORY_COUNT_EXCLUDES, parseWeightKgMilli, sumVolumeMilli, WORKOUT_SUMMARY_NAMES_MAX } from "@sin/core";
 import { timedFieldsFromColumns, timedFieldsJson, type TimedColumns } from "./section-timer-columns.js";
 import { decodeWorkoutCursor, encodeWorkoutCursor } from "./workout-cursor.js";
+import { toRecord, WORKOUT_COLUMNS_W, type WorkoutDbRow } from "./workout-columns.js";
 import type { RawClient } from "../db/scoped.js";
 import type { ListFinishedWorkoutsOptions, WorkoutHistoryPage, WorkoutSummaryRecord } from "./workout.js";
-import { groupBy, isoDate } from "../util.js";
+import { groupBy } from "../util.js";
 
 // Spec 07.3 / 07.6: `HISTORY_COUNT_EXCLUDES` (set volume, from @sin/core, shared with `liftsWithBeatenRecords`) never
 // counts; the History row counts lifts (`exercise_id`, the lineage root) holding a beaten record (`previous_value IS NOT
@@ -19,21 +20,7 @@ import { groupBy, isoDate } from "../util.js";
  * race is a delete, which at worst yields a row with totalVolume null.
  */
 
-interface PageRow {
-  id: string;
-  user_id: string;
-  title: string | null;
-  notes: string | null;
-  started_at: Date;
-  ended_at: Date | null;
-  local_date: Date;
-  tz_offset_minutes: number;
-  client_generated_id: string;
-  source: string;
-  created_at: Date;
-  updated_at: Date;
-  routine_name_snapshot: string | null;
-  planned_duration_s: number | null;
+interface PageRow extends WorkoutDbRow {
   started_at_text: string;
   exercise_count: number;
   exercise_names: string[];
@@ -85,9 +72,7 @@ export async function listFinishedWorkouts(
     : Prisma.empty;
 
   const rows = await client.$queryRaw<PageRow[]>`
-    SELECT w.id, w.user_id, w.title, w.notes, w.started_at, w.ended_at, w.local_date,
-           w.tz_offset_minutes, w.client_generated_id, w.source, w.created_at, w.updated_at,
-           w.routine_name_snapshot, w.planned_duration_s,
+    SELECT ${WORKOUT_COLUMNS_W},
            to_char(w.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS started_at_text,
            (SELECT count(*)::int FROM "workout_exercise" we WHERE we.workout_id = w.id) AS exercise_count,
            ARRAY(SELECT we.exercise_name_snapshot FROM "workout_exercise" we
@@ -138,20 +123,7 @@ export async function listFinishedWorkouts(
   }
 
   const items: WorkoutSummaryRecord[] = page.map((r) => ({
-    id: r.id,
-    userId: r.user_id,
-    title: r.title,
-    notes: r.notes,
-    startedAt: r.started_at,
-    endedAt: r.ended_at,
-    localDate: isoDate(r.local_date),
-    tzOffsetMinutes: r.tz_offset_minutes,
-    clientGeneratedId: r.client_generated_id,
-    source: r.source,
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
-    routineName: r.routine_name_snapshot,
-    plannedDurationS: r.planned_duration_s,
+    ...toRecord(r),
     exerciseCount: r.exercise_count,
     exerciseNames: r.exercise_names,
     workingSetCount: r.working_set_count,
