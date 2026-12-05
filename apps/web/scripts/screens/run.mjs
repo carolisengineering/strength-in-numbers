@@ -6,6 +6,7 @@
 //   SCREENS_KEEP_SERVER=1      leave the server up  SCREENS_PORT=5287        the port (default 5287)
 import { spawn, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
+import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +16,9 @@ const webRoot = path.resolve(here, "../..");
 const require = createRequire(path.join(webRoot, "package.json"));
 const PORT = Number(process.env.SCREENS_PORT ?? 5287);
 const BASE = `http://localhost:${PORT}`;
+const OUT = path.join(webRoot, ".screens");
+// Vite's dependency cache (vite.config.mjs `cacheDir`): the server is already serving from it when the shoot starts.
+const VITE_CACHE = ".vite-cache";
 
 // Placeholder config, not secrets: the fake Auth0 module ignores the tenant, and the API base URL is the
 // harness server itself so Playwright can intercept /v1/*.
@@ -74,9 +78,11 @@ process.on("SIGINT", () => { stop(); process.exit(130); });
 let status = 0;
 try {
   await waitForServer(vite);
+  // #459: every shoot starts empty, so no earlier, wider run's files linger beside this one's.
+  if (fs.existsSync(OUT)) for (const name of fs.readdirSync(OUT)) if (name !== VITE_CACHE) fs.rmSync(path.join(OUT, name), { recursive: true, force: true });
   const capture = spawnSync(process.execPath, [path.join(here, "capture.mjs"), BASE], { cwd: webRoot, stdio: "inherit", env: process.env });
   status = capture.status ?? 1;
-  console.log(`\nscreenshots: ${path.join(webRoot, ".screens")}`);
+  console.log(`\nscreenshots: ${OUT}`);
 } catch (error) {
   console.error(String(error));
   console.error(viteLog);

@@ -89,6 +89,14 @@ describe("#459 — waits and shots are repeatable", () => {
     expect(capture).toMatch(/clock\.pauseAt\(D\.FIXED_NOW\)/);
   });
 
+  it("run.mjs starts each shoot from an empty .screens, keeping only Vite's cache", () => {
+    const run = readFileSync(join(HARNESS, "run.mjs"), "utf8");
+    const empties = run.search(/for \(const name of fs\.readdirSync\(OUT\)\) if \(name !== VITE_CACHE\) fs\.rmSync\(path\.join\(OUT, name\), \{ recursive: true, force: true \}\)/);
+    expect(empties).toBeGreaterThan(-1);
+    expect(run).toMatch(/const VITE_CACHE = "\.vite-cache";/);
+    expect(empties).toBeLessThan(run.indexOf('path.join(here, "capture.mjs")'));
+  });
+
   it("no longer waits out Hevy's quiet minute", () => {
     expect(capture).not.toMatch(/waitOutQuietMinute|quiet\.mjs/);
     expect(existsSync(join(HARNESS, "quiet.mjs"))).toBe(false);
