@@ -4,12 +4,16 @@
 //
 //   SCREENS_THEMES=light       only one theme       SCREENS_DEVICES=mobile   only one viewport
 //   SCREENS_KEEP_SERVER=1      leave the server up  SCREENS_PORT=5287        the port (default 5287)
-import { spawn, spawnSync } from "node:child_process";
+//   SCREENS_CACHE=1            reuse a kept run of exactly this code, or keep this one if it passes (#459)
+//   SCREENS_CACHE=refresh      shoot, then replace the kept run
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { cacheKey, isDirty, keep, keyInputs, lookup, storeRoot } from "./store.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, "../..");
@@ -50,6 +54,36 @@ async function waitForServer(child) {
   throw new Error("vite did not start within 60 s");
 }
 
+/** #459: every shoot starts empty, so no earlier, wider run's files linger beside this one's. */
+function emptyOut() {
+  if (fs.existsSync(OUT)) for (const name of fs.readdirSync(OUT)) if (name !== VITE_CACHE) fs.rmSync(path.join(OUT, name), { recursive: true, force: true });
+}
+
+// #459: the store (store.mjs, README). A tree with uncommitted changes under the keyed paths never reads or writes
+// it, because its key can't name what it draws.
+const CACHE = process.env.SCREENS_CACHE ?? "";
+if (!["", "1", "refresh"].includes(CACHE)) {
+  console.error(`SCREENS_CACHE is 1 or refresh, not ${JSON.stringify(CACHE)}`);
+  process.exit(1);
+}
+let store = null;
+if (CACHE) {
+  const repo = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: webRoot, encoding: "utf8" }).trim();
+  if (isDirty(repo)) console.log("screens: uncommitted changes, the store is not used");
+  else {
+    const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repo, encoding: "utf8" }).trim();
+    store = { root: storeRoot(repo), key: cacheKey(keyInputs(repo, commit)), commit };
+    const hit = CACHE === "1" ? lookup(store.root, store.key) : null;
+    if (hit) {
+      emptyOut();
+      fs.cpSync(hit, OUT, { recursive: true, filter: (src) => src !== path.join(hit, "meta.json") });
+      console.log(`screens: kept run ${store.key.slice(0, 12)}, nothing shot`);
+      console.log(`\nscreenshots: ${OUT}`);
+      process.exit(0);
+    }
+  }
+}
+
 if (await portInUse(PORT)) {
   console.error(`port ${PORT} is already in use; stop that process or set SCREENS_PORT`);
   process.exit(1);
@@ -78,10 +112,18 @@ process.on("SIGINT", () => { stop(); process.exit(130); });
 let status = 0;
 try {
   await waitForServer(vite);
-  // #459: every shoot starts empty, so no earlier, wider run's files linger beside this one's.
-  if (fs.existsSync(OUT)) for (const name of fs.readdirSync(OUT)) if (name !== VITE_CACHE) fs.rmSync(path.join(OUT, name), { recursive: true, force: true });
+  emptyOut();
   const capture = spawnSync(process.execPath, [path.join(here, "capture.mjs"), BASE], { cwd: webRoot, stdio: "inherit", env: process.env });
   status = capture.status ?? 1;
+  if (store && status === 0) {
+    // A run that can't be kept still passed: say so, and keep the run's own status.
+    try {
+      keep(store.root, store.key, OUT, { commit: store.commit });
+      console.log(`kept as ${store.key.slice(0, 12)}`);
+    } catch (error) {
+      console.warn(`screens: the run passed but could not be kept: ${error?.message ?? error}`);
+    }
+  }
   console.log(`\nscreenshots: ${OUT}`);
 } catch (error) {
   console.error(String(error));

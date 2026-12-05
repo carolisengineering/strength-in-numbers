@@ -97,6 +97,13 @@ describe("#459 — waits and shots are repeatable", () => {
     expect(empties).toBeLessThan(run.indexOf('path.join(here, "capture.mjs")'));
   });
 
+  it("run.mjs reads and writes the store only behind SCREENS_CACHE, and never for a dirty tree", () => {
+    const run = readFileSync(join(HARNESS, "run.mjs"), "utf8");
+    expect(run).toMatch(/process\.env\.SCREENS_CACHE/);
+    expect(run).toMatch(/isDirty\(/);
+    expect(run).toContain("uncommitted changes, the store is not used");
+  });
+
   it("no longer waits out Hevy's quiet minute", () => {
     expect(capture).not.toMatch(/waitOutQuietMinute|quiet\.mjs/);
     expect(existsSync(join(HARNESS, "quiet.mjs"))).toBe(false);
