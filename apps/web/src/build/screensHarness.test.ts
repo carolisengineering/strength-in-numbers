@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -32,7 +32,8 @@ describe("AC19 — the harness's fake Auth0 cannot reach production", () => {
 
   it("is never referenced from src/**", () => {
     const offenders = filesUnder(SRC, /\.(ts|tsx|css)$/)
-      .filter((f) => !f.endsWith("screensHarness.test.ts"))
+      // The harness's own tests (#459: the store and the comparer are tested from here too).
+      .filter((f) => !["screensHarness.test.ts", "screensStore.test.ts", "screensCompare.test.ts"].some((t) => f.endsWith(join("build", t))))
       .filter((f) => /scripts\/screens|fake-auth0-react/.test(readFileSync(f, "utf8")));
     expect(offenders).toEqual([]);
   });
@@ -53,5 +54,43 @@ describe("#459 — one fixed instant", () => {
 
   it("the fake API stamps times from FIXED_NOW, not the wall clock", () => {
     expect(readFileSync(join(HARNESS, "capture.mjs"), "utf8")).not.toContain("new Date().toISOString()");
+  });
+});
+
+describe("#459 — waits and shots are repeatable", () => {
+  const capture = readFileSync(join(HARNESS, "capture.mjs"), "utf8");
+
+  it("every real wait says it waits on the browser", () => {
+    const bare = capture.split("\n").filter((l) => l.includes("waitForTimeout(") && !l.includes("// browser:"));
+    expect(bare).toEqual([]);
+  });
+
+  it("no page script waits for an animation frame, which a paused clock never draws", () => {
+    // The page's requestAnimationFrame is the fake clock's; inside page.evaluate (no timeout) it waits forever.
+    expect(capture).not.toMatch(/requestAnimationFrame/);
+  });
+
+  it("the fake API mints its ids in order, never at random", () => {
+    expect(capture).not.toMatch(/crypto\.randomUUID\(\)|Math\.random\(\)/);
+  });
+
+  it("Chromium rasterizes whole tiles, so a repaint's history can't change a pixel", () => {
+    expect(capture).toMatch(/chromium\.launch\(\{ args: \["--disable-partial-raster"\] \}\)/);
+  });
+
+  it("every screenshot disables animations and hides the caret", () => {
+    const shots = capture.split("\n").filter((l) => l.includes(".screenshot("));
+    expect(shots.length).toBeGreaterThan(0);
+    for (const l of shots) expect(l).toMatch(/animations: "disabled".*caret: "hide"/);
+  });
+
+  it("installs the page clock in the one way to open a context", () => {
+    expect(capture).toMatch(/clock\.install\(\{ time: D\.FIXED_NOW \}\)/);
+    expect(capture).toMatch(/clock\.pauseAt\(D\.FIXED_NOW\)/);
+  });
+
+  it("no longer waits out Hevy's quiet minute", () => {
+    expect(capture).not.toMatch(/waitOutQuietMinute|quiet\.mjs/);
+    expect(existsSync(join(HARNESS, "quiet.mjs"))).toBe(false);
   });
 });
