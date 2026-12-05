@@ -34,7 +34,6 @@ import type {
   WorkoutExerciseDetailRecord,
   WorkoutExerciseRecord,
   WithFinishedEdit,
-  WorkoutRecord,
   WorkoutSectionRecord,
   WorkoutRepository,
 } from "./workout.js";
