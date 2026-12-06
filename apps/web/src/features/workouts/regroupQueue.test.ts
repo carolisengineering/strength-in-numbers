@@ -277,6 +277,33 @@ describe("#399 — a save that never answers fails at REGROUP_SAVE_LIMIT_MS", ()
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("a stop step that never answers (a hung re-read) lets go of the lock at the limit too (final review)", async () => {
+    const queue = regroupQueueFor(new QueryClient(), KEY);
+    const h = hooks();
+    const only = watch(queue.enqueue({ patches: [at("a", 1)], op: move("a") }, h.value));
+    await vi.advanceTimersByTimeAsync(REGROUP_SAVE_LIMIT_MS); // the PATCH times out
+    expect(h.stops).toHaveLength(1); // its stop step (the re-read) never answers
+    expect(queue.isSaving()).toBe(true);
+    expect(queue.accepts()).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(REGROUP_SAVE_LIMIT_MS - 1);
+    expect(queue.isSaving()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(queue.isSaving()).toBe(false);
+    expect(queue.accepts()).toBe(true);
+    expect(only.value).toMatchObject({ status: "failed", retry: at("a", 1) });
+
+    // A later change isn't held behind the hung step either.
+    const next = watch(queue.enqueue({ patches: [at("a", 2)], op: move("a") }, h.value));
+    await settle();
+    h.sends[1]!.gate.resolve({});
+    await settle();
+    expect(h.stops).toHaveLength(2);
+    h.stops[1]!.gate.resolve();
+    await settle();
+    expect(next.value).toEqual({ status: "saved" });
+  });
+
   it("a late answer from the timed-out save changes nothing (Review Focus 5)", async () => {
     const queue = regroupQueueFor(new QueryClient(), KEY);
     const h = hooks();
@@ -308,6 +335,13 @@ describe("#413 — a parked failure is shown only on its own workout", () => {
     queue.park(mine);
     expect(queue.claim("w1")).toBe(mine);
     expect(queue.parked()).toBeNull();
+  });
+
+  it("a claim that can't name its workout (nothing cached yet) still gets the failure, as before (code review)", () => {
+    const queue = regroupQueueFor(new QueryClient(), KEY);
+    const mine = failure("w1");
+    queue.park(mine);
+    expect(queue.claim(null)).toBe(mine);
   });
 
   it("a failure parked with no workout (nothing was cached at the tap) is shown wherever it is claimed, as before", () => {

@@ -15,7 +15,8 @@ import type { LayoutRow } from "./cache";
  * half-saved order (AC11). Nothing here is stored; a reload reads the server's state.
  *
  * #399: each PATCH has `REGROUP_SAVE_LIMIT_MS`. One that hasn't answered by then is aborted and fails as the network,
- * so a hung request (or a hung token step before it) can't hold the lock until a reload.
+ * so a hung request (or a hung token step before it) can't hold the lock until a reload. The stop step (its re-read)
+ * has the same limit: past it the lock is let go and the changes settle, while the step may still finish later.
  */
 export const REGROUP_SAVE_LIMIT_MS = 20_000;
 
@@ -67,7 +68,8 @@ export interface RegroupQueue {
   parked(): ParkedFailure | null;
   /**
    * Take the parked failure: the caller shows it, once. #413: the live key is shared by every workout, so a failure
-   * parked on another workout (ended elsewhere) is dropped here and not returned; one with no workout is returned.
+   * parked on another workout (ended elsewhere) is dropped here and not returned. When either workout id is unknown
+   * (null) it is returned, as before.
    */
   claim(workoutId: string | null): ParkedFailure | null;
   /** Changes each time sending starts: a read compares it to know a change was sent while it was in flight. */
@@ -77,6 +79,19 @@ export interface RegroupQueue {
 interface Entry {
   readonly change: QueuedChange;
   readonly resolve: (result: ChangeResult) => void;
+}
+
+/** #399, final review: resolves when `work` does, or after `REGROUP_SAVE_LIMIT_MS`, whichever is first. */
+async function upToLimit(work: Promise<void>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, REGROUP_SAVE_LIMIT_MS);
+  });
+  try {
+    await Promise.race([work, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** #399: the PATCH, or a network `ApiError` once it has run `REGROUP_SAVE_LIMIT_MS` (its request aborted). */
@@ -154,7 +169,8 @@ function createQueue(): RegroupQueue {
     for (const release of waiters) release();
     announce();
     stopChain = stopChain
-      .then(() => hooks!.onStop({ saved, failed, failedChange }))
+      // A hung re-read must not hold the lock either (#399, final review): past the limit the changes settle.
+      .then(() => upToLimit(hooks!.onStop({ saved, failed, failedChange }).catch(() => undefined)))
       .catch(() => undefined) // a stop step that throws must not leave the screen locked
       .then(() => {
         stopping -= 1;
@@ -191,7 +207,9 @@ function createQueue(): RegroupQueue {
       const failure = parked;
       parked = null;
       if (failure) tell();
-      return failure && (failure.workoutId === null || failure.workoutId === workoutId) ? failure : null;
+      // Either side unknown (nothing cached at the tap, or at the claim) shows it, as before #413 (code review).
+      const mine = failure !== null && (failure.workoutId === null || workoutId === null || failure.workoutId === workoutId);
+      return mine ? failure : null;
     },
     epoch: () => epoch,
   };

@@ -214,6 +214,42 @@ describe("#399 — a Move whose PATCH never answers unlocks the workout after th
   });
 });
 
+describe("#399 — when the re-read after the timeout hangs too, the workout still unlocks (final review)", () => {
+  it("a PATCH and the GET /active after it that never answer: at twice the limit the banner shows and the controls come back", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    let hold: ReturnType<typeof holdPatches> | undefined;
+    const reads = deferred<void>();
+    try {
+      const { user } = await setup([withSet("A"), ex("B"), ex("C")]);
+      hold = holdPatches();
+      server.use(
+        http.get(`${API_BASE_URL}/v1/workouts/active`, async () => {
+          await reads.promise;
+          return undefined;
+        }),
+      );
+      await openOptions(user, "B");
+      await user.click(moveButton("B", "down"));
+      await waitFor(() => expect(names()).toEqual(["A", "C", "B"]));
+
+      await act(() => vi.advanceTimersByTimeAsync(REGROUP_SAVE_LIMIT_MS)); // the PATCH times out; its re-read hangs
+      await waitFor(() => expect(names()).toEqual(["A", "B", "C"]));
+      expect(finishButton()).toBeDisabled();
+
+      await act(() => vi.advanceTimersByTimeAsync(REGROUP_SAVE_LIMIT_MS)); // the stop step's limit
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("You're offline — try again when you have signal");
+      await drained();
+      expect(finishButton()).toBeEnabled();
+      expect(changeTimeButton()).toBeEnabled();
+    } finally {
+      reads.resolve();
+      hold?.open();
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("10.8 AC5 — a lone plain move that fails keeps 06.1's copy and Try again", () => {
   it("Try again re-sends the same position", async () => {
     const { fake, user } = await setup([ex("A"), ex("B"), ex("C")]);
