@@ -1,9 +1,18 @@
 import { QueryClient } from "@tanstack/react-query";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionOp, SessionPatch } from "@sin/core";
 
+import { ApiError } from "../../api";
 import { deferred } from "../../test/workoutHarness";
-import { awaitRegroupIdle, hasRegroupQueue, readWhenRegroupIdle, regroupQueueFor, type ChangeResult, type QueueHooks } from "./regroupQueue";
+import {
+  REGROUP_SAVE_LIMIT_MS,
+  awaitRegroupIdle,
+  hasRegroupQueue,
+  readWhenRegroupIdle,
+  regroupQueueFor,
+  type ChangeResult,
+  type QueueHooks,
+} from "./regroupQueue";
 
 const KEY = ["workouts", "active"] as const;
 const move = (id: string): SessionOp => ({ type: "move", id, direction: "down" });
@@ -18,12 +27,12 @@ const settle = async (): Promise<void> => {
 
 /** A `send` whose every call waits for the test, and an `onStop` that records and waits too. */
 function hooks() {
-  const sends: { patch: SessionPatch; gate: ReturnType<typeof deferred<unknown>> }[] = [];
+  const sends: { patch: SessionPatch; signal: AbortSignal; gate: ReturnType<typeof deferred<unknown>> }[] = [];
   const stops: { saved: readonly SessionOp[]; failed: boolean; failedChange: unknown; gate: ReturnType<typeof deferred<void>> }[] = [];
   const value: QueueHooks = {
-    send: (patch) => {
+    send: (patch, signal) => {
       const gate = deferred<unknown>();
-      sends.push({ patch, gate });
+      sends.push({ patch, signal, gate });
       return gate.promise;
     },
     onStop: (stop) => {
@@ -191,6 +200,155 @@ describe("10.8 AC13 — Try again for a lone position move, even after a saved c
     h.stops[0]!.gate.resolve();
     await settle();
     expect(only.value).toEqual({ status: "failed", error, retry: null });
+  });
+});
+
+describe("#399 — a save that never answers fails at REGROUP_SAVE_LIMIT_MS", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("the change fails, its signal aborts, the change behind it is dropped, and the stop runs as failed", async () => {
+    const queue = regroupQueueFor(new QueryClient(), KEY);
+    const h = hooks();
+    const first = watch(queue.enqueue({ patches: [at("a", 1)], op: move("a") }, h.value));
+    const second = watch(queue.enqueue({ patches: [at("b", 2)], op: move("b") }, h.value));
+    await vi.advanceTimersByTimeAsync(REGROUP_SAVE_LIMIT_MS - 1);
+    expect(h.sends).toHaveLength(1);
+    expect(h.sends[0]!.signal.aborted).toBe(false);
+    expect(h.stops).toHaveLength(0);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.sends[0]!.signal.aborted).toBe(true);
+    expect(h.stops).toHaveLength(1);
+    expect(h.stops[0]!.failed).toBe(true);
+    expect(queue.sending()).toBe(false);
+    h.stops[0]!.gate.resolve();
+    await settle();
+
+    expect(first.value).toMatchObject({ status: "failed", retry: null });
+    const error = (first.value as Extract<ChangeResult, { status: "failed" }>).error;
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).isNetworkError).toBe(true);
+    expect(second.value).toEqual({ status: "dropped" });
+    expect(queue.isSaving()).toBe(false);
+    expect(h.sends).toHaveLength(1);
+  });
+
+  it("a lone position move that times out carries its patch for Try again", async () => {
+    const queue = regroupQueueFor(new QueryClient(), KEY);
+    const h = hooks();
+    const only = watch(queue.enqueue({ patches: [at("a", 1)], op: move("a") }, h.value));
+    await vi.advanceTimersByTimeAsync(REGROUP_SAVE_LIMIT_MS);
+    h.stops[0]!.gate.resolve();
+    await settle();
+    expect(only.value).toMatchObject({ status: "failed", retry: at("a", 1) });
+  });
+
+  it("each PATCH has its own limit: two patches answering at 15 s each save (Review Focus 1)", async () => {
+    const queue = regroupQueueFor(new QueryClient(), KEY);
+    const h = hooks();
+    const only = watch(queue.enqueue({ patches: [group("a", 1), group("b", 1)], op: link }, h.value));
+    await vi.advanceTimersByTimeAsync(15_000);
+    h.sends[0]!.gate.resolve({});
+    await vi.advanceTimersByTimeAsync(15_000);
+    h.sends[1]!.gate.resolve({});
+    await settle();
+    expect(h.stops).toHaveLength(1);
+    expect(h.stops[0]!.failed).toBe(false);
+    h.stops[0]!.gate.resolve();
+    await settle();
+    expect(only.value).toEqual({ status: "saved" });
+  });
+
+  it("a save that answers in time leaves no timer behind", async () => {
+    const queue = regroupQueueFor(new QueryClient(), KEY);
+    const h = hooks();
+    const only = watch(queue.enqueue({ patches: [at("a", 1)], op: move("a") }, h.value));
+    await settle();
+    h.sends[0]!.gate.resolve({});
+    await settle();
+    h.stops[0]!.gate.resolve();
+    await settle();
+    expect(only.value).toEqual({ status: "saved" });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("a stop step that never answers (a hung re-read) lets go of the lock at the limit too (final review)", async () => {
+    const queue = regroupQueueFor(new QueryClient(), KEY);
+    const h = hooks();
+    const only = watch(queue.enqueue({ patches: [at("a", 1)], op: move("a") }, h.value));
+    await vi.advanceTimersByTimeAsync(REGROUP_SAVE_LIMIT_MS); // the PATCH times out
+    expect(h.stops).toHaveLength(1); // its stop step (the re-read) never answers
+    expect(queue.isSaving()).toBe(true);
+    expect(queue.accepts()).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(REGROUP_SAVE_LIMIT_MS - 1);
+    expect(queue.isSaving()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(queue.isSaving()).toBe(false);
+    expect(queue.accepts()).toBe(true);
+    expect(only.value).toMatchObject({ status: "failed", retry: at("a", 1) });
+
+    // A later change isn't held behind the hung step either.
+    const next = watch(queue.enqueue({ patches: [at("a", 2)], op: move("a") }, h.value));
+    await settle();
+    h.sends[1]!.gate.resolve({});
+    await settle();
+    expect(h.stops).toHaveLength(2);
+    h.stops[1]!.gate.resolve();
+    await settle();
+    expect(next.value).toEqual({ status: "saved" });
+  });
+
+  it("a late answer from the timed-out save changes nothing (Review Focus 5)", async () => {
+    const queue = regroupQueueFor(new QueryClient(), KEY);
+    const h = hooks();
+    const only = watch(queue.enqueue({ patches: [at("a", 1)], op: move("a") }, h.value));
+    await vi.advanceTimersByTimeAsync(REGROUP_SAVE_LIMIT_MS);
+    h.stops[0]!.gate.resolve();
+    await settle();
+    const before = only.value;
+
+    h.sends[0]!.gate.resolve({});
+    await settle();
+    expect(h.stops).toHaveLength(1);
+    expect(h.sends).toHaveLength(1);
+    expect(only.value).toBe(before);
+    expect(queue.isSaving()).toBe(false);
+  });
+});
+
+describe("#413 — a parked failure is shown only on its own workout", () => {
+  const failure = (workoutId: string | null) => ({ error: new Error("x"), retry: null, op: move("a"), workoutId });
+
+  it("claim hands over a failure parked on that workout and drops one parked on another", () => {
+    const queue = regroupQueueFor(new QueryClient(), KEY);
+    queue.park(failure("w1"));
+    expect(queue.claim("w2")).toBeNull();
+    expect(queue.parked()).toBeNull();
+
+    const mine = failure("w1");
+    queue.park(mine);
+    expect(queue.claim("w1")).toBe(mine);
+    expect(queue.parked()).toBeNull();
+  });
+
+  it("a claim that can't name its workout (nothing cached yet) still gets the failure, as before (code review)", () => {
+    const queue = regroupQueueFor(new QueryClient(), KEY);
+    const mine = failure("w1");
+    queue.park(mine);
+    expect(queue.claim(null)).toBe(mine);
+  });
+
+  it("a failure parked with no workout (nothing was cached at the tap) is shown wherever it is claimed, as before", () => {
+    const queue = regroupQueueFor(new QueryClient(), KEY);
+    const unknown = failure(null);
+    queue.park(unknown);
+    expect(queue.claim("w9")).toBe(unknown);
   });
 });
 

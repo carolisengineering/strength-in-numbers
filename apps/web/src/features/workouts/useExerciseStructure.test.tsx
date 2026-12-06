@@ -316,7 +316,7 @@ describe("refactor 8b Review Focus 2 — a regroup failure parked by an earlier 
     const error = new Error("nope");
     const patch: SessionPatch = { id: "x", position: 0 };
     const detail = workout();
-    const parked: ParkedFailure = { error, retry: patch, op: { type: "move", id: detail.exercises[B]!.id, direction: "down" } };
+    const parked: ParkedFailure = { error, retry: patch, op: { type: "move", id: detail.exercises[B]!.id, direction: "down" }, workoutId: detail.id };
     const regroup = fakeRegroup({ claimOrphan: vi.fn(() => parked) });
     const { deps, rerender } = setup({}, regroup, detail);
     expect(regroup.claimOrphan).not.toHaveBeenCalled();
@@ -335,9 +335,18 @@ describe("refactor 8b Review Focus 2 — a regroup failure parked by an earlier 
     expect(regroup.resend).toHaveBeenCalledWith(patch, parked.op);
   });
 
+  it("#413 — passes the workout it shows to claimOrphan", () => {
+    const detail = workout();
+    const parked: ParkedFailure = { error: new Error("nope"), retry: null, op: { type: "toggleLink", index: 0 }, workoutId: detail.id };
+    const regroup = fakeRegroup({ claimOrphan: vi.fn(() => parked) });
+    const { rerender } = setup({}, regroup, detail);
+    rerender({ orphan: parked });
+    expect(regroup.claimOrphan).toHaveBeenCalledWith(detail.id);
+  });
+
   it("a parked failure with no Try again is shown as regroup", () => {
     const error = new Error("nope");
-    const parked: ParkedFailure = { error, retry: null, op: { type: "toggleLink", index: 0 } };
+    const parked: ParkedFailure = { error, retry: null, op: { type: "toggleLink", index: 0 }, workoutId: null };
     const { deps, rerender } = setup({}, fakeRegroup({ claimOrphan: vi.fn(() => parked) }));
     rerender({ orphan: parked });
     expect(deps.handleFailure).toHaveBeenCalledWith("regroup", error, undefined, { refetched: true });
@@ -345,7 +354,7 @@ describe("refactor 8b Review Focus 2 — a regroup failure parked by an earlier 
 
   it("a failure parked before mount is shown on mount", () => {
     const error = new Error("nope");
-    const parked: ParkedFailure = { error, retry: null, op: { type: "toggleLink", index: 0 } };
+    const parked: ParkedFailure = { error, retry: null, op: { type: "toggleLink", index: 0 }, workoutId: null };
     const regroup = fakeRegroup({ orphan: parked, claimOrphan: vi.fn(() => parked) });
     const segments = sectionSegments(supersetRows(workout().exercises), []);
     const handleFailure = vi.fn(async () => {});

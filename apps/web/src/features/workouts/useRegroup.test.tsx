@@ -7,6 +7,7 @@ const tracked = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock("../../observability/track", () => ({ track: tracked.track }));
 
 import { ApiError } from "../../api";
+import { observability } from "../../test/observabilityStub";
 import { deferred, fakeClient, makeQueryClient, wrapperWith } from "../../test/workoutHarness";
 import { makeWorkoutDetail } from "../../test/workoutFixtures";
 import { WORKOUT_KEYS, useActiveWorkout } from "./queries";
@@ -164,10 +165,61 @@ describe("18.0 AC11 — regroup options", () => {
       outcome = await result.current.run(slots(null, null), { type: "move", id: "we0", direction: "down" });
     });
     expect(outcome).toEqual({ status: "done" });
-    expect(edit.updateWorkoutExercise).toHaveBeenCalledWith("we0", { position: 1 });
+    expect(edit.updateWorkoutExercise).toHaveBeenCalledWith("we0", { position: 1 }, { signal: expect.any(AbortSignal) });
     expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([WORKOUT_KEYS.detail("w")]);
     expect(onDone).toHaveBeenCalledWith({ type: "move", id: "we0", direction: "down" });
     expect(tracked.track).not.toHaveBeenCalled();
+  });
+});
+
+describe("#448 — a throw in one saved change's step doesn't skip the next", () => {
+  /** Two moves that save in one batch: the first PATCH is held until both changes are queued. */
+  async function twoSavedMoves(options: Parameters<typeof useRegroup>[0]) {
+    const qc = makeQueryClient();
+    const gate = deferred<unknown>();
+    let calls = 0;
+    const update = vi.fn(() => (calls++ === 0 ? gate.promise : Promise.resolve({}))) as unknown as WorkoutClient["updateWorkoutExercise"];
+    const client = fakeClient({ updateWorkoutExercise: update });
+    const { result } = renderHook(() => useRegroup({ ...options, client }), { wrapper: wrapperWith(qc, client) });
+    const first = { type: "move", id: "we0", direction: "down" } as const;
+    const second = { type: "move", id: "we1", direction: "down" } as const;
+    let outcomes!: Promise<unknown[]>;
+    act(() => {
+      outcomes = Promise.all([result.current.run(slots(null, null, null), first), result.current.run(slots(null, null, null), second)]);
+    });
+    await act(async () => {
+      gate.resolve({});
+      await outcomes;
+    });
+    return { outcomes: await outcomes, first, second };
+  }
+
+  it("the edit screen's onDone throws on the first change: the second still runs, and the throw is reported once", async () => {
+    const thrown = new Error("step");
+    const seen: unknown[] = [];
+    const onDone = vi.fn((op: unknown) => {
+      if (seen.length === 0) {
+        seen.push("threw");
+        throw thrown;
+      }
+      seen.push(op);
+    });
+    const { outcomes, first, second } = await twoSavedMoves({ refresh: WORKOUT_KEYS.detail("w"), onDone });
+    expect(outcomes).toEqual([{ status: "done" }, { status: "done" }]);
+    expect(onDone.mock.calls.map(([op]) => op)).toEqual([first, second]);
+    expect(observability.reportError).toHaveBeenCalledTimes(1);
+    expect(observability.reportError).toHaveBeenCalledWith(thrown, { source: "workouts", op: "regroup" });
+  });
+
+  it("the live screen's exercise_moved throws once: the second move is still tracked, and the throw is reported", async () => {
+    const thrown = new Error("track");
+    tracked.track.mockImplementationOnce(() => {
+      throw thrown;
+    });
+    const { outcomes } = await twoSavedMoves({});
+    expect(outcomes).toEqual([{ status: "done" }, { status: "done" }]);
+    expect(tracked.track).toHaveBeenCalledTimes(2);
+    expect(observability.reportError).toHaveBeenCalledWith(thrown, { source: "workouts", op: "regroup" });
   });
 });
 
@@ -191,7 +243,7 @@ function seeded(count: number) {
   qc.setQueryData(WORKOUT_KEYS.active, detail);
   const order = (): string[] => qc.getQueryData<WorkoutDetail>(WORKOUT_KEYS.active)!.exercises.map((e) => e.id);
   const cachedSlots = (): SessionSlot[] => qc.getQueryData<WorkoutDetail>(WORKOUT_KEYS.active)!.exercises.map((e) => ({ id: e.id, group: e.supersetGroup }));
-  return { qc, ids: detail.exercises.map((e) => e.id), order, cachedSlots };
+  return { qc, ids: detail.exercises.map((e) => e.id), order, cachedSlots, workoutId: detail.id };
 }
 
 describe("10.8 AC1 — the cache is redrawn before the PATCH is sent", () => {
@@ -357,7 +409,7 @@ describe("10.8 AC4 — no tap is taken between a failure and its re-read (final 
 
 describe("10.8 AC11 — a failure whose screen has gone waits for the next one (code review)", () => {
   it("the unmounted hook's run resolves dropped; a hook mounted on the same workout finds the failure and claims it once", async () => {
-    const { qc, ids, cachedSlots } = seeded(2);
+    const { qc, ids, cachedSlots, workoutId } = seeded(2);
     const gate = deferred<unknown>();
     const update = vi.fn(() => gate.promise) as unknown as WorkoutClient["updateWorkoutExercise"];
     const wrapper = wrapperWith(qc, fakeClient({ updateWorkoutExercise: update }));
@@ -376,12 +428,13 @@ describe("10.8 AC11 — a failure whose screen has gone waits for the next one (
     gate.reject(error);
     await act(async () => expect(await outcome).toEqual({ status: "dropped" }));
 
-    expect(back.result.current.orphan).toEqual({ error, retry: { id: ids[0]!, position: 1 }, op });
+    // #413: the parked failure names the workout it happened on.
+    expect(back.result.current.orphan).toEqual({ error, retry: { id: ids[0]!, position: 1 }, op, workoutId });
     let claimed: unknown;
     act(() => {
-      claimed = back.result.current.claimOrphan();
+      claimed = back.result.current.claimOrphan(workoutId);
     });
-    expect(claimed).toEqual({ error, retry: { id: ids[0]!, position: 1 }, op });
+    expect(claimed).toEqual({ error, retry: { id: ids[0]!, position: 1 }, op, workoutId });
     expect(back.result.current.orphan).toBeNull();
     expect(regroupQueueFor(qc, WORKOUT_KEYS.active).parked()).toBeNull();
   });

@@ -1,6 +1,7 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { SessionOp, SessionPatch } from "@sin/core";
 
+import { ApiError, newRequestId } from "../../api";
 import type { LayoutRow } from "./cache";
 
 /**
@@ -12,7 +13,13 @@ import type { LayoutRow } from "./cache";
  * It lives outside React, one per query client and workout query key, so a screen that unmounts and comes back
  * mid-queue (History and back) joins the queue that is still running: the lock holds, and no read can land a
  * half-saved order (AC11). Nothing here is stored; a reload reads the server's state.
+ *
+ * #399: each PATCH has `REGROUP_SAVE_LIMIT_MS`. One that hasn't answered by then is aborted and fails as the network,
+ * so a hung request (or a hung token step before it) can't hold the lock until a reload. The stop step (its re-read)
+ * has the same limit: past it the lock is let go and the changes settle, while the step may still finish later.
  */
+export const REGROUP_SAVE_LIMIT_MS = 20_000;
+
 export interface QueuedChange {
   readonly patches: readonly SessionPatch[];
   readonly op: SessionOp;
@@ -32,10 +39,13 @@ export interface ParkedFailure {
   readonly error: unknown;
   readonly retry: SessionPatch | null;
   readonly op: SessionOp;
+  /** #413: the cached workout the change was made on (null when nothing was cached at the tap). */
+  readonly workoutId: string | null;
 }
 
 export interface QueueHooks {
-  send(patch: SessionPatch): Promise<unknown>;
+  /** `signal` aborts when the PATCH runs past `REGROUP_SAVE_LIMIT_MS`; its late answer is ignored. */
+  send(patch: SessionPatch, signal: AbortSignal): Promise<unknown>;
   /** Runs once each time the queue stops sending, before any waiting change settles. `saved` is in sending order. */
   onStop(stop: { readonly saved: readonly SessionOp[]; readonly failed: boolean; readonly failedChange: QueuedChange | null }): Promise<void>;
 }
@@ -56,8 +66,12 @@ export interface RegroupQueue {
   park(failure: ParkedFailure): void;
   /** The parked failure, if any (the same object until it is claimed or replaced). */
   parked(): ParkedFailure | null;
-  /** Take the parked failure: the caller shows it, once. */
-  claim(): ParkedFailure | null;
+  /**
+   * Take the parked failure: the caller shows it, once. #413: the live key is shared by every workout, so a failure
+   * parked on another workout (ended elsewhere) is dropped here and not returned. When either workout id is unknown
+   * (null) it is returned, as before.
+   */
+  claim(workoutId: string | null): ParkedFailure | null;
   /** Changes each time sending starts: a read compares it to know a change was sent while it was in flight. */
   epoch(): number;
 }
@@ -65,6 +79,36 @@ export interface RegroupQueue {
 interface Entry {
   readonly change: QueuedChange;
   readonly resolve: (result: ChangeResult) => void;
+}
+
+/** #399, final review: resolves when `work` does, or after `REGROUP_SAVE_LIMIT_MS`, whichever is first. */
+async function upToLimit(work: Promise<void>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, REGROUP_SAVE_LIMIT_MS);
+  });
+  try {
+    await Promise.race([work, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** #399: the PATCH, or a network `ApiError` once it has run `REGROUP_SAVE_LIMIT_MS` (its request aborted). */
+async function sendWithLimit(hooks: QueueHooks, patch: SessionPatch): Promise<unknown> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(ApiError.network(newRequestId(), new Error("regroup save timed out")));
+    }, REGROUP_SAVE_LIMIT_MS);
+  });
+  try {
+    return await Promise.race([hooks.send(patch, controller.signal), limit]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function createQueue(): RegroupQueue {
@@ -101,7 +145,7 @@ function createQueue(): RegroupQueue {
     while (pending.length > 0) {
       const entry = pending[0]!;
       try {
-        for (const patch of entry.change.patches) await hooks!.send(patch);
+        for (const patch of entry.change.patches) await sendWithLimit(hooks!, patch);
       } catch (error) {
         pending.shift();
         const behind = pending.splice(0);
@@ -125,7 +169,8 @@ function createQueue(): RegroupQueue {
     for (const release of waiters) release();
     announce();
     stopChain = stopChain
-      .then(() => hooks!.onStop({ saved, failed, failedChange }))
+      // A hung re-read must not hold the lock either (#399, final review): past the limit the changes settle.
+      .then(() => upToLimit(hooks!.onStop({ saved, failed, failedChange }).catch(() => undefined)))
       .catch(() => undefined) // a stop step that throws must not leave the screen locked
       .then(() => {
         stopping -= 1;
@@ -158,11 +203,13 @@ function createQueue(): RegroupQueue {
       tell();
     },
     parked: () => parked,
-    claim() {
+    claim(workoutId) {
       const failure = parked;
       parked = null;
       if (failure) tell();
-      return failure;
+      // Either side unknown (nothing cached at the tap, or at the claim) shows it, as before #413 (code review).
+      const mine = failure !== null && (failure.workoutId === null || workoutId === null || failure.workoutId === workoutId);
+      return mine ? failure : null;
     },
     epoch: () => epoch,
   };

@@ -80,6 +80,19 @@ describe("request plumbing", () => {
     expect(body).toEqual({ displayName: "Sam" });
   });
 
+  it("#399 — a patch takes a signal: one already aborted rejects as a network ApiError and never answers", async () => {
+    server.use(http.patch(`${BASE_URL}/v1/me`, () => HttpResponse.json({ id: "u_1" }, { status: 200 })));
+    const controller = new AbortController();
+    controller.abort();
+
+    const error = await makeClient()
+      .patch("/v1/me", { displayName: "Sam" }, undefined, { signal: controller.signal })
+      .then(() => "answered", (e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).isNetworkError).toBe(true);
+  });
+
   it("rejects a non-serializable body with an ApiError, not a raw TypeError", async () => {
     const circular: Record<string, unknown> = {};
     circular["self"] = circular;

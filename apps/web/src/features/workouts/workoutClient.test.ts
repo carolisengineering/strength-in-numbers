@@ -36,6 +36,7 @@ interface Call {
   path: string;
   body?: unknown;
   schema?: unknown;
+  signal?: AbortSignal;
 }
 
 function recordingApi(respond: (call: Call) => unknown = () => undefined) {
@@ -45,7 +46,7 @@ function recordingApi(respond: (call: Call) => unknown = () => undefined) {
     async (path: string, ...rest: unknown[]) => {
       const call: Call =
         method === "post" || method === "patch"
-          ? { method, path, body: rest[0], schema: rest[1] }
+          ? { method, path, body: rest[0], schema: rest[1], signal: (rest[2] as { signal?: AbortSignal } | undefined)?.signal }
           : { method, path, schema: rest[0] };
       calls.push(call);
       return respond(call);
@@ -161,6 +162,14 @@ describe("10.1 AC11 — updateWorkoutExercise", () => {
       ["patch", "/v1/workout-exercises/we1", { position: 0, supersetGroup: 1 }],
     ]);
     for (const call of calls) expect(call.schema).toBe(WorkoutExerciseSchema);
+  });
+  it("#399 — passes the regroup queue's signal to the request", async () => {
+    const { api, calls } = recordingApi();
+    const signal = new AbortController().signal;
+    await createWorkoutClient(api).updateWorkoutExercise("we1", { position: 2 }, { signal });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ method: "patch", path: "/v1/workout-exercises/we1", body: { position: 2 }, schema: WorkoutExerciseSchema });
+    expect(calls[0]!.signal).toBe(signal);
   });
   it("the method has no notes parameter (Spec 09 D22)", async () => {
     const { api } = recordingApi();

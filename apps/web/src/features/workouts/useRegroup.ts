@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "r
 import { onlineManager, useQueryClient } from "@tanstack/react-query";
 import { planSessionChange, type SessionOp, type SessionPatch, type SessionSlot, type WorkoutDetail } from "@sin/core";
 
+import { reportError } from "../../observability/reportError";
 import { track } from "../../observability/track";
 import { layoutOf, withLayout, withRegroupApplied, type LayoutRow } from "./cache";
 import { WORKOUT_KEYS, useWorkoutClient } from "./queries";
@@ -47,7 +48,8 @@ export interface Regroup {
    * workout shows it: `claimOrphan` hands it over once. The list was already put back and re-read.
    */
   orphan: ParkedFailure | null;
-  claimOrphan: () => ParkedFailure | null;
+  /** `workoutId`: the workout the screen shows; a failure parked on another one is dropped (#413). */
+  claimOrphan: (workoutId: string | null) => ParkedFailure | null;
 }
 
 /**
@@ -103,7 +105,7 @@ export function useRegroup({ refresh = WORKOUT_KEYS.active, client, onDone }: Re
 
   const hooks = useMemo<QueueHooks>(
     () => ({
-      send: (patch) => options.current.sender.updateWorkoutExercise(patch.id, bodyOf(patch)),
+      send: (patch, signal) => options.current.sender.updateWorkoutExercise(patch.id, bodyOf(patch), { signal }),
       onStop: async ({ saved, failedChange }) => {
         // AC4: take the failed change (and the ones dropped behind it) off the screen now. The re-read below then
         // brings the server's state; with the network down it can't, and this is what stays.
@@ -113,8 +115,13 @@ export function useRegroup({ refresh = WORKOUT_KEYS.active, client, onDone }: Re
         await rereadUntilLanded(queryClient, options.current.refresh);
         const done = options.current.onDone;
         for (const op of saved) {
-          if (done) done(op);
-          else if (op.type === "move") track("exercise_moved", { direction: op.direction });
+          // #448: one step that throws is reported, and the later saved changes still get theirs.
+          try {
+            if (done) done(op);
+            else if (op.type === "move") track("exercise_moved", { direction: op.direction });
+          } catch (error) {
+            reportError(error, { source: "workouts", op: "regroup" });
+          }
         }
       },
     }),
@@ -125,15 +132,17 @@ export function useRegroup({ refresh = WORKOUT_KEYS.active, client, onDone }: Re
   const enqueue = useCallback(
     async (patches: readonly SessionPatch[], op: SessionOp): Promise<RegroupOutcome> => {
       let before: readonly LayoutRow[] | undefined;
+      let workoutId: string | null = null;
       queryClient.setQueryData<WorkoutDetail | null>(options.current.refresh, (d) => {
         if (!d) return d;
+        workoutId = d.id;
         before = layoutOf(d);
         return withRegroupApplied(d, patches);
       });
       const result = await queue.enqueue({ patches, op, ...(before ? { before } : {}) }, hooks);
       if (result.status === "failed" && !alive.current) {
         // AC11: nobody here to raise the banner. The screen that joined the queue claims it.
-        queue.park({ error: result.error, retry: result.retry, op });
+        queue.park({ error: result.error, retry: result.retry, op, workoutId });
         return { status: "dropped" };
       }
       return result.status === "saved" ? { status: "done" } : result;

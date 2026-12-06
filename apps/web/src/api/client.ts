@@ -72,10 +72,12 @@ export interface ApiClient {
     body?: unknown,
     schema?: ResponseSchema<T>,
   ) => Promise<T>;
+  /** `options.signal` aborts the request (the regroup queue's time limit, #399). */
   patch: <T = unknown>(
     path: string,
     body?: unknown,
     schema?: ResponseSchema<T>,
+    options?: { readonly signal?: AbortSignal },
   ) => Promise<T>;
   delete: <T = unknown>(path: string, schema?: ResponseSchema<T>) => Promise<T>;
 }
@@ -312,8 +314,9 @@ export function createApiClient(options: CreateApiClientOptions): ApiClient {
     path: string,
     body?: unknown,
     schema?: ResponseSchema<T>,
+    options?: { readonly signal?: AbortSignal },
   ): Promise<T> {
-    return request<T>(path, { method: "PATCH", body, schema });
+    return request<T>(path, { method: "PATCH", body, schema, ...(options?.signal ? { signal: options.signal } : {}) });
   }
 
   function del<T = unknown>(

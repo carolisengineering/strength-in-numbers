@@ -139,7 +139,7 @@ export function useExerciseStructure(deps: StructureDeps): ExerciseStructure {
   const orphanedRegroup = regroup.orphan;
   useEffect(() => {
     if (!orphanedRegroup) return;
-    const failure = regroup.claimOrphan();
+    const failure = regroup.claimOrphan(readDetail()?.id ?? null); // #413: only this workout's
     if (!failure) return;
     const { op, retry, error } = failure;
     if (retry !== null && op.type === "move") void handleFailure("move-exercise", error, () => void runRegroup(op, retry), { refetched: true });
