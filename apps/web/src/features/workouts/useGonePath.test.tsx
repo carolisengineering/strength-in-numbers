@@ -145,3 +145,59 @@ describe("useGonePath — the live screen's BL-35 gone path", () => {
     expect(conflicts()).toEqual([["workout_conflict", { kind: "finished" }]]);
   });
 });
+
+// #447: the mark that keeps two failures from leaving twice expires once a read of `/active` has settled after it
+// with this workout still shown: the hand-back didn't take, so the next failure tries again.
+describe("#447 — a hand-back that didn't take can be tried again", () => {
+  it("a finished whose re-read fails, then a later gone call, hands back again", async () => {
+    let fail = false;
+    const s = setup(async () => {
+      if (fail) throw new Error("read failed");
+      return live(W);
+    });
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    s.gone("finished");
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(1));
+    fail = true;
+    await s.queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active }); // the Workouts screen's re-read fails
+    expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W));
+    s.gone("finished");
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(2));
+    expect(s.drafts.clearWorkout).toHaveBeenCalledTimes(2);
+    expect(conflicts()).toEqual([
+      ["workout_conflict", { kind: "finished" }],
+      ["workout_conflict", { kind: "finished" }],
+    ]);
+  });
+
+  it("after a read that no longer shows the workout, a later call does nothing", async () => {
+    let answer: WorkoutDetail | null = live(W);
+    const s = setup(async () => answer);
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    s.gone("finished");
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(1));
+    answer = null;
+    await s.queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active });
+    s.gone("finished");
+    await settle(20);
+    expect(s.onGone).toHaveBeenCalledTimes(1);
+  });
+
+  it("a refetch still in flight at the second call keeps the mark", async () => {
+    let first = true;
+    const s = setup(() => {
+      if (first) {
+        first = false;
+        return Promise.resolve(live(W));
+      }
+      return new Promise<WorkoutDetail | null>(() => {});
+    });
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    s.gone("finished");
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(1));
+    void s.queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active });
+    s.gone("finished");
+    await settle(20);
+    expect(s.onGone).toHaveBeenCalledTimes(1);
+  });
+});
