@@ -145,3 +145,129 @@ describe("useGonePath — the live screen's BL-35 gone path", () => {
     expect(conflicts()).toEqual([["workout_conflict", { kind: "finished" }]]);
   });
 });
+
+// #447: the mark that keeps two failures from leaving twice expires once a read of `/active` has settled after it
+// with this workout still shown: the hand-back didn't take, so the next failure tries again.
+describe("#447 — a hand-back that didn't take can be tried again", () => {
+  it("a finished whose re-read fails, then a later gone call, hands back again", async () => {
+    let fail = false;
+    const s = setup(async () => {
+      if (fail) throw new Error("read failed");
+      return live(W);
+    });
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    s.gone("finished");
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(1));
+    fail = true;
+    await s.queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active }); // the Workouts screen's re-read fails
+    expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W));
+    s.gone("finished");
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(2));
+    expect(s.drafts.clearWorkout).toHaveBeenCalledTimes(2);
+    expect(conflicts()).toEqual([
+      ["workout_conflict", { kind: "finished" }],
+      ["workout_conflict", { kind: "finished" }],
+    ]);
+  });
+
+  it("after a read that no longer shows the workout, a later call does nothing", async () => {
+    let answer: WorkoutDetail | null = live(W);
+    const s = setup(async () => answer);
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    s.gone("finished");
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(1));
+    answer = null;
+    await s.queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active });
+    s.gone("finished");
+    await settle(20);
+    expect(s.onGone).toHaveBeenCalledTimes(1);
+  });
+
+  it("a refetch still in flight at the second call keeps the mark", async () => {
+    let first = true;
+    const s = setup(() => {
+      if (first) {
+        first = false;
+        return Promise.resolve(live(W));
+      }
+      return new Promise<WorkoutDetail | null>(() => {});
+    });
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    s.gone("finished");
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(1));
+    void s.queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active });
+    s.gone("finished");
+    await settle(20);
+    expect(s.onGone).toHaveBeenCalledTimes(1);
+  });
+});
+
+// #436: the path runs in an async body nobody awaits, so a throw in it must be reported, never left as an unhandled
+// rejection, and must not keep the screen from handing back.
+describe("#436 — a throw in the gone path is reported and the hand-back still happens", () => {
+  const CONTEXT = { source: "workouts", op: "gone-path" };
+
+  it("a drafts clearWorkout that throws still clears the rest timer and hands back", async () => {
+    const s = setup(async () => live(W));
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    const error = new Error("drafts");
+    s.drafts.clearWorkout.mockImplementation(() => {
+      throw error;
+    });
+    s.gone("finished");
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(1));
+    expect(s.restStores.clearWorkout).toHaveBeenCalledWith(W);
+    expect(observability.reportError.mock.calls).toEqual([[error, CONTEXT]]);
+  });
+
+  it("a re-read that throws hands the doubt on as unconfirmed and reports it", async () => {
+    const s = setup(async () => live(W));
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    const error = new Error("reread");
+    vi.spyOn(s.queryClient, "invalidateQueries").mockRejectedValue(error);
+    s.gone("gone");
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledWith({ unconfirmed: true }));
+    expect(s.drafts.clearWorkout).not.toHaveBeenCalled();
+    expect(observability.reportError.mock.calls).toEqual([[error, CONTEXT]]);
+    expect(conflicts()).toEqual([["workout_conflict", { kind: "unchecked" }]]);
+  });
+
+  it("an onGone that throws is reported, not left as an unhandled rejection", async () => {
+    const s = setup(async () => live(W));
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    const error = new Error("onGone");
+    s.onGone.mockImplementation(() => {
+      throw error;
+    });
+    s.gone("finished");
+    await waitFor(() => expect(observability.reportError.mock.calls).toEqual([[error, CONTEXT]]));
+    expect(s.drafts.clearWorkout).toHaveBeenCalledTimes(1);
+  });
+
+  it("an onGone that throws leaves no mark behind: the next failure tries the hand-back again", async () => {
+    const s = setup(async () => live(W));
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    const error = new Error("onGone");
+    s.onGone.mockImplementationOnce(() => {
+      throw error;
+    });
+    s.gone("finished");
+    await waitFor(() => expect(observability.reportError).toHaveBeenCalledTimes(1));
+    s.gone("finished"); // no read has settled since: without the fix the mark still blocks this call
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(2));
+    expect(observability.reportError.mock.calls).toEqual([[error, CONTEXT]]);
+  });
+
+  it("a track that throws on the unchecked path still hands the doubt on", async () => {
+    const s = setup(async () => live(W));
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    const error = new Error("track");
+    observability.track.mockImplementation(() => {
+      throw error;
+    });
+    onlineManager.setOnline(false);
+    s.gone("gone");
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledWith({ unconfirmed: true }));
+    expect(observability.reportError.mock.calls).toEqual([[error, CONTEXT]]);
+  });
+});

@@ -2,6 +2,7 @@ import { useRef } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import type { WorkoutDetail } from "@sin/core";
 
+import { reportError } from "../../observability/reportError";
 import { track } from "../../observability/track";
 import type { DraftStores } from "./drafts/draftStore";
 import { WORKOUT_KEYS } from "./queries";
@@ -11,6 +12,13 @@ import type { RestStores } from "./restStore";
 /** Why the live screen leaves: the workout is gone, or the server says it is already finished. */
 export type GoneReason = "gone" | "finished";
 
+/** The workout handed back, with the active read's update counts at that moment (#447). */
+interface LeftMark {
+  id: string;
+  dataUpdateCount: number;
+  errorUpdateCount: number;
+}
+
 /**
  * The §5.8 gone path. A `404` on a set, note, section or time write also means "that row is gone" while the workout
  * is fine (an exercise removed a moment ago), so unless the caller has already re-read, `/active` is read first, and
@@ -19,9 +27,18 @@ export type GoneReason = "gone" | "finished";
  * land (offline, a failed or canceled read): stay the same way, and hand the doubt to the Workouts screen, whose next
  * landed read settles it. `finished` is a server answer about the workout itself, so it leaves at once.
  *
- * Moved out of `ActiveSession` in refactor PR 12a. It holds one ref (the workout already handed back, which lasts the
- * screen's lifetime) and adds no effect; like the function it replaces, it returns a new function each render, which
- * reads that render's `workoutId`.
+ * Moved out of `ActiveSession` in refactor PR 12a. It holds one ref (the workout already handed back) and adds no
+ * effect; like the function it replaces, it returns a new function each render, which reads that render's `workoutId`.
+ * The mark keeps two failures landing together from leaving twice. It holds the active query's update counts from
+ * when it was set, and it expires once the query has settled since (a read that landed or failed) with this workout
+ * still shown: the hand-back didn't take (a failed read keeps the session up), so the next failure tries again (#447).
+ * A cache write (`setQueryData`, a set's save, say) raises the same count, so one that still shows the workout lets a
+ * later failure hand back a second time; that repeat is harmless (the same notice, drafts already cleared, one more
+ * read), and telling the two apart would need a cache subscription.
+ *
+ * Nobody awaits the path, so every throw in it is reported under `gone-path` (#436): a re-read that throws is one that
+ * didn't land, no step before a hand-back can keep it from happening, and an `onGone` that throws leaves no mark, so
+ * the next failure tries again.
  */
 export function useGonePath({
   queryClient,
@@ -37,31 +54,76 @@ export function useGonePath({
   onGone: (options?: { refetched?: boolean; unconfirmed?: boolean }) => void;
 }): (reason: GoneReason, options?: { refetched?: boolean }) => void {
   // BL-35: the workout this screen has already handed back, so a second failure landing with the first leaves once.
-  const leftWorkout = useRef<string | null>(null);
-  return (reason, options) => {
-    void (async () => {
-      if (leftWorkout.current === workoutId) return;
-      let refetched = options?.refetched ?? false;
-      if (reason === "gone" && !refetched) {
-        const landed = await rereadFresh(queryClient, WORKOUT_KEYS.active);
-        if (leftWorkout.current === workoutId) return; // another failure's gone left while this one read
-        if (!landed) {
-          track("workout_conflict", { kind: "unchecked" });
-          onGone({ unconfirmed: true });
-          return;
-        }
-        if (queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active)?.id === workoutId) {
-          track("workout_conflict", { kind: "stale-target" });
-          return;
-        }
-        refetched = true;
+  const leftWorkout = useRef<LeftMark | null>(null);
+  const handBacks = useRef(0); // counts every hand-back, so a call that read meanwhile knows one happened
+  /** This workout's mark, unless a read has settled since it was set and still shows the workout (#447). */
+  const markFor = (): LeftMark | null => {
+    const mark = leftWorkout.current;
+    if (mark?.id !== workoutId) return null;
+    const state = queryClient.getQueryState<WorkoutDetail | null>(WORKOUT_KEYS.active);
+    const settled =
+      !!state && (state.dataUpdateCount > mark.dataUpdateCount || state.errorUpdateCount > mark.errorUpdateCount);
+    if (settled && state.data?.id === workoutId) {
+      leftWorkout.current = null;
+      return null;
+    }
+    return mark;
+  };
+  const report = (error: unknown): void => reportError(error, { source: "workouts", op: "gone-path" });
+  const landedReread = async (): Promise<boolean> => {
+    try {
+      return await rereadFresh(queryClient, WORKOUT_KEYS.active);
+    } catch (error) {
+      report(error);
+      return false;
+    }
+  };
+  const guarded = (step: () => void): void => {
+    try {
+      step();
+    } catch (error) {
+      report(error);
+    }
+  };
+  const run = async (reason: GoneReason, options: { refetched?: boolean } | undefined): Promise<void> => {
+    if (markFor()) return;
+    const before = handBacks.current;
+    let refetched = options?.refetched ?? false;
+    if (reason === "gone" && !refetched) {
+      const landed = await landedReread();
+      // Another call handed back while this one read: it has already left.
+      if (handBacks.current !== before) return;
+      if (!landed) {
+        guarded(() => track("workout_conflict", { kind: "unchecked" }));
+        onGone({ unconfirmed: true });
+        return;
       }
-      if (leftWorkout.current === workoutId) return;
-      leftWorkout.current = workoutId;
-      drafts?.clearWorkout(workoutId);
-      restStores?.clearWorkout(workoutId);
-      track("workout_conflict", { kind: reason });
+      if (queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active)?.id === workoutId) {
+        guarded(() => track("workout_conflict", { kind: "stale-target" }));
+        return;
+      }
+      refetched = true;
+    }
+    const state = queryClient.getQueryState(WORKOUT_KEYS.active);
+    handBacks.current += 1;
+    const mark: LeftMark = (leftWorkout.current = {
+      id: workoutId,
+      dataUpdateCount: state?.dataUpdateCount ?? 0,
+      errorUpdateCount: state?.errorUpdateCount ?? 0,
+    });
+    // Each step before the hand-back is guarded on its own, so none of them can keep the screen from leaving.
+    if (drafts) guarded(() => drafts.clearWorkout(workoutId));
+    if (restStores) guarded(() => restStores.clearWorkout(workoutId));
+    guarded(() => track("workout_conflict", { kind: reason }));
+    try {
       onGone(refetched ? { refetched: true } : options);
-    })();
+    } catch (error) {
+      // The screen didn't hand back: the next failure must not be stopped by this mark.
+      if (leftWorkout.current === mark) leftWorkout.current = null;
+      throw error;
+    }
+  };
+  return (reason, options) => {
+    run(reason, options).catch(report);
   };
 }
