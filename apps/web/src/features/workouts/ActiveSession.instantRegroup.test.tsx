@@ -184,7 +184,7 @@ describe("10.8 AC4 — a failure on the second of three queued changes", () => {
 });
 
 describe("#399 — a Move whose PATCH never answers unlocks the workout after the limit", () => {
-  it("at REGROUP_SAVE_LIMIT_MS the move fails as the network: the list is put back, the banner offers Try again, and the structure controls come back", async () => {
+  it("at REGROUP_SAVE_LIMIT_MS the move fails as a timeout: the list is put back, the banner offers Try again, and the structure controls come back", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
     let hold: ReturnType<typeof holdPatches> | undefined;
     try {
@@ -197,9 +197,10 @@ describe("#399 — a Move whose PATCH never answers unlocks the workout after th
 
       await act(() => vi.advanceTimersByTimeAsync(REGROUP_SAVE_LIMIT_MS));
 
-      // A timeout is a network failure, so the screen says what it says for a dropped connection (ledger ruling).
+      // Minor 1058: the phone is online, so the banner says the save took too long, with no made-up request id (1059).
       const alert = await screen.findByRole("alert");
-      expect(alert).toHaveTextContent("You're offline — try again when you have signal");
+      expect(alert).toHaveTextContent("That took too long. Try again.");
+      expect(alert).not.toHaveTextContent("Request ID");
       expect(within(alert).getByRole("button", { name: "Try again" })).toBeInTheDocument();
       await waitFor(() => expect(names()).toEqual(["A", "B", "C"]));
       await drained();
@@ -209,6 +210,31 @@ describe("#399 — a Move whose PATCH never answers unlocks the workout after th
       expect(document.querySelector("[aria-busy='true']")).toBeNull();
     } finally {
       hold?.open();
+      vi.useRealTimers();
+    }
+  });
+
+  it("1058 — a Move that times out while the phone is offline keeps the offline text", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    let hold: ReturnType<typeof holdPatches> | undefined;
+    let offline: { mockRestore(): void } | undefined;
+    try {
+      const { user } = await setup([withSet("A"), ex("B"), ex("C")]);
+      hold = holdPatches();
+      await openOptions(user, "B");
+      await user.click(moveButton("B", "down"));
+      await waitFor(() => expect(names()).toEqual(["A", "C", "B"]));
+      offline = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false); // the signal drops while the PATCH hangs
+
+      await act(() => vi.advanceTimersByTimeAsync(REGROUP_SAVE_LIMIT_MS));
+
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("You're offline — try again when you have signal");
+      await waitFor(() => expect(names()).toEqual(["A", "B", "C"]));
+      await drained();
+    } finally {
+      hold?.open();
+      offline?.mockRestore(); // only this spy: restoring every mock would reset the shared stubs mid-request
       vi.useRealTimers();
     }
   });
@@ -238,7 +264,7 @@ describe("#399 — when the re-read after the timeout hangs too, the workout sti
 
       await act(() => vi.advanceTimersByTimeAsync(REGROUP_SAVE_LIMIT_MS)); // the stop step's limit
       const alert = await screen.findByRole("alert");
-      expect(alert).toHaveTextContent("You're offline — try again when you have signal");
+      expect(alert).toHaveTextContent("That took too long. Try again.");
       await drained();
       expect(finishButton()).toBeEnabled();
       expect(changeTimeButton()).toBeEnabled();

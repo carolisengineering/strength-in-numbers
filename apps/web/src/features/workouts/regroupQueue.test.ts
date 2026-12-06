@@ -233,6 +233,8 @@ describe("#399 — a save that never answers fails at REGROUP_SAVE_LIMIT_MS", ()
     const error = (first.value as Extract<ChangeResult, { status: "failed" }>).error;
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).isNetworkError).toBe(true);
+    expect((error as ApiError).isTimedOut()).toBe(true); // 1059: its own error, with no made-up request id
+    expect((error as ApiError).requestId).toBe("");
     expect(second.value).toEqual({ status: "dropped" });
     expect(queue.isSaving()).toBe(false);
     expect(h.sends).toHaveLength(1);

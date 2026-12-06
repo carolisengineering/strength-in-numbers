@@ -1,5 +1,5 @@
 import { classifyWorkoutError, type FieldError } from "../errors";
-import { EDIT_COPY } from "./editCopy";
+import { EDIT_COPY, networkFailureText } from "./editCopy";
 
 export type EditOperation =
   | "create-set"
@@ -58,7 +58,7 @@ export function resolveEditFailure(op: EditOperation, error: unknown): EditFailu
   const other: EditFailure = { type: "message", text: otherText(op), requestId, retry };
 
   // Offline: the sheet's own submit is its retry; add-exercise has no key, so no Try again (AC17).
-  if (kind === "network") return { type: "message", text: EDIT_COPY.offline, requestId, retry };
+  if (kind === "network") return { type: "message", text: networkFailureText(error), requestId, retry };
 
   switch (op) {
     case "create-set":

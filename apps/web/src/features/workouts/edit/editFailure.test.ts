@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../../api";
 import { EDIT_COPY } from "./editCopy";
 import { resolveEditFailure, type EditFailure, type EditOperation } from "./editFailure";
@@ -114,5 +114,33 @@ describe("18.0 AC16 — resolveEditFailure follows §5.4", () => {
     for (const [op, c] of [...SET_ROWS, ...OTHER_ROWS]) {
       expect(JSON.stringify(resolveEditFailure(op, ERRORS[c]))).not.toContain("Test problem");
     }
+  });
+});
+
+// Minor 1058: a regroup save that runs past its limit (#399) says it took too long, unless the phone is offline.
+describe("1058 — a timeout's wording", () => {
+  let spy: { mockRestore(): void } | undefined;
+  afterEach(() => spy?.mockRestore()); // only this spy, never the shared stubs
+  const online = (value: boolean) => {
+    spy = vi.spyOn(navigator, "onLine", "get").mockReturnValue(value);
+  };
+
+  it("a timeout while online took too long, with no request id", () => {
+    online(true);
+    expect(resolveEditFailure("move-exercise", ApiError.timedOut(null))).toMatchObject({
+      type: "message",
+      text: "That took too long. Try again.",
+      requestId: "",
+    });
+  });
+
+  it("a timeout while offline keeps the offline text", () => {
+    online(false);
+    expect(resolveEditFailure("move-exercise", ApiError.timedOut(null))).toMatchObject({ text: EDIT_COPY.offline });
+  });
+
+  it("any other network failure while online keeps the offline text", () => {
+    online(true);
+    expect(resolveEditFailure("move-exercise", ApiError.network("r", null))).toMatchObject({ text: EDIT_COPY.offline });
   });
 });
