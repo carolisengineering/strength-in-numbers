@@ -46,13 +46,18 @@ export function useFlaggedRows({
     return new Set(findIncompleteWorkingSets(workout).filter((id) => flaggedIds.has(id)));
   }, [flaggedIds, workout]);
 
-  // #439: the flags have been drawn once `flagged` was non-empty since the last `flagAndScroll` (each call is a new
-  // set). A refused Finish's re-read can render one commit after its flags (Spec 06.4 AC3), so nothing flagged before
-  // then means "not drawn yet", never "all fixed". State adjusted while rendering, so the banner reads it in the same
-  // render; the scroll below reads it too.
+  // #439: the flags have been drawn once the workout on screen has held any flagged set since the last `flagAndScroll`
+  // (each call is a new set), incomplete or not. A refused Finish's re-read can render one commit after its flags (Spec
+  // 06.4 AC3): a screen that doesn't hold them yet means "not drawn yet", never "all fixed". A screen that holds them
+  // already fixed (a queued edit) is drawn, so the banner says All fixed and the scroll ends. State adjusted while
+  // rendering, so the banner reads it in the same render; the scroll below reads it too.
+  const held = useMemo(
+    () => flaggedIds.size > 0 && workout.exercises.some((exercise) => exercise.sets.some((s) => flaggedIds.has(s.id))),
+    [flaggedIds, workout],
+  );
   const [drawnFor, setDrawnFor] = useState<ReadonlySet<string> | null>(null);
-  if (flagged.size > 0 && drawnFor !== flaggedIds) setDrawnFor(flaggedIds);
-  const flagsDrawn = flaggedIds.size > 0 && (drawnFor === flaggedIds || flagged.size > 0);
+  if (held && drawnFor !== flaggedIds) setDrawnFor(flaggedIds);
+  const flagsDrawn = flaggedIds.size > 0 && (drawnFor === flaggedIds || held);
 
   // The first flagged row in display order (exercise position, then set order) gets the ref.
   const firstFlagged = useMemo(() => {
