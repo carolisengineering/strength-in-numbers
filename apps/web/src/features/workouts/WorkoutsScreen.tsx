@@ -25,7 +25,6 @@ import { useReportedFailure } from "../../observability/useReportedFailure";
 
 export const GONE_NOTICE = "That workout was already finished or removed.";
 export const REFRESH_FAILED_NOTICE = "Couldn't refresh your workout — showing the last copy we have.";
-export const STALE_NOTICE = "Your workout was out of date, so it has been reloaded.";
 export const RESUMED_NOTICE = "You already had a workout in progress — resumed it.";
 
 export const ROUTINE_GONE_NOTICE = "That routine no longer exists";
@@ -93,7 +92,9 @@ export function WorkoutsScreen() {
   }, [location.key]);
   // `goneId` is the workout a write reported gone (§5.8). What to say about it is derived from what the refetch
   // finds, not decided up front: the API answers 404 for a set or exercise that vanished while the
-  // workout itself is fine, and "already finished or removed" would then be false.
+  // workout itself is fine, and "already finished or removed" would then be false. Until the read lands, the cache
+  // still shows the workout reported gone, so nothing is said yet (#442); a landed read of no workout, or another one,
+  // says `GONE_NOTICE`.
   const markGone = useCallback(
     (workoutId: string, options: { refetched?: boolean; unconfirmed?: boolean } = {}) => {
       if (options.unconfirmed) {
@@ -130,8 +131,7 @@ export function WorkoutsScreen() {
     setSuspect(null);
   }, [setNotice, setGoneId, setSuspect]);
 
-  const goneNotice =
-    goneId === null ? null : active.data?.id === goneId ? STALE_NOTICE : GONE_NOTICE;
+  const goneNotice = goneId === null || active.data?.id === goneId ? null : GONE_NOTICE;
   const shownNotice = goneNotice ?? notice;
 
   const { requestId: activeRequestId } = useReportedFailure(active, "workouts", "load-active");

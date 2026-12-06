@@ -1,5 +1,6 @@
 import type { Exercise } from "@sin/core";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { onlineManager } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -11,6 +12,7 @@ import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test
 import { cleanupApp, deferred, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { card, cardNames, finishButton, logButton, makeCurrent, optionsButton } from "../../test/sessionHelpers";
 import { auth } from "../../test/authStub";
+import { WORKOUT_KEYS } from "./queries";
 
 const EXERCISES_URL = `${API_BASE_URL}/v1/exercises`;
 
@@ -287,6 +289,61 @@ describe("AC18 — add-exercise failures", () => {
     );
     expect(within(alert).queryByRole("button")).not.toBeInTheDocument();
     expect(activeReads(fake)).toBeGreaterThan(readsBefore);
+  });
+});
+
+describe("06.1 AC29 / #442 — a workout-finished hand-back says nothing until its read lands", () => {
+  afterEach(() => onlineManager.setOnline(true));
+
+  it("no 'out of date' notice while the re-read is out; Start with the gone notice once it lands", async () => {
+    const { fake, user } = await setup();
+    const gate = deferred<void>();
+    let held = 0;
+    server.use(
+      http.get(`${API_BASE_URL}/v1/workouts/active`, async () => {
+        held += 1;
+        if (held > 1) return undefined;
+        await gate.promise;
+        return undefined; // on to the fake
+      }),
+    );
+    fake.failNext({ method: "POST", path: /\/exercises$/ }, () => problemResponse(409, "workout-finished"));
+    fake.state.active = null;
+
+    await openPickerAndPick(user, /Bench Press/);
+    await waitFor(() => expect(held).toBe(1));
+
+    expect(screen.getByRole("heading", { name: "Workout" })).toBeInTheDocument();
+    expect(screen.queryByText(/out of date/)).toBeNull();
+    expect(screen.queryByText(/already finished/)).toBeNull();
+    expect(held).toBe(1); // still the held read: no second read has landed past it
+
+    gate.resolve();
+
+    expect(await screen.findByRole("heading", { name: "Start a workout" })).toBeInTheDocument();
+    expect(await screen.findByText("That workout was already finished or removed.")).toBeInTheDocument();
+    expect(screen.queryByText(/out of date/)).toBeNull();
+  });
+
+  it("offline right after the 409: the session stays with neither notice; back online, Start with the gone notice", async () => {
+    const { fake, user, queryClient } = await setup();
+    fake.failNext({ method: "POST", path: /\/exercises$/ }, () => {
+      onlineManager.setOnline(false);
+      return problemResponse(409, "workout-finished");
+    });
+    fake.state.active = null;
+
+    await openPickerAndPick(user, /Bench Press/);
+    await waitFor(() => expect(queryClient.getQueryState(WORKOUT_KEYS.active)?.fetchStatus).toBe("paused"));
+
+    expect(screen.getByRole("heading", { name: "Workout" })).toBeInTheDocument();
+    expect(screen.queryByText(/out of date/)).toBeNull();
+    expect(screen.queryByText(/already finished/)).toBeNull();
+
+    act(() => onlineManager.setOnline(true));
+
+    expect(await screen.findByRole("heading", { name: "Start a workout" })).toBeInTheDocument();
+    expect(await screen.findByText("That workout was already finished or removed.")).toBeInTheDocument();
   });
 });
 
