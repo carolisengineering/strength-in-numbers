@@ -17,6 +17,13 @@ describe("10.10 AC3 — the copy's name", () => {
     expect(copyName("Push day", named("push day (COPY)", " Push day (copy 2) "))).toBe("Push day (copy 3)");
   });
 
+  it("a copy's own name counts on instead of adding another (copy) (#450)", () => {
+    expect(copyName("Push day (copy)", named("Push day", "Push day (copy)"))).toBe("Push day (copy 2)");
+    expect(copyName("Push day (copy 2)", named("Push day (copy)", "Push day (copy 2)"))).toBe("Push day (copy 3)");
+    expect(copyName("Push day (Copy)", named("Push day (Copy)"))).toBe("Push day (copy 2)");
+    expect(copyName("Push day (copy) extra", named("Push day (copy) extra"))).toBe("Push day (copy) extra (copy)");
+  });
+
   it("cuts a 78-character name so the suffix fits in 80", () => {
     const result = copyName("x".repeat(78), []);
     expect(result).toBe(`${"x".repeat(73)} (copy)`);

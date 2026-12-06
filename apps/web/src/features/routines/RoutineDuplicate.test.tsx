@@ -136,6 +136,13 @@ describe("10.10 AC3 — a second duplicate takes the next free name", () => {
     expect(writes().map((r) => `${r.method} ${r.path}`)).toEqual(["POST /v1/routines"]);
     expect([...fake.state.routines.values()].map((r) => r.name)).toContain("Push A (copy 2)");
   });
+
+  it("duplicating a copy opens as the next free (copy N) (#450)", async () => {
+    const copy = makeRoutine({ ...full, id: routineId(2), name: "Push A (copy)" });
+    start([full, copy]);
+    await duplicateFromPreview(copy);
+    expect(nameField()).toHaveValue("Push A (copy 2)");
+  });
 });
 
 describe("10.10 AC4 — Save creates one routine and leaves the original unchanged", () => {
