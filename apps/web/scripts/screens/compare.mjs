@@ -8,6 +8,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { setImmediate } from "node:timers";
 import { fileURLToPath } from "node:url";
 
 import { compareRuns, parseCompareArgs, supportsFixedClock, writeCompareReport } from "./compareRuns.mjs";
