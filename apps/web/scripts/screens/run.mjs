@@ -84,6 +84,16 @@ if (CACHE) {
   }
 }
 
+// #459: capture.mjs and data.mjs import @sin/core from packages/core/dist, which the key's source tree doesn't cover,
+// so a run the store will keep is shot with web's workspace packages built from this commit.
+if (store) {
+  const built = spawnSync("pnpm", ["--filter", "@sin/web^...", "run", "build"], { cwd: webRoot, stdio: "inherit" });
+  if (built.status !== 0) {
+    console.error("screens: building web's workspace packages failed; nothing shot");
+    process.exit(1);
+  }
+}
+
 if (await portInUse(PORT)) {
   console.error(`port ${PORT} is already in use; stop that process or set SCREENS_PORT`);
   process.exit(1);

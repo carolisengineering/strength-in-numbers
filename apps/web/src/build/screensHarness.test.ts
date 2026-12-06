@@ -110,6 +110,14 @@ describe("#459 — waits and shots are repeatable", () => {
     expect(run).toContain("uncommitted changes, the store is not used");
   });
 
+  it("run.mjs builds web's workspace packages before a shoot it will keep, so the run matches its key", () => {
+    // capture.mjs and data.mjs import @sin/core from packages/core/dist, which the key's source tree doesn't cover.
+    const run = readFileSync(join(HARNESS, "run.mjs"), "utf8");
+    const build = run.search(/if \(store\) \{[^}]*spawnSync\("pnpm", \["--filter", "@sin\/web\^\.\.\.", "run", "build"\]/);
+    expect(build).toBeGreaterThan(-1);
+    expect(build).toBeLessThan(run.indexOf('path.join(here, "capture.mjs")'));
+  });
+
   it("no longer waits out Hevy's quiet minute", () => {
     expect(capture).not.toMatch(/waitOutQuietMinute|quiet\.mjs/);
     expect(existsSync(join(HARNESS, "quiet.mjs"))).toBe(false);
