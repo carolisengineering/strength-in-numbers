@@ -7,7 +7,15 @@ const TZ = "America/Chicago";
 const uuid = (prefix, n) => `${prefix}-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const USER_ID = uuid("a0000000", 1);
 
-const NOW = Date.now();
+// #459: one fixed instant, so two runs of the same code draw the same dates and times. capture.mjs pauses the page
+// clock here too. A Wednesday at 10:30 in America/Chicago (CDT), the harness's time zone: 4 h 30 min from UTC
+// midnight (so "today" never flips mid-run), months from a DST change, and 30 min from the Hevy pacer's quiet minute.
+export const FIXED_NOW = Date.parse("2026-06-10T15:30:00.000Z");
+/** Minor 530's long moment: a start on Sep 30 (the longest month and day names), after FIXED_NOW, so its header is
+ *  shot at LONG_MOMENT_NOW, 66 days on, where the clock reads four-digit hours. At FIXED_NOW it would read 0:00. */
+export const LONG_MOMENT_START = "2026-09-30T17:05:00.000Z";
+export const LONG_MOMENT_NOW = Date.parse("2026-12-05T15:30:00.000Z");
+const NOW = FIXED_NOW;
 const MIN = 60_000;
 const DAY = 86_400_000;
 const iso = (ms) => new Date(ms).toISOString();

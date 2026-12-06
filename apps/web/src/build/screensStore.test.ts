@@ -1,0 +1,167 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+// @ts-expect-error — a plain .mjs build script with no types
+import { cacheKey, currentKey, isDirty, keep, keyInputs, lookup, prune, selectionFrom, withTempWorktree } from "../../scripts/screens/store.mjs";
+
+// #459: the store keeps a passed screens run under a key for exactly what it draws.
+const HEX40 = /^[0-9a-f]{40}$/;
+let repo: string;
+let root: string;
+
+const git = (...args: string[]) =>
+  execFileSync("git", ["-c", "user.email=test@example.com", "-c", "user.name=Test", "-c", "commit.gpgsign=false", ...args], { cwd: repo, encoding: "utf8" }).trim();
+const write = (rel: string, text: string) => {
+  mkdirSync(dirname(join(repo, rel)), { recursive: true });
+  writeFileSync(join(repo, rel), text);
+};
+const commit = (message: string) => {
+  git("add", "-A");
+  git("commit", "-q", "-m", message);
+};
+const keyAt = (env: Record<string, string> = {}) => cacheKey(keyInputs(repo, "HEAD", env));
+
+beforeEach(() => {
+  repo = realpathSync(mkdtempSync(join(tmpdir(), "sin-store-repo-")));
+  root = realpathSync(mkdtempSync(join(tmpdir(), "sin-store-root-")));
+  git("init", "-q");
+  write("apps/web/a.txt", "a");
+  write("packages/core/b.txt", "b");
+  write("pnpm-lock.yaml", "lock");
+  write(".npmrc", "npmrc");
+  commit("base");
+});
+
+afterEach(() => {
+  rmSync(repo, { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true });
+});
+
+describe("#459 — the store's key", () => {
+  it("keyInputs reads each tree and file at the ref, a missing file as null", () => {
+    const inputs = keyInputs(repo, "HEAD", {});
+    expect(inputs.webTree).toMatch(HEX40);
+    expect(inputs.packagesTree).toMatch(HEX40);
+    expect(inputs.blobs["tsconfig.base.json"]).toBeNull();
+    expect(inputs.blobs[".npmrc"]).toMatch(HEX40);
+  });
+
+  it("the key changes when any input changes", () => {
+    const base = keyAt();
+    expect(keyAt()).toBe(base);
+    const keys = [base];
+    for (const [rel, text] of [
+      ["apps/web/a.txt", "a2"],
+      ["packages/core/b.txt", "b2"],
+      ["pnpm-lock.yaml", "lock2"],
+      [".npmrc", "npmrc2"],
+      ["tsconfig.base.json", "{}"],
+    ] as const) {
+      write(rel, text);
+      commit(rel);
+      keys.push(keyAt());
+    }
+    keys.push(keyAt({ SCREENS_THEMES: "light" }));
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("selectionFrom treats the default and its spelled-out form alike", () => {
+    expect(selectionFrom({})).toEqual(selectionFrom({ SCREENS_THEMES: "dark, light", SCREENS_DEVICES: "desktop,mobile" }));
+  });
+
+  it("isDirty sees uncommitted and untracked changes under the keyed paths only", () => {
+    expect(isDirty(repo)).toBe(false);
+    write("docs/x.md", "x");
+    expect(isDirty(repo)).toBe(false);
+    write("apps/web/new.txt", "new");
+    expect(isDirty(repo)).toBe(true);
+  });
+
+  it("currentKey is the clean tree's key, null while it has changes, and moves with a commit", () => {
+    const before = currentKey(repo, {});
+    expect(before).toBe(keyAt());
+    write("apps/web/a.txt", "edited mid-run");
+    expect(currentKey(repo, {})).toBeNull();
+    commit("mid-run");
+    expect(currentKey(repo, {})).not.toBe(before);
+  });
+});
+
+describe("#459 — keeping runs", () => {
+  const run = (text: string) => {
+    const dir = mkdtempSync(join(tmpdir(), "sin-store-run-"));
+    mkdirSync(join(dir, "light", "mobile"), { recursive: true });
+    writeFileSync(join(dir, "light", "mobile", "01.png"), text);
+    return dir;
+  };
+
+  it("keep then lookup returns the kept run; a .partial entry is never found", () => {
+    const kept = keep(root, "k1", run("one"), { commit: "c1" });
+    expect(lookup(root, "k1")).toBe(kept);
+    expect(readFileSync(join(kept, "light", "mobile", "01.png"), "utf8")).toBe("one");
+    mkdirSync(join(root, "k2.partial"), { recursive: true });
+    writeFileSync(join(root, "k2.partial", "meta.json"), "{}");
+    expect(lookup(root, "k2")).toBeNull();
+  });
+
+  it("keep leaves Vite's dependency cache behind", () => {
+    const from = run("one");
+    mkdirSync(join(from, ".vite-cache", "deps"), { recursive: true });
+    writeFileSync(join(from, ".vite-cache", "deps", "_metadata.json"), "{}");
+    const kept = keep(root, "k1", from, { commit: "c1" });
+    expect(existsSync(join(kept, ".vite-cache"))).toBe(false);
+    expect(readFileSync(join(kept, "light", "mobile", "01.png"), "utf8")).toBe("one");
+  });
+
+  it("keep replaces an existing entry for the same key", () => {
+    keep(root, "k1", run("one"), { commit: "c1" });
+    const kept = keep(root, "k1", run("two"), { commit: "c2" });
+    expect(readFileSync(join(kept, "light", "mobile", "01.png"), "utf8")).toBe("two");
+  });
+
+  it("prune keeps the newest N and removes leftovers", () => {
+    for (const [k, at] of [["old", "2026-01-01"], ["mid", "2026-02-01"], ["new", "2026-03-01"]] as const) {
+      mkdirSync(join(root, k), { recursive: true });
+      writeFileSync(join(root, k, "meta.json"), JSON.stringify({ key: k, createdAt: `${at}T00:00:00.000Z` }));
+    }
+    mkdirSync(join(root, "left.partial"), { recursive: true });
+    expect(prune(root, 2)).toEqual(["old"]);
+    expect(existsSync(join(root, "old"))).toBe(false);
+    expect(existsSync(join(root, "left.partial"))).toBe(false);
+    expect(existsSync(join(root, "mid"))).toBe(true);
+    expect(existsSync(join(root, "new"))).toBe(true);
+  });
+
+  it("prune refuses a keep count that isn't a whole number of at least 1, and removes nothing", () => {
+    mkdirSync(join(root, "only"), { recursive: true });
+    writeFileSync(join(root, "only", "meta.json"), JSON.stringify({ key: "only", createdAt: "2026-01-01T00:00:00.000Z" }));
+    for (const bad of [0, Number.NaN, Number(""), 1.5, -1]) expect(() => prune(root, bad)).toThrow(/at least 1/);
+    expect(existsSync(join(root, "only", "meta.json"))).toBe(true);
+  });
+
+  it("keep drops the old entry's meta.json before removing the rest, so a crash never leaves a part entry that lookup finds", () => {
+    const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../scripts/screens/store.mjs"), "utf8");
+    const body = src.slice(src.indexOf("export function keep("), src.indexOf("export function prune("));
+    const dropMeta = body.indexOf('fs.rmSync(path.join(final, "meta.json"), { force: true });');
+    expect(dropMeta).toBeGreaterThan(-1);
+    expect(dropMeta).toBeLessThan(body.indexOf("fs.rmSync(final, { recursive: true, force: true });"));
+  });
+
+  it("withTempWorktree removes the worktree when its callback throws", async () => {
+    let seen = "";
+    await expect(
+      withTempWorktree(repo, "HEAD", (dir: string) => {
+        seen = dir;
+        throw new Error("boom");
+      }),
+    ).rejects.toThrow("boom");
+    expect(git("worktree", "list", "--porcelain").split("\n").filter((l) => l.startsWith("worktree ")).length).toBe(1);
+    expect(seen).not.toBe("");
+    expect(existsSync(seen)).toBe(false);
+  });
+});

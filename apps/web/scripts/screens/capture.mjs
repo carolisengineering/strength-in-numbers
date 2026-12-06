@@ -10,7 +10,6 @@ import { fileURLToPath } from "node:url";
 import { insertIndexForSection, resultIssues, roundTimeIssues, sectionForNewExercise, timerChangeKeepsRecorded, timersEqual } from "@sin/core";
 
 import * as D from "./data.mjs";
-import { quietMinuteWaitMs } from "./quiet.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, "../..");
@@ -29,11 +28,68 @@ const DEVICE_FILTER = (process.env.SCREENS_DEVICES ?? "mobile,desktop").split(",
 // Minor 512: every context the run opens, until it closes, so a step that throws can close what it left open.
 const openContexts = new Set();
 /** The one way to open a context: tracked until it closes (by the step, by `tryStep` after a throw, or with the browser). */
-async function openContext(browser, options) {
+// #459: every context gets Playwright's page clock at the fixed instant. A paused one (the default) moves only
+// when the harness says so: `settle` advances it SETTLE_TICK_MS, `appWait` by a wait's length, and `tryStep` resets
+// it to the instant at each step's start, so every run draws the same times. The Hevy steps run on a clock that
+// starts at the instant and then runs: their pacer and retries chain waits on real responses.
+const pausedContexts = new WeakSet();
+const SETTLE_TICK_MS = 1000; // past useNow's 1 s tick, DRAFT_DEBOUNCE_MS (300) and STEP_SETTLE_MS (700)
+const PUMP_MS = 25; // real time between the pump's zero-length advances
+const QUIET_MS = 150; // the network is quiet once nothing has started or ended for this long
+const HELD_MS = 1000; // a request open longer is one the fake API holds on purpose; it no longer counts
+const QUIET_CAP_MS = 3000;
+/** #459: each context's open requests (with when each started), and when one last started or ended. */
+const netOf = new WeakMap();
+/** #459: waits (real time) until the page's requests have landed, so what an advance released is drawn. */
+async function networkQuiet(page) {
+  const net = netOf.get(page.context());
+  const start = Date.now();
+  while (net && Date.now() - start < QUIET_CAP_MS) {
+    const now = Date.now();
+    if ([...net.open.values()].every((at) => now - at >= HELD_MS) && now - net.last >= QUIET_MS) return;
+    await page.waitForTimeout(25); // browser: polling the context's request count
+  }
+}
+async function openContext(browser, options, { clock = "paused" } = {}) {
   const ctx = await browser.newContext(options);
   openContexts.add(ctx);
   ctx.on("close", () => openContexts.delete(ctx));
+  const net = { open: new Map(), last: Date.now() };
+  netOf.set(ctx, net);
+  const settled = (r) => { net.open.delete(r); net.last = Date.now(); };
+  ctx.on("request", (r) => { net.open.set(r, Date.now()); net.last = Date.now(); });
+  ctx.on("requestfinished", settled);
+  ctx.on("requestfailed", settled);
+  await ctx.clock.install({ time: D.FIXED_NOW });
+  if (clock === "paused") {
+    await ctx.clock.pauseAt(D.FIXED_NOW);
+    pausedContexts.add(ctx);
+    // A paused clock also holds back zero-delay timers scheduled after a response (TanStack Query's notify, for
+    // one), so each request in a chain (me, then the workout, then the catalog) would wait for the next advance.
+    // The pump fires only the timers already due, through the page's own clock (`runFor(0)`), so the chain runs on
+    // its own and page time never moves. It goes through `evaluate` because each `ctx.clock` call is recorded and
+    // replayed into every later document.
+    const pumping = new Set();
+    const pump = setInterval(() => {
+      for (const pg of ctx.pages()) {
+        if (pumping.has(pg)) continue;
+        pumping.add(pg);
+        pg.evaluate(() => globalThis.__pwClock?.controller?.runFor(0)).catch(() => {}).finally(() => pumping.delete(pg));
+      }
+    }, PUMP_MS);
+    ctx.on("close", () => clearInterval(pump));
+  }
   return ctx;
+}
+/** #459: a wait on the app's own timer. On a paused clock it advances the clock (no real time), then lets what the
+ * timers released reach the network; on a running (Hevy) clock it waits for real. */
+async function appWait(page, ms) {
+  if (pausedContexts.has(page.context())) {
+    await page.clock.runFor(ms);
+    await networkQuiet(page);
+  } else {
+    await page.waitForTimeout(ms); // browser: a running (Hevy) clock waits for real
+  }
 }
 const CORE_SRC = "/@fs" + path.join(repoRoot, "packages/core/src/index.ts").split(path.sep).join("/");
 fs.mkdirSync(OUT, { recursive: true });
@@ -111,6 +167,10 @@ async function hevyHandler(route) {
 }
 
 function makeHandler(state) {
+  // #459: an id the fake API makes up (a copy, a set, a section, an added exercise) is the next of this handler's own,
+  // in request order, so it lands in the same URL and the same order on every run. Prefix a9 is no fixture's.
+  let minted = 0;
+  const mintId = () => `a9000000-0000-4000-8000-${String(++minted).padStart(12, "0")}`;
   return async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -167,8 +227,8 @@ function makeHandler(state) {
     } else if (m === "POST" && (seg = /^\/v1\/exercises\/([^/]+)\/fork$/.exec(p))) {
       const catalog = state.catalog ?? D.exercises;
       const origin = catalog.find((e) => e.id === decodeURIComponent(seg[1]));
-      const at = new Date().toISOString();
-      const copy = { ...origin, id: crypto.randomUUID(), catalogKey: null, ownerUserId: D.me.id, forkedFromExerciseId: origin.id, createdAt: at, updatedAt: at };
+      const at = new Date(D.FIXED_NOW).toISOString();
+      const copy = { ...origin, id: mintId(), catalogKey: null, ownerUserId: D.me.id, forkedFromExerciseId: origin.id, createdAt: at, updatedAt: at };
       state.catalog = [...catalog, copy];
       res = json(copy, 201);
     } else if (m === "PATCH" && (seg = /^\/v1\/exercises\/([^/]+)$/.exec(p))) {
@@ -176,7 +236,7 @@ function makeHandler(state) {
       const row = catalog.find((e) => e.id === decodeURIComponent(seg[1]));
       res = state.typeLocked
         ? problem(409, "exercise-type-locked", "Exercise type locked")
-        : json({ ...row, ...JSON.parse(req.postData() ?? "{}"), updatedAt: new Date().toISOString() });
+        : json({ ...row, ...JSON.parse(req.postData() ?? "{}"), updatedAt: new Date(D.FIXED_NOW).toISOString() });
     } else if (m === "DELETE" && (seg = /^\/v1\/exercises\/([^/]+)$/.exec(p))) {
       state.catalog = (state.catalog ?? D.exercises).filter((e) => e.id !== decodeURIComponent(seg[1]));
       res = { status: 204, body: "" };
@@ -196,11 +256,11 @@ function makeHandler(state) {
       res = json(state.newTypes);
     } else if (m === "GET" && p === "/v1/workouts/active" && state.sectioned) {
       res = json(state.sectioned);
-    } else if (state.sectioned && (res = sectionRoute(state.sectioned, m, p, req.postData()))) {
+    } else if (state.sectioned && (res = sectionRoute(state.sectioned, m, p, req.postData(), mintId))) {
       // Spec 10.6 AC28: the four section writes on the sectioned live workout (placement as Spec 09.4 §6.2).
     } else if (m === "GET" && state.editSectioned && p === `/v1/workouts/${state.editSectioned.id}`) {
       res = json(state.editSectioned);
-    } else if (state.editSectioned && (res = sectionRoute(state.editSectioned, m, p, req.postData()))) {
+    } else if (state.editSectioned && (res = sectionRoute(state.editSectioned, m, p, req.postData(), mintId))) {
       // Spec 10.6 AC28 (Phase B): the same writes on a finished copy of it, for the edit screen.
     } else if (m === "GET" && p === "/v1/workouts/active") {
       const base = state.almostDone ?? (state.oneOffActive ? D.activeOneOff : state.planned ? D.activePlanned : state.done ? D.activeDone : D.active);
@@ -209,7 +269,7 @@ function makeHandler(state) {
       res = state.active ? json(live) : problem(404, "not-found", "No active workout");
     } else if (m === "PATCH" && state.oneOffActive && (seg = /^\/v1\/workouts\/([^/]+)$/.exec(p))) {
       // The one-off finish: the server removes the routine (Spec 09.3); the detail no longer reads as one-off.
-      state.finishedOneOff = { ...D.activeOneOff, endedAt: new Date().toISOString(), plannedDurationSeconds: null, routineIsOneOff: false };
+      state.finishedOneOff = { ...D.activeOneOff, endedAt: new Date(D.FIXED_NOW).toISOString(), plannedDurationSeconds: null, routineIsOneOff: false };
       state.classGone = true;
       res = json({ ...state.finishedOneOff, newRecords: [] });
     } else if (m === "GET" && p === "/v1/workouts") res = json(state.historyTimed ? D.historyTimed : D.history);
@@ -245,7 +305,7 @@ function makeHandler(state) {
       // Spec 18.0: an edit-screen save answers the stored set merged with the change.
       const id = decodeURIComponent(seg[1]);
       const set = D.allWorkouts.flatMap((w) => w.exercises.flatMap((e) => e.sets)).find((s) => s.id === id);
-      res = set ? json({ ...set, ...JSON.parse(req.postData() ?? "{}"), updatedAt: new Date().toISOString() }) : problem(404, "not-found", "Not found");
+      res = set ? json({ ...set, ...JSON.parse(req.postData() ?? "{}"), updatedAt: new Date(D.FIXED_NOW).toISOString() }) : problem(404, "not-found", "Not found");
     } else if (m === "DELETE" && (seg = /^\/v1\/sets\/([^/]+)$/.exec(p))) {
       // Spec 18.0 AC18: the one-set workout's only set cannot go; the API refuses with workout-would-be-empty.
       const id = decodeURIComponent(seg[1]);
@@ -254,10 +314,10 @@ function makeHandler(state) {
     } else if (m === "POST" && (seg = /^\/v1\/workout-exercises\/([^/]+)\/sets$/.exec(p))) {
       const b = JSON.parse(req.postData() ?? "{}");
       const we = (state.almostDone ?? D.active).exercises.find((e) => e.id === decodeURIComponent(seg[1]));
-      const t = new Date().toISOString();
+      const t = new Date(D.FIXED_NOW).toISOString();
       const weId = decodeURIComponent(seg[1]);
       const created = {
-        id: crypto.randomUUID(), workoutExerciseId: weId, clientGeneratedId: b.clientGeneratedId ?? null,
+        id: mintId(), workoutExerciseId: weId, clientGeneratedId: b.clientGeneratedId ?? null,
         setNumber: (we?.sets.length ?? 0) + (state.trackLogged?.[weId]?.length ?? 0) + 1, setType: b.setType ?? "working", reps: b.reps ?? null,
         weight: b.weight ?? null, weightUnit: b.weightUnit ?? null, weightKg: b.weightUnit === "lb" ? b.weight * 0.45359237 : b.weight ?? null,
         distance: b.distance ?? null, distanceUnit: b.distanceUnit ?? null, distanceM: null, durationS: b.durationS ?? null,
@@ -281,7 +341,7 @@ function makeHandler(state) {
 /** Spec 09.5: a timer as the server stores it — absent is untimed, a Time Cap sent with no cap reads `capSeconds: null`. */
 const storedTimer = (t) => (t === undefined || t === null ? null : t.format === "time_cap" ? { format: "time_cap", capSeconds: t.capSeconds ?? null } : t);
 
-function sectionRoute(w, m, p, raw) {
+function sectionRoute(w, m, p, raw, mintId) {
   const body = JSON.parse(raw ?? "{}");
   const rank = (e) => (e.sectionId === null ? -1 : (w.sections.find((s) => s.id === e.sectionId)?.position ?? -1));
   const place = (row, sectionPosition) => {
@@ -292,7 +352,7 @@ function sectionRoute(w, m, p, raw) {
   let seg;
   if (m === "POST" && p === `/v1/workouts/${w.id}/sections`) {
     if (w.sections.length >= 8) return problem(409, "workout-section-limit", "Section limit");
-    const section = { id: crypto.randomUUID(), position: w.sections.length, name: String(body.name).trim(), notes: body.notes ?? null, addedInWorkout: true, timer: storedTimer(body.timer), result: null, roundTimes: [] };
+    const section = { id: mintId(), position: w.sections.length, name: String(body.name).trim(), notes: body.notes ?? null, addedInWorkout: true, timer: storedTimer(body.timer), result: null, roundTimes: [] };
     w.sections = [...w.sections, section];
     return json(section, 201);
   }
@@ -361,9 +421,9 @@ function sectionRoute(w, m, p, raw) {
     const ex = D.exercises.find((e) => e.id === body.exerciseId);
     if (!ex) return problem(404, "not-found", "Not found");
     const target = sectionForNewExercise(w.sections);
-    const t = new Date().toISOString();
+    const t = new Date(D.FIXED_NOW).toISOString();
     const row = {
-      id: crypto.randomUUID(), workoutId: w.id, position: w.exercises.length, exerciseId: ex.id, exerciseNameSnapshot: ex.name,
+      id: mintId(), workoutId: w.id, position: w.exercises.length, exerciseId: ex.id, exerciseNameSnapshot: ex.name,
       modalitySnapshot: ex.modality, notes: null, createdAt: t, updatedAt: t, targetSets: null, targetRepsLow: null, targetRepsHigh: null,
       targetRpe: null, restSeconds: null, supersetGroup: null, plannedSets: [], sectionId: target?.id ?? null, sets: [],
     };
@@ -497,7 +557,7 @@ async function pinnedCoverage(page) {
   });
   for (let y = 0; y < Math.max(total - vh, 0) + Math.round(vh * 0.6); y += Math.round(vh * 0.6)) {
     await page.evaluate((yy) => (document.querySelector("[data-harness-scroller]") ?? document.scrollingElement).scrollTo(0, yy), Math.min(y, Math.max(total - vh, 0)));
-    await page.waitForTimeout(80);
+    await page.waitForTimeout(80); // browser: a scroll step settling
     const hits = await page.evaluate(() => {
       const modal = [...document.querySelectorAll("dialog")].find((d) => d.open && d.matches(":modal"));
       if (modal) return [];
@@ -560,8 +620,24 @@ async function clearOutboxFiles(page) {
 
 async function settle(page) {
   try { await page.waitForLoadState("networkidle", { timeout: 8000 }); } catch { /* settle anyway */ }
-  await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]') && !/Starting…|Loading/.test(document.body.innerText.slice(0, 200)), null, { timeout: 8000 }).catch(() => {});
-  await page.waitForTimeout(400);
+  // #459: the app's short timers (a debounce, useNow's tick, a settle delay) fire at the same page time on every run.
+  if (pausedContexts.has(page.context())) await page.clock.runFor(SETTLE_TICK_MS);
+  await networkQuiet(page);
+  await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]') && !/Starting…|Loading/.test(document.body.innerText.slice(0, 200)), null, { timeout: 8000 })
+    .catch(() => console.warn(`  SETTLE TIMEOUT ${page.url()}`));
+  await pageStill(page);
+}
+/** #459: what the first data drew can start a second read (records after the workout), so the page is done only when
+ * the network is quiet and the markup holds still for QUIET_MS of real time (the 400 ms real wait this replaces). */
+async function pageStill(page) {
+  const markup = () => page.evaluate(() => document.body.innerHTML).catch(() => null);
+  const start = Date.now();
+  while (Date.now() - start < QUIET_CAP_MS) {
+    await networkQuiet(page);
+    const before = await markup();
+    await page.waitForTimeout(QUIET_MS); // browser: the markup holds still while nothing loads
+    if (before === (await markup()) && Date.now() - netOf.get(page.context()).last >= QUIET_MS) return;
+  }
 }
 
 const report = [];
@@ -815,17 +891,17 @@ async function shoot(page, device, name, note) {
   fs.mkdirSync(dir, { recursive: true });
   const base = name;
   const label = `${THEME}/${device}/${name}`;
-  await page.screenshot({ path: path.join(dir, `${base}.png`), fullPage: false });
+  await page.screenshot({ path: path.join(dir, `${base}.png`), fullPage: false, animations: "disabled", caret: "hide" });
   const sc = await markScroller(page);
   const vs = page.viewportSize();
   if (sc.extra > 0) {
     await page.setViewportSize({ width: vs.width, height: Math.min(vs.height + sc.extra, 12000) });
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(250); // browser: layout after a viewport resize
   }
-  await page.screenshot({ path: path.join(dir, `${base}-full.png`), fullPage: true });
+  await page.screenshot({ path: path.join(dir, `${base}-full.png`), fullPage: true, animations: "disabled", caret: "hide" });
   if (sc.extra > 0) {
     await page.setViewportSize(vs);
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(250); // browser: layout after a viewport resize
   }
   await markScroller(page);
   // Minor 554: returned to the caller, so the zoom pass reads this dump rather than building a second one.
@@ -871,28 +947,31 @@ async function shoot(page, device, name, note) {
   return dump;
 }
 
-// Minor 690, final review I-1: every step that talks to the fake Hevy (key, import, send) starts only when it can end
-// before the app's quiet minute, given how long it may run: about three times each step's measured length (key 23 s,
-// import 59 s, send 27 s on 2026-11-22).
-const HEVY_STEP_MS = { key: 120_000, import: 180_000, send: 120_000 };
-async function waitOutQuietMinute(aheadMs) {
-  const wait = quietMinuteWaitMs(Date.now(), aheadMs);
-  if (!wait) return;
-  console.log(`  waiting ${Math.ceil(wait / 1000)} s for Hevy's quiet minute`);
-  await new Promise((r) => setTimeout(r, wait));
-}
-
 // Minors 509, 690: a SKIPPED step fails the run unless its label starts with a key here, each with the reason it may skip
 // by design. Empty: no step may skip today.
 const SKIP_ALLOWED = {};
 
+// #459: a step that waits on something the paused clock never brings would hang the run silently. Past this
+// (Node's own clock; a step takes seconds), it is skipped with its name, its contexts closed, and the run fails.
+const STEP_MAX_MS = 5 * 60_000;
+
 async function tryStep(label, fn) {
   const before = new Set(openContexts);
-  try { await fn(); } catch (e) {
+  // #459: each step starts at the fixed instant, so a harness change moves only the times in the step it touched.
+  for (const ctx of openContexts) if (pausedContexts.has(ctx)) await ctx.clock.setSystemTime(D.FIXED_NOW);
+  let timer;
+  const overdue = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`step ran past ${STEP_MAX_MS / 1000} s`)), STEP_MAX_MS);
+  });
+  const run = fn();
+  run.catch(() => {}); // an overdue step's own failure, once its contexts close, is not news
+  try { await Promise.race([run, overdue]); } catch (e) {
     // Minor 512: close what this step opened and left open; a failing close must not hide the step's own error.
     for (const ctx of [...openContexts].filter((c) => !before.has(c))) await ctx.close().catch(() => {});
     console.warn(`  SKIPPED ${label}: ${e.message.split("\n")[0]}`);
     report.push({ file: null, note: `SKIPPED ${label}: ${e.message.split("\n")[0]}` });
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -1635,14 +1714,21 @@ async function checkRoutinePanes(page, { editBar }) {
     return out;
   });
   if (!editBar) return found;
-  const covered = await page.evaluate(async () => {
+  const scrolled = await page.evaluate(() => {
     const detail = document.querySelectorAll("[data-pane]")[1];
     const bar = detail?.querySelector("[data-action-bar]");
     if (!detail || !bar) return ["no bar in the detail pane to scroll under"];
     // Minor 671: a pane that doesn't overflow leaves nothing under the bar to check.
     if (!(detail.scrollHeight > detail.clientHeight + 1)) return ["the detail pane doesn't scroll, so nothing was checked under the bar"];
     detail.scrollTop = detail.scrollHeight;
-    await new Promise((r) => window.requestAnimationFrame(() => window.requestAnimationFrame(r)));
+    return null;
+  });
+  if (scrolled) return [...found, ...scrolled];
+  // #459: two frames' worth, in real time. The page's own animation frames belong to the paused clock and never come.
+  await page.waitForTimeout(50); // browser: the scrolled pane lays out and paints
+  const covered = await page.evaluate(() => {
+    const detail = document.querySelectorAll("[data-pane]")[1];
+    const bar = detail.querySelector("[data-action-bar]");
     const b = bar.getBoundingClientRect();
     const hits = [...detail.querySelectorAll("button, a, input, select, textarea, [role=button]")]
       .filter((el) => !bar.contains(el) && !el.closest("dialog"))
@@ -1750,7 +1836,9 @@ const measureMore = (page) =>
     };
   });
 
-const browser = await chromium.launch();
+// #459: with partial raster, Chromium redraws only what changed, so an edge's anti-aliasing depends on the order of
+// earlier repaints, which depends on timing: an icon or a rounded field could differ by a level between runs.
+const browser = await chromium.launch({ args: ["--disable-partial-raster"] });
 try {
   {
     // Validate every fake payload against the real @sin/core schemas before capturing anything.
@@ -1791,7 +1879,7 @@ try {
       await page.waitForSelector("dialog[open]", { timeout: 4000 });
       await shoot(page, device, "02-exercise-picker", "Add-exercise picker opened from the active session");
       await page.keyboard.press("Escape");
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(300); // browser: the sheet closing after Escape
     });
     // #206: the keypad up. Chromium has no on-screen keyboard, so this sets what ui/visualViewport.ts would while
     // one covers the bottom 336 px of a 390 × 844 phone; the bar should sit right on it, with no nav. Read the
@@ -1846,7 +1934,7 @@ try {
       await go("/app/workouts");
       await page.getByRole("article", { name: /^Incline/ }).getByRole("heading", { level: 2 }).getByRole("button").click();
       await page.getByTestId("session-bar").getByRole("button", { name: /^Log / }).click();
-      await page.waitForTimeout(400);
+      await appWait(page, 400); // app timer: the log's save and the rest's start
       await shoot(page, device, "23-superset-alternation", "After logging Incline DB Press set 1: Lateral Raise is current");
     });
     await tryStep("duration exercise", async () => {
@@ -1861,9 +1949,9 @@ try {
       if (await benchHeading.count()) await benchHeading.click();
       for (let i = 0; i < 3; i += 1) {
         await page.getByTestId("session-bar").getByRole("button", { name: /^Log / }).click();
-        await page.waitForTimeout(700); // past the bar's 600 ms double-tap window
+        await appWait(page, 700); // past the bar's 600 ms double-tap window
       }
-      await page.waitForTimeout(1500);
+      await appWait(page, 1500); // app timer: the rest has run 1.5 s at the shot
       await page.getByRole("timer").scrollIntoViewIfNeeded();
       await shoot(page, device, "26-rest-running", "A working set logged: Rest m:ss in the panel and the teal line at the top");
       await page.evaluate(() => { try { window.localStorage.removeItem("sin:workout:rest"); } catch { /* storage blocked */ } });
@@ -1938,7 +2026,7 @@ try {
         // sticky bar that moves the list to the bottom, which would hide what this step measures.
         const box = await log.boundingBox();
         await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-        await page.waitForTimeout(700); // past the bar's 600 ms double-tap window
+        await appWait(page, 700); // past the bar's 600 ms double-tap window
         const after = await measureLoggingLoop(page);
         steps.push({ step: `log ${i}`, ...after });
         if (after.buttonTop !== before.buttonTop) violations.push(`log ${i}: button top ${after.buttonTop}, was ${before.buttonTop}`);
@@ -1974,7 +2062,7 @@ try {
         const log = page.getByTestId("session-bar").getByRole("button", { name: /^Log / });
         const box = await log.boundingBox();
         await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-        await page.waitForTimeout(700); // past the bar's 600 ms double-tap window
+        await appWait(page, 700); // past the bar's 600 ms double-tap window
       };
       await tapLog();
       await statusIs("1 set not saved yet");
@@ -2012,7 +2100,7 @@ try {
       await page.evaluate(() => { document.documentElement.removeAttribute("data-keyboard"); });
       if (device === "mobile") {
         await page.setViewportSize({ width: 320, height: 568 });
-        await page.waitForTimeout(200);
+        await page.waitForTimeout(200); // browser: layout at 320 x 568
         await shoot(page, device, "26d-logging-320", "Spec 17.4: the workout bar at 320 × 568");
         // Spec 17.5 AC4: the longest line beside Undo must not grow the row and move Log. Minor 427: the true longest,
         // every unsaved kind at once in 17.4 AC11's amended wording (one "not saved yet"), with two-digit counts.
@@ -2146,7 +2234,7 @@ try {
             // Minor 463: on an SE-sized phone the whole Plank panel (Warm-up and More included) fits above the bar once
             // it is scrolled to the top of the list, as a weight × reps panel does.
             await page.locator('form[aria-label="Log a set of Plank"]').evaluate((form) => form.scrollIntoView({ block: "start" }));
-            await page.waitForTimeout(150);
+            await page.waitForTimeout(150); // browser: scrollIntoView settling
             const fit = await measureLoggingLoop(page);
             steps.push({ step: `${at} duration fits above the bar`, covered: fit.covered, panelBottom: fit.panelBottom, barTop: fit.barTop });
             if (fit.covered.length > 0) violations.push(`${at} duration: ${fit.covered.join(", ")} under the bar (panel ends at ${fit.panelBottom}, bar at ${fit.barTop})`);
@@ -2233,7 +2321,7 @@ try {
           if (await benchHeading.count()) await benchHeading.click();
           for (let i = 0; i < 3 && (await page.getByRole("timer").count()) === 0; i += 1) {
             await page.getByTestId("session-bar").getByRole("button", { name: /^Log / }).click();
-            await page.waitForTimeout(700); // past the bar's 600 ms double-tap window
+            await appWait(page, 700); // past the bar's 600 ms double-tap window
           }
           const leaveSeconds = (s) => page.evaluate((left) => {
             const raw = window.localStorage.getItem("sin:workout:rest");
@@ -2258,7 +2346,7 @@ try {
           await page.evaluate((raw) => window.localStorage.setItem("sin:workout:rest", raw), saved90);
           await leaveSeconds(2);
           await go("/app/workouts");
-          await page.waitForTimeout(3000);
+          await appWait(page, 3000); // app timer: the 2 s rest ends
           const ready = await measureEntryPanel(page);
           steps.push({ step: `390${tag} Ready`, ...ready });
           if (ready.restState !== "ready") violations.push(`AC10${tag}: after the rest ended the readout is "${ready.restState}" (want ready)`);
@@ -2335,7 +2423,7 @@ try {
       });
       await page.getByLabel("Started at").fill(ahead);
       await page.getByRole("button", { name: "Save time" }).click();
-      await page.waitForTimeout(200);
+      await page.waitForTimeout(200); // browser: the save's response and the sheet closing
       await shoot(page, device, "38-change-time-error", "Change Time with a start an hour ahead: The start can't be in the future. (Spec 18.0 AC33)");
       await page.keyboard.press("Escape");
     });
@@ -2361,7 +2449,7 @@ try {
       await page.waitForSelector("dialog[open]", { timeout: 4000 });
       await shoot(page, device, "53-section-new-sheet", "New section sheet: Name, Note with its hint, Cancel and Add section (Spec 10.6 AC5)");
       await page.keyboard.press("Escape");
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(300); // browser: the sheet closing after Escape
       const rowing = page.getByRole("article", { name: "Rowing Machine" }).getByRole("heading", { level: 2 }).getByRole("button");
       if (await rowing.count()) await rowing.click(); // collapsed: make it current first
       // exact: Playwright's default name match is a substring, and "More set options for Rowing Machine" holds it (Spec 17.7).
@@ -2500,7 +2588,7 @@ try {
               d.querySelector("[data-sheet-error]").append(notice);
             });
             await page.locator("dialog[open] [data-sheet-actions]").getByRole("button", { name: "Delete set" }).click();
-            await page.waitForTimeout(150);
+            await page.waitForTimeout(150); // browser: the sheet's action and its re-read
             const question = await page.evaluate(() => {
               const box = document.querySelector("dialog[open] [data-sheet-messages]").getBoundingClientRect();
               const span = document.querySelector("dialog[open] [data-sheet-status] span");
@@ -2563,7 +2651,7 @@ try {
         await page.getByRole("button", { name: "Edit section Main" }).click({ timeout: 4000 });
         await page.waitForSelector("dialog[open] [data-sheet-actions]", { timeout: 4000 });
         await page.locator("dialog[open]").getByLabel("Name", { exact: true }).press("Enter");
-        await page.waitForTimeout(300);
+        await page.waitForTimeout(300); // browser: the sheet's action and its re-read
         const sectionSubmits = await page.evaluate(() => window.__sheetSubmits);
         const sectionOpen = await page.locator("dialog[open]").count();
         if (sectionSubmits !== 1) violations.push(`AC6: Enter in the section sheet's Name submitted ${sectionSubmits} times (want 1)`);
@@ -2576,7 +2664,7 @@ try {
         const name = page.locator("dialog[open]").getByLabel("Name", { exact: true });
         await name.fill("Sled Push");
         await name.press("Enter");
-        await page.waitForTimeout(300);
+        await page.waitForTimeout(300); // browser: the sheet's action and its re-read
         const createSubmits = await page.evaluate(() => window.__sheetSubmits);
         const createOpen = await page.locator("dialog[open]").count();
         if (createSubmits !== 0) violations.push(`AC6: Enter in the create sheet with no type submitted ${createSubmits} times (want 0)`);
@@ -2733,7 +2821,7 @@ try {
       await sheet.getByRole("button", { name: /^3 · / }).click();
       // Review Focus 3: React re-inserts a moved row's node, which blurs the pressed button in Chromium.
       await sheet.getByRole("button", { name: "Move down, set 3" }).click();
-      await page.waitForTimeout(100);
+      await page.waitForTimeout(100); // browser: focus after the row moves
       const moveFocus = await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? "");
       const reps = sheet.getByLabel("Set 4 reps", { exact: true });
       await reps.fill("abc");
@@ -2748,7 +2836,7 @@ try {
       sheet = await openBench(page);
       await sheet.getByRole("button", { name: /^1 · / }).click();
       await sheet.getByLabel("Set 1 reps", { exact: true }).press("Enter");
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(300); // browser: the sheet's action and its re-read
       const enterSubmits = await page.evaluate(() => window.__planSubmits);
       const enterOpen = await page.locator("dialog[open]").count();
       sheet = await openBench(page);
@@ -3113,7 +3201,7 @@ try {
       await page.waitForSelector("dialog[open]", { timeout: 4000 });
       await page.getByLabel("Title").fill("x".repeat(121));
       await page.getByRole("button", { name: "Save details" }).click();
-      await page.waitForTimeout(200);
+      await page.waitForTimeout(200); // browser: the save's response and the sheet closing
       await shoot(page, device, "34-edit-details-error", "Details sheet with a too-long title (Spec 18.0 AC53)");
       await page.keyboard.press("Escape");
       await go(`/app/history/${D.ids.oneSet}/edit`);
@@ -3124,7 +3212,7 @@ try {
       await shoot(page, device, "35a-edit-delete-confirm", "Spec 17.5 AC18: the edit sheet's inline confirm, before the 409 path");
       await page.getByRole("button", { name: "Delete set" }).click();
       await page.getByRole("dialog", { name: "Delete this whole workout instead?" }).waitFor({ timeout: 4000 });
-      await page.waitForTimeout(200);
+      await page.waitForTimeout(200); // browser: the dialog opening
       await shoot(page, device, "35-edit-last-set", "Delete the only set: Delete this whole workout instead? (Spec 18.0 AC18)");
       await page.keyboard.press("Escape");
       await go(`/app/history/${D.ids.latestPush}/edit`);
@@ -3209,9 +3297,12 @@ try {
       const dp = await dctx.newPage();
       dp.setDefaultTimeout(8000);
       await dp.goto(BASE + `/app/exercises/${D.ids.curl}`);
+      // #459: settle first, so the page's reads have landed; without it the step skipped once (cause not proven).
+      await settle(dp);
       await dp.getByText("This exercise was deleted.", { exact: false }).waitFor();
       await shoot(dp, device, "75-exercise-deleted", "Exercise page: a deleted exercise keeps its history, no details (Spec 18.2 AC24)");
       await dp.goto(BASE + "/app/exercises");
+      await settle(dp);
       await dp.getByText("Couldn't load when you last logged these").waitFor();
       await shoot(dp, device, "76-exercises-usage-failed", "All exercises when the usage read fails: A–Z, type-only lines, Try again (Spec 18.2 AC14)");
       await dctx.close();
@@ -3259,6 +3350,8 @@ try {
       await openDetails();
       await xp.getByRole("button", { name: "Edit" }).click();
       await editSheet().waitFor();
+      // #459: the sheet enables its types once its usage read lands; settle before a shot or a click relies on them.
+      await settle(xp);
       await shoot(xp, device, "82-edit-unlogged", "Edit sheet, never logged: all eight types enabled, the rename note (Spec 18.2 AC35, AC37, AC40)");
       await xp.keyboard.press("Escape");
 
@@ -3266,6 +3359,7 @@ try {
       await openDetails();
       await xp.getByRole("button", { name: "Edit" }).click();
       await editSheet().getByText("can only change to").waitFor();
+      await settle(xp);
       await shoot(xp, device, "83-edit-locked", "Edit sheet with logged sets: the other types disabled and muted, the note (Spec 18.2 AC37)");
       await editSheet().getByRole("radio", { name: "Weighted bodyweight" }).check();
       await editSheet().getByText("counts only the added weight", { exact: false }).scrollIntoViewIfNeeded();
@@ -3276,6 +3370,8 @@ try {
       await open(D.ids.pushPress);
       await openDetails();
       await xp.getByRole("button", { name: "Edit" }).click();
+      await editSheet().waitFor();
+      await settle(xp);
       await editSheet().getByRole("radio", { name: "Calories" }).check();
       await editSheet().getByRole("button", { name: "Save" }).click();
       await editSheet().getByText("already has logged sets", { exact: false }).waitFor();
@@ -3378,14 +3474,14 @@ try {
           await go("/app/workouts");
           // Spec 17.7 Phase B: Set options became More ("More set options for {exercise}").
           await page.getByRole("button", { name: /^More set options for / }).first().click({ timeout: 4000 });
-          await page.waitForTimeout(200);
+          await page.waitForTimeout(200); // browser: the sheet opening
           check("panel", size, await measureSegments(page, 'form[aria-label^="Log a set of"]', "Set type"), rule);
           if (!narrow) await shoot(page, device, "s177a-set-options-segmented", "Spec 17.7 AC6: More, with Set type (2 × 2 in the 390 px panel) and Weight unit as Segmented");
 
           await go(`/app/history/${D.ids.latestPush}/edit`);
           await page.getByRole("button", { name: /^Add set to Bench/ }).first().click({ timeout: 4000 });
           await page.waitForSelector("dialog[open]", { timeout: 4000 });
-          await page.waitForTimeout(200);
+          await page.waitForTimeout(200); // browser: the sheet opening
           check("edit sheet", size, await measureSegments(page, "dialog[open]", "Set type"), narrow ? "two" : null);
           await page.keyboard.press("Escape");
 
@@ -3394,7 +3490,7 @@ try {
           await page.waitForSelector("dialog[open]", { timeout: 4000 });
           // Spec 17.11: a loaded plan opens with every row closed; open set 1 to measure its type.
           await page.locator("dialog[open]").getByRole("button", { name: /^1 · / }).click({ timeout: 4000 });
-          await page.waitForTimeout(200);
+          await page.waitForTimeout(200); // browser: the row opening
           check("plan row", size, await measureSegments(page, "dialog[open]", "Set 1 type"), narrow ? "two" : null);
           await shoot(page, device, `s177a-plan-row-segmented${narrow ? "-320" : ""}`, `Spec 17.7 AC6: a routine plan row's Set type across the row, Weight unit above the rows${narrow ? ", at 320 × 568 (2 × 2)" : ""}`);
           await page.keyboard.press("Escape");
@@ -3404,7 +3500,7 @@ try {
           await go(`/app/workouts/routines/${D.TIMED.id}/edit`);
           await page.getByRole("button", { name: "Edit section Main" }).click({ timeout: 4000 });
           await page.waitForSelector("dialog[open]", { timeout: 4000 });
-          await page.waitForTimeout(200);
+          await page.waitForTimeout(200); // browser: the sheet opening
           check("section sheet Timer", size, await measureSegments(page, "dialog[open]", "Timer"), narrow ? "two" : null);
           await page.keyboard.press("Escape");
           state.showTimed = false;
@@ -3434,11 +3530,11 @@ try {
         const hidden = await locator.evaluate((el) => el.getBoundingClientRect().bottom > document.querySelector('[data-testid="session-bar"]').getBoundingClientRect().top);
         if (hidden) {
           await locator.evaluate((el) => el.scrollIntoView({ block: "center" }));
-          await page.waitForTimeout(250);
+          await page.waitForTimeout(250); // browser: scrollIntoView settling
         }
         const box = await locator.boundingBox();
         await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-        await page.waitForTimeout(500);
+        await appWait(page, 500); // app timer: the click's save and any debounce
       };
       const openMoreAndCheck = async (where) => {
         await tap(panelButton(/^More set options for /));
@@ -3470,7 +3566,7 @@ try {
           await page.locator("article:has(form)").getByRole("button", { name: /^Options for / }).click();
           // The click scrolls the card's header into view; bring up the list it opened (Move up … Superset … Section).
           await page.locator("article:has(form)").getByRole("button", { name: "Remove exercise" }).evaluate((el) => el.parentElement.scrollIntoView({ block: "center" }));
-          await page.waitForTimeout(300);
+          await page.waitForTimeout(300); // browser: the scroll settling
           await shoot(page, device, `s177b-card-options-open${suffix}`, `Spec 17.7 AC19, AC20: Options with Move, Remove, Add note and the Superset toggles${narrow ? ", at 320 × 568" : ""}`);
 
           // Review Focus 4: with the keypad up the scroll padding is compact; the reveal must still clear the bar. The phone
@@ -3486,7 +3582,7 @@ try {
               root.style.setProperty("--app-height", "508px");
               root.setAttribute("data-keyboard", "open");
             });
-            await page.waitForTimeout(250);
+            await page.waitForTimeout(250); // browser: layout under the keyboard attribute
             await openMoreAndCheck(`More at ${at}, keypad up`);
             await page.evaluate(() => {
               const root = document.documentElement;
@@ -3505,7 +3601,7 @@ try {
           const log = page.getByTestId("session-bar").getByRole("button", { name: /^Log / });
           const box = await log.boundingBox();
           await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-          await page.waitForTimeout(700); // past the bar's 600 ms double-tap window
+          await appWait(page, 700); // past the bar's 600 ms double-tap window
           const after = await measureLoggingLoop(page);
           steps.push({ step: `log with More open at ${at}`, before: before.buttonTop, after: after.buttonTop, covered: after.covered });
           if (after.buttonTop !== before.buttonTop) violations.push(`log with More open at ${at}: button top ${after.buttonTop}, was ${before.buttonTop}`);
@@ -3581,9 +3677,8 @@ try {
     });
     // Spec 20.0 AC32: the Hevy key screen with no key, with a key, and after a failed check.
     await tryStep("hevy key screen", async () => {
-      await waitOutQuietMinute(HEVY_STEP_MS.key);
       const hevyContext = async (seedKey, o = {}) => {
-        const hctx = await openContext(browser, { ...opts, colorScheme: theme, timezoneId: "America/Chicago", locale: "en-US" });
+        const hctx = await openContext(browser, { ...opts, colorScheme: theme, timezoneId: "America/Chicago", locale: "en-US" }, { clock: "running" });
         await hctx.route(isSinApi, makeHandler({ active: false }));
         await hctx.route((u) => u.hostname === "api.hevyapp.com", hevyHandler);
         if (seedKey) {
@@ -3644,7 +3739,7 @@ try {
       await settle(pairings.hp);
       await shoot(pairings.hp, device, "hevy-pairings", "Pairings: by exercise, Sent as this, skips, markers, a deleted exercise (Spec 20.0 AC24)");
       await pairings.hctx.close();
-      const markers = await openContext(browser, { ...opts, colorScheme: theme, timezoneId: "America/Chicago", locale: "en-US" });
+      const markers = await openContext(browser, { ...opts, colorScheme: theme, timezoneId: "America/Chicago", locale: "en-US" }, { clock: "running" });
       await markers.route(isSinApi, makeHandler({ active: false, hevyMapping: D.hevyMappingNoMarkers }));
       await markers.route((u) => u.hostname === "api.hevyapp.com", hevyHandler);
       await markers.addInitScript(({ k, v }) => window.localStorage.setItem(k, v), { k: `sin:hevy:key:${D.me.id}`, v: JSON.stringify({ v: 1, key: D.hevyGoodKey }) });
@@ -3659,9 +3754,8 @@ try {
     });
     // Spec 20.1 AC29 (Phase A): the import's preflight, reading, routines, names and summary.
     await tryStep("hevy import", async () => {
-      await waitOutQuietMinute(HEVY_STEP_MS.import);
       const importContext = async (importMode = "ok") => {
-        const ictx = await openContext(browser, { ...opts, colorScheme: theme, timezoneId: "America/Chicago", locale: "en-US" });
+        const ictx = await openContext(browser, { ...opts, colorScheme: theme, timezoneId: "America/Chicago", locale: "en-US" }, { clock: "running" });
         const istate = { active: false, importMode };
         await ictx.route(isSinApi, makeHandler(istate));
         await ictx.route((u) => u.hostname === "api.hevyapp.com", hevyHandler);
@@ -3718,7 +3812,7 @@ try {
       flow.istate.importMode = "hold";
       await flow.ip.getByRole("button", { name: /^Import \d/ }).click();
       await flow.ip.getByText(/^Importing… 0 of/).waitFor();
-      await flow.ip.waitForTimeout(400);
+      await flow.ip.waitForTimeout(400); // browser: a Hevy step, on a running clock
       await shoot(flow.ip, device, "hevy-import-running", "Importing: the progress line, the batch's month, Keep this tab open and Stop (Spec 20.1 AC16)");
       await flow.ictx.close();
 
@@ -3746,7 +3840,7 @@ try {
       await userStop.ip.getByRole("button", { name: /^Import \d/ }).click();
       await userStop.ip.getByText(/^Importing… 0 of/).waitFor();
       // The batch is held at the route before Stop, so there is a batch in flight to land.
-      while (!userStop.istate.releaseImport) await userStop.ip.waitForTimeout(50);
+      while (!userStop.istate.releaseImport) await userStop.ip.waitForTimeout(50); // browser: polling a Node flag (Hevy, running clock)
       await userStop.ip.getByRole("button", { name: "Stop" }).click();
       await userStop.ip.getByText("Stopping after this batch…").waitFor();
       userStop.istate.releaseImport();
@@ -3766,11 +3860,10 @@ try {
     });
     // Spec 20.2 AC21: the Hevy line on a finished workout (Lower A), each state; the pairing sheet; the delete note.
     await tryStep("hevy send", async () => {
-      await waitOutQuietMinute(HEVY_STEP_MS.send);
       hevyWrite = "ok";
       const workout = D.allWorkouts.find((w) => w.id === D.ids.latestFinished);
       const sendContext = async (o = {}) => {
-        const sctx = await openContext(browser, { ...opts, colorScheme: theme, timezoneId: "America/Chicago", locale: "en-US" });
+        const sctx = await openContext(browser, { ...opts, colorScheme: theme, timezoneId: "America/Chicago", locale: "en-US" }, { clock: "running" });
         const sstate = { active: false, hevyLink: o.link, hevyMapping: o.mapping ?? D.hevyMappingFor(workout) };
         await sctx.route(isSinApi, makeHandler(sstate));
         await sctx.route((u) => u.hostname === "api.hevyapp.com", hevyHandler);
@@ -3850,15 +3943,15 @@ try {
       state.hangWrites = true;
       await go("/app/workouts");
       await page.getByTestId("session-bar").getByRole("button", { name: /^Log / }).click();
-      await page.waitForTimeout(500);
+      await appWait(page, 500); // app timer: the log's save is held (the sign-out guard's precondition)
       await shoot(page, device, "26-queued-row", "A set logged with writes held: the row says Not saved yet");
       await page.getByRole("link", { name: "Profile" }).last().click();
       await settle(page);
       await page.getByRole("button", { name: "Sign out", exact: true }).click();
       await page.waitForSelector("dialog[open]", { timeout: 4000 });
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(300); // browser: the dialog opening
       await shoot(page, device, "18a-signout-syncing", "Sign-out guard dialog while an unsaved set is syncing");
-      await page.waitForTimeout(9000); // SYNC_WAIT_MS is 8000
+      await appWait(page, 9000); // SYNC_WAIT_MS is 8000
       await shoot(page, device, "18b-signout-warning", "Sign-out guard dialog: unsaved-sets warning (after the sync wait)");
       await page.keyboard.press("Escape");
     });
@@ -3871,7 +3964,7 @@ try {
       await page.waitForSelector("dialog[open]", { timeout: 4000 });
       await shoot(page, device, "19-delete-dialog-step1", "Delete-account confirmation, step 1");
       await page.locator("dialog[open]").getByRole("button", { name: "Continue" }).click();
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(300); // browser: step 2 rendering (settle's advance passes STEP_SETTLE_MS)
       await shoot(page, device, "20-delete-dialog-step2", "Delete-account confirmation, step 2 (final)");
       await page.keyboard.press("Escape");
     });
@@ -3999,7 +4092,8 @@ try {
       const todayExtra = await showHeader(page);
       await shoot(page, "mobile-320", "01m-header-today", "Spec 17.13 review focus 4: the baseline, a start today, at 320 × 568");
       const today = report.at(-1);
-      state.almostDone = { ...D.active, startedAt: "2026-09-30T17:05:00.000Z" };
+      await ctx.clock.setSystemTime(D.LONG_MOMENT_NOW);
+      state.almostDone = { ...D.active, startedAt: D.LONG_MOMENT_START };
       await page.goto(BASE + "/app/workouts");
       await settle(page);
       const extra = await showHeader(page, "Started Wed, Sep 30, 12:05 PM");
@@ -4028,7 +4122,8 @@ try {
           await checkLocaleShot(page, locale, where, { baseline: mainShot(name), extra });
         }
         // Minor 530: the long moment (a start on Sep 30), at 390 and at 320 × 568, beside Change time.
-        state.almostDone = { ...D.active, startedAt: "2026-09-30T17:05:00.000Z" };
+        await ctx.clock.setSystemTime(D.LONG_MOMENT_NOW);
+        state.almostDone = { ...D.active, startedAt: D.LONG_MOMENT_START };
         await page.goto(BASE + "/app/workouts");
         await settle(page);
         let extra = await showHeader(page, /^Started .*30/);
@@ -4060,6 +4155,7 @@ try {
         const page = await ctx.newPage();
         page.setDefaultTimeout(8000);
         await page.goto(BASE + `/app/exercises/${D.ids.bench}`);
+        await settle(page); // #459: the series read lands before the chart is waited on
         await page.locator("svg text").first().waitFor();
         // The x-axis labels: the svg texts that read as a date, with their boxes.
         const { ticks, width } = await page.evaluate(() => ({
