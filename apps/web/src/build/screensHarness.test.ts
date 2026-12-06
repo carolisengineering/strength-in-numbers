@@ -134,10 +134,10 @@ describe("#459 — waits and shots are repeatable", () => {
     expect(compare).toMatch(/for \(const signal of \["SIGINT", "SIGTERM"\]\) process\.on\(signal,/);
     expect(compare).toContain("delete env.SCREENS_KEEP_SERVER;");
     expect(compare).toMatch(/process\.exit\(interrupted \? 130 : exit\)/);
-    // The handler runs on a later event-loop turn than the checks after a blocking spawnSync, so a child stopped
-    // by the signal (run.mjs exits 130; pnpm dies by it) is what marks the compare as interrupted.
-    expect(compare).toContain('const stopped = (r) => r.status === 130 || r.signal === "SIGINT" || r.signal === "SIGTERM";');
-    expect(compare.match(/if \(stopped\((run|r)\)\) interrupted = true;/g)).toHaveLength(2);
+    // The handler runs on an event-loop turn, which awaits after a blocking spawnSync never give it (a stopped
+    // child's status can't say so either: Playwright closes the browser on SIGINT, so capture fails, exit 1).
+    expect(compare).toContain("const signalsHeard = () => new Promise((resolve) => setImmediate(resolve));");
+    expect(compare.match(/await signalsHeard\(\);\s*if \(interrupted\b/g)).toHaveLength(4);
   });
 
   it("a fixed workout start is never after the instant its page is shot at (a later start reads 0:00)", async () => {
