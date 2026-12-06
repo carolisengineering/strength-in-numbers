@@ -293,6 +293,30 @@ describe("BL-35 (06.1 AC24, AC25, AC29; 06.2 AC17, §6.1) — removing an exerci
   });
 });
 
+describe("#411 — the 404 check decides on a read that came from the server", () => {
+  it("a set landing while the 404 check's read is out still discards the removed exercise's set", async () => {
+    const { fake, rowId, user } = await setup();
+    await makeCurrent(user, "Row");
+    fake.state.active = without(fake.state.active!, rowId); // removed on another device; this tab's cache still has Row
+    const reads = holdReads(1);
+
+    await user.click(logButton("Row")); // 404: the check's read goes out and is held
+    await waitFor(() => expect(reads.seen.held).toBe(1));
+
+    await makeCurrent(user, "Squat");
+    await user.click(logButton("Squat")); // lands: its write cancels the held read and writes the cache, then reads again
+    await waitFor(() => expect(screen.queryByRole("article", { name: "Row" })).not.toBeInTheDocument());
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+
+    expect(outboxHas(rowId)).toBe(false);
+    expect(failureText()).toEqual([]);
+    // Squat still has planned sets, so Finish is the Workout menu's End workout early; a refused row would lock it.
+    await user.click(screen.getByRole("button", { name: "Workout menu" }));
+    expect(screen.getByRole("button", { name: "End workout early" })).toBeEnabled();
+    reads.open();
+  });
+});
+
 describe("#412 — a set logged on a just-removed exercise", () => {
   it("a set logged on the removed card before any read lands never shows as failed", async () => {
     const { fake, rowId, user } = await setup();

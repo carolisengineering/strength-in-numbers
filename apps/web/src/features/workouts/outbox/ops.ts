@@ -84,12 +84,15 @@ export const opsOfWorkout = (ops: readonly OutboxOp[], workoutId: string): Outbo
 
 /**
  * BL-35: a set or note op (one on an exercise) with no finish waiting on its workout. Such an op that got a `404` is
- * discarded once a re-read shows its exercise gone; while a finish waits (Spec 06.7 AC6) the lifter must see what
+ * discarded once a read from the server shows its exercise gone (`opsGoneFrom`); while a finish waits (Spec 06.7 AC6) the lifter must see what
  * didn't save. A section op is never orphaned this way.
  */
 export function isOrphanedOp(op: OutboxOp, state: { ops: readonly OutboxOp[] }): op is Extract<OutboxOp, { workoutExerciseId: string }> {
   if (!("workoutExerciseId" in op)) return false;
-  return !state.ops.some((o) => isFinishOp(o) && o.workoutId === op.workoutId && o.status !== "failed");
+  // #411: a finish failed because an op of its workout blocked it (`blockedBy`) still waits on what didn't save; only
+  // a finish refused by its own answer has stopped waiting. The check now runs at a read, after the outbox has blocked it.
+  const waiting = (o: OutboxOp) => isFinishOp(o) && o.workoutId === op.workoutId && (o.status !== "failed" || o.failure?.blockedBy !== undefined);
+  return !state.ops.some(waiting);
 }
 
 /**

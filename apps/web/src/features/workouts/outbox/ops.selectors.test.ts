@@ -57,6 +57,12 @@ describe("refactor 8a — isOrphanedOp, BL-35's discard rule for a 404'd op", ()
     expect(isOrphanedOp(op, { ops: [op, finishOp("w", "failed")] })).toBe(true);
   });
 
+  it("#411: with a finish failed because an op of its workout blocked it, it is not (the finish still waits, 06.7 AC6)", () => {
+    const op = setOp();
+    const blocked: FinishOp = { ...finishOp("w", "failed"), failure: { status: 404, type: "not-found", requestId: null, blockedBy: op.id } };
+    expect(isOrphanedOp(op, { ops: [op, blocked] })).toBe(false);
+  });
+
   it("with a finish on another workout it is", () => {
     const op = setOp();
     expect(isOrphanedOp(op, { ops: [op, finishOp("other")] })).toBe(true);
@@ -96,6 +102,8 @@ describe("#411 — opsGoneFrom, the failed 404 ops a landed read lets go", () =>
     const set = failed404(setOp());
     expect(opsGoneFrom(read, { ops: [set, finishOp("w")] })).toEqual([]);
     expect(opsGoneFrom(read, { ops: [set, finishOp("w", "failed")] })).toEqual([set.id]); // isOrphanedOp's rule
+    const blocked: FinishOp = { ...finishOp("w", "failed"), failure: { status: 404, type: "not-found", requestId: null, blockedBy: set.id } };
+    expect(opsGoneFrom(read, { ops: [set, blocked] })).toEqual([]); // the 404 itself blocked it: the finish still waits
   });
 
   it("keeps a queued or sending op", () => {
