@@ -48,6 +48,24 @@ describe("10.0 AC25 — editor shell and loading", () => {
     await act(() => queryClient.refetchQueries({ queryKey: ["routines", "list"] }));
     expect(screen.getByLabelText("Name")).toHaveValue("Push Heavy");
   });
+
+  it("a refetch after the routine was deleted elsewhere keeps the editor and the draft (#449)", async () => {
+    const fake = createWorkoutFake({ catalog, routines: [pushA] });
+    prepareApp({ auth, catalog, fake });
+    const { queryClient, user } = renderApp(`/app/workouts/routines/${routineId(1)}/edit`);
+    const name = await screen.findByLabelText("Name");
+    await user.clear(name);
+    await user.type(name, "Push Heavy");
+    fake.state.routines.delete(routineId(1));
+    await act(() => queryClient.refetchQueries({ queryKey: ["routines", "list"] }));
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(screen.queryByText("That routine no longer exists")).toBeNull();
+    expect(screen.getByLabelText("Name")).toHaveValue("Push Heavy");
+    expect(screen.getByRole("heading", { level: 1, name: "Edit routine" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("That routine no longer exists")).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveValue("Push Heavy");
+  });
 });
 
 describe("10.0 AC26 — adding exercises", () => {
