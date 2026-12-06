@@ -18,7 +18,7 @@ import type { WorkoutClient } from "../../workouts/workoutClient";
 import { HEVY_SEND_KEYS } from "../keys";
 import { hevyKeyStore } from "../keyStore";
 import { useHevyLink } from "./useHevyLink";
-import { setSendSleepForTests, useSendToHevy } from "./useSendToHevy";
+import { setSendSleepForTests, useSendRunner, useSendToHevy } from "./useSendToHevy";
 import { auth } from "../../../test/authStub";
 
 const STATUS_OK = http.get(`${API_BASE_URL}/v1/hevy/status`, () => HttpResponse.json({ enabled: true, pairCount: 2, linkCount: 0, recordsStale: false }));
@@ -141,5 +141,37 @@ describe("20.2 Review Focus 1 — leaving mid-send", () => {
     expect(linkRequests(s.link, "PUT")).toHaveLength(1);
     await waitFor(() => expect(s.queryClient.getQueryState(HEVY_SEND_KEYS.link(WORKOUT_ID))?.isInvalidated ?? true).toBe(true));
     expect(s.link.read(WORKOUT_ID).state).toBe("sent");
+  });
+});
+
+describe("#451 — busy from the moment a send starts", () => {
+  it("a run started through useSendRunner, as auto-push starts one, makes the section busy at once (#451)", async () => {
+    const s = setup();
+    s.holdNextCreate();
+    const view = renderHook(() => ({ section: useSendToHevy(WORKOUT_ID), runner: useSendRunner() }), { wrapper: s.wrapper });
+    let p!: Promise<unknown>;
+    act(() => {
+      p = view.result.current.runner(WORKOUT_ID, { kind: "send" }, { createOnly: true });
+    });
+    // No waitFor: right after the synchronous act, before TanStack's notify batch reaches useIsMutating.
+    expect(view.result.current.section.pending).toBe(true);
+    s.release();
+    await p;
+    await waitFor(() => expect(view.result.current.section.pending).toBe(false));
+  });
+
+  it("Review Focus 5: a section mounted while a run is going reads busy on its first render (#451)", async () => {
+    const s = setup();
+    s.holdNextCreate();
+    const starter = renderHook(() => useSendRunner(), { wrapper: s.wrapper });
+    let p!: Promise<unknown>;
+    act(() => {
+      p = starter.result.current(WORKOUT_ID, { kind: "send" }, { createOnly: true });
+    });
+    const section = renderHook(() => useSendToHevy(WORKOUT_ID), { wrapper: s.wrapper });
+    expect(section.result.current.pending).toBe(true);
+    s.release();
+    await p;
+    await waitFor(() => expect(section.result.current.pending).toBe(false));
   });
 });
