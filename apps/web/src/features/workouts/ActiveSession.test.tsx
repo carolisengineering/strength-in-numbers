@@ -292,7 +292,7 @@ describe("AC18 — add-exercise failures", () => {
   });
 });
 
-describe("#442 — a workout-finished hand-back says nothing until its read lands", () => {
+describe("06.1 AC29 / #442 — a workout-finished hand-back says nothing until its read lands", () => {
   afterEach(() => onlineManager.setOnline(true));
 
   it("no 'out of date' notice while the re-read is out; Start with the gone notice once it lands", async () => {
@@ -316,6 +316,7 @@ describe("#442 — a workout-finished hand-back says nothing until its read land
     expect(screen.getByRole("heading", { name: "Workout" })).toBeInTheDocument();
     expect(screen.queryByText(/out of date/)).toBeNull();
     expect(screen.queryByText(/already finished/)).toBeNull();
+    expect(held).toBe(1); // still the held read: no second read has landed past it
 
     gate.resolve();
 
