@@ -49,12 +49,24 @@ export function RoutineEditorRoute({ mode }: { mode: "create" | "edit" }) {
   return <EditLoader key={id} id={id} />;
 }
 
+/**
+ * The draft is built once, from the first loaded routine (AC25): later cache updates never reset it. Once found, the
+ * routine is kept, so a refetch that no longer holds it (deleted elsewhere) never takes the editor and its unsaved
+ * draft away without asking (#449); Save then says it no longer exists, as the duplicate and from-workout editors do.
+ */
 function EditLoader({ id }: { id: string }) {
   const lookup = useRoutine(id);
+  const found = lookup.status === "found" ? lookup.routine : null;
+  const [kept, setKept] = useState<Routine | null>(null);
+  useEffect(() => {
+    if (found !== null) setKept(found);
+  }, [found]);
+  const routine = found ?? kept;
+  if (routine !== null) return <RoutineEditor routine={routine} />;
   return (
     <RoutineLoader lookup={lookup} title="Edit routine">
-      {/* The draft is built once, from this first loaded routine (AC25): later cache updates never reset it. */}
-      {(routine) => <RoutineEditor routine={routine} />}
+      {/* A found routine is drawn above. */}
+      {() => null}
     </RoutineLoader>
   );
 }
