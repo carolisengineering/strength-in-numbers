@@ -45,6 +45,15 @@ describe("10.0 AC34 — the leave guard", () => {
     expect(await screen.findByRole("dialog", { name: "Discard changes?" })).toBeInTheDocument();
   });
 
+  it("a navigation made in code to another page asks too (#449)", async () => {
+    const { router, user } = await dirtyEditor();
+    await router.navigate("/app/history");
+    const dialog = await screen.findByRole("dialog", { name: "Discard changes?" });
+    expect(router.state.location.pathname).toBe(EDIT);
+    await user.click(within(dialog).getByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/app/history"));
+  });
+
   it("a clean draft leaves silently; a successful save does not prompt", async () => {
     prepareApp({ auth, catalog, fake: createWorkoutFake({ catalog, routines: [pushA] }) });
     const { router, user } = renderApp(EDIT);
