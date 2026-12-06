@@ -52,7 +52,9 @@ export const refusedBlocked = (rows: number, sets: number): string => {
 
 /** Spec 06.7 AC17: the tap-time check's banner (#439: built from the live count; at none, `ALL_FIXED`). */
 export const incompleteAtTap = (n: number): string =>
-  `${n} working ${n === 1 ? "set is" : "sets are"} missing data. Fix or delete them, then finish again.`;
+  n === 1
+    ? "1 working set is missing data. Fix or delete them, then finish again."
+    : `${n} working sets are missing data. Fix or delete them, then finish again.`;
 /** #439: both missing-data banners, once every flagged set is fixed. */
 export const ALL_FIXED = "All fixed. Tap Finish again.";
 export const refusedIncomplete = (n: number): string =>
