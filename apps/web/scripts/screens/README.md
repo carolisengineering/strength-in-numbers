@@ -28,12 +28,15 @@ Two runs of the same code produce the same files, byte for byte, so a comparison
 - **`.screens/` is emptied** at the start of every run, so no earlier, wider run's files linger in it. Vite's dependency cache (`.screens/.vite-cache`) stays: Vite serves from it during the run. The store and comparisons leave it out.
 - **Chromium runs with `--disable-partial-raster`.** Otherwise it redraws only what changed, and an edge's anti-aliasing depends on the order of earlier repaints, which varies with timing.
 - **The fake API's own ids** (a copy, a set, a section, an added exercise) are numbered in request order per context (`a9000000-…`), never random, so URLs and orders match between runs.
+- **No fixed start after `FIXED_NOW`.** A workout that starts later than the page's clock reads 0:00, so a unit test holds every fixture `startedAt` to it. Minor 530's long moment (a start on Sep 30) sets its context's clock to `LONG_MOMENT_NOW`, 66 days on, instead.
+- **No silent hang.** A step still running after 5 minutes (`STEP_MAX_MS`, real time) is skipped with its name, its contexts closed, and the run fails. The zoom and desktop passes run outside steps and aren't covered.
+- **Every run builds `@sin/web`'s workspace packages first**, because the fake API imports `@sin/core` from its build.
 
 **The store.** A passed run can be kept, under a key for exactly what it draws: the git trees of `apps/web` and `packages`, `pnpm-lock.yaml` (which pins Playwright and so Chromium), `tsconfig.base.json`, `.npmrc`, the theme and device selection, and the machine's platform. Kept runs live in `<git common dir>/sin-screens/<key>/`, shared by every worktree and tracked by none.
 - `SCREENS_CACHE=1 pnpm --filter @sin/web run screens`: on a kept key, copy the kept run into `.screens/` and shoot nothing; otherwise shoot, and keep the run if it passed.
 - `SCREENS_CACHE=refresh`: shoot, then replace the kept run.
-- A tree with uncommitted changes under those paths never reads or writes the store (it says so), because its key can't name what it draws.
-- `pnpm --filter @sin/web run screens:compare --prune` keeps the newest 6 (`SCREENS_CACHE_KEEP` overrides); a comparison mentions the size once the store is over 3 GiB.
+- A tree with uncommitted changes under those paths never reads or writes the store (it says so), because its key can't name what it draws. A run is kept only if the tree still has the key it started with: an edit or a commit during the run means it isn't kept.
+- `pnpm --filter @sin/web run screens:compare --prune` keeps the newest 6 (`SCREENS_CACHE_KEEP` overrides, a whole number of at least 1); a comparison mentions the size once the store is over 3 GiB.
 
 **Comparing two commits**
 
@@ -42,7 +45,7 @@ pnpm --filter @sin/web run screens:compare main
 pnpm --filter @sin/web run screens:compare <base-ref> [--head <ref>] [--no-cache]
 ```
 
-The base is shot in a temporary detached worktree (install, build `@sin/web`'s dependencies, then `run.mjs` on a free port), unless a passed run of it is kept. The head is the working tree, or `--head <ref>` the same way as the base. `--no-cache` shoots both and keeps nothing. The counts and each path that differs or is on one side only are printed and written to `apps/web/.screens-compare/report.txt`, with both copies of each differing file beside it (`<name>.base.png`, `<name>.head.png`). `_report.json` is compared with the server's port masked. Exit 0: every file matches; 1: something differs or is on one side only; 2: no comparison (a bad ref, a failed base run, or a head run that failed its checks, after still writing the report). A base from before the fixed clock is refused, because its runs never match themselves.
+The base is shot in a temporary detached worktree (install, build `@sin/web`'s dependencies, then `run.mjs` on a free port), unless a passed run of it is kept. The head is the working tree, or `--head <ref>` the same way as the base. `--no-cache` shoots both and keeps nothing. The counts and each path that differs or is on one side only are printed and written to `apps/web/.screens-compare/report.txt`, with both copies of each differing file beside it (`<name>.base.png`, `<name>.head.png`). `_report.json` is compared with the server's port masked. Exit 0: every file matches; 1: something differs or is on one side only; 2: no comparison (a bad ref, a failed base run, or a head run that failed its checks, after still writing the report). A base from before the fixed clock is refused, because its runs never match themselves. Ctrl-C (or SIGTERM) stops it with exit 130 and removes the temporary checkout and folders.
 
 **How it works**
 - `run.mjs` starts Vite with `vite.config.mjs`. That config aliases `@auth0/auth0-react` to `fake-auth0-react.js`, which reports a signed-in user. `capture.mjs` then drives Playwright's Chromium.
