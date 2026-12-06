@@ -11,6 +11,7 @@ import { cleanupApp, deferred, renderApp, startLiveSession } from "../../test/wo
 import { card as cardByName, changeTimeButton, finishButton, linkToggle, logButton, makeCurrent, optionsButton, showLinks } from "../../test/sessionHelpers";
 import { auth } from "../../test/authStub";
 import { observability } from "../../test/observabilityStub";
+import { REGROUP_SAVE_LIMIT_MS } from "./regroupQueue";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -179,6 +180,37 @@ describe("10.8 AC4 — a failure on the second of three queued changes", () => {
     await drained();
     // 10.8 AC12: the move that saved is still counted.
     expect(observability.track.mock.calls.filter(([event]) => event === "exercise_moved")).toHaveLength(1);
+  });
+});
+
+describe("#399 — a Move whose PATCH never answers unlocks the workout after the limit", () => {
+  it("at REGROUP_SAVE_LIMIT_MS the move fails as the network: the list is put back, the banner offers Try again, and the structure controls come back", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    let hold: ReturnType<typeof holdPatches> | undefined;
+    try {
+      const { user } = await setup([withSet("A"), ex("B"), ex("C")]);
+      hold = holdPatches(); // after setup, whose own handlers would otherwise answer first
+      await openOptions(user, "B");
+      await user.click(moveButton("B", "down"));
+      await waitFor(() => expect(names()).toEqual(["A", "C", "B"]));
+      expect(finishButton()).toBeDisabled();
+
+      await act(() => vi.advanceTimersByTimeAsync(REGROUP_SAVE_LIMIT_MS));
+
+      // A timeout is a network failure, so the screen says what it says for a dropped connection (ledger ruling).
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("You're offline — try again when you have signal");
+      expect(within(alert).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+      await waitFor(() => expect(names()).toEqual(["A", "B", "C"]));
+      await drained();
+      expect(finishButton()).toBeEnabled();
+      expect(changeTimeButton()).toBeEnabled();
+      expect(within(card("B")).getByRole("button", { name: "Remove exercise" })).toBeEnabled();
+      expect(document.querySelector("[aria-busy='true']")).toBeNull();
+    } finally {
+      hold?.open();
+      vi.useRealTimers();
+    }
   });
 });
 

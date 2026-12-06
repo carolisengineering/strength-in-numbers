@@ -103,7 +103,7 @@ export function useRegroup({ refresh = WORKOUT_KEYS.active, client, onDone }: Re
 
   const hooks = useMemo<QueueHooks>(
     () => ({
-      send: (patch) => options.current.sender.updateWorkoutExercise(patch.id, bodyOf(patch)),
+      send: (patch, signal) => options.current.sender.updateWorkoutExercise(patch.id, bodyOf(patch), { signal }),
       onStop: async ({ saved, failedChange }) => {
         // AC4: take the failed change (and the ones dropped behind it) off the screen now. The re-read below then
         // brings the server's state; with the network down it can't, and this is what stays.

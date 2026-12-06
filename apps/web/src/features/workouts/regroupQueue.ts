@@ -1,6 +1,7 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { SessionOp, SessionPatch } from "@sin/core";
 
+import { ApiError, newRequestId } from "../../api";
 import type { LayoutRow } from "./cache";
 
 /**
@@ -12,7 +13,12 @@ import type { LayoutRow } from "./cache";
  * It lives outside React, one per query client and workout query key, so a screen that unmounts and comes back
  * mid-queue (History and back) joins the queue that is still running: the lock holds, and no read can land a
  * half-saved order (AC11). Nothing here is stored; a reload reads the server's state.
+ *
+ * #399: each PATCH has `REGROUP_SAVE_LIMIT_MS`. One that hasn't answered by then is aborted and fails as the network,
+ * so a hung request (or a hung token step before it) can't hold the lock until a reload.
  */
+export const REGROUP_SAVE_LIMIT_MS = 20_000;
+
 export interface QueuedChange {
   readonly patches: readonly SessionPatch[];
   readonly op: SessionOp;
@@ -35,7 +41,8 @@ export interface ParkedFailure {
 }
 
 export interface QueueHooks {
-  send(patch: SessionPatch): Promise<unknown>;
+  /** `signal` aborts when the PATCH runs past `REGROUP_SAVE_LIMIT_MS`; its late answer is ignored. */
+  send(patch: SessionPatch, signal: AbortSignal): Promise<unknown>;
   /** Runs once each time the queue stops sending, before any waiting change settles. `saved` is in sending order. */
   onStop(stop: { readonly saved: readonly SessionOp[]; readonly failed: boolean; readonly failedChange: QueuedChange | null }): Promise<void>;
 }
@@ -65,6 +72,23 @@ export interface RegroupQueue {
 interface Entry {
   readonly change: QueuedChange;
   readonly resolve: (result: ChangeResult) => void;
+}
+
+/** #399: the PATCH, or a network `ApiError` once it has run `REGROUP_SAVE_LIMIT_MS` (its request aborted). */
+async function sendWithLimit(hooks: QueueHooks, patch: SessionPatch): Promise<unknown> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(ApiError.network(newRequestId(), new Error("regroup save timed out")));
+    }, REGROUP_SAVE_LIMIT_MS);
+  });
+  try {
+    return await Promise.race([hooks.send(patch, controller.signal), limit]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function createQueue(): RegroupQueue {
@@ -101,7 +125,7 @@ function createQueue(): RegroupQueue {
     while (pending.length > 0) {
       const entry = pending[0]!;
       try {
-        for (const patch of entry.change.patches) await hooks!.send(patch);
+        for (const patch of entry.change.patches) await sendWithLimit(hooks!, patch);
       } catch (error) {
         pending.shift();
         const behind = pending.splice(0);

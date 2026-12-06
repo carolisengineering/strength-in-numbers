@@ -164,7 +164,7 @@ describe("18.0 AC11 — regroup options", () => {
       outcome = await result.current.run(slots(null, null), { type: "move", id: "we0", direction: "down" });
     });
     expect(outcome).toEqual({ status: "done" });
-    expect(edit.updateWorkoutExercise).toHaveBeenCalledWith("we0", { position: 1 });
+    expect(edit.updateWorkoutExercise).toHaveBeenCalledWith("we0", { position: 1 }, { signal: expect.any(AbortSignal) });
     expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([WORKOUT_KEYS.detail("w")]);
     expect(onDone).toHaveBeenCalledWith({ type: "move", id: "we0", direction: "down" });
     expect(tracked.track).not.toHaveBeenCalled();
