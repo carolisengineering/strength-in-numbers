@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { SESSION_EXPIRED_TITLE } from "./client";
+import { classifyApiError } from "./classifyError";
 import { ApiError } from "./problem";
 
 /** Every own field of an ApiError, plus the Error fields that are not enumerable. */
@@ -110,5 +111,28 @@ describe("isSessionExpired", () => {
   it("is false for a 401 and for another status-0 error", () => {
     expect(new ApiError({ status: 401, type: "about:blank", title: SESSION_EXPIRED_TITLE, requestId: "r" }).isSessionExpired()).toBe(false);
     expect(ApiError.unserializable("r", cause).isSessionExpired()).toBe(false);
+  });
+});
+
+// Minor 1059: the regroup queue's 20 s limit (#399) fails the save as its own network error, which carries no request
+// id: the aborted request's own id isn't known, and a made-up one points at nothing.
+describe("1059 — timedOut", () => {
+  it("is a status-0 network error with no request id", () => {
+    const error = ApiError.timedOut(cause);
+    expect(error.status).toBe(0);
+    expect(error.isNetworkError).toBe(true);
+    expect(error.requestId).toBe("");
+    expect(error.cause).toBe(cause);
+    expect(error.isTimedOut()).toBe(true);
+    expect(error.isSessionExpired()).toBe(false);
+  });
+
+  it("isTimedOut is false for a network error and a lost session", () => {
+    expect(ApiError.network("r", cause).isTimedOut()).toBe(false);
+    expect(ApiError.sessionExpired("r", cause).isTimedOut()).toBe(false);
+  });
+
+  it("classifies as network, like any network error", () => {
+    expect(classifyApiError(ApiError.timedOut(cause)).kind).toBe("network");
   });
 });

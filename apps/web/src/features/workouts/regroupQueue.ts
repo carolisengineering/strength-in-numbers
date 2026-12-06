@@ -1,7 +1,7 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { SessionOp, SessionPatch } from "@sin/core";
 
-import { ApiError, newRequestId } from "../../api";
+import { ApiError } from "../../api";
 import type { LayoutRow } from "./cache";
 
 /**
@@ -14,7 +14,7 @@ import type { LayoutRow } from "./cache";
  * mid-queue (History and back) joins the queue that is still running: the lock holds, and no read can land a
  * half-saved order (AC11). Nothing here is stored; a reload reads the server's state.
  *
- * #399: each PATCH has `REGROUP_SAVE_LIMIT_MS`. One that hasn't answered by then is aborted and fails as the network,
+ * #399: each PATCH has `REGROUP_SAVE_LIMIT_MS`. One that hasn't answered by then is aborted and fails as `ApiError.timedOut`,
  * so a hung request (or a hung token step before it) can't hold the lock until a reload. The stop step (its re-read)
  * has the same limit: past it the lock is let go and the changes settle, while the step may still finish later.
  */
@@ -94,14 +94,14 @@ async function upToLimit(work: Promise<void>): Promise<void> {
   }
 }
 
-/** #399: the PATCH, or a network `ApiError` once it has run `REGROUP_SAVE_LIMIT_MS` (its request aborted). */
+/** #399: the PATCH, or `ApiError.timedOut` once it has run `REGROUP_SAVE_LIMIT_MS` (its request aborted; 1059). */
 async function sendWithLimit(hooks: QueueHooks, patch: SessionPatch): Promise<unknown> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       controller.abort();
-      reject(ApiError.network(newRequestId(), new Error("regroup save timed out")));
+      reject(ApiError.timedOut(new Error("regroup save timed out")));
     }, REGROUP_SAVE_LIMIT_MS);
   });
   try {
