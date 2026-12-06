@@ -19,7 +19,7 @@ import { cleanupApp, prepareApp } from "./workoutHarness";
  */
 export function setupSendScreen(
   auth: Parameters<typeof prepareApp>[0]["auth"],
-  opts: { detail?: WorkoutDetail; mapping?: HevyMapping; key?: boolean; owner?: boolean; holdCreate?: Promise<void> } = {},
+  opts: { detail?: WorkoutDetail; mapping?: HevyMapping; key?: boolean; owner?: boolean; holdCreate?: Promise<void>; holdTemplate?: Promise<void> } = {},
 ) {
   const fixture = sendFixture();
   const detail = opts.detail ?? fixture.detail;
@@ -63,7 +63,7 @@ export function setupSendScreen(
       return HttpResponse.json(mapping);
     }),
     ...hevyLinkHandlers(link),
-    ...hevyApiHandlers(hevy, { hold: (op) => (op === "create" ? opts.holdCreate : undefined) }),
+    ...hevyApiHandlers(hevy, { hold: (op) => (op === "create" ? opts.holdCreate : op === "template" ? opts.holdTemplate : undefined) }),
   );
   if (opts.key !== false) hevyKeyStore.set(USER_ID, VALID_KEY, { remember: true });
   return { fake, link, hevy, detail, patches, failPatch: (status: number) => void patchFailures.push(status), statusReads: () => statusReads };
