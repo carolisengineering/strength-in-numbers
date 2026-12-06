@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "r
 import { onlineManager, useQueryClient } from "@tanstack/react-query";
 import { planSessionChange, type SessionOp, type SessionPatch, type SessionSlot, type WorkoutDetail } from "@sin/core";
 
+import { reportError } from "../../observability/reportError";
 import { track } from "../../observability/track";
 import { layoutOf, withLayout, withRegroupApplied, type LayoutRow } from "./cache";
 import { WORKOUT_KEYS, useWorkoutClient } from "./queries";
@@ -113,8 +114,13 @@ export function useRegroup({ refresh = WORKOUT_KEYS.active, client, onDone }: Re
         await rereadUntilLanded(queryClient, options.current.refresh);
         const done = options.current.onDone;
         for (const op of saved) {
-          if (done) done(op);
-          else if (op.type === "move") track("exercise_moved", { direction: op.direction });
+          // #448: one step that throws is reported, and the later saved changes still get theirs.
+          try {
+            if (done) done(op);
+            else if (op.type === "move") track("exercise_moved", { direction: op.direction });
+          } catch (error) {
+            reportError(error, { source: "workouts", op: "regroup" });
+          }
         }
       },
     }),
