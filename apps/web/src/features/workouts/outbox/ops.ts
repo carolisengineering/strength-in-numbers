@@ -91,6 +91,19 @@ export function isOrphanedOp(op: OutboxOp, state: { ops: readonly OutboxOp[] }):
   if (!("workoutExerciseId" in op)) return false;
   return !state.ops.some((o) => isFinishOp(o) && o.workoutId === op.workoutId && o.status !== "failed");
 }
+
+/**
+ * #411: the ids of the ops a read of workout `read` lets go, in queue order: failed with a `404`, orphaned (no finish
+ * waiting, `isOrphanedOp`), of that workout, and on an exercise the read no longer lists. The caller passes only a read
+ * that came from the server, never a cache write (`watchLandedReads`).
+ */
+export function opsGoneFrom(read: { id: string; exercises: readonly { id: string }[] }, state: { ops: readonly OutboxOp[] }): string[] {
+  const listed = new Set(read.exercises.map((e) => e.id));
+  return state.ops
+    .filter((op) => op.status === "failed" && op.failure?.status === 404 && op.workoutId === read.id)
+    .filter((op) => isOrphanedOp(op, state) && !listed.has(op.workoutExerciseId))
+    .map((op) => op.id);
+}
 /** One key per timer entry: a round of a section, or the section's result. */
 export const sectionKey = (op: SectionOp): string => `${op.sectionId}:${op.kind === "round" ? op.round : "result"}`;
 
