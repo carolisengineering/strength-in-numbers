@@ -32,7 +32,7 @@ import { findIncompleteWorkingSets } from "./incomplete";
 import { isNetworkFailure } from "./outbox/classify";
 import { useOutbox, useOutboxState } from "./outbox/OutboxContext";
 import { failedRowCount, sectionOpsState, unsavedNotes, unsavedSets, unsavedTimerEntries } from "./outbox/ops";
-import { FINISH_OFFLINE_NOTE, REFUSED_LEAD, finishLocked, finishUnsentNote } from "./outbox/finishMessages";
+import { ALL_FIXED, FINISH_OFFLINE_NOTE, REFUSED_LEAD, finishLocked, finishUnsentNote, incompleteAtTap } from "./outbox/finishMessages";
 import { refusedDetailFor } from "./refusedDetail";
 import { summaryEntryState } from "./summaryEntry";
 import { RESULT_COPY } from "./result/resultCopy";
@@ -278,7 +278,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   const { pending: timerPending, failed: timerFailed } = unsavedTimerEntries(outboxState.ops, workout.id);
   const timerUnsaved = timerPending + timerFailed;
   // Refactor PR 12c: the flagged and failed rows, their refs and their two scroll effects, in today's place.
-  const { flaggedIds, flagged, firstFlaggedId, setFirstFlaggedRef, firstFailedId, setFailedRowRef, firstFailed, showFailed, flagAndScroll } =
+  const { flaggedIds, flagged, flagsDrawn, firstFlaggedId, setFirstFlaggedRef, firstFailedId, setFailedRowRef, firstFailed, showFailed, flagAndScroll } =
     useFlaggedRows({ workout, exercises, sync, current, onShowFailed: () => undo.end() });
 
   const refetchActive = () => queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
@@ -425,10 +425,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   function showIncomplete(ids: readonly string[]) {
     track("finish_blocked", { incompleteCount: ids.length });
     flagAndScroll(ids);
-    setBanner({
-      tone: "warning",
-      text: `${ids.length} working ${ids.length === 1 ? "set is" : "sets are"} missing data. Fix or delete them, then finish again.`,
-    });
+    setBanner({ tone: "warning", text: incompleteAtTap(ids.length), incompleteSets: true });
   }
 
   /**
@@ -631,7 +628,9 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
       : refusedDetailFor({
           kind: refusedKind,
           rereadDone,
-          flagged: flaggedIds.size,
+          flagged: flagged.size,
+          flagsSet: flaggedIds.size,
+          flagsDrawn,
           online: outboxState.online,
           refusedRows: refused,
           refusedSets: failedCount,
@@ -731,7 +730,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
             : {})}
           {...(dismiss ? { onDismiss: dismiss } : {})}
         >
-          {shown.text}
+          {shown.incompleteSets ? (flagged.size > 0 ? incompleteAtTap(flagged.size) : ALL_FIXED) : shown.text}
         </InlineNotice>
       ) : null}
       <RetryingLine retrying={timedGrouping.retrying} />

@@ -30,6 +30,8 @@ function workoutWith(s2: { weight: number | null; reps: number | null }): Workou
 
 const INCOMPLETE = workoutWith({ weight: null, reps: 5 });
 const COMPLETE = workoutWith({ weight: 60, reps: 5 });
+/** A copy that doesn't hold s2 at all: the screen before a re-read that brings it (Spec 06.4 AC3). */
+const WITHOUT_S2 = { ...INCOMPLETE, exercises: INCOMPLETE.exercises.map((e) => (e.id === "e2" ? { ...e, sets: [] } : e)) } as WorkoutDetail;
 const NO_SYNC: ReadonlyMap<string, RowSync> = new Map();
 const failed = (rowId: string): ReadonlyMap<string, RowSync> => new Map([[rowId, { state: "failed", opId: "op1", status: 422 }]]);
 
@@ -178,7 +180,7 @@ describe("#437 — a refused Finish's scroll ends once its flagged sets are fixe
   it("flags that land a render before the workout holding them still select and scroll", () => {
     // Spec 06.4 AC3: the re-read's rows can render one commit after the flags (TanStack notifies on a later tick), so
     // nothing flagged on the flags' own render doesn't end the request.
-    const { hook, calls } = setup({ workout: COMPLETE });
+    const { hook, calls } = setup({ workout: WITHOUT_S2 });
     act(() => hook.result.current.flagAndScroll(["s2"]));
     expect(calls).toEqual([]);
 
@@ -213,5 +215,43 @@ describe("#438 — Show tries its scroll once", () => {
     act(() => hook.result.current.select("e2"));
 
     expect(failedRow.scrollIntoView).not.toHaveBeenCalled();
+  });
+});
+
+describe("#439 — flagsDrawn: the flags have been drawn", () => {
+  it("false on the flags' own render when the workout doesn't hold them yet, true once it does, and still true when all are fixed", () => {
+    const { hook } = setup({ workout: WITHOUT_S2 });
+    act(() => hook.result.current.flagAndScroll(["s2"]));
+    expect(hook.result.current.flagsDrawn).toBe(false);
+
+    hook.rerender({ workout: INCOMPLETE, sync: NO_SYNC, onShowFailed: NOOP });
+    expect(hook.result.current.flagsDrawn).toBe(true);
+
+    hook.rerender({ workout: COMPLETE, sync: NO_SYNC, onShowFailed: NOOP });
+    expect(hook.result.current.flagsDrawn).toBe(true);
+  });
+
+  it("a new flagAndScroll starts it over", () => {
+    const { hook } = setup();
+    act(() => hook.result.current.flagAndScroll(["s2"]));
+    expect(hook.result.current.flagsDrawn).toBe(true);
+    hook.rerender({ workout: WITHOUT_S2, sync: NO_SYNC, onShowFailed: NOOP });
+
+    act(() => hook.result.current.flagAndScroll(["s2"]));
+
+    expect(hook.result.current.flagsDrawn).toBe(false);
+  });
+
+  it("flags for sets this screen already shows fixed are drawn at once, and end the scroll request", () => {
+    // The re-read read the server's copy, but this device already fixed s2 (a queued edit in the projection): the
+    // banner can say All fixed, and a later stale read that brings s2 back incomplete doesn't scroll.
+    const { hook, calls } = setup({ workout: COMPLETE });
+    act(() => hook.result.current.flagAndScroll(["s2"]));
+    expect(hook.result.current.flagsDrawn).toBe(true);
+
+    hook.rerender({ workout: INCOMPLETE, sync: NO_SYNC, onShowFailed: NOOP });
+
+    expect(hook.result.current.currentId).toBe("e1");
+    expect(calls).toEqual([]);
   });
 });

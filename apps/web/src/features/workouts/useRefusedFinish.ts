@@ -43,11 +43,15 @@ export function useRefusedFinish({
   const refusedOp = refusedFinish.failed ? refusedFinish.op : null;
   const refusedKind: RefusedKind | null = refusedOp === null ? null : finishRefusal(refusedOp, failedCount);
   // The server's 409 carries no ids (05.1 AC13): re-read (it may hold sets this screen hasn't seen), then flag them.
+  // #440: only the latest refusal's re-read may flag rows. A Finish refused again (the op is replaced) or a dismissed
+  // banner (no op) makes an earlier re-read stale, and it changes nothing when it lands.
   const refusedOpId = refusedOp?.id ?? null;
+  const latestRefused = useRef<string | null>(null);
   useEffect(() => {
+    latestRefused.current = refusedOpId;
     if (refusedKind !== "incomplete" || refusedOpId === null) return;
     void refetchActive().then(() => {
-      if (!mounted.current) return;
+      if (!mounted.current || latestRefused.current !== refusedOpId) return;
       const fresh = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
       const ids = fresh ? findIncompleteWorkingSets(fresh) : [];
       track("finish_blocked", { incompleteCount: ids.length });

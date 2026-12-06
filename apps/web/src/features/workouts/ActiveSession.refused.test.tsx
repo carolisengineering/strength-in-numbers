@@ -3,11 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { localStorageAdapter } from "../../storage/storage";
 import { USER_ID } from "../../test/catalogHarness";
-import { finishButton, logButton } from "../../test/sessionHelpers";
+import { deleteSetIn, finishButton, logButton } from "../../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
-import { REFUSED_LEAD, REFUSED_OTHER, refusedBlocked, refusedIncomplete } from "./messages";
+import { ALL_FIXED, REFUSED_LEAD, REFUSED_OTHER, refusedBlocked, refusedIncomplete } from "./messages";
 import { outboxKey } from "./outbox/outbox";
 import { START_CLOCK_MESSAGE } from "./useBeginWorkout";
 import { stubOnline } from "../../test/onlineStub";
@@ -84,6 +84,45 @@ describe("06.7 AC19 / AC29 — a refused finish reopens the workout to fix", () 
     expect(flagged.closest("button")).toHaveTextContent(/– × 8/);
     // The flagged row itself is scrolled to, not only the banner: the re-read's rows render a commit after the flags.
     await waitFor(() => expect(scrollIntoView.mock.contexts).toContain(flagged.closest("button")));
+  });
+
+  it("#439 — the banner counts down as the flagged sets are fixed, then says All fixed", async () => {
+    const { fake, user } = await setup();
+    // Another device logged two working sets with no weight; this screen's copy doesn't have them yet.
+    const active = fake.state.active!;
+    const exercise = active.exercises[0]!;
+    const hidden = [2, 3].map((setNumber) =>
+      makeSet({ setNumber, workoutExerciseId: exercise.id, weight: null, weightUnit: null, reps: 8, isComplete: false }),
+    );
+    fake.state.active = { ...active, exercises: [{ ...exercise, sets: [...exercise.sets, ...hidden] }] };
+    fake.failNext(FINISH_PATCH, () => problemResponse(409, "incomplete-working-sets"));
+    // Every text the banner shows, so a flash of the wrong one is caught.
+    const seen: string[] = [];
+    const observer = new MutationObserver(() => {
+      for (const alert of document.querySelectorAll('[role="alert"]')) seen.push(alert.textContent ?? "");
+    });
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+    try {
+      await tapFinish(user);
+      const alert = await banner();
+      await waitFor(() => expect(alert).toHaveTextContent(refusedIncomplete(2)));
+      const card = within(screen.getByRole("article", { name: "X" }));
+
+      await user.click(card.getAllByText("Needs data")[0]!.closest("button")!);
+      const sheet = screen.getByRole("dialog", { name: /Set 2/ });
+      await user.type(within(sheet).getByLabelText("Weight"), "60");
+      await user.click(within(sheet).getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(alert).toHaveTextContent(refusedIncomplete(1)));
+
+      await user.click(card.getByText("Needs data").closest("button")!);
+      await deleteSetIn(user, screen.getByRole("dialog", { name: /Set 3/ }));
+      await waitFor(() => expect(alert).toHaveTextContent(`${REFUSED_LEAD} ${ALL_FIXED}`));
+
+      const beforeCount = seen.slice(0, seen.findIndex((text) => text.includes(refusedIncomplete(2))));
+      expect(beforeCount.filter((text) => text.includes(ALL_FIXED) || text.includes(REFUSED_OTHER))).toEqual([]);
+    } finally {
+      observer.disconnect();
+    }
   });
 
   it("tapping Finish again replaces the refused op and goes through finishOrQueue", async () => {
