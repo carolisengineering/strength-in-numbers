@@ -16,7 +16,15 @@ export function firstFreeName(name: string, taken: readonly string[], suffixOf: 
   }
 }
 
-/** Spec 10.9 AC7: `name` if no routine has it, else "name (2)", "name (3)" …. */
+/** One trailing " (n)": a space, then a bare number in brackets, after at least one other character. */
+const NUMBERED = /^(.*\S) \(\d+\)$/;
+
+/**
+ * Spec 10.9 AC7: `name` if no routine has it, else "name (2)", "name (3)" …. A taken name that already ends in
+ * " (n)" counts on from its base instead ("Push Day (2)" → "Push Day (3)", #450), never offering the bare base.
+ */
 export function freeRoutineName(name: string, taken: readonly string[]): string {
-  return firstFreeName(name, taken, (n) => (n === 1 ? "" : ` (${n})`));
+  const base = NUMBERED.exec(name.trim())?.[1];
+  if (base === undefined || !taken.some((t) => keyOf(t) === keyOf(name))) return firstFreeName(name, taken, (n) => (n === 1 ? "" : ` (${n})`));
+  return firstFreeName(base, taken, (n) => ` (${n + 1})`);
 }

@@ -79,6 +79,21 @@ describe("10.9 AC7 — a name another routine has is made free", () => {
     expect(freeRoutineName("Leg day", ["Leg day", "leg day (2)"])).toBe("Leg day (3)");
   });
 
+  it("a taken name ending in (n) counts on instead of adding another (#450)", () => {
+    expect(freeRoutineName("Push Day (2)", ["Push Day (2)"])).toBe("Push Day (3)");
+    expect(freeRoutineName("Push Day (2)", ["push day (2)", "Push Day (3)"])).toBe("Push Day (4)");
+    expect(freeRoutineName("Push Day (2)", ["Push Day (2)", "Push Day"])).toBe("Push Day (3)");
+    expect(freeRoutineName("Push Day (5)", ["Push Day (5)"])).toBe("Push Day (2)");
+  });
+
+  it("keeps a free numbered name, and strips only a bare number at the end (#450)", () => {
+    expect(freeRoutineName("Push Day (2)", [])).toBe("Push Day (2)");
+    expect(freeRoutineName("Leg Day (Heavy)", ["Leg Day (Heavy)"])).toBe("Leg Day (Heavy) (2)");
+    expect(freeRoutineName("Day (2) extra", ["Day (2) extra"])).toBe("Day (2) extra (2)");
+    expect(freeRoutineName("Day (2) (3)", ["Day (2) (3)"])).toBe("Day (2) (2)");
+    expect(freeRoutineName("Day (2) (3)", ["Day (2) (3)", "Day (2) (2)"])).toBe("Day (2) (4)");
+  });
+
   it("cuts the name so the suffix fits in 80", () => {
     const long = "L".repeat(80);
     const free = freeRoutineName(long, [long]);

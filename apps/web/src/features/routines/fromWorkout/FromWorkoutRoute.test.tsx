@@ -250,6 +250,13 @@ describe("10.9 AC7 — the routine's name", () => {
     await editor();
     expect(nameField()).toHaveValue("Leg day (2)");
   });
+
+  it("a title ending in (2) that another routine has counts on to (3) (#450)", async () => {
+    const { workout } = start({ workout: finished({ title: "Push Day (2)" }), routines: [makeRoutine({ id: routineId(1), name: "Push Day (2)" })] });
+    open(workout.id);
+    await editor();
+    expect(nameField()).toHaveValue("Push Day (3)");
+  });
 });
 
 describe("10.9 AC11 — a broken superset shows the adjusted notice", () => {
