@@ -63,6 +63,14 @@ describe("refactor 8a — isOrphanedOp, BL-35's discard rule for a 404'd op", ()
     expect(isOrphanedOp(op, { ops: [op, blocked] })).toBe(false);
   });
 
+  it("#411: once the op that blocked the finish has left the queue (discarded), the finish no longer waits and it is (final review)", () => {
+    const op = setOp();
+    const blocker = setOp();
+    const blocked: FinishOp = { ...finishOp("w", "failed"), failure: { status: 422, type: "validation", requestId: null, blockedBy: blocker.id } };
+    expect(isOrphanedOp(op, { ops: [op, blocker, blocked] })).toBe(false); // the blocker is still there: the finish waits
+    expect(isOrphanedOp(op, { ops: [op, blocked] })).toBe(true);
+  });
+
   it("with a finish on another workout it is", () => {
     const op = setOp();
     expect(isOrphanedOp(op, { ops: [op, finishOp("other")] })).toBe(true);

@@ -561,11 +561,13 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     try {
       succeed(op, await attempt((options) => call(op, options)));
     } catch (error) {
+      const exerciseRemoved = "workoutExerciseId" in op && removedExercises.has(op.workoutExerciseId);
       if (error instanceof UnresolvedTarget) {
-        fail(op, { status: 0, type: "unresolved", requestId: null }, error);
+        // #412: a follow-up of a create that ended done with no row (its exercise was removed here) has nothing to land on.
+        if (exerciseRemoved) succeed(op, null, true);
+        else fail(op, { status: 0, type: "unresolved", requestId: null }, error);
         return;
       }
-      const exerciseRemoved = "workoutExerciseId" in op && removedExercises.has(op.workoutExerciseId);
       const verdict = classify(op.kind, error, { finishWaiting: hasFinish(op.workoutId), exerciseRemoved });
       if (verdict === "done") succeed(op, null, true);
       else if (verdict === "retry") retryLater(op, attempts, error);
