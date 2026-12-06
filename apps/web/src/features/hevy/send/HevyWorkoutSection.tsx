@@ -166,7 +166,10 @@ export function HevyWorkoutSection({ workout }: { workout: WorkoutDetail }) {
   if (view.kind === "hidden") return null;
 
   const run = (intent: SendIntent, leaveOut?: ReadonlySet<string>) => {
-    if (lock.current) return;
+    // A run already going (auto-push's, or another section's) is never joined from here: the lifter's choice would be
+    // dropped for its outcome. The check is at the call, so it holds for the matching sheet's Done and for a tap that
+    // lands before the section redraws as busy (#451).
+    if (lock.current || send.isRunning()) return;
     lock.current = true;
     setBusy(true);
     setAfter(null);

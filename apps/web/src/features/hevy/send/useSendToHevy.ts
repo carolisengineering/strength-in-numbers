@@ -124,6 +124,8 @@ export function useSendRunner(): (workoutId: string, intent: SendIntent, opts?: 
 export function useSendToHevy(workoutId: string): {
   run(intent: SendIntent, opts?: SendRunOptions): Promise<SendOutcome>;
   pending: boolean;
+  /** Whether a run is going for this workout right now, read at the call (not the last render's `pending`). */
+  isRunning(): boolean;
   landed: Landed | null;
 } {
   const queryClient = useQueryClient();
@@ -136,5 +138,6 @@ export function useSendToHevy(workoutId: string): {
   const running = useSyncExternalStore(subscribe, () => registry.running(workoutId));
   const pending = useIsMutating({ mutationKey: HEVY_SEND_KEYS.send(workoutId) }) > 0 || running;
   const run = useCallback((intent: SendIntent, opts: SendRunOptions = {}) => runner(workoutId, intent, opts), [workoutId, runner]);
-  return { run, pending, landed: registry.landed(workoutId) };
+  const isRunning = useCallback(() => registry.running(workoutId), [registry, workoutId]);
+  return { run, pending, isRunning, landed: registry.landed(workoutId) };
 }

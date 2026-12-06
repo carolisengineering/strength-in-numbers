@@ -14,6 +14,8 @@ import { renderApp } from "../../../test/workoutHarness";
 import { HEVY_KEYS } from "../keys";
 import { hevyKeyStore } from "../keyStore";
 import { SENDING_RECHECK_MS } from "./useHevyLink";
+import type { SendOutcome } from "./runSend";
+import { sendRegistryFor } from "./sendRegistry";
 import { auth } from "../../../test/authStub";
 import { observability } from "../../../test/observabilityStub";
 
@@ -145,6 +147,29 @@ describe("20.2 AC5 — one tap, one copy (UI)", () => {
     await within(await section()).findByText(/^Sent to Hevy · /);
     expect(linkCalls(s, "POST")).toHaveLength(1);
     expect(s.hevy.writes()).toHaveLength(1);
+  });
+});
+
+describe("#451 review — a tap never joins a run it didn't start", () => {
+  it("a tap that lands after another send started, before the section redraws as busy, starts nothing and gets nothing (#451)", async () => {
+    setupSendScreen(auth);
+    const { queryClient } = renderApp(HISTORY);
+    const button = await sendButton();
+    let finish: (o: SendOutcome) => void = () => {};
+    let other!: Promise<SendOutcome>;
+    // Inside one act the section doesn't redraw between the two, so the tap meets the still-live button. This stands in
+    // for a call to the section's run that no disabled button guards (the matching sheet's Done); in a browser the
+    // busy redraw itself lands before the next tap.
+    act(() => {
+      other = sendRegistryFor(queryClient).join(WORKOUT_ID, () => new Promise<SendOutcome>((resolve) => (finish = resolve)));
+      fireEvent.click(button);
+    });
+    await act(async () => {
+      finish({ kind: "done", foundExisting: true, notices: [] });
+      await other;
+    });
+    // A joined tap would have taken the other run's outcome as its own and said so.
+    expect(within(await section()).queryByText("Found it in Hevy; linked.")).not.toBeInTheDocument();
   });
 });
 
