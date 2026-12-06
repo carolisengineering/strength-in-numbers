@@ -1,9 +1,13 @@
+import { ApiError } from "../../../api";
+
 /**
  * Every pinned string of the edit screen (Spec 18.0 §5.4, §5.7 and the ACs), verbatim. Copy never
  * echoes a response body or a server message.
  */
 export const EDIT_COPY = Object.freeze({
   offline: "You're offline — try again when you have signal",
+  /** Minor 1058: a regroup save past its time limit (#399) while the phone is online. */
+  tookTooLong: "That took too long. Try again.",
   setMissing: "That set no longer exists",
   exerciseMissing: "That exercise was removed from the workout",
   vanished: "That workout no longer exists.",
@@ -77,3 +81,12 @@ export const EDIT_COPY = Object.freeze({
   timeChanged: "Time changed",
   tookHint: "Leave empty and Finish ends the workout when you tap it.",
 });
+
+/**
+ * Minor 1058: the words for a network failure on either session screen. A request given up on at its own time limit
+ * (`ApiError.timedOut`, the regroup queue's #399 limit) took too long while the phone is online; offline, and for any
+ * other network failure, the phone is offline as far as the lifter can tell. `online` is for tests.
+ */
+export function networkFailureText(error: unknown, online: boolean = typeof navigator === "undefined" || navigator.onLine): string {
+  return error instanceof ApiError && error.isTimedOut() && online ? EDIT_COPY.tookTooLong : EDIT_COPY.offline;
+}

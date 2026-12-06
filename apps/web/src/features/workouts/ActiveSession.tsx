@@ -21,7 +21,7 @@ import { restAfterLog } from "./restTimer";
 import { useRestStore, useRestStores } from "./useRestTimer";
 import type { LoggedEvent } from "./EntryRow";
 import { CollapsedExercise, ExerciseCard, moveReasonsAt, type CardLink } from "./ExerciseCard";
-import { EDIT_COPY } from "./edit/editCopy";
+import { EDIT_COPY, networkFailureText } from "./edit/editCopy";
 import { ChangeTimeSheet } from "./changeTime/ChangeTimeSheet";
 import { useChangeTime } from "./changeTime/useChangeTime";
 import { formatStartedAt } from "./format";
@@ -385,7 +385,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
         return;
       default: {
         const text = isNetworkFailure(error)
-          ? OFFLINE_MESSAGE
+          ? networkFailureText(error) // 1058: a regroup timeout while online took too long
           : action.type === "retry"
             ? action.text
             : "Something went wrong — try again";
