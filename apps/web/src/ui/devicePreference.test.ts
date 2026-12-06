@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { memoryStorageAdapter, type StorageAdapter } from "../storage/storage";
 import { DevicePreference, type PreferenceCodec } from "./devicePreference";
@@ -138,6 +138,97 @@ describe("refactor PR 7b — another tab's write (Review Focus 2)", () => {
     pref.subscribe(listener);
     externalWrite("sin:pref:other");
     expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe("#443 — a held value hears another tab with nothing subscribed", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** The `"storage"` listeners the window gained and lost since `storageListeners()` was called. */
+  function storageListeners() {
+    const added = vi.spyOn(window, "addEventListener");
+    const removed = vi.spyOn(window, "removeEventListener");
+    const of = (spy: typeof added | typeof removed) => spy.mock.calls.filter(([type]) => type === "storage").length;
+    return { live: () => of(added) - of(removed), added: () => of(added) };
+  }
+
+  it("another tab's write drops the hold, with no subscriber", () => {
+    const { adapter, fail } = throwingAdapter();
+    fail.set = true;
+    const pref = new DevicePreference(KEY, onOff, adapter);
+    pref.write(true);
+    expect(pref.read()).toBe(true);
+
+    externalWrite(KEY);
+
+    expect(pref.read()).toBe(false);
+  });
+
+  it("a storage clear (key null) drops the hold too", () => {
+    const { adapter, fail } = throwingAdapter();
+    fail.set = true;
+    const pref = new DevicePreference(KEY, onOff, adapter);
+    pref.write(true);
+
+    window.dispatchEvent(new StorageEvent("storage", { key: null, storageArea: window.localStorage }));
+
+    expect(pref.read()).toBe(false);
+  });
+
+  it("watches only while holding: one listener for two refusals, none after a successful write, the other tab's write or resetForTests", () => {
+    const listeners = storageListeners();
+    const { adapter, fail } = throwingAdapter();
+    const pref = new DevicePreference(KEY, onOff, adapter);
+    expect(listeners.added()).toBe(0);
+
+    fail.set = true;
+    pref.write(true);
+    pref.write(true);
+    expect(listeners.added()).toBe(1);
+    expect(listeners.live()).toBe(1);
+    fail.set = false;
+    pref.write(false);
+    expect(listeners.live()).toBe(0);
+
+    fail.set = true;
+    pref.write(true);
+    expect(listeners.live()).toBe(1);
+    externalWrite(KEY);
+    expect(listeners.live()).toBe(0);
+
+    pref.write(true);
+    expect(listeners.live()).toBe(1);
+    pref.resetForTests();
+    expect(listeners.live()).toBe(0);
+  });
+
+  it("a subscriber hears another tab's write once, and the hold drops", () => {
+    const { adapter, fail } = throwingAdapter();
+    fail.set = true;
+    const pref = new DevicePreference(KEY, onOff, adapter);
+    pref.write(true);
+    const listener = vi.fn();
+    pref.subscribe(listener);
+
+    externalWrite(KEY);
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(pref.read()).toBe(false);
+  });
+
+  it("…and the same when it subscribed before the refused write", () => {
+    const { adapter, fail } = throwingAdapter();
+    const pref = new DevicePreference(KEY, onOff, adapter);
+    const listener = vi.fn();
+    pref.subscribe(listener);
+    fail.set = true;
+    pref.write(true);
+    listener.mockClear();
+
+    externalWrite(KEY);
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(pref.read()).toBe(false);
   });
 });
 

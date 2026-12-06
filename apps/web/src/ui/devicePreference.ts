@@ -11,13 +11,16 @@ export interface PreferenceCodec<T> {
  *
  * A write the storage refuses (private mode, a full quota) is held for this page view, so what a screen shows and what
  * the app does agree; a successful write clears the hold. Listeners hear every write, a refused one included, and,
- * once subscribed, another tab's write, which is what storage now holds, so it replaces a held value.
+ * once subscribed, another tab's write. That write is what storage now holds, so it replaces a held value whether or
+ * not anything subscribes: a held value watches for it until the hold goes (#443), and only then.
  *
  * With no `storage`, it uses the device's own (whose adapter reads the browser's storage lazily on every call, so a
  * privacy mode whose getter throws lands inside the `try`s below, never in the constructor).
  */
 export class DevicePreference<T> {
   private held: { value: T } | null = null;
+  /** Stops the watch a held value keeps for another tab's write; `null` when nothing is held (#443). */
+  private unwatchHold: (() => void) | null = null;
   private readonly listeners = new Set<() => void>();
   private readonly storage: StorageAdapter;
 
@@ -46,8 +49,14 @@ export class DevicePreference<T> {
       if (raw === null) this.storage.remove(this.key);
       else this.storage.set(this.key, raw);
       this.held = null;
+      this.stopWatchingHold();
     } catch {
       this.held = { value };
+      // Subscribers hear another tab through their own watchers; this one only drops the hold, so nobody hears it twice.
+      this.unwatchHold ??= watchExternalWrites(this.key, () => {
+        this.held = null;
+        this.stopWatchingHold();
+      });
     }
     for (const listener of [...this.listeners]) listener();
   }
@@ -68,5 +77,11 @@ export class DevicePreference<T> {
   /** Forget a held value, so one test file's refused write never reaches the next. */
   resetForTests(): void {
     this.held = null;
+    this.stopWatchingHold();
+  }
+
+  private stopWatchingHold(): void {
+    this.unwatchHold?.();
+    this.unwatchHold = null;
   }
 }
