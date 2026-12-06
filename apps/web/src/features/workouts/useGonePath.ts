@@ -29,12 +29,16 @@ interface LeftMark {
  *
  * Moved out of `ActiveSession` in refactor PR 12a. It holds one ref (the workout already handed back) and adds no
  * effect; like the function it replaces, it returns a new function each render, which reads that render's `workoutId`.
- * The mark keeps two failures landing together from leaving twice. It holds the active read's update counts from when
- * it was set, and it expires once a read has settled since (landed or failed) with this workout still shown: the
- * hand-back didn't take (a failed read keeps the session up), so the next failure tries again (#447).
+ * The mark keeps two failures landing together from leaving twice. It holds the active query's update counts from
+ * when it was set, and it expires once the query has settled since (a read that landed or failed) with this workout
+ * still shown: the hand-back didn't take (a failed read keeps the session up), so the next failure tries again (#447).
+ * A cache write (`setQueryData`, a set's save, say) raises the same count, so one that still shows the workout lets a
+ * later failure hand back a second time; that repeat is harmless (the same notice, drafts already cleared, one more
+ * read), and telling the two apart would need a cache subscription.
  *
  * Nobody awaits the path, so every throw in it is reported under `gone-path` (#436): a re-read that throws is one that
- * didn't land, and clearing the drafts or the rest timer can't keep the screen from handing back.
+ * didn't land, no step before a hand-back can keep it from happening, and an `onGone` that throws leaves no mark, so
+ * the next failure tries again.
  */
 export function useGonePath({
   queryClient,
@@ -90,29 +94,34 @@ export function useGonePath({
       // Another call handed back while this one read: it has already left.
       if (handBacks.current !== before) return;
       if (!landed) {
-        track("workout_conflict", { kind: "unchecked" });
+        guarded(() => track("workout_conflict", { kind: "unchecked" }));
         onGone({ unconfirmed: true });
         return;
       }
       if (queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active)?.id === workoutId) {
-        track("workout_conflict", { kind: "stale-target" });
+        guarded(() => track("workout_conflict", { kind: "stale-target" }));
         return;
       }
       refetched = true;
     }
-    if (handBacks.current !== before) return;
     const state = queryClient.getQueryState(WORKOUT_KEYS.active);
     handBacks.current += 1;
-    leftWorkout.current = {
+    const mark: LeftMark = (leftWorkout.current = {
       id: workoutId,
       dataUpdateCount: state?.dataUpdateCount ?? 0,
       errorUpdateCount: state?.errorUpdateCount ?? 0,
-    };
+    });
     // Each step before the hand-back is guarded on its own, so none of them can keep the screen from leaving.
     if (drafts) guarded(() => drafts.clearWorkout(workoutId));
     if (restStores) guarded(() => restStores.clearWorkout(workoutId));
     guarded(() => track("workout_conflict", { kind: reason }));
-    onGone(refetched ? { refetched: true } : options);
+    try {
+      onGone(refetched ? { refetched: true } : options);
+    } catch (error) {
+      // The screen didn't hand back: the next failure must not be stopped by this mark.
+      if (leftWorkout.current === mark) leftWorkout.current = null;
+      throw error;
+    }
   };
   return (reason, options) => {
     run(reason, options).catch(report);

@@ -243,4 +243,31 @@ describe("#436 — a throw in the gone path is reported and the hand-back still 
     await waitFor(() => expect(observability.reportError.mock.calls).toEqual([[error, CONTEXT]]));
     expect(s.drafts.clearWorkout).toHaveBeenCalledTimes(1);
   });
+
+  it("an onGone that throws leaves no mark behind: the next failure tries the hand-back again", async () => {
+    const s = setup(async () => live(W));
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    const error = new Error("onGone");
+    s.onGone.mockImplementationOnce(() => {
+      throw error;
+    });
+    s.gone("finished");
+    await waitFor(() => expect(observability.reportError).toHaveBeenCalledTimes(1));
+    s.gone("finished"); // no read has settled since: without the fix the mark still blocks this call
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(2));
+    expect(observability.reportError.mock.calls).toEqual([[error, CONTEXT]]);
+  });
+
+  it("a track that throws on the unchecked path still hands the doubt on", async () => {
+    const s = setup(async () => live(W));
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    const error = new Error("track");
+    observability.track.mockImplementation(() => {
+      throw error;
+    });
+    onlineManager.setOnline(false);
+    s.gone("gone");
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledWith({ unconfirmed: true }));
+    expect(observability.reportError.mock.calls).toEqual([[error, CONTEXT]]);
+  });
 });
