@@ -201,3 +201,46 @@ describe("#447 — a hand-back that didn't take can be tried again", () => {
     expect(s.onGone).toHaveBeenCalledTimes(1);
   });
 });
+
+// #436: the path runs in an async body nobody awaits, so a throw in it must be reported, never left as an unhandled
+// rejection, and must not keep the screen from handing back.
+describe("#436 — a throw in the gone path is reported and the hand-back still happens", () => {
+  const CONTEXT = { source: "workouts", op: "gone-path" };
+
+  it("a drafts clearWorkout that throws still clears the rest timer and hands back", async () => {
+    const s = setup(async () => live(W));
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    const error = new Error("drafts");
+    s.drafts.clearWorkout.mockImplementation(() => {
+      throw error;
+    });
+    s.gone("finished");
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(1));
+    expect(s.restStores.clearWorkout).toHaveBeenCalledWith(W);
+    expect(observability.reportError.mock.calls).toEqual([[error, CONTEXT]]);
+  });
+
+  it("a re-read that throws hands the doubt on as unconfirmed and reports it", async () => {
+    const s = setup(async () => live(W));
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    const error = new Error("reread");
+    vi.spyOn(s.queryClient, "invalidateQueries").mockRejectedValue(error);
+    s.gone("gone");
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledWith({ unconfirmed: true }));
+    expect(s.drafts.clearWorkout).not.toHaveBeenCalled();
+    expect(observability.reportError.mock.calls).toEqual([[error, CONTEXT]]);
+    expect(conflicts()).toEqual([["workout_conflict", { kind: "unchecked" }]]);
+  });
+
+  it("an onGone that throws is reported, not left as an unhandled rejection", async () => {
+    const s = setup(async () => live(W));
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    const error = new Error("onGone");
+    s.onGone.mockImplementation(() => {
+      throw error;
+    });
+    s.gone("finished");
+    await waitFor(() => expect(observability.reportError.mock.calls).toEqual([[error, CONTEXT]]));
+    expect(s.drafts.clearWorkout).toHaveBeenCalledTimes(1);
+  });
+});
