@@ -4092,7 +4092,8 @@ try {
       const todayExtra = await showHeader(page);
       await shoot(page, "mobile-320", "01m-header-today", "Spec 17.13 review focus 4: the baseline, a start today, at 320 × 568");
       const today = report.at(-1);
-      state.almostDone = { ...D.active, startedAt: "2026-09-30T17:05:00.000Z" };
+      await ctx.clock.setSystemTime(D.LONG_MOMENT_NOW);
+      state.almostDone = { ...D.active, startedAt: D.LONG_MOMENT_START };
       await page.goto(BASE + "/app/workouts");
       await settle(page);
       const extra = await showHeader(page, "Started Wed, Sep 30, 12:05 PM");
@@ -4121,7 +4122,8 @@ try {
           await checkLocaleShot(page, locale, where, { baseline: mainShot(name), extra });
         }
         // Minor 530: the long moment (a start on Sep 30), at 390 and at 320 × 568, beside Change time.
-        state.almostDone = { ...D.active, startedAt: "2026-09-30T17:05:00.000Z" };
+        await ctx.clock.setSystemTime(D.LONG_MOMENT_NOW);
+        state.almostDone = { ...D.active, startedAt: D.LONG_MOMENT_START };
         await page.goto(BASE + "/app/workouts");
         await settle(page);
         let extra = await showHeader(page, /^Started .*30/);

@@ -134,6 +134,23 @@ describe("#459 — waits and shots are repeatable", () => {
     expect(compare).toMatch(/for \(const signal of \["SIGINT", "SIGTERM"\]\) process\.on\(signal,/);
     expect(compare).toContain("delete env.SCREENS_KEEP_SERVER;");
     expect(compare).toMatch(/process\.exit\(interrupted \? 130 : exit\)/);
+    // The handler runs on a later event-loop turn than the checks after a blocking spawnSync, so a child stopped
+    // by the signal (run.mjs exits 130; pnpm dies by it) is what marks the compare as interrupted.
+    expect(compare).toContain('const stopped = (r) => r.status === 130 || r.signal === "SIGINT" || r.signal === "SIGTERM";');
+    expect(compare.match(/if \(stopped\((run|r)\)\) interrupted = true;/g)).toHaveLength(2);
+  });
+
+  it("a fixed workout start is never after the instant its page is shot at (a later start reads 0:00)", async () => {
+    // @ts-expect-error — a plain .mjs build script with no types
+    const D = await import("../../scripts/screens/data.mjs");
+    const data = readFileSync(join(HARNESS, "data.mjs"), "utf8");
+    for (const [, iso] of [...capture.matchAll(/startedAt: "(20\d\d-[^"]+)"/g), ...data.matchAll(/startedAt: "(20\d\d-[^"]+)"/g)]) {
+      expect(Date.parse(iso!), iso).toBeLessThanOrEqual(D.FIXED_NOW);
+    }
+    // Minor 530's long moment starts on Sep 30 (the longest names) and is shot 66 days on, at four-digit hours.
+    expect(Date.parse(D.LONG_MOMENT_START)).toBeLessThan(D.LONG_MOMENT_NOW);
+    expect((D.LONG_MOMENT_NOW - Date.parse(D.LONG_MOMENT_START)) / 3_600_000).toBeGreaterThanOrEqual(1000);
+    expect(capture.match(/await ctx\.clock\.setSystemTime\(D\.LONG_MOMENT_NOW\);\s*state\.almostDone = \{ \.\.\.D\.active, startedAt: D\.LONG_MOMENT_START \};/g)).toHaveLength(2);
   });
 
   it("a step that runs past STEP_MAX_MS is skipped with its name, never a silent hang", () => {

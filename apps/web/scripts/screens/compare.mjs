@@ -27,6 +27,9 @@ const temps = [];
 // stops before the next step and removes the temporary checkout and folders on its way out.
 let interrupted = false;
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { interrupted = true; });
+// The handler only runs on a later event-loop turn, so a child the signal stopped (run.mjs exits 130 on it; pnpm
+// dies by it) marks the compare as interrupted at once.
+const stopped = (r) => r.status === 130 || r.signal === "SIGINT" || r.signal === "SIGTERM";
 
 let args;
 try {
@@ -88,6 +91,7 @@ async function shoot(checkoutRoot, useStore) {
   delete env.SCREENS_KEEP_SERVER; // its server would keep run.mjs, and so this wait, alive
   if (useStore) env.SCREENS_CACHE = "1";
   const run = spawnSync(process.execPath, [path.join(checkoutRoot, "apps/web/scripts/screens/run.mjs")], { cwd: path.join(checkoutRoot, "apps/web"), stdio: "inherit", env });
+  if (stopped(run)) interrupted = true;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sin-screens-run-"));
   temps.push(dir);
   const shots = path.join(checkoutRoot, "apps/web/.screens");
@@ -105,7 +109,11 @@ async function runAt(ref, label) {
   }
   console.log(`screens:compare: ${label} ${ref} (${commit.slice(0, 12)}): shooting in a temporary checkout`);
   return withTempWorktree(repo, commit, async (dir) => {
-    const pnpm = (...a) => spawnSync("pnpm", a, { cwd: dir, stdio: "inherit" }).status === 0;
+    const pnpm = (...a) => {
+      const r = spawnSync("pnpm", a, { cwd: dir, stdio: "inherit" });
+      if (stopped(r)) interrupted = true;
+      return r.status === 0;
+    };
     if (!pnpm("install", "--frozen-lockfile", "--prefer-offline") || interrupted || !pnpm("--filter", "@sin/web^...", "run", "build") || interrupted) {
       return { dir: null, ok: false, commit };
     }
