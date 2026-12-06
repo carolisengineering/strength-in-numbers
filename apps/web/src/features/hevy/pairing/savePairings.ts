@@ -1,4 +1,4 @@
-import { normalizeExerciseName, type CreateExercise, type Exercise, type HevyMapping } from "@sin/core";
+import type { CreateExercise, Exercise, HevyMapping } from "@sin/core";
 
 import { ApiError } from "../../../api";
 import { reportError } from "../../../observability/reportError";
@@ -55,7 +55,7 @@ export async function savePairings(
   deps: SavePairingsDeps,
 ): Promise<SavePairingsResult> {
   const { decisions, record, signal, onProgress } = args;
-  const retry = record.startAttempt();
+  const retry = record.startAttempt(deps.visibleRows());
   // An earlier attempt's response may have been lost: look at the list again before creating anything.
   if (retry) {
     try {
@@ -81,8 +81,7 @@ export async function savePairings(
   let done = 0;
   for (const d of creates) {
     if (signal?.aborted) return stopped;
-    const nameKey = normalizeExerciseName(d.create.name);
-    const reused = record.resolve(d.template.id, nameKey, index);
+    const reused = record.resolve(d.template.id, d.create.name, index);
     if (reused !== undefined) {
       ids.set(d.template.id, reused);
     } else {
@@ -107,7 +106,7 @@ export async function savePairings(
         return createFailure(error, d.create.name);
       }
       lastCreateAt = deps.now();
-      record.record(d.template.id, created.id, nameKey);
+      record.record(d.template.id, created.id, d.create.name);
       ids.set(d.template.id, created.id);
     }
     done += 1;

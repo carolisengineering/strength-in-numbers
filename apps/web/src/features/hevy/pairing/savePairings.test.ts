@@ -108,6 +108,47 @@ describe("20.0 AC28, AC29 — savePairings writes only when called, and leaves n
     expect((deps.createCustom as ReturnType<typeof vi.fn>).mock.calls.map(([i]) => (i as CreateExercise).name)).toEqual(["Alpha", "Bravo"]);
   });
 
+  it("#444 — a lost response for '???': the retry reuses it and creates '???' once", async () => {
+    const made: Exercise[] = [];
+    let lose = true;
+    const { deps } = fakes({
+      onCreate: (input, n) => {
+        made.push(makeExercise({ id: exerciseId(500 + n), name: input.name }));
+        if (lose) {
+          lose = false;
+          throw new ApiError({ status: 0, type: "network", title: "network", requestId: "r", isNetworkError: true });
+        }
+      },
+      visible: () => made,
+    });
+    const record = new CreatedExerciseLedger();
+    const decisions = [create("A", "???")];
+    expect((await savePairings({ decisions, record }, deps)).ok).toBe(false);
+    expect((await savePairings({ decisions, record }, deps)).ok).toBe(true);
+    expect((deps.createCustom as ReturnType<typeof vi.fn>).mock.calls.map(([i]) => (i as CreateExercise).name)).toEqual(["???"]);
+  });
+
+  it("#444 code review — two New '???' cards, the second's create fails: the retry creates it, not sharing the first's", async () => {
+    const made: Exercise[] = [];
+    let fail = true;
+    const { deps, patches } = fakes({
+      onCreate: (input, n) => {
+        if (n === 2 && fail) {
+          fail = false;
+          throw problem(500, "internal");
+        }
+        made.push(makeExercise({ id: exerciseId(500 + n), name: input.name }));
+      },
+      visible: () => made,
+    });
+    const record = new CreatedExerciseLedger();
+    const decisions = [create("A", "???"), create("B", "???")];
+    expect((await savePairings({ decisions, record }, deps)).ok).toBe(false);
+    expect((await savePairings({ decisions, record }, deps)).ok).toBe(true);
+    expect((deps.createCustom as ReturnType<typeof vi.fn>).mock.calls.map(([i]) => (i as CreateExercise).name)).toEqual(["???", "???", "???"]);
+    expect(new Set(patches.flat().map((pair) => pair.exerciseId)).size).toBe(2);
+  });
+
   it("pairs go in batches of 200, in order: created and paired exercises, skips, exportAs false, title and type from the template", async () => {
     const { deps, patches } = fakes();
     const pairs: PairingDecision[] = Array.from({ length: 250 }, (_, i) => ({ template: tpl(`P${i}`), action: "pair", exerciseId: exerciseId(1), rule: null }));
@@ -170,7 +211,7 @@ describe("Minor 187 — a failed refresh is a result, not a throw", () => {
       throw new Error("catalog refresh failed");
     });
     const record = new CreatedExerciseLedger();
-    record.startAttempt();
+    record.startAttempt([]);
     const out = await savePairings({ decisions: [create("A")], record }, deps);
     expect(out).toEqual({ ok: false, message: MAPPING_SAVE_FAILED, stage: "refresh" });
     expect(deps.createCustom).not.toHaveBeenCalled();

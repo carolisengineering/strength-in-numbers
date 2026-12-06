@@ -342,6 +342,18 @@ describe("20.1 AC10 — saving the names", () => {
       expect(within(screen.getByRole("group", { name: "Seated Row" })).getByRole("radio", { name: "New exercise" })).not.toBeChecked();
     }, 20_000);
 
+    it("#444 code review — an unchanged New card named '???' picks the exercise an earlier attempt created", async () => {
+      const qs = [template("Q", "???")];
+      const { fake } = setup({ workouts: [hevyWorkout("w1", 1, ["Q", "???"])], templates: qs });
+      server.use(http.patch(MAPPING_URL, () => HttpResponse.json({ error: "boom" }, { status: 500 })));
+      const { user } = await start();
+      await screen.findByRole("heading", { level: 2, name: "Pair exercises" });
+      await user.click(screen.getByRole("button", { name: "Continue" }));
+      expect(await screen.findByRole("alert", {}, { timeout: 10_000 })).toBeInTheDocument();
+      expect(fake.requests.filter((r) => r.method === "POST" && r.path === "/v1/exercises")).toHaveLength(1);
+      expect(within(screen.getByRole("group", { name: "???" })).getByRole("radio", { name: "New exercise" })).not.toBeChecked();
+    }, 20_000);
+
     it("a New card renamed after the first failure keeps its new name when the retry fails too", async () => {
       const { fake } = setup({ workouts, templates });
       server.use(http.patch(MAPPING_URL, () => HttpResponse.json({ error: "boom" }, { status: 500 })));
