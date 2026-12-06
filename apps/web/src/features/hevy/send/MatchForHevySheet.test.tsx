@@ -369,3 +369,57 @@ describe("#445 — a card is locked while its create runs", () => {
     expect(within(card).getByRole("button", { name: "Cancel" })).toBeDisabled();
   });
 });
+
+describe("#446 — a card with a choice shows no error", () => {
+  const LIMIT = "Your Hevy account has reached its custom exercise limit.";
+  const NOT_SURE = "Not sure whether Hevy created it. Check Hevy before creating it again.";
+
+  async function hitLimit() {
+    const s = setup({ calories: true });
+    s.hevy.fail("template", "403-limit");
+    const view = await openSheet();
+    const card = within(view.sheet).getByRole("group", { name: "Echo Bike" });
+    await view.user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    await view.user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    expect(await within(card).findByText(LIMIT)).toBeInTheDocument();
+    return { ...view, card };
+  }
+
+  it("after the limit, a pick hides the limit sentence and Change shows it again", async () => {
+    const { card, user } = await hitLimit();
+    await user.click(within(card).getByRole("button", { name: "Pick a Hevy exercise" }));
+    await user.click(await within(card).findByRole("button", { name: /^Burpee/ }));
+    expect(within(card).getByText("Paired with Burpee")).toBeInTheDocument();
+    expect(within(card).queryByText(LIMIT)).toBeNull();
+    expect(within(card).queryByRole("alert")).toBeNull();
+    await user.click(within(card).getByRole("button", { name: "Change" }));
+    expect(within(card).getByText(LIMIT)).toBeInTheDocument();
+  });
+
+  it("after the limit, Leave out hides the limit sentence", async () => {
+    const { card, user } = await hitLimit();
+    await user.click(within(card).getByRole("button", { name: "Leave out of this workout" }));
+    expect(within(card).getByText("Left out of this workout.")).toBeInTheDocument();
+    expect(within(card).queryByText(LIMIT)).toBeNull();
+  });
+
+  it("after an unclear create, a pick hides 'Not sure…' and Change brings it back beside the choices", async () => {
+    const s = setup({ calories: true });
+    s.hevy.fail("template", "network");
+    const { sheet, user } = await openSheet();
+    const card = within(sheet).getByRole("group", { name: "Echo Bike" });
+    await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    expect(await within(card).findByText(NOT_SURE)).toBeInTheDocument();
+    await user.click(within(card).getByRole("button", { name: "Cancel" }));
+    await user.click(within(card).getByRole("button", { name: "Pick a Hevy exercise" }));
+    await user.click(await within(card).findByRole("button", { name: /^Burpee/ }));
+    expect(within(card).getByText("Paired with Burpee")).toBeInTheDocument();
+    expect(within(card).queryByText(NOT_SURE)).toBeNull();
+    await user.click(within(card).getByRole("button", { name: "Change" }));
+    expect(within(card).getByText(NOT_SURE)).toBeInTheDocument();
+    // Opening Create clears the card's error, as it always has; the unclear create is still offered for checking.
+    await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    expect(within(card).getByRole("button", { name: "Check Hevy" })).toBeInTheDocument();
+  });
+});
