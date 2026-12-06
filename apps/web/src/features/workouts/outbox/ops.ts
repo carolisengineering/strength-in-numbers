@@ -84,12 +84,30 @@ export const opsOfWorkout = (ops: readonly OutboxOp[], workoutId: string): Outbo
 
 /**
  * BL-35: a set or note op (one on an exercise) with no finish waiting on its workout. Such an op that got a `404` is
- * discarded once a re-read shows its exercise gone; while a finish waits (Spec 06.7 AC6) the lifter must see what
- * didn't save. A section op is never orphaned this way.
+ * discarded once a read from the server shows its exercise gone (`opsGoneFrom`); while a finish waits (Spec 06.7 AC6)
+ * the lifter must see what didn't save. A finish waits while it is unsent, or while the op that blocked it
+ * (`failure.blockedBy`) is still in the queue (#411); a finish refused by its own answer, or whose blocker was
+ * discarded, has stopped waiting. A section op is never orphaned this way.
  */
 export function isOrphanedOp(op: OutboxOp, state: { ops: readonly OutboxOp[] }): op is Extract<OutboxOp, { workoutExerciseId: string }> {
   if (!("workoutExerciseId" in op)) return false;
-  return !state.ops.some((o) => isFinishOp(o) && o.workoutId === op.workoutId && o.status !== "failed");
+  // The check runs at a read, after the outbox has blocked the finish on this very op, so a blocked finish must count.
+  const blockerQueued = (o: OutboxOp) => o.failure?.blockedBy !== undefined && state.ops.some((b) => b.id === o.failure!.blockedBy);
+  const waiting = (o: OutboxOp) => isFinishOp(o) && o.workoutId === op.workoutId && (o.status !== "failed" || blockerQueued(o));
+  return !state.ops.some(waiting);
+}
+
+/**
+ * #411: the ids of the ops a read of workout `read` lets go, in queue order: failed with a `404`, orphaned (no finish
+ * waiting, `isOrphanedOp`), of that workout, and on an exercise the read no longer lists. The caller passes only a read
+ * that came from the server, never a cache write (`watchLandedReads`).
+ */
+export function opsGoneFrom(read: { id: string; exercises: readonly { id: string }[] }, state: { ops: readonly OutboxOp[] }): string[] {
+  const listed = new Set(read.exercises.map((e) => e.id));
+  return state.ops
+    .filter((op) => op.status === "failed" && op.failure?.status === 404 && op.workoutId === read.id)
+    .filter((op) => isOrphanedOp(op, state) && !listed.has(op.workoutExerciseId))
+    .map((op) => op.id);
 }
 /** One key per timer entry: a round of a section, or the section's result. */
 export const sectionKey = (op: SectionOp): string => `${op.sectionId}:${op.kind === "round" ? op.round : "result"}`;

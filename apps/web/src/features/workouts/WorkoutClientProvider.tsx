@@ -8,6 +8,7 @@ import { applyEditedCaches } from "../records/cache";
 import { withExerciseNotes, withSection, withSectionCleared, withSetRemoved, withSetUpserted } from "./cache";
 import { createDraftStores } from "./drafts/draftStore";
 import { createFinishLanding } from "./finishLanding";
+import { watchLandedReads } from "./landedReads";
 import { createLandedStore } from "./outbox/landedStore";
 import { LandedStoreContext } from "./outbox/LandedStoreContext";
 import { viewing } from "./summaryViewing";
@@ -16,7 +17,7 @@ import { createRestStores } from "./restStore";
 import { RestStoresContext } from "./useRestTimer";
 import { createOutbox, type Outbox } from "./outbox/outbox";
 import { OutboxContext } from "./outbox/OutboxContext";
-import { isOrphanedOp, type NoteOp, type OutboxOp, type SectionOp } from "./outbox/ops";
+import { type NoteOp, type OutboxOp, type SectionOp } from "./outbox/ops";
 import { project } from "./outbox/project";
 import { createQueuedWorkoutClient } from "./outbox/queuedWorkoutClient";
 import { EditWorkoutClientContext, WORKOUT_KEYS, WorkoutClientContext } from "./queries";
@@ -157,20 +158,9 @@ export function WorkoutClientProvider({ userId, storage, children }: WorkoutClie
         // A delete's optimistic removal took the row out of the cache, and only a read brings it back to be marked
         // under the failed op (Spec 17.5 AC6). A rejected create fails the delete queued behind it without naming it here.
         const notFound = error instanceof ApiError && error.status === 404;
-        if (op.kind === "delete" || op.kind === "create" || notFound) {
-          const reread = queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
-          // BL-35: a 404 for an exercise removed where this tab didn't see it (another device, a reload mid-send). Once the
-          // re-read shows the workout without that exercise, the write has nothing left to land on: discard it, unless a
-          // finish waits on the workout (Spec 06.7 AC6: then the lifter must see what didn't save).
-          // Read before returning: right after this callback the outbox marks a waiting finish failed, blocked by this op.
-          if (notFound && isOrphanedOp(op, outbox.getState())) {
-            void reread.then(() => {
-              const active = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
-              if (active?.id !== op.workoutId) return;
-              if (!active.exercises.some((e) => e.id === op.workoutExerciseId)) outbox.discard(op.id);
-            });
-          }
-        }
+        // BL-35: a 404 for an exercise removed where this tab didn't see it (another device, a reload mid-send) is let go
+        // by the read asked for here, or by any later one that lands from the server first (`watchLandedReads`, #411).
+        if (op.kind === "delete" || op.kind === "create" || notFound) void queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
       },
       onDiscarded: (ops) => applyDiscarded(queryClient, ops),
       // Spec 06.7 AC14: the one place a finish's landing effects run.
@@ -194,6 +184,7 @@ export function WorkoutClientProvider({ userId, storage, children }: WorkoutClie
   }, [api, queryClient, storage, userId]);
 
   useEffect(() => outbox.start(), [outbox]);
+  useEffect(() => watchLandedReads(queryClient, outbox), [queryClient, outbox]);
   useEffect(() => () => drafts.flushAll(), [drafts]);
   // Spec 06.7 AC27 (minors 636, 668): the saved line goes on a route change that leaves it undrawn.
   useLandedLeave(landed);

@@ -773,6 +773,8 @@ live workout screen and went back to Workouts.
 - **Fixed:** a removed exercise's queued sets were sent after the remove, failed as "couldn't be saved" and locked Finish. Remove now drops them.
 - **Still unexplained:** the owner saw no message on screen (asked 2026-11-28). Both fixed paths showed one, and so does the Start screen after a real gone ("That workout was already finished or removed."). A Start screen with no message needs `/active` to answer no workout without a write failing first. Reading the code doesn't show how a remove could do that. If it happens again, note the time and whether the workout is still in History.
 
+**2026-12-05 (#400):** the two gaps the BL-35 reviews deferred (minors 807, 808; issues #412, #411) are fixed: a set logged on a just-removed card is done, not failed, and any read that lands from the server lets go a removed exercise's failed sets, not only the one re-read a landing set could cancel. The report itself is still unexplained.
+
 **What can close the screen:** the remove itself can't. `remove-exercise` treats a `404` as
 success (`sessionErrors.ts`). But `create-set`, `update-set` and `update-note` map a `404` to
 `{ type: "gone" }`, and `EntryRow` / `SetEditSheet` / `ActiveSession` then call `gone("gone")`,

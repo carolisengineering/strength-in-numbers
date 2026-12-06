@@ -106,3 +106,41 @@ describe("BL-35 — dropExercise", () => {
     stop();
   });
 });
+
+describe("#412 — a removed exercise is remembered for the page load", () => {
+  it("a create enqueued after dropExercise, with nothing of it sending, answers 404 as done", async () => {
+    const onFailed = vi.fn();
+    const rest = { ...parkedRest(), createSet: vi.fn(() => Promise.reject(notFound())) };
+    const outbox = make({ rest, isOnline: () => true, onFailed });
+    outbox.dropExercise("gone"); // nothing of it queued or sending: the Remove landed first
+
+    outbox.enqueueCreate({ workoutId: "w", workoutExerciseId: "gone", body: body(KEY) }); // a Log tap on the card still drawn
+    const stop = outbox.start();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(rest.createSet).toHaveBeenCalledTimes(1);
+    expect(outbox.getState().ops).toEqual([]);
+    expect(onFailed).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it("an edit of that set, queued behind its create, is done too: the create left no server id to resolve (final review)", async () => {
+    const onFailed = vi.fn();
+    const { rest, pending } = hangingRest();
+    const outbox = make({ rest, isOnline: () => true, onFailed });
+    outbox.dropExercise("gone");
+
+    outbox.enqueueCreate({ workoutId: "w", workoutExerciseId: "gone", body: body(KEY) });
+    const stop = outbox.start();
+    await vi.advanceTimersByTimeAsync(0); // the create is sending, so the edit can't fold into it
+    outbox.enqueueUpdate({ workoutId: "w", workoutExerciseId: "gone", target: { clientGeneratedId: KEY }, body: { reps: 9 } });
+    expect(outbox.getState().ops.map((o) => o.kind)).toEqual(["create", "update"]);
+    pending[0]!.reject(notFound());
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(outbox.getState().ops).toEqual([]);
+    expect(rest.updateSet).not.toHaveBeenCalled();
+    expect(onFailed).not.toHaveBeenCalled();
+    stop();
+  });
+});
