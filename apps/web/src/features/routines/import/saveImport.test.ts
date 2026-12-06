@@ -121,6 +121,22 @@ describe("10.4 AC32 — failure and retry never create twice", () => {
     expect(r.ok && r.body.items.some((i) => i.exerciseId === created.id)).toBe(true);
   });
 
+  it("#444 — a lost response for '???': the retry finds it by its exact name and creates it once", async () => {
+    const [ph, entry] = [...pending][0]!;
+    const onePending = new Map<string, PendingExercise>([[ph, { ...entry, input: { ...entry.input, name: "???" } }]]);
+    const oneDraft = reduce(initialDraft(), actions.add(ph));
+    const f = fakeDeps({ loseOn: "???" });
+    const record = newRecord();
+    const args = { body: bodyOf(oneDraft), draft: oneDraft, pending: onePending, record, atLimit: false };
+    expect(await prepareImportBody(args, f.deps)).toEqual({ ok: false, message: OFFLINE_SAVE, requestId: null });
+    const r = await prepareImportBody(args, f.deps);
+    expect(r.ok).toBe(true);
+    expect(f.calls).toEqual(["create:???", "refresh:true"]);
+    const made = f.deps.visibleRows().filter((e) => e.name === "???");
+    expect(made).toHaveLength(1);
+    expect(r.ok && r.body.items[0]!.exerciseId).toBe(made[0]!.id);
+  });
+
   it("a retry never matches a new exercise to another by an empty name key", async () => {
     // "!!!" and "???" are valid names with no letter or digit: both normalize to "".
     const [ph, entry] = [...pending][0]!;

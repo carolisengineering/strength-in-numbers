@@ -1,4 +1,4 @@
-import { normalizeExerciseName, type CreateExercise, type Exercise } from "@sin/core";
+import type { CreateExercise, Exercise } from "@sin/core";
 
 import { ApiError } from "../../../api";
 import { reportError } from "../../../observability/reportError";
@@ -73,22 +73,21 @@ export async function prepareImportBody(
   if (retry) await deps.refresh(true);
   // On a retry, what is in the list now: a recorded exercise deleted elsewhere is not reused, and a create
   // whose response was lost is found by its name.
-  // A name with no letter or digit normalizes to "": the index leaves it out, so it never matches.
+  // A name with no letter or digit is found by its exact trimmed name only (#444), so "???" never matches "!!!".
   const index = catalogNameIndex(retry ? deps.visibleRows() : []);
 
   const ids = new Map<string, string>();
   for (const placeholder of referencedPending(draft, pending)) {
     if (signal?.aborted) return { ok: false, message: "", requestId: null };
     const { input } = pending.get(placeholder)!;
-    const nameKey = normalizeExerciseName(input.name);
-    const reused = record.resolve(placeholder, nameKey, index);
+    const reused = record.resolve(placeholder, input.name, index);
     if (reused !== undefined) {
       ids.set(placeholder, reused);
       continue;
     }
     try {
       const created = await deps.createCustom(input);
-      record.record(placeholder, created.id, nameKey);
+      record.record(placeholder, created.id, input.name);
       ids.set(placeholder, created.id);
     } catch (error) {
       return failureOf(error, input.name);
