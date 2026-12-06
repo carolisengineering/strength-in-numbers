@@ -295,6 +295,29 @@ describe("#399 — a save that never answers fails at REGROUP_SAVE_LIMIT_MS", ()
   });
 });
 
+describe("#413 — a parked failure is shown only on its own workout", () => {
+  const failure = (workoutId: string | null) => ({ error: new Error("x"), retry: null, op: move("a"), workoutId });
+
+  it("claim hands over a failure parked on that workout and drops one parked on another", () => {
+    const queue = regroupQueueFor(new QueryClient(), KEY);
+    queue.park(failure("w1"));
+    expect(queue.claim("w2")).toBeNull();
+    expect(queue.parked()).toBeNull();
+
+    const mine = failure("w1");
+    queue.park(mine);
+    expect(queue.claim("w1")).toBe(mine);
+    expect(queue.parked()).toBeNull();
+  });
+
+  it("a failure parked with no workout (nothing was cached at the tap) is shown wherever it is claimed, as before", () => {
+    const queue = regroupQueueFor(new QueryClient(), KEY);
+    const unknown = failure(null);
+    queue.park(unknown);
+    expect(queue.claim("w9")).toBe(unknown);
+  });
+});
+
 describe("10.8 AC7 — reads wait for the queue", () => {
   it("resolves at once with no queue, and with a queue that has nothing to send", async () => {
     const client = new QueryClient();

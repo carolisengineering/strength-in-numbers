@@ -243,7 +243,7 @@ function seeded(count: number) {
   qc.setQueryData(WORKOUT_KEYS.active, detail);
   const order = (): string[] => qc.getQueryData<WorkoutDetail>(WORKOUT_KEYS.active)!.exercises.map((e) => e.id);
   const cachedSlots = (): SessionSlot[] => qc.getQueryData<WorkoutDetail>(WORKOUT_KEYS.active)!.exercises.map((e) => ({ id: e.id, group: e.supersetGroup }));
-  return { qc, ids: detail.exercises.map((e) => e.id), order, cachedSlots };
+  return { qc, ids: detail.exercises.map((e) => e.id), order, cachedSlots, workoutId: detail.id };
 }
 
 describe("10.8 AC1 — the cache is redrawn before the PATCH is sent", () => {
@@ -409,7 +409,7 @@ describe("10.8 AC4 — no tap is taken between a failure and its re-read (final 
 
 describe("10.8 AC11 — a failure whose screen has gone waits for the next one (code review)", () => {
   it("the unmounted hook's run resolves dropped; a hook mounted on the same workout finds the failure and claims it once", async () => {
-    const { qc, ids, cachedSlots } = seeded(2);
+    const { qc, ids, cachedSlots, workoutId } = seeded(2);
     const gate = deferred<unknown>();
     const update = vi.fn(() => gate.promise) as unknown as WorkoutClient["updateWorkoutExercise"];
     const wrapper = wrapperWith(qc, fakeClient({ updateWorkoutExercise: update }));
@@ -428,12 +428,13 @@ describe("10.8 AC11 — a failure whose screen has gone waits for the next one (
     gate.reject(error);
     await act(async () => expect(await outcome).toEqual({ status: "dropped" }));
 
-    expect(back.result.current.orphan).toEqual({ error, retry: { id: ids[0]!, position: 1 }, op });
+    // #413: the parked failure names the workout it happened on.
+    expect(back.result.current.orphan).toEqual({ error, retry: { id: ids[0]!, position: 1 }, op, workoutId });
     let claimed: unknown;
     act(() => {
-      claimed = back.result.current.claimOrphan();
+      claimed = back.result.current.claimOrphan(workoutId);
     });
-    expect(claimed).toEqual({ error, retry: { id: ids[0]!, position: 1 }, op });
+    expect(claimed).toEqual({ error, retry: { id: ids[0]!, position: 1 }, op, workoutId });
     expect(back.result.current.orphan).toBeNull();
     expect(regroupQueueFor(qc, WORKOUT_KEYS.active).parked()).toBeNull();
   });

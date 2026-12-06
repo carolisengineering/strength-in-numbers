@@ -38,6 +38,8 @@ export interface ParkedFailure {
   readonly error: unknown;
   readonly retry: SessionPatch | null;
   readonly op: SessionOp;
+  /** #413: the cached workout the change was made on (null when nothing was cached at the tap). */
+  readonly workoutId: string | null;
 }
 
 export interface QueueHooks {
@@ -63,8 +65,11 @@ export interface RegroupQueue {
   park(failure: ParkedFailure): void;
   /** The parked failure, if any (the same object until it is claimed or replaced). */
   parked(): ParkedFailure | null;
-  /** Take the parked failure: the caller shows it, once. */
-  claim(): ParkedFailure | null;
+  /**
+   * Take the parked failure: the caller shows it, once. #413: the live key is shared by every workout, so a failure
+   * parked on another workout (ended elsewhere) is dropped here and not returned; one with no workout is returned.
+   */
+  claim(workoutId: string | null): ParkedFailure | null;
   /** Changes each time sending starts: a read compares it to know a change was sent while it was in flight. */
   epoch(): number;
 }
@@ -182,11 +187,11 @@ function createQueue(): RegroupQueue {
       tell();
     },
     parked: () => parked,
-    claim() {
+    claim(workoutId) {
       const failure = parked;
       parked = null;
       if (failure) tell();
-      return failure;
+      return failure && (failure.workoutId === null || failure.workoutId === workoutId) ? failure : null;
     },
     epoch: () => epoch,
   };

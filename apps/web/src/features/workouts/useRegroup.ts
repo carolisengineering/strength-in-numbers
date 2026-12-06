@@ -48,7 +48,8 @@ export interface Regroup {
    * workout shows it: `claimOrphan` hands it over once. The list was already put back and re-read.
    */
   orphan: ParkedFailure | null;
-  claimOrphan: () => ParkedFailure | null;
+  /** `workoutId`: the workout the screen shows; a failure parked on another one is dropped (#413). */
+  claimOrphan: (workoutId: string | null) => ParkedFailure | null;
 }
 
 /**
@@ -131,15 +132,17 @@ export function useRegroup({ refresh = WORKOUT_KEYS.active, client, onDone }: Re
   const enqueue = useCallback(
     async (patches: readonly SessionPatch[], op: SessionOp): Promise<RegroupOutcome> => {
       let before: readonly LayoutRow[] | undefined;
+      let workoutId: string | null = null;
       queryClient.setQueryData<WorkoutDetail | null>(options.current.refresh, (d) => {
         if (!d) return d;
+        workoutId = d.id;
         before = layoutOf(d);
         return withRegroupApplied(d, patches);
       });
       const result = await queue.enqueue({ patches, op, ...(before ? { before } : {}) }, hooks);
       if (result.status === "failed" && !alive.current) {
         // AC11: nobody here to raise the banner. The screen that joined the queue claims it.
-        queue.park({ error: result.error, retry: result.retry, op });
+        queue.park({ error: result.error, retry: result.retry, op, workoutId });
         return { status: "dropped" };
       }
       return result.status === "saved" ? { status: "done" } : result;
