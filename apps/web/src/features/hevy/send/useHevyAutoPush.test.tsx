@@ -13,7 +13,7 @@ import { finishButton } from "../../../test/sessionHelpers";
 import { createWorkoutFake } from "../../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../../test/workoutHarness";
 import { memoryStorageAdapter } from "../../../storage/storage";
-import { setHevyAutoPush } from "../../../ui/hevyAutoPush";
+import { HEVY_AUTO_PUSH_KEY, setHevyAutoPush } from "../../../ui/hevyAutoPush";
 import { CatalogProvider } from "../../catalog/CatalogProvider";
 import { catalogKey } from "../../catalog/constants";
 import { ME_QUERY_KEY } from "../../me/useMe";
@@ -332,5 +332,26 @@ describe("20.2 AC27 — no background", () => {
     emitWorkoutFinished({ workoutId: WORKOUT_ID });
     expect(timeout).not.toHaveBeenCalled();
     expect(interval).not.toHaveBeenCalled();
+  });
+});
+
+describe("#443 — auto-push turned off in another tab, with nothing Hevy mounted", () => {
+  it("this tab's refused 'on' gives way: the finish sends nothing", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    setHevyAutoPush(true); // refused here: held for this page view
+    // Another tab turns it off.
+    window.localStorage.removeItem(HEVY_AUTO_PUSH_KEY);
+    window.dispatchEvent(new StorageEvent("storage", { key: HEVY_AUTO_PUSH_KEY, storageArea: window.localStorage }));
+
+    const s = setupHook();
+    emitWorkoutFinished({ workoutId: WORKOUT_ID });
+    await settle();
+
+    expect(s.n).toEqual({ status: 0, mapping: 0 });
+    expect(s.getById).not.toHaveBeenCalled();
+    expect(s.link.log).toEqual([]);
+    expect(s.hevy.calls).toEqual([]);
   });
 });
