@@ -359,6 +359,10 @@ describe("#445 — a card is locked while its create runs", () => {
     await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
     await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
     const check = await within(card).findByRole("button", { name: "Check Hevy" });
+    // The create's lock lifted when its request failed, so the check below starts from an unlocked card.
+    expect(check).toBeEnabled();
+    expect(check).not.toHaveAttribute("aria-busy");
+    expect(within(card).getByRole("button", { name: "Cancel" })).toBeEnabled();
     server.use(templatesHandler(TEMPLATES, { hold: 1 }));
     await user.click(check);
     await waitFor(() => expect(check).toHaveAttribute("aria-busy", "true"));
