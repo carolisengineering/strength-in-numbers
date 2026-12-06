@@ -74,10 +74,15 @@ export function useFlaggedRows({
   }, []);
 
   // Bring the first offending row into view when Finish is blocked. Spec 17.1 AC17: its card may be collapsed, so make
-  // that exercise current first; the row then renders and the effect runs again once its ref is set.
+  // that exercise current first; the row then renders and the effect runs again once its ref is set. The request ends
+  // once nothing is flagged, so a later read that brings a fixed set back can't scroll (#437).
   const scrollPending = useRef(false);
   useEffect(() => {
-    if (!scrollPending.current || firstFlagged === null) return;
+    if (!scrollPending.current) return;
+    if (firstFlagged === null) {
+      scrollPending.current = false;
+      return;
+    }
     if (firstFlagged.exerciseId !== current.currentId) {
       selectCurrent(firstFlagged.exerciseId);
       return;

@@ -148,3 +148,19 @@ describe("useFlaggedRows — the live screen's flagged and failed rows", () => {
     expect(calls).toEqual(["scroll failed"]);
   });
 });
+
+describe("#437 — a refused Finish's scroll ends when nothing is flagged", () => {
+  it("flags for sets already fixed here, then a stale read showing one incomplete, neither select nor scroll", () => {
+    // The server refused Finish for s2, but this device has already fixed it (the outbox's projection), so nothing
+    // is flagged when the flags land. A later stale read brings s2 back incomplete.
+    const { hook, calls } = setup({ workout: COMPLETE });
+    act(() => hook.result.current.flagAndScroll(["s2"]));
+    expect(hook.result.current.firstFlaggedId).toBeNull();
+
+    hook.rerender({ workout: INCOMPLETE, sync: NO_SYNC, onShowFailed: NOOP });
+
+    expect(hook.result.current.firstFlaggedId).toBe("s2"); // the marker may come back
+    expect(hook.result.current.currentId).toBe("e1");
+    expect(calls).toEqual([]);
+  });
+});
