@@ -1,5 +1,5 @@
 import { useIsMutating, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import type { HevyLinkState, HevyMapping } from "@sin/core";
 
 import type { ApiClient } from "../../../api/client";
@@ -124,12 +124,20 @@ export function useSendRunner(): (workoutId: string, intent: SendIntent, opts?: 
 export function useSendToHevy(workoutId: string): {
   run(intent: SendIntent, opts?: SendRunOptions): Promise<SendOutcome>;
   pending: boolean;
+  /** Whether a run is going for this workout right now, read at the call (not the last render's `pending`). */
+  isRunning(): boolean;
   landed: Landed | null;
 } {
   const queryClient = useQueryClient();
+  const registry = sendRegistryFor(queryClient);
   const runner = useSendRunner();
-  // `onSettled` records the outcome before the mutation stops counting as pending, so this re-render reads it.
-  const pending = useIsMutating({ mutationKey: HEVY_SEND_KEYS.send(workoutId) }) > 0;
+  // `onSettled` records the outcome before the mutation stops counting as pending, and before the registry drops the
+  // run, so this re-render reads it. The registry covers the moment before the mutation counts: TanStack tells
+  // `useIsMutating` only after its notify batch, and a tap in that gap would join auto-push's create-only run (#451).
+  const subscribe = useCallback((listener: () => void) => registry.subscribe(listener), [registry]);
+  const running = useSyncExternalStore(subscribe, () => registry.running(workoutId));
+  const pending = useIsMutating({ mutationKey: HEVY_SEND_KEYS.send(workoutId) }) > 0 || running;
   const run = useCallback((intent: SendIntent, opts: SendRunOptions = {}) => runner(workoutId, intent, opts), [workoutId, runner]);
-  return { run, pending, landed: sendRegistryFor(queryClient).landed(workoutId) };
+  const isRunning = useCallback(() => registry.running(workoutId), [registry, workoutId]);
+  return { run, pending, isRunning, landed: registry.landed(workoutId) };
 }

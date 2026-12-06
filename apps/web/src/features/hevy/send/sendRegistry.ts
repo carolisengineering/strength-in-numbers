@@ -18,19 +18,44 @@ export interface Landed {
  * Spec 20.2 AC5 (refactor PR 14c): the send-to-Hevy state of one query client — one promise per workout while a send
  * runs, so a double tap, a second mounted section or auto-push joins the run already going, and the last outcome per
  * workout. React-free; one per client through `sendRegistryFor`, so the app's one client shares one registry and each
- * test's fresh client starts empty.
+ * test's fresh client starts empty. `running` / `subscribe` let the section read busy from the moment a run starts, before
+ * its mutation counts as pending (#451).
  */
 export class SendRegistry {
   readonly #inFlight = new Map<string, Promise<SendOutcome>>();
   readonly #landed = new Map<string, Landed>();
+  readonly #listeners = new Set<() => void>();
 
-  /** Joins the run already going for this workout, or starts one; the entry goes once the run settles. */
+  /**
+   * Joins the run already going for this workout, or starts one; the entry goes once the run settles. A joiner gets the
+   * running send's outcome: its own intent and options are not used. That is safe only because the section reads busy
+   * for the whole run (`running`), so what joins is a double tap, a second mounted section or auto-push (#451).
+   */
   join(workoutId: string, start: () => Promise<SendOutcome>): Promise<SendOutcome> {
     const running = this.#inFlight.get(workoutId);
     if (running) return running;
-    const promise = start().finally(() => this.#inFlight.delete(workoutId));
+    const promise = start().finally(() => {
+      this.#inFlight.delete(workoutId);
+      this.#notify();
+    });
     this.#inFlight.set(workoutId, promise);
+    this.#notify();
     return promise;
+  }
+
+  /** Whether a run is going for this workout. */
+  running(workoutId: string): boolean {
+    return this.#inFlight.has(workoutId);
+  }
+
+  /** Calls `listener` whenever a run starts or ends, for any workout; returns the unsubscribe. */
+  subscribe(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  #notify(): void {
+    for (const listener of this.#listeners) listener();
   }
 
   /** The last run's outcome for this workout, or null. */

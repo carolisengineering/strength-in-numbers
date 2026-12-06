@@ -74,3 +74,48 @@ describe("SendRegistry (refactor PR 14c)", () => {
     expect(sendRegistryFor(b).landed("w1")).toBeNull();
   });
 });
+
+describe("SendRegistry running (#451)", () => {
+  it("running is true from join until the run settles, and subscribers hear both changes (#451)", async () => {
+    const registry = new SendRegistry();
+    const heard = vi.fn();
+    registry.subscribe(heard);
+    const run = held();
+    expect(registry.running("w1")).toBe(false);
+    const p = registry.join("w1", () => run.promise);
+    expect(registry.running("w1")).toBe(true);
+    expect(heard).toHaveBeenCalledTimes(1);
+    // A join that only joins does not notify.
+    registry.join("w1", () => run.promise);
+    expect(heard).toHaveBeenCalledTimes(1);
+    run.resolve(OUTCOME);
+    await p;
+    expect(registry.running("w1")).toBe(false);
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it("Review Focus 1: a run that rejects clears running and notifies (#451)", async () => {
+    const registry = new SendRegistry();
+    const heard = vi.fn();
+    registry.subscribe(heard);
+    await expect(registry.join("w1", () => Promise.reject(new Error("boom")))).rejects.toThrow("boom");
+    expect(registry.running("w1")).toBe(false);
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it("Review Focus 2: a run for one workout leaves another not running (#451)", () => {
+    const registry = new SendRegistry();
+    registry.join("w1", () => held().promise);
+    expect(registry.running("w1")).toBe(true);
+    expect(registry.running("w2")).toBe(false);
+  });
+
+  it("Review Focus 3: an unsubscribed listener hears nothing more (#451)", async () => {
+    const registry = new SendRegistry();
+    const heard = vi.fn();
+    const off = registry.subscribe(heard);
+    off();
+    await registry.join("w1", async () => OUTCOME);
+    expect(heard).not.toHaveBeenCalled();
+  });
+});
