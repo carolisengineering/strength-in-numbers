@@ -60,7 +60,7 @@ describe("#459 — the store's key", () => {
       ["pnpm-lock.yaml", "lock2"],
       [".npmrc", "npmrc2"],
       ["tsconfig.base.json", "{}"],
-    ]) {
+    ] as const) {
       write(rel, text);
       commit(rel);
       keys.push(keyAt());
@@ -115,7 +115,7 @@ describe("#459 — keeping runs", () => {
   });
 
   it("prune keeps the newest N and removes leftovers", () => {
-    for (const [k, at] of [["old", "2026-01-01"], ["mid", "2026-02-01"], ["new", "2026-03-01"]]) {
+    for (const [k, at] of [["old", "2026-01-01"], ["mid", "2026-02-01"], ["new", "2026-03-01"]] as const) {
       mkdirSync(join(root, k), { recursive: true });
       writeFileSync(join(root, k, "meta.json"), JSON.stringify({ key: k, createdAt: `${at}T00:00:00.000Z` }));
     }
