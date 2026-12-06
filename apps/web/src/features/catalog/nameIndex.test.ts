@@ -31,3 +31,17 @@ describe("Minors 193, 219, 281 — the catalog name index", () => {
     expect(index.byNameKey.size).toBe(0);
   });
 });
+
+describe("#444 — blank names, by exact trimmed name", () => {
+  it("byBlankName holds only rows whose name has no letter or digit, by trimmed name, first per name", () => {
+    const index = catalogNameIndex([
+      makeExercise({ id: exerciseId(1), name: "???" }),
+      makeExercise({ id: exerciseId(2), name: " ??? " }),
+      makeExercise({ id: exerciseId(3), name: "!!!" }),
+      makeExercise({ id: exerciseId(4), name: "Bench Press" }),
+    ]);
+    expect([...index.byBlankName.keys()]).toEqual(["???", "!!!"]);
+    expect(index.byBlankName.get("???")!.id).toBe(exerciseId(1));
+    expect([...index.byNameKey.keys()]).toEqual([normalizeExerciseName("Bench Press")]);
+  });
+});

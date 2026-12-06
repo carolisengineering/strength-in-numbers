@@ -79,13 +79,13 @@ describe("Refactor PR 9 — what an earlier Save created (Spec 10.4 AC31–AC33,
     expect(ledger.size).toBe(0);
   });
 
-  it("Review Focus 5 — a name with no letter or digit finds nothing by name", () => {
+  it("Review Focus 5 / #444 — a name with no letter or digit finds only its exact name", () => {
     const ledger = new CreatedExerciseLedger();
     ledger.startAttempt();
     ledger.startAttempt();
     const visible = catalogNameIndex([makeExercise({ id: exerciseId(5), name: "- • !" })]);
-    expect(ledger.resolve("a", normalizeExerciseName("- • !"), visible)).toBeUndefined();
-    expect(ledger.size).toBe(0);
+    expect(ledger.resolve("a", "- • !", visible)).toBe(exerciseId(5));
+    expect(ledger.resolve("b", "!", visible)).toBeUndefined();
   });
 
   it("record and get keep each key's latest create", () => {
@@ -96,5 +96,41 @@ describe("Refactor PR 9 — what an earlier Save created (Spec 10.4 AC31–AC33,
     ledger.record("a", exerciseId(3), BENCH);
     expect(ledger.get("a")).toEqual({ id: exerciseId(3), nameKey: BENCH });
     expect(ledger.size).toBe(2);
+  });
+});
+
+describe("#444 — a name with no letter or digit, by exact name", () => {
+  /** A ledger on its second attempt with nothing recorded. */
+  function onRetry(): CreatedExerciseLedger {
+    const ledger = new CreatedExerciseLedger();
+    ledger.startAttempt();
+    ledger.startAttempt();
+    return ledger;
+  }
+  const QUESTIONS = catalogNameIndex([makeExercise({ id: exerciseId(5), name: "???" })]);
+
+  it("a retry finds a lost '???' create by its exact name and records it", () => {
+    const ledger = onRetry();
+    expect(ledger.resolve("a", "???", QUESTIONS)).toBe(exerciseId(5));
+    expect(ledger.get("a")!.id).toBe(exerciseId(5));
+  });
+
+  it("'!!!' never matches a '???' row, and spaces at the ends don't count but inner ones do", () => {
+    const ledger = onRetry();
+    expect(ledger.resolve("a", "!!!", QUESTIONS)).toBeUndefined();
+    expect(ledger.resolve("b", " ??? ", QUESTIONS)).toBe(exerciseId(5));
+    expect(ledger.resolve("c", "? ??", QUESTIONS)).toBeUndefined();
+  });
+
+  it("an earlier '???' create is not reused when the same key is now '!!!'", () => {
+    const ledger = retried("a", exerciseId(6), "???");
+    const index = catalogNameIndex([makeExercise({ id: exerciseId(6), name: "???" })]);
+    expect(ledger.resolve("a", "!!!", index)).toBeUndefined();
+  });
+
+  it("a non-blank name still matches across case and punctuation", () => {
+    const ledger = onRetry();
+    const index = catalogNameIndex([makeExercise({ id: exerciseId(7), name: "Bench Press" })]);
+    expect(ledger.resolve("a", "bench-press!", index)).toBe(exerciseId(7));
   });
 });

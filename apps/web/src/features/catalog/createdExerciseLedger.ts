@@ -1,9 +1,20 @@
+import { normalizeExerciseName } from "@sin/core";
+
 import type { CatalogNameIndex } from "./nameIndex";
 
-/** One earlier create: the exercise's id and the name (normalized) it was created under. */
+/** One earlier create: the exercise's id and the name it was created under, as a match key (`matchKey`). */
 export interface CreatedExercise {
   readonly id: string;
+  /** Normalized, or the exact trimmed name for one with no letter or digit (#444). */
   readonly nameKey: string;
+}
+
+/**
+ * The key two names match on: the normalized name, or, for a name with no letter or digit (which normalizes to ""),
+ * its exact trimmed text behind a prefix no normalized name has, so "???" never matches "!!!" (#444).
+ */
+function matchKey(name: string): string {
+  return normalizeExerciseName(name) || `\u0000${name.trim()}`;
 }
 
 /**
@@ -29,19 +40,23 @@ export class CreatedExerciseLedger {
    * The exercise to use for `key` without creating one, or `undefined`. An earlier create under the same name is
    * reused, on a retry only while `index` still shows it (it may have been deleted elsewhere). Otherwise, on a retry,
    * a row of that name is found (an earlier response may have been lost) and recorded under `key`. A first attempt's
-   * index is empty, so it never finds by name; a name with no letter or digit is never in the index.
+   * index is empty, so it never finds by name; a name with no letter or digit is found by its exact trimmed name only
+   * (#444). `name` is the name as the lifter or Hevy wrote it.
    */
-  resolve(key: string, nameKey: string, index: CatalogNameIndex): string | undefined {
+  resolve(key: string, name: string, index: CatalogNameIndex): string | undefined {
     const earlier = this.#created.get(key);
-    if (earlier && earlier.nameKey === nameKey && (!this.#retry || index.byId.has(earlier.id))) return earlier.id;
-    const found = this.#retry ? index.byNameKey.get(nameKey) : undefined;
+    if (earlier && earlier.nameKey === matchKey(name) && (!this.#retry || index.byId.has(earlier.id))) return earlier.id;
+    if (!this.#retry) return undefined;
+    const nameKey = normalizeExerciseName(name);
+    const found = nameKey !== "" ? index.byNameKey.get(nameKey) : index.byBlankName.get(name.trim());
     if (found === undefined) return undefined;
-    this.record(key, found.id, nameKey);
+    this.record(key, found.id, name);
     return found.id;
   }
 
-  record(key: string, id: string, nameKey: string): void {
-    this.#created.set(key, { id, nameKey });
+  /** Remember that `key`'s exercise was created (or found) as `id`, under `name` as written. */
+  record(key: string, id: string, name: string): void {
+    this.#created.set(key, { id, nameKey: matchKey(name) });
   }
 
   get(key: string): CreatedExercise | undefined {
