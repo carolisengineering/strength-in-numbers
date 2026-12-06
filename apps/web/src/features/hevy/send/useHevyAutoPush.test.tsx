@@ -337,10 +337,11 @@ describe("20.2 AC27 — no background", () => {
 
 describe("#443 — auto-push turned off in another tab, with nothing Hevy mounted", () => {
   it("this tab's refused 'on' gives way: the finish sends nothing", async () => {
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    const refuse = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("quota");
     });
     setHevyAutoPush(true); // refused here: held for this page view
+    refuse.mockRestore(); // only that write is refused; nothing later fails for it
     // Another tab turns it off.
     window.localStorage.removeItem(HEVY_AUTO_PUSH_KEY);
     window.dispatchEvent(new StorageEvent("storage", { key: HEVY_AUTO_PUSH_KEY, storageArea: window.localStorage }));
