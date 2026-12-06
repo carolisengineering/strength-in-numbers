@@ -39,7 +39,16 @@ interface Props {
   onShowFailed: () => void;
 }
 
-function setup(initial: Partial<Props> = {}) {
+/** #438: `selectLands: false` keeps `currentId` (the screen fell back, or nothing changed); `drawFailedRow: false`
+ * leaves the failed row's element unset. A test flips them later through the returned object. */
+interface Settings {
+  selectLands: boolean;
+  drawFailedRow: boolean;
+}
+
+function setup(initial: Partial<Props & Settings> = {}) {
+  const { selectLands = true, drawFailedRow = true, ...props } = initial;
+  const settings: Settings = { selectLands, drawFailedRow };
   const calls: string[] = [];
   const flagRow = { scrollIntoView: vi.fn(() => calls.push("scroll flagged")) } as unknown as HTMLButtonElement;
   const failedRow = { scrollIntoView: vi.fn(() => calls.push("scroll failed")) } as unknown as HTMLElement;
@@ -48,20 +57,20 @@ function setup(initial: Partial<Props> = {}) {
       const [currentId, setCurrentId] = useState<string | null>("e1");
       const select = useCallback((id: string) => {
         calls.push(`select ${id}`);
-        setCurrentId(id);
+        if (settings.selectLands) setCurrentId(id);
       }, []);
       const current: CurrentExercise = { currentId, select, selectWhenAdded: NOOP, advanceFrom: NOOP, choiceNow: () => 0 };
       const exercises = [...props.workout.exercises].sort((a, b) => a.position - b.position);
       const rows = useFlaggedRows({ workout: props.workout, exercises, sync: props.sync, current, onShowFailed: props.onShowFailed });
       useLayoutEffect(() => {
         rows.setFirstFlaggedRef(currentId === "e2" && rows.firstFlaggedId === "s2" ? flagRow : null);
-        rows.setFailedRowRef(currentId === rows.firstFailed?.exerciseId ? failedRow : null);
+        rows.setFailedRowRef(settings.drawFailedRow && currentId === rows.firstFailed?.exerciseId ? failedRow : null);
       });
-      return { ...rows, currentId };
+      return { ...rows, currentId, select };
     },
-    { initialProps: { workout: INCOMPLETE, sync: NO_SYNC, onShowFailed: NOOP, ...initial } },
+    { initialProps: { workout: INCOMPLETE, sync: NO_SYNC, onShowFailed: NOOP, ...props } },
   );
-  return { hook, calls, flagRow, failedRow };
+  return { hook, calls, flagRow, failedRow, settings };
 }
 
 describe("useFlaggedRows — the live screen's flagged and failed rows", () => {
@@ -146,5 +155,63 @@ describe("useFlaggedRows — the live screen's flagged and failed rows", () => {
 
     expect(onShowFailed).not.toHaveBeenCalled();
     expect(calls).toEqual(["scroll failed"]);
+  });
+});
+
+describe("#437 — a refused Finish's scroll ends once its flagged sets are fixed", () => {
+  it("flagged sets fixed before the scroll, then a stale read showing one incomplete, neither select nor scroll", () => {
+    // The flags land and ask for e2, but the scroll hasn't happened yet (the selection didn't land). The lifter fixes
+    // s2, then a stale read brings it back incomplete.
+    const { hook, calls, settings } = setup({ selectLands: false });
+    act(() => hook.result.current.flagAndScroll(["s2"]));
+    expect(calls).toEqual(["select e2"]);
+
+    hook.rerender({ workout: COMPLETE, sync: NO_SYNC, onShowFailed: NOOP });
+    settings.selectLands = true;
+    hook.rerender({ workout: INCOMPLETE, sync: NO_SYNC, onShowFailed: NOOP });
+
+    expect(hook.result.current.firstFlaggedId).toBe("s2"); // the marker may come back
+    expect(hook.result.current.currentId).toBe("e1");
+    expect(calls).toEqual(["select e2"]);
+  });
+
+  it("flags that land a render before the workout holding them still select and scroll", () => {
+    // Spec 06.4 AC3: the re-read's rows can render one commit after the flags (TanStack notifies on a later tick), so
+    // nothing flagged on the flags' own render doesn't end the request.
+    const { hook, calls } = setup({ workout: COMPLETE });
+    act(() => hook.result.current.flagAndScroll(["s2"]));
+    expect(calls).toEqual([]);
+
+    hook.rerender({ workout: INCOMPLETE, sync: NO_SYNC, onShowFailed: NOOP });
+
+    expect(hook.result.current.currentId).toBe("e2");
+    expect(calls).toEqual(["select e2", "scroll flagged"]);
+  });
+});
+
+describe("#438 — Show tries its scroll once", () => {
+  it("a Show whose selection doesn't land never scrolls later, when the lifter opens that exercise", () => {
+    const { hook, calls, failedRow, settings } = setup({ sync: failed("s2"), selectLands: false });
+    act(() => hook.result.current.showFailed());
+    expect(hook.result.current.currentId).toBe("e1");
+
+    settings.selectLands = true;
+    act(() => hook.result.current.select("e2")); // the lifter's own choice, later
+
+    expect(hook.result.current.currentId).toBe("e2");
+    expect(failedRow.scrollIntoView).not.toHaveBeenCalled();
+    expect(calls).toEqual(["select e2", "select e2"]);
+  });
+
+  it("a Show whose row isn't drawn yet never scrolls later, when the lifter comes back to that exercise", () => {
+    const { hook, failedRow, settings } = setup({ sync: failed("s2"), drawFailedRow: false });
+    act(() => hook.result.current.showFailed());
+    expect(hook.result.current.currentId).toBe("e2");
+
+    settings.drawFailedRow = true;
+    act(() => hook.result.current.select("e1"));
+    act(() => hook.result.current.select("e2"));
+
+    expect(failedRow.scrollIntoView).not.toHaveBeenCalled();
   });
 });

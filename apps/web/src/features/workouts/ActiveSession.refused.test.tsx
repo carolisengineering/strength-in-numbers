@@ -81,8 +81,9 @@ describe("06.7 AC19 / AC29 — a refused finish reopens the workout to fix", () 
     const alert = await banner();
     await waitFor(() => expect(alert).toHaveTextContent(refusedIncomplete(1)));
     const flagged = await within(screen.getByRole("article", { name: "X" })).findByText("Needs data");
-    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
     expect(flagged.closest("button")).toHaveTextContent(/– × 8/);
+    // The flagged row itself is scrolled to, not only the banner: the re-read's rows render a commit after the flags.
+    await waitFor(() => expect(scrollIntoView.mock.contexts).toContain(flagged.closest("button")));
   });
 
   it("tapping Finish again replaces the refused op and goes through finishOrQueue", async () => {

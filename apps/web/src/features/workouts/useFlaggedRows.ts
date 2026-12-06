@@ -74,10 +74,19 @@ export function useFlaggedRows({
   }, []);
 
   // Bring the first offending row into view when Finish is blocked. Spec 17.1 AC17: its card may be collapsed, so make
-  // that exercise current first; the row then renders and the effect runs again once its ref is set.
+  // that exercise current first; the row then renders and the effect runs again once its ref is set. The request ends
+  // once its flagged sets have been drawn and then all fixed, so a later read that brings one back can't scroll (#437).
+  // Nothing flagged before that doesn't end it: a refused Finish's re-read can render one commit after its flags
+  // (Spec 06.4 AC3), and the scroll must still happen then.
   const scrollPending = useRef(false);
+  const flaggedSeen = useRef(false);
   useEffect(() => {
-    if (!scrollPending.current || firstFlagged === null) return;
+    if (!scrollPending.current) return;
+    if (firstFlagged === null) {
+      if (flaggedSeen.current) scrollPending.current = false;
+      return;
+    }
+    flaggedSeen.current = true;
     if (firstFlagged.exerciseId !== current.currentId) {
       selectCurrent(firstFlagged.exerciseId);
       return;
@@ -90,6 +99,7 @@ export function useFlaggedRows({
   /** Flag these rows and ask for the scroll to the first (none: clear the flags, no scroll). */
   const flagAndScroll = useCallback((ids: readonly string[]) => {
     scrollPending.current = ids.length > 0;
+    flaggedSeen.current = false;
     setFlaggedIds(new Set(ids));
   }, []);
 
@@ -100,23 +110,30 @@ export function useFlaggedRows({
     onShowFailedRef.current = onShowFailed;
   });
 
-  // Spec 17.1 AC17: "Show" on a failed write in a collapsed card makes it current, then scrolls after commit.
-  const showFailedPending = useRef(false);
+  // Spec 17.1 AC17: "Show" on a failed write in a collapsed card makes it current, then scrolls after commit. Show tries
+  // once (#438): the request holds the exercise it is for, and the tick makes the effect run right after Show's commit
+  // even when the current exercise didn't change. That run spends the request; it scrolls only if that exercise is
+  // current, still holds the first failed row, and the row is drawn, so nothing scrolls later on its own.
+  const showFailedPending = useRef<string | null>(null);
+  const [showTick, setShowTick] = useState(0);
   function showFailed() {
     if (firstFailed === null) return;
     if (firstFailed.exerciseId === current.currentId) {
       failedRowRef.current?.scrollIntoView?.({ block: "center" });
       return;
     }
-    showFailedPending.current = true;
+    showFailedPending.current = firstFailed.exerciseId;
     onShowFailedRef.current();
     selectCurrent(firstFailed.exerciseId);
+    setShowTick((n) => n + 1);
   }
   useEffect(() => {
-    if (!showFailedPending.current || failedRowRef.current === null) return;
-    showFailedPending.current = false;
-    failedRowRef.current.scrollIntoView?.({ block: "center" });
-  }, [current.currentId]);
+    const target = showFailedPending.current;
+    if (target === null) return;
+    showFailedPending.current = null;
+    if (target !== current.currentId || target !== firstFailed?.exerciseId) return;
+    failedRowRef.current?.scrollIntoView?.({ block: "center" });
+  }, [showTick, current.currentId, firstFailed]);
 
   return {
     flaggedIds,
