@@ -75,14 +75,18 @@ export function useFlaggedRows({
 
   // Bring the first offending row into view when Finish is blocked. Spec 17.1 AC17: its card may be collapsed, so make
   // that exercise current first; the row then renders and the effect runs again once its ref is set. The request ends
-  // once nothing is flagged, so a later read that brings a fixed set back can't scroll (#437).
+  // once its flagged sets have been drawn and then all fixed, so a later read that brings one back can't scroll (#437).
+  // Nothing flagged before that doesn't end it: a refused Finish's re-read can render one commit after its flags
+  // (Spec 06.4 AC3), and the scroll must still happen then.
   const scrollPending = useRef(false);
+  const flaggedSeen = useRef(false);
   useEffect(() => {
     if (!scrollPending.current) return;
     if (firstFlagged === null) {
-      scrollPending.current = false;
+      if (flaggedSeen.current) scrollPending.current = false;
       return;
     }
+    flaggedSeen.current = true;
     if (firstFlagged.exerciseId !== current.currentId) {
       selectCurrent(firstFlagged.exerciseId);
       return;
@@ -95,6 +99,7 @@ export function useFlaggedRows({
   /** Flag these rows and ask for the scroll to the first (none: clear the flags, no scroll). */
   const flagAndScroll = useCallback((ids: readonly string[]) => {
     scrollPending.current = ids.length > 0;
+    flaggedSeen.current = false;
     setFlaggedIds(new Set(ids));
   }, []);
 

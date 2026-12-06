@@ -158,19 +158,34 @@ describe("useFlaggedRows — the live screen's flagged and failed rows", () => {
   });
 });
 
-describe("#437 — a refused Finish's scroll ends when nothing is flagged", () => {
-  it("flags for sets already fixed here, then a stale read showing one incomplete, neither select nor scroll", () => {
-    // The server refused Finish for s2, but this device has already fixed it (the outbox's projection), so nothing
-    // is flagged when the flags land. A later stale read brings s2 back incomplete.
-    const { hook, calls } = setup({ workout: COMPLETE });
+describe("#437 — a refused Finish's scroll ends once its flagged sets are fixed", () => {
+  it("flagged sets fixed before the scroll, then a stale read showing one incomplete, neither select nor scroll", () => {
+    // The flags land and ask for e2, but the scroll hasn't happened yet (the selection didn't land). The lifter fixes
+    // s2, then a stale read brings it back incomplete.
+    const { hook, calls, settings } = setup({ selectLands: false });
     act(() => hook.result.current.flagAndScroll(["s2"]));
-    expect(hook.result.current.firstFlaggedId).toBeNull();
+    expect(calls).toEqual(["select e2"]);
 
+    hook.rerender({ workout: COMPLETE, sync: NO_SYNC, onShowFailed: NOOP });
+    settings.selectLands = true;
     hook.rerender({ workout: INCOMPLETE, sync: NO_SYNC, onShowFailed: NOOP });
 
     expect(hook.result.current.firstFlaggedId).toBe("s2"); // the marker may come back
     expect(hook.result.current.currentId).toBe("e1");
+    expect(calls).toEqual(["select e2"]);
+  });
+
+  it("flags that land a render before the workout holding them still select and scroll", () => {
+    // Spec 06.4 AC3: the re-read's rows can render one commit after the flags (TanStack notifies on a later tick), so
+    // nothing flagged on the flags' own render doesn't end the request.
+    const { hook, calls } = setup({ workout: COMPLETE });
+    act(() => hook.result.current.flagAndScroll(["s2"]));
     expect(calls).toEqual([]);
+
+    hook.rerender({ workout: INCOMPLETE, sync: NO_SYNC, onShowFailed: NOOP });
+
+    expect(hook.result.current.currentId).toBe("e2");
+    expect(calls).toEqual(["select e2", "scroll flagged"]);
   });
 });
 
