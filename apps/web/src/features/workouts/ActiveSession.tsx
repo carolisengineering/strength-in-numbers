@@ -278,7 +278,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   const { pending: timerPending, failed: timerFailed } = unsavedTimerEntries(outboxState.ops, workout.id);
   const timerUnsaved = timerPending + timerFailed;
   // Refactor PR 12c: the flagged and failed rows, their refs and their two scroll effects, in today's place.
-  const { flaggedIds, flagged, firstFlaggedId, setFirstFlaggedRef, firstFailedId, setFailedRowRef, firstFailed, showFailed, flagAndScroll } =
+  const { flaggedIds, flagged, flagsDrawn, firstFlaggedId, setFirstFlaggedRef, firstFailedId, setFailedRowRef, firstFailed, showFailed, flagAndScroll } =
     useFlaggedRows({ workout, exercises, sync, current, onShowFailed: () => undo.end() });
 
   const refetchActive = () => queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
@@ -631,7 +631,9 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
       : refusedDetailFor({
           kind: refusedKind,
           rereadDone,
-          flagged: flaggedIds.size,
+          flagged: flagged.size,
+          flagsSet: flaggedIds.size,
+          flagsDrawn,
           online: outboxState.online,
           refusedRows: refused,
           refusedSets: failedCount,

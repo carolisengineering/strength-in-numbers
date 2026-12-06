@@ -50,6 +50,8 @@ export const refusedBlocked = (rows: number, sets: number): string => {
     : `${rows} things couldn't be saved. Fix or discard them, then tap Finish again.`;
 };
 
+/** #439: both missing-data banners, once every flagged set is fixed. */
+export const ALL_FIXED = "All fixed. Tap Finish again.";
 export const refusedIncomplete = (n: number): string =>
   n === 1
     ? "1 working set is missing data. Fix or delete it, then tap Finish again."
