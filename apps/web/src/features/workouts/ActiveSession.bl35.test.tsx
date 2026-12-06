@@ -1,14 +1,16 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { onlineManager } from "@tanstack/react-query";
+import { http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { WorkoutDetail } from "@sin/core";
 import { localStorageAdapter } from "../../storage/storage";
-import { USER_ID } from "../../test/catalogHarness";
+import { API_BASE_URL, USER_ID } from "../../test/catalogHarness";
+import { server } from "../../test/msw/server";
 import { pinTimeZone } from "../../test/timeZone";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
-import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
 import { card, changeTimeButton, logButton, makeCurrent, optionsButton } from "../../test/sessionHelpers";
 import { DRAFTS_KEY } from "./drafts/draftStore";
 import { outboxKey } from "./outbox/outbox";
@@ -67,6 +69,26 @@ const stored = () => [DRAFTS_KEY, REST_KEY].map((k) => localStorageAdapter().get
 const conflictKinds = () =>
   observability.track.mock.calls.filter(([name]) => name === "workout_conflict").map(([, props]) => props as unknown);
 const without = (workout: WorkoutDetail, id: string): WorkoutDetail => ({ ...workout, exercises: workout.exercises.filter((e) => e.id !== id) });
+
+/**
+ * Hold the next `times` reads of `/active` before the fake sees them, until `open()`; later ones go through. A read
+ * the app cancels meanwhile stays held here, unanswered (the resolver returns nothing, so MSW goes on to the fake).
+ */
+function holdReads(times: number) {
+  const gate = deferred<void>();
+  const seen = { held: 0 };
+  server.use(
+    http.get(`${API_BASE_URL}/v1/workouts/active`, async () => {
+      seen.held += 1;
+      if (seen.held > times) return undefined;
+      await gate.promise;
+      return undefined;
+    }),
+  );
+  return { seen, open: () => gate.resolve() };
+}
+const failureText = () => screen.queryAllByText(/couldn't be saved|couldn't save/i);
+const outboxHas = (id: string) => (localStorageAdapter().get(outboxKey(USER_ID)) ?? "").includes(id);
 
 const sheet = () => within(screen.getByRole("dialog", { name: "Change time" }));
 async function changeTook(user: App["user"]) {
@@ -268,5 +290,26 @@ describe("BL-35 (06.1 AC24, AC25, AC29; 06.2 AC17, §6.1) — removing an exerci
     expect(await screen.findByRole("button", { name: "Start empty workout" })).toBeInTheDocument();
     for (const value of stored()) expect(value ?? "").not.toContain(active.id);
     expect(conflictKinds()).toEqual([{ kind: "gone" }]);
+  });
+});
+
+describe("#412 — a set logged on a just-removed exercise", () => {
+  it("a set logged on the removed card before any read lands never shows as failed", async () => {
+    const { fake, rowId, user } = await setup();
+    await makeCurrent(user, "Row");
+    await user.click(optionsButton("Row"));
+    await user.click(within(card("Row")).getByRole("button", { name: "Remove exercise" }));
+    const reads = holdReads(99); // gym wifi: no read of the workout lands while the lifter keeps tapping
+    await user.click(within(await screen.findByRole("dialog", { name: "Remove Row?" })).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(reads.seen.held).toBeGreaterThan(0)); // the remove's re-read is out
+    expect(fake.countOf("DELETE", `/v1/workout-exercises/${rowId}`)).toBe(1);
+
+    await user.click(logButton("Row")); // the card is still drawn until that read lands
+    await waitFor(() => expect(fake.countOf("POST", `/v1/workout-exercises/${rowId}/sets`)).toBe(1));
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+
+    expect(failureText()).toEqual([]);
+    expect(outboxHas(rowId)).toBe(false);
+    reads.open();
   });
 });
