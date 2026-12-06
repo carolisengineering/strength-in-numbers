@@ -28,6 +28,7 @@ export function useFlaggedRows({
 }): {
   flaggedIds: ReadonlySet<string>;
   flagged: ReadonlySet<string>;
+  flagsDrawn: boolean;
   firstFlaggedId: string | null;
   setFirstFlaggedRef: (node: HTMLButtonElement | null) => void;
   firstFailedId: string | null;
@@ -44,6 +45,14 @@ export function useFlaggedRows({
     if (flaggedIds.size === 0) return EMPTY_IDS;
     return new Set(findIncompleteWorkingSets(workout).filter((id) => flaggedIds.has(id)));
   }, [flaggedIds, workout]);
+
+  // #439: the flags have been drawn once `flagged` was non-empty since the last `flagAndScroll` (each call is a new
+  // set). A refused Finish's re-read can render one commit after its flags (Spec 06.4 AC3), so nothing flagged before
+  // then means "not drawn yet", never "all fixed". State adjusted while rendering, so the banner reads it in the same
+  // render; the scroll below reads it too.
+  const [drawnFor, setDrawnFor] = useState<ReadonlySet<string> | null>(null);
+  if (flagged.size > 0 && drawnFor !== flaggedIds) setDrawnFor(flaggedIds);
+  const flagsDrawn = flaggedIds.size > 0 && (drawnFor === flaggedIds || flagged.size > 0);
 
   // The first flagged row in display order (exercise position, then set order) gets the ref.
   const firstFlagged = useMemo(() => {
@@ -75,18 +84,16 @@ export function useFlaggedRows({
 
   // Bring the first offending row into view when Finish is blocked. Spec 17.1 AC17: its card may be collapsed, so make
   // that exercise current first; the row then renders and the effect runs again once its ref is set. The request ends
-  // once its flagged sets have been drawn and then all fixed, so a later read that brings one back can't scroll (#437).
-  // Nothing flagged before that doesn't end it: a refused Finish's re-read can render one commit after its flags
-  // (Spec 06.4 AC3), and the scroll must still happen then.
+  // once its flagged sets have been drawn and then all fixed (`flagsDrawn`), so a later read that brings one back can't
+  // scroll (#437). Nothing flagged before that doesn't end it: a refused Finish's re-read can render one commit after its
+  // flags (Spec 06.4 AC3), and the scroll must still happen then.
   const scrollPending = useRef(false);
-  const flaggedSeen = useRef(false);
   useEffect(() => {
     if (!scrollPending.current) return;
     if (firstFlagged === null) {
-      if (flaggedSeen.current) scrollPending.current = false;
+      if (flagsDrawn) scrollPending.current = false;
       return;
     }
-    flaggedSeen.current = true;
     if (firstFlagged.exerciseId !== current.currentId) {
       selectCurrent(firstFlagged.exerciseId);
       return;
@@ -94,12 +101,11 @@ export function useFlaggedRows({
     if (firstFlaggedRef.current === null) return;
     scrollPending.current = false;
     firstFlaggedRef.current.scrollIntoView?.({ block: "center" });
-  }, [flaggedIds, firstFlagged, current.currentId, selectCurrent]);
+  }, [flaggedIds, firstFlagged, flagsDrawn, current.currentId, selectCurrent]);
 
   /** Flag these rows and ask for the scroll to the first (none: clear the flags, no scroll). */
   const flagAndScroll = useCallback((ids: readonly string[]) => {
     scrollPending.current = ids.length > 0;
-    flaggedSeen.current = false;
     setFlaggedIds(new Set(ids));
   }, []);
 
@@ -138,6 +144,7 @@ export function useFlaggedRows({
   return {
     flaggedIds,
     flagged,
+    flagsDrawn,
     firstFlaggedId,
     setFirstFlaggedRef,
     firstFailedId,

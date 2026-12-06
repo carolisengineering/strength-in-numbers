@@ -215,3 +215,28 @@ describe("#438 — Show tries its scroll once", () => {
     expect(failedRow.scrollIntoView).not.toHaveBeenCalled();
   });
 });
+
+describe("#439 — flagsDrawn: the flags have been drawn", () => {
+  it("false on the flags' own render when the workout doesn't hold them yet, true once it does, and still true when all are fixed", () => {
+    const { hook } = setup({ workout: COMPLETE });
+    act(() => hook.result.current.flagAndScroll(["s2"]));
+    expect(hook.result.current.flagsDrawn).toBe(false);
+
+    hook.rerender({ workout: INCOMPLETE, sync: NO_SYNC, onShowFailed: NOOP });
+    expect(hook.result.current.flagsDrawn).toBe(true);
+
+    hook.rerender({ workout: COMPLETE, sync: NO_SYNC, onShowFailed: NOOP });
+    expect(hook.result.current.flagsDrawn).toBe(true);
+  });
+
+  it("a new flagAndScroll starts it over", () => {
+    const { hook } = setup();
+    act(() => hook.result.current.flagAndScroll(["s2"]));
+    expect(hook.result.current.flagsDrawn).toBe(true);
+    hook.rerender({ workout: COMPLETE, sync: NO_SYNC, onShowFailed: NOOP });
+
+    act(() => hook.result.current.flagAndScroll(["s2"]));
+
+    expect(hook.result.current.flagsDrawn).toBe(false);
+  });
+});
