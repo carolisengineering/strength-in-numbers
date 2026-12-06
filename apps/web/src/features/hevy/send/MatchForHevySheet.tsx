@@ -229,7 +229,8 @@ export function MatchForHevySheet({
             <fieldset key={id} className={styles.card}>
               <legend className={styles.name}>{exercise.name}</legend>
               <p className={styles.meta}>{`${MODALITY_LABELS[exercise.modality]} · ${C.usedHere}`}</p>
-              {card.error ? (
+              {/* #446: drawn only while the card has no choice; the error stays in the card's state, so Change shows it again. */}
+              {card.error && choice === null ? (
                 <p className={styles.error} role="alert">
                   {card.error}
                 </p>
