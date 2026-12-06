@@ -6,6 +6,7 @@ import { makePersonalRecord, makeSet, makeWorkoutDetail, type ExerciseSpec } fro
 import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { deleteSetIn, discardWorkout, finishButton, logButton } from "../../test/sessionHelpers";
+import { ALL_FIXED } from "./messages";
 import { WORKOUT_KEYS } from "./queries";
 import { FROM_HOME } from "./summaryEntry";
 import { auth } from "../../test/authStub";
@@ -169,6 +170,37 @@ describe("AC27 — 409 incomplete-working-sets", () => {
     await user.click(finishButton());
     await user.click(within(finishDialog()).getByRole("button", { name: "Finish" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/app/workouts/${id}`));
+  });
+
+  it("#439 — the tap-time banner counts down, then says All fixed", async () => {
+    const two: ExerciseSpec[] = [
+      {
+        modality: "weight_reps",
+        name: "X",
+        sets: [
+          makeSet({ setNumber: 1, weight: 60, reps: 8 }),
+          makeSet({ setNumber: 2, weight: null, weightUnit: null, reps: 8, isComplete: false }),
+          makeSet({ setNumber: 3, weight: null, weightUnit: null, reps: 8, isComplete: false }),
+        ],
+      },
+    ];
+    const { user } = await setup(two);
+    await user.click(finishButton());
+    await user.click(within(finishDialog()).getByRole("button", { name: "Finish" }));
+    const banner = await screen.findByRole("alert");
+    expect(banner).toHaveTextContent("2 working sets are missing data. Fix or delete them, then finish again.");
+    const card = within(screen.getByRole("article", { name: "X" }));
+
+    await user.click(card.getAllByText("Needs data")[0]!.closest("button")!);
+    const sheet = screen.getByRole("dialog", { name: /Set 2/ });
+    await user.type(within(sheet).getByLabelText("Weight"), "60");
+    await user.click(within(sheet).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(banner).toHaveTextContent("1 working set is missing data. Fix or delete them, then finish again."));
+
+    await user.click(card.getByText("Needs data").closest("button")!);
+    await deleteSetIn(user, screen.getByRole("dialog", { name: /Set 3/ }));
+    await waitFor(() => expect(banner).toHaveTextContent(ALL_FIXED));
+    expect(observability.track.mock.calls.filter(([name]) => name === "finish_blocked")).toEqual([["finish_blocked", { incompleteCount: 2 }]]);
   });
 
   it("deleting the offending set also clears the flag", async () => {

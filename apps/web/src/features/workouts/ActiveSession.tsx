@@ -32,7 +32,7 @@ import { findIncompleteWorkingSets } from "./incomplete";
 import { isNetworkFailure } from "./outbox/classify";
 import { useOutbox, useOutboxState } from "./outbox/OutboxContext";
 import { failedRowCount, sectionOpsState, unsavedNotes, unsavedSets, unsavedTimerEntries } from "./outbox/ops";
-import { FINISH_OFFLINE_NOTE, REFUSED_LEAD, finishLocked, finishUnsentNote } from "./outbox/finishMessages";
+import { ALL_FIXED, FINISH_OFFLINE_NOTE, REFUSED_LEAD, finishLocked, finishUnsentNote, incompleteAtTap } from "./outbox/finishMessages";
 import { refusedDetailFor } from "./refusedDetail";
 import { summaryEntryState } from "./summaryEntry";
 import { RESULT_COPY } from "./result/resultCopy";
@@ -425,10 +425,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   function showIncomplete(ids: readonly string[]) {
     track("finish_blocked", { incompleteCount: ids.length });
     flagAndScroll(ids);
-    setBanner({
-      tone: "warning",
-      text: `${ids.length} working ${ids.length === 1 ? "set is" : "sets are"} missing data. Fix or delete them, then finish again.`,
-    });
+    setBanner({ tone: "warning", text: incompleteAtTap(ids.length), incompleteSets: true });
   }
 
   /**
@@ -733,7 +730,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
             : {})}
           {...(dismiss ? { onDismiss: dismiss } : {})}
         >
-          {shown.text}
+          {shown.incompleteSets ? (flagged.size > 0 ? incompleteAtTap(flagged.size) : ALL_FIXED) : shown.text}
         </InlineNotice>
       ) : null}
       <RetryingLine retrying={timedGrouping.retrying} />
