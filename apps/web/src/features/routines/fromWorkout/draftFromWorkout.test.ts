@@ -94,6 +94,12 @@ describe("10.9 AC7 — a name another routine has is made free", () => {
     expect(freeRoutineName("Day (2) (3)", ["Day (2) (3)", "Day (2) (2)"])).toBe("Day (2) (4)");
   });
 
+  it("keeps a year or a program number of three or more digits (#450 review)", () => {
+    expect(freeRoutineName("Smolov Jr (2025)", ["Smolov Jr (2025)"])).toBe("Smolov Jr (2025) (2)");
+    expect(freeRoutineName("Wendler (531)", ["Wendler (531)"])).toBe("Wendler (531) (2)");
+    expect(freeRoutineName("Week (12)", ["Week (12)"])).toBe("Week (2)");
+  });
+
   it("cuts the name so the suffix fits in 80", () => {
     const long = "L".repeat(80);
     const free = freeRoutineName(long, [long]);

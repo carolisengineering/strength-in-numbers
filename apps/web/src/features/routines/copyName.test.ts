@@ -24,6 +24,15 @@ describe("10.10 AC3 — the copy's name", () => {
     expect(copyName("Push day (copy) extra", named("Push day (copy) extra"))).toBe("Push day (copy) extra (copy)");
   });
 
+  it("never takes the source's own name, even when the list lacks it (#450 review)", () => {
+    expect(copyName("Push A (copy)", [])).toBe("Push A (copy 2)");
+    expect(copyName("Push A (copy 3)", [])).toBe("Push A (copy)");
+  });
+
+  it("keeps a long number that is part of the name (#450 review)", () => {
+    expect(copyName("Block (copy 2024)", named("Block (copy 2024)"))).toBe("Block (copy 2024) (copy)");
+  });
+
   it("cuts a 78-character name so the suffix fits in 80", () => {
     const result = copyName("x".repeat(78), []);
     expect(result).toBe(`${"x".repeat(73)} (copy)`);
