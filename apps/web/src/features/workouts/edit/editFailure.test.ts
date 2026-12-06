@@ -119,8 +119,11 @@ describe("18.0 AC16 — resolveEditFailure follows §5.4", () => {
 
 // Minor 1058: a regroup save that runs past its limit (#399) says it took too long, unless the phone is offline.
 describe("1058 — a timeout's wording", () => {
-  afterEach(() => vi.restoreAllMocks());
-  const online = (value: boolean) => vi.spyOn(navigator, "onLine", "get").mockReturnValue(value);
+  let spy: { mockRestore(): void } | undefined;
+  afterEach(() => spy?.mockRestore()); // only this spy, never the shared stubs
+  const online = (value: boolean) => {
+    spy = vi.spyOn(navigator, "onLine", "get").mockReturnValue(value);
+  };
 
   it("a timeout while online took too long, with no request id", () => {
     online(true);

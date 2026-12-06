@@ -217,13 +217,14 @@ describe("#399 — a Move whose PATCH never answers unlocks the workout after th
   it("1058 — a Move that times out while the phone is offline keeps the offline text", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
     let hold: ReturnType<typeof holdPatches> | undefined;
+    let offline: { mockRestore(): void } | undefined;
     try {
       const { user } = await setup([withSet("A"), ex("B"), ex("C")]);
       hold = holdPatches();
       await openOptions(user, "B");
       await user.click(moveButton("B", "down"));
       await waitFor(() => expect(names()).toEqual(["A", "C", "B"]));
-      vi.spyOn(navigator, "onLine", "get").mockReturnValue(false); // the signal drops while the PATCH hangs
+      offline = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false); // the signal drops while the PATCH hangs
 
       await act(() => vi.advanceTimersByTimeAsync(REGROUP_SAVE_LIMIT_MS));
 
@@ -233,7 +234,7 @@ describe("#399 — a Move whose PATCH never answers unlocks the workout after th
       await drained();
     } finally {
       hold?.open();
-      vi.restoreAllMocks();
+      offline?.mockRestore(); // only this spy: restoring every mock would reset the shared stubs mid-request
       vi.useRealTimers();
     }
   });
