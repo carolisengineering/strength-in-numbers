@@ -361,7 +361,7 @@ function asHevyResponse(err: unknown): Response {
 }
 
 /** Hevy's workouts (`POST`, `PUT`, paged `GET`) and `POST /v1/exercise_templates`, served by `hevy`. Register per test. */
-export function hevyApiHandlers(hevy: ReturnType<typeof fakeHevyWrites>, opts: { hold?: (op: "create" | "update") => Promise<void> | undefined } = {}) {
+export function hevyApiHandlers(hevy: ReturnType<typeof fakeHevyWrites>, opts: { hold?: (op: "create" | "update" | "template") => Promise<void> | undefined } = {}) {
   const answer = async (fn: () => Promise<unknown>) => {
     try {
       return HttpResponse.json((await fn()) as Record<string, unknown>);
@@ -383,6 +383,7 @@ export function hevyApiHandlers(hevy: ReturnType<typeof fakeHevyWrites>, opts: {
     http.get(`${HEVY}/v1/workouts`, ({ request }) => answer(() => hevy.client.listWorkouts(Number(new URL(request.url).searchParams.get("page") ?? "1")))),
     http.post(`${HEVY}/v1/exercise_templates`, async ({ request }) => {
       const body = (await request.json()) as HevyCreateTemplateBody;
+      await opts.hold?.("template");
       return answer(() => hevy.client.createTemplate(body));
     }),
   ];

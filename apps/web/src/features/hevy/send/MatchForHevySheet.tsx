@@ -86,8 +86,13 @@ export function MatchForHevySheet({
   const [match, dispatchMatch] = useReducer(matchReducer, {});
   const [saveError, setSaveError] = useState<SheetError | null>(null);
   const [saving, setSaving] = useState(false);
-  /** AC14: one create per card, never twice (a ref, so two clicks in one tick make one request). */
+  /**
+   * AC14: one create per card, never twice (a ref, so two clicks in one tick make one request). `locked` is its render
+   * twin (#445): while a card's create or check runs, its button is busy and its Cancel, title and type are disabled,
+   * so Hevy's reply never lands on a choice made after the tap.
+   */
   const creating = useRef(new Set<string>());
+  const [locked, setLocked] = useState<ReadonlySet<string>>(() => new Set());
   /**
    * Final review I4: what Hevy already created for each exercise on this sheet. Hevy can't delete a custom exercise, so
    * Change then Create in Hevy reuses it instead of making a second one.
@@ -124,12 +129,18 @@ export function MatchForHevySheet({
   const withCardCreate = async (id: string, fn: (templates: HevyTemplate[]) => Promise<void>) => {
     if (client === null || creating.current.has(id)) return;
     creating.current.add(id);
+    setLocked((ids) => new Set(ids).add(id));
     dispatchMatch({ type: "setError", id, error: "" });
     try {
       const fresh = await queryClient.fetchQuery({ ...hevyTemplatesQuery(client), staleTime: 0 });
       await fn(fresh);
     } finally {
       creating.current.delete(id);
+      setLocked((ids) => {
+        const next = new Set(ids);
+        next.delete(id);
+        return next;
+      });
     }
   };
 
@@ -211,6 +222,7 @@ export function MatchForHevySheet({
           const card = cardOf(match, id);
           const mode = choice !== null ? null : card.mode;
           const draft = card.draft;
+          const busy = locked.has(id);
           const query = card.search.trim().toLowerCase();
           const options = acceptableTemplates(templates.data ?? [], exercise.modality).filter((t) => t.title.toLowerCase().includes(query));
           return (
@@ -283,11 +295,11 @@ export function MatchForHevySheet({
                 <div className={styles.create}>
                   <label className={styles.field}>
                     <span>Title</span>
-                    <input type="text" value={draft.title} onChange={(e) => dispatchMatch({ type: "editDraft", id, draft: { ...draft, title: e.target.value } })} />
+                    <input type="text" value={draft.title} disabled={busy} onChange={(e) => dispatchMatch({ type: "editDraft", id, draft: { ...draft, title: e.target.value } })} />
                   </label>
                   <label className={styles.field}>
                     <span>Hevy type</span>
-                    <Select value={draft.hevyType} onChange={(e) => dispatchMatch({ type: "editDraft", id, draft: { ...draft, hevyType: e.target.value as HevyType } })}>
+                    <Select value={draft.hevyType} disabled={busy} onChange={(e) => dispatchMatch({ type: "editDraft", id, draft: { ...draft, hevyType: e.target.value as HevyType } })}>
                       {allowedHevyTypes(exercise.modality).map((t) => (
                         <option key={t} value={t}>
                           {HEVY_TYPE_LABELS[t]}
@@ -300,11 +312,11 @@ export function MatchForHevySheet({
                   <p className={styles.meta}>{`Equipment: ${sinEquipmentToHevy(draft.equipment)}`}</p>
                   <p className={styles.text}>{C.createWarning}</p>
                   <div className={styles.actions}>
-                    <Button variant="secondary" onClick={() => setMode(id, "choose")}>
+                    <Button variant="secondary" disabled={busy} onClick={() => setMode(id, "choose")}>
                       {C.cancel}
                     </Button>
                     {card.unsure !== undefined ? (
-                      <Button variant="secondary" onClick={() => void checkCreate(exercise)}>
+                      <Button variant="secondary" busy={busy} onClick={() => void checkCreate(exercise)}>
                         {C.checkHevy}
                       </Button>
                     ) : (
@@ -313,6 +325,7 @@ export function MatchForHevySheet({
                         <Button
                           variant="secondary"
                           disabled={draft.title.trim() === "" || hasCustomTitled(templates.data, draft.title)}
+                          busy={busy}
                           onClick={() => void confirmCreate(exercise)}
                         >
                           {C.create}
