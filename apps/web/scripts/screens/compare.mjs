@@ -23,6 +23,11 @@ const KEEP = Number(process.env.SCREENS_CACHE_KEEP ?? 6);
 const SIZE_WARN = 3 * 1024 ** 3;
 const temps = [];
 
+// #459: Ctrl-C reaches the whole process group, so the run in progress stops; this process waits for it, then
+// stops before the next step and removes the temporary checkout and folders on its way out.
+let interrupted = false;
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { interrupted = true; });
+
 let args;
 try {
   args = parseCompareArgs(process.argv.slice(2));
@@ -38,7 +43,13 @@ function sizeLine() {
 }
 
 if (args.prune) {
-  const removed = prune(root, KEEP);
+  let removed;
+  try {
+    removed = prune(root, KEEP);
+  } catch (error) {
+    console.error(`SCREENS_CACHE_KEEP: ${error.message}`);
+    process.exit(2);
+  }
   console.log(removed.length ? `removed: ${removed.map((k) => k.slice(0, 12)).join(", ")}` : "nothing to remove");
   console.log(`the store holds ${gib(storeBytes(root))} (${root})`);
   process.exit(0);
@@ -74,6 +85,7 @@ async function shoot(checkoutRoot, useStore) {
   const port = await freePort();
   const env = { ...process.env, SCREENS_PORT: String(port) };
   delete env.SCREENS_CACHE;
+  delete env.SCREENS_KEEP_SERVER; // its server would keep run.mjs, and so this wait, alive
   if (useStore) env.SCREENS_CACHE = "1";
   const run = spawnSync(process.execPath, [path.join(checkoutRoot, "apps/web/scripts/screens/run.mjs")], { cwd: path.join(checkoutRoot, "apps/web"), stdio: "inherit", env });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sin-screens-run-"));
@@ -94,7 +106,7 @@ async function runAt(ref, label) {
   console.log(`screens:compare: ${label} ${ref} (${commit.slice(0, 12)}): shooting in a temporary checkout`);
   return withTempWorktree(repo, commit, async (dir) => {
     const pnpm = (...a) => spawnSync("pnpm", a, { cwd: dir, stdio: "inherit" }).status === 0;
-    if (!pnpm("install", "--frozen-lockfile", "--prefer-offline") || !pnpm("--filter", "@sin/web^...", "run", "build")) {
+    if (!pnpm("install", "--frozen-lockfile", "--prefer-offline") || interrupted || !pnpm("--filter", "@sin/web^...", "run", "build") || interrupted) {
       return { dir: null, ok: false, commit };
     }
     return { ...(await shoot(dir, !args.noCache)), commit };
@@ -129,11 +141,13 @@ async function main() {
   }
 
   const base = await runAt(args.base, "base");
+  if (interrupted) return 130;
   if (!base.ok) {
     console.error("base run failed its checks; nothing compared");
     return 2;
   }
   const head = args.head ? { ...(await runAt(args.head, "head")), label: args.head } : await runHere();
+  if (interrupted) return 130;
   if (!head.dir) {
     console.error("head run could not start; nothing compared");
     return 2;
@@ -165,4 +179,4 @@ try {
 } finally {
   for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true });
 }
-process.exit(exit);
+process.exit(interrupted ? 130 : exit);

@@ -2,11 +2,12 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 // @ts-expect-error — a plain .mjs build script with no types
-import { cacheKey, isDirty, keep, keyInputs, lookup, prune, selectionFrom, withTempWorktree } from "../../scripts/screens/store.mjs";
+import { cacheKey, currentKey, isDirty, keep, keyInputs, lookup, prune, selectionFrom, withTempWorktree } from "../../scripts/screens/store.mjs";
 
 // #459: the store keeps a passed screens run under a key for exactly what it draws.
 const HEX40 = /^[0-9a-f]{40}$/;
@@ -80,6 +81,15 @@ describe("#459 — the store's key", () => {
     write("apps/web/new.txt", "new");
     expect(isDirty(repo)).toBe(true);
   });
+
+  it("currentKey is the clean tree's key, null while it has changes, and moves with a commit", () => {
+    const before = currentKey(repo, {});
+    expect(before).toBe(keyAt());
+    write("apps/web/a.txt", "edited mid-run");
+    expect(currentKey(repo, {})).toBeNull();
+    commit("mid-run");
+    expect(currentKey(repo, {})).not.toBe(before);
+  });
 });
 
 describe("#459 — keeping runs", () => {
@@ -125,6 +135,21 @@ describe("#459 — keeping runs", () => {
     expect(existsSync(join(root, "left.partial"))).toBe(false);
     expect(existsSync(join(root, "mid"))).toBe(true);
     expect(existsSync(join(root, "new"))).toBe(true);
+  });
+
+  it("prune refuses a keep count that isn't a whole number of at least 1, and removes nothing", () => {
+    mkdirSync(join(root, "only"), { recursive: true });
+    writeFileSync(join(root, "only", "meta.json"), JSON.stringify({ key: "only", createdAt: "2026-01-01T00:00:00.000Z" }));
+    for (const bad of [0, Number.NaN, Number(""), 1.5, -1]) expect(() => prune(root, bad)).toThrow(/at least 1/);
+    expect(existsSync(join(root, "only", "meta.json"))).toBe(true);
+  });
+
+  it("keep drops the old entry's meta.json before removing the rest, so a crash never leaves a part entry that lookup finds", () => {
+    const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../scripts/screens/store.mjs"), "utf8");
+    const body = src.slice(src.indexOf("export function keep("), src.indexOf("export function prune("));
+    const dropMeta = body.indexOf('fs.rmSync(path.join(final, "meta.json"), { force: true });');
+    expect(dropMeta).toBeGreaterThan(-1);
+    expect(dropMeta).toBeLessThan(body.indexOf("fs.rmSync(final, { recursive: true, force: true });"));
   });
 
   it("withTempWorktree removes the worktree when its callback throws", async () => {

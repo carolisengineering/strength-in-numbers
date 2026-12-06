@@ -951,15 +951,27 @@ async function shoot(page, device, name, note) {
 // by design. Empty: no step may skip today.
 const SKIP_ALLOWED = {};
 
+// #459: a step that waits on something the paused clock never brings would hang the run silently. Past this
+// (Node's own clock; a step takes seconds), it is skipped with its name, its contexts closed, and the run fails.
+const STEP_MAX_MS = 5 * 60_000;
+
 async function tryStep(label, fn) {
   const before = new Set(openContexts);
   // #459: each step starts at the fixed instant, so a harness change moves only the times in the step it touched.
   for (const ctx of openContexts) if (pausedContexts.has(ctx)) await ctx.clock.setSystemTime(D.FIXED_NOW);
-  try { await fn(); } catch (e) {
+  let timer;
+  const overdue = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`step ran past ${STEP_MAX_MS / 1000} s`)), STEP_MAX_MS);
+  });
+  const run = fn();
+  run.catch(() => {}); // an overdue step's own failure, once its contexts close, is not news
+  try { await Promise.race([run, overdue]); } catch (e) {
     // Minor 512: close what this step opened and left open; a failing close must not hide the step's own error.
     for (const ctx of [...openContexts].filter((c) => !before.has(c))) await ctx.close().catch(() => {});
     console.warn(`  SKIPPED ${label}: ${e.message.split("\n")[0]}`);
     report.push({ file: null, note: `SKIPPED ${label}: ${e.message.split("\n")[0]}` });
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -3285,7 +3297,7 @@ try {
       const dp = await dctx.newPage();
       dp.setDefaultTimeout(8000);
       await dp.goto(BASE + `/app/exercises/${D.ids.curl}`);
-      // #459: settle first, so a timer the page waits on (a query's 1 s retry) has run on the paused clock.
+      // #459: settle first, so the page's reads have landed; without it the step skipped once (cause not proven).
       await settle(dp);
       await dp.getByText("This exercise was deleted.", { exact: false }).waitFor();
       await shoot(dp, device, "75-exercise-deleted", "Exercise page: a deleted exercise keeps its history, no details (Spec 18.2 AC24)");

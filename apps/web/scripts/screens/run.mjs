@@ -13,7 +13,7 @@ import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { cacheKey, isDirty, keep, keyInputs, lookup, storeRoot } from "./store.mjs";
+import { cacheKey, currentKey, isDirty, keep, keyInputs, lookup, storeRoot } from "./store.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, "../..");
@@ -72,7 +72,7 @@ if (CACHE) {
   if (isDirty(repo)) console.log("screens: uncommitted changes, the store is not used");
   else {
     const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repo, encoding: "utf8" }).trim();
-    store = { root: storeRoot(repo), key: cacheKey(keyInputs(repo, commit)), commit };
+    store = { repo, root: storeRoot(repo), key: cacheKey(keyInputs(repo, commit)), commit };
     const hit = CACHE === "1" ? lookup(store.root, store.key) : null;
     if (hit) {
       emptyOut();
@@ -84,14 +84,12 @@ if (CACHE) {
   }
 }
 
-// #459: capture.mjs and data.mjs import @sin/core from packages/core/dist, which the key's source tree doesn't cover,
-// so a run the store will keep is shot with web's workspace packages built from this commit.
-if (store) {
-  const built = spawnSync("pnpm", ["--filter", "@sin/web^...", "run", "build"], { cwd: webRoot, stdio: "inherit" });
-  if (built.status !== 0) {
-    console.error("screens: building web's workspace packages failed; nothing shot");
-    process.exit(1);
-  }
+// #459: capture.mjs and data.mjs import @sin/core from packages/core/dist, which neither the store's key nor Vite's
+// source alias covers, so every shoot builds web's workspace packages from the tree first.
+const built = spawnSync("pnpm", ["--filter", "@sin/web^...", "run", "build"], { cwd: webRoot, stdio: "inherit" });
+if (built.status !== 0) {
+  console.error("screens: building web's workspace packages failed; nothing shot");
+  process.exit(1);
 }
 
 if (await portInUse(PORT)) {
@@ -125,7 +123,9 @@ try {
   emptyOut();
   const capture = spawnSync(process.execPath, [path.join(here, "capture.mjs"), BASE], { cwd: webRoot, stdio: "inherit", env: process.env });
   status = capture.status ?? 1;
-  if (store && status === 0) {
+  // An edit or a commit during the run means it may have drawn other code than its key names.
+  if (store && status === 0 && currentKey(store.repo) !== store.key) console.warn("screens: the tree changed during the run; not kept");
+  else if (store && status === 0) {
     // A run that can't be kept still passed: say so, and keep the run's own status.
     try {
       keep(store.root, store.key, OUT, { commit: store.commit });

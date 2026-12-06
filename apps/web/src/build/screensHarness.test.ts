@@ -110,12 +110,37 @@ describe("#459 — waits and shots are repeatable", () => {
     expect(run).toContain("uncommitted changes, the store is not used");
   });
 
-  it("run.mjs builds web's workspace packages before a shoot it will keep, so the run matches its key", () => {
-    // capture.mjs and data.mjs import @sin/core from packages/core/dist, which the key's source tree doesn't cover.
+  it("run.mjs builds web's workspace packages before every shoot, so a run draws its own commit's core", () => {
+    // capture.mjs and data.mjs import @sin/core from packages/core/dist, which the key's source tree doesn't cover;
+    // compare's head run in place goes through run.mjs without the store, so the build can't wait on one.
     const run = readFileSync(join(HARNESS, "run.mjs"), "utf8");
-    const build = run.search(/if \(store\) \{[^}]*spawnSync\("pnpm", \["--filter", "@sin\/web\^\.\.\.", "run", "build"\]/);
+    const build = run.indexOf('spawnSync("pnpm", ["--filter", "@sin/web^...", "run", "build"]');
     expect(build).toBeGreaterThan(-1);
+    expect(run.slice(Math.max(0, build - 40), build)).not.toMatch(/if \(store\)/);
     expect(build).toBeLessThan(run.indexOf('path.join(here, "capture.mjs")'));
+  });
+
+  it("run.mjs keeps a run only if the tree still has the key it started with", () => {
+    const run = readFileSync(join(HARNESS, "run.mjs"), "utf8");
+    const shot = run.indexOf('path.join(here, "capture.mjs")');
+    const recheck = run.indexOf("currentKey(", shot);
+    expect(recheck).toBeGreaterThan(shot);
+    expect(recheck).toBeLessThan(run.indexOf("keep(store.root", shot));
+    expect(run).toContain("the tree changed during the run; not kept");
+  });
+
+  it("compare.mjs cleans up on Ctrl-C or SIGTERM, and its runs never leave a server running", () => {
+    const compare = readFileSync(join(HARNESS, "compare.mjs"), "utf8");
+    expect(compare).toMatch(/for \(const signal of \["SIGINT", "SIGTERM"\]\) process\.on\(signal,/);
+    expect(compare).toContain("delete env.SCREENS_KEEP_SERVER;");
+    expect(compare).toMatch(/process\.exit\(interrupted \? 130 : exit\)/);
+  });
+
+  it("a step that runs past STEP_MAX_MS is skipped with its name, never a silent hang", () => {
+    expect(capture).toMatch(/const STEP_MAX_MS = 5 \* 60_000;/);
+    const body = capture.slice(capture.indexOf("async function tryStep("), capture.indexOf("// Spec 17.7 AC2"));
+    expect(body).toMatch(/Promise\.race\(\[run, overdue\]\)/);
+    expect(body).toContain("clearTimeout(");
   });
 
   it("no longer waits out Hevy's quiet minute", () => {

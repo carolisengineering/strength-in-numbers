@@ -67,6 +67,11 @@ export function isDirty(repoRoot) {
   return git(repoRoot, "status", "--porcelain", "--", ...KEY_PATHS) !== "";
 }
 
+/** The key for what the tree draws now: null while it has uncommitted changes under the keyed paths. */
+export function currentKey(repoRoot, env = process.env) {
+  return isDirty(repoRoot) ? null : cacheKey(keyInputs(repoRoot, "HEAD", env));
+}
+
 export function storeRoot(repoRoot) {
   return path.join(path.resolve(repoRoot, git(repoRoot, "rev-parse", "--git-common-dir")), "sin-screens");
 }
@@ -84,6 +89,8 @@ export function keep(root, key, fromDir, meta) {
   fs.mkdirSync(root, { recursive: true });
   fs.cpSync(fromDir, partial, { recursive: true, filter: notViteCache });
   fs.writeFileSync(path.join(partial, "meta.json"), JSON.stringify({ ...meta, key, createdAt: new Date().toISOString() }, null, 1));
+  // The old entry stops being an entry first, so a crash mid-removal leaves nothing lookup finds.
+  fs.rmSync(path.join(final, "meta.json"), { force: true });
   fs.rmSync(final, { recursive: true, force: true });
   fs.renameSync(partial, final);
   return final;
@@ -91,6 +98,7 @@ export function keep(root, key, fromDir, meta) {
 
 /** Keeps the newest `keepN` entries; removes the rest and any `.partial` left behind. Returns the removed keys. */
 export function prune(root, keepN) {
+  if (!Number.isInteger(keepN) || keepN < 1) throw new Error(`the store keeps a whole number of at least 1 runs, not ${keepN}`);
   if (!fs.existsSync(root)) return [];
   const entries = [];
   for (const name of fs.readdirSync(root)) {
