@@ -33,7 +33,7 @@ describe("Minors 193, 219, 281 — the catalog name index", () => {
 });
 
 describe("#444 — blank names, by exact trimmed name", () => {
-  it("byBlankName holds only rows whose name has no letter or digit, by trimmed name, first per name", () => {
+  it("byBlankName holds only rows whose name has no letter or digit, by trimmed name, every row in row order", () => {
     const index = catalogNameIndex([
       makeExercise({ id: exerciseId(1), name: "???" }),
       makeExercise({ id: exerciseId(2), name: " ??? " }),
@@ -41,7 +41,7 @@ describe("#444 — blank names, by exact trimmed name", () => {
       makeExercise({ id: exerciseId(4), name: "Bench Press" }),
     ]);
     expect([...index.byBlankName.keys()]).toEqual(["???", "!!!"]);
-    expect(index.byBlankName.get("???")!.id).toBe(exerciseId(1));
+    expect(index.byBlankName.get("???")!.map((r) => r.id)).toEqual([exerciseId(1), exerciseId(2)]);
     expect([...index.byNameKey.keys()]).toEqual([normalizeExerciseName("Bench Press")]);
   });
 });

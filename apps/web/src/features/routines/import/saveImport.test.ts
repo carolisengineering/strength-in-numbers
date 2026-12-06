@@ -137,6 +137,21 @@ describe("10.4 AC32 — failure and retry never create twice", () => {
     expect(r.ok && r.body.items[0]!.exerciseId).toBe(made[0]!.id);
   });
 
+  it("#444 code review — an older '???' is never adopted: after a failed create, the retry creates it", async () => {
+    const [ph, entry] = [...pending][0]!;
+    const onePending = new Map<string, PendingExercise>([[ph, { ...entry, input: { ...entry.input, name: "???" } }]]);
+    const oneDraft = reduce(initialDraft(), actions.add(ph));
+    const f = fakeDeps({ failOn: "???" });
+    (f.deps.visibleRows() as Exercise[]).push(makeExercise({ id: exerciseId(900), name: "???", ownerUserId: USER_ID }));
+    const record = newRecord();
+    const args = { body: bodyOf(oneDraft), draft: oneDraft, pending: onePending, record, atLimit: false };
+    expect((await prepareImportBody(args, f.deps)).ok).toBe(false);
+    f.heal();
+    const r = await prepareImportBody(args, f.deps);
+    expect(f.calls).toEqual(["create:???", "refresh:true", "create:???"]);
+    expect(r.ok && r.body.items[0]!.exerciseId).not.toBe(exerciseId(900));
+  });
+
   it("a retry never matches a new exercise to another by an empty name key", async () => {
     // "!!!" and "???" are valid names with no letter or digit: both normalize to "".
     const [ph, entry] = [...pending][0]!;
@@ -145,7 +160,7 @@ describe("10.4 AC32 — failure and retry never create twice", () => {
     const f = fakeDeps();
     (f.deps.visibleRows() as Exercise[]).push(makeExercise({ id: exerciseId(900), name: "!!!", ownerUserId: USER_ID }));
     const record = newRecord();
-    record.startAttempt();
+    record.startAttempt([]);
     const r = await prepareImportBody({ body: bodyOf(oneDraft), draft: oneDraft, pending: onePending, record, atLimit: false }, f.deps);
     expect(f.calls).toContain("create:???");
     expect(r.ok).toBe(true);
@@ -171,7 +186,7 @@ describe("10.4 AC32 — failure and retry never create twice", () => {
 
   it("a renamed New card is created afresh (Review Focus 4)", async () => {
     const record = newRecord();
-    record.startAttempt();
+    record.startAttempt([]);
     record.record(phOf("Front Raise"), exerciseId(55), "frontraise");
     const renamed = new Map<string, PendingExercise>(pending);
     const old = renamed.get(phOf("Front Raise"))!;
@@ -203,7 +218,7 @@ describe("10.4 AC32 — failure and retry never create twice", () => {
 
   it("a recorded exercise that has left the list since is created afresh on the retry", async () => {
     const record = newRecord();
-    record.startAttempt();
+    record.startAttempt([]);
     record.record(phOf("Hand Release Pushups"), exerciseId(77), normalizeExerciseName("Hand Release Pushups"));
     const f = fakeDeps();
     const r = await prepareImportBody({ body, draft, pending, record, atLimit: false }, f.deps);

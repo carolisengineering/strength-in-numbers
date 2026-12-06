@@ -68,7 +68,7 @@ export async function prepareImportBody(
 ): Promise<PreparedBody> {
   const { body, draft, pending, record, atLimit, signal } = args;
   if (atLimit) return { ok: false, message: LIMIT_MESSAGE, requestId: null };
-  const retry = record.startAttempt();
+  const retry = record.startAttempt(deps.visibleRows());
   // An earlier attempt's response may have been lost: look at the list again before creating anything.
   if (retry) await deps.refresh(true);
   // On a retry, what is in the list now: a recorded exercise deleted elsewhere is not reused, and a create

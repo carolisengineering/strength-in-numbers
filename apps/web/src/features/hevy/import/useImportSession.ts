@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { lineageRootId, normalizeExerciseName, translateHevyRoutine } from "@sin/core";
+import { lineageRootId, translateHevyRoutine } from "@sin/core";
 
 import { ApiError } from "../../../api";
 import { reportError } from "../../../observability/reportError";
@@ -185,8 +185,8 @@ export function useImportSession() {
       // would read as already taken and hold Continue. Minor 240: only while the card still asks for that name; one
       // renamed since keeps its New choice.
       const cards = stateRef.current.cards.map((card) => {
-        const made = card.selected === "new" ? ledger.get(card.templateId) : undefined;
-        return made && made.nameKey === normalizeExerciseName(card.newValue.name) ? { ...card, selected: "picked" as const, pickedId: made.id } : card;
+        const made = card.selected === "new" ? ledger.madeFor(card.templateId, card.newValue.name) : undefined;
+        return made !== undefined ? { ...card, selected: "picked" as const, pickedId: made } : card;
       });
       dispatch({ type: "namesCards", cards });
       dispatch({ type: "namesFailed", message: result.message });

@@ -55,7 +55,7 @@ export async function savePairings(
   deps: SavePairingsDeps,
 ): Promise<SavePairingsResult> {
   const { decisions, record, signal, onProgress } = args;
-  const retry = record.startAttempt();
+  const retry = record.startAttempt(deps.visibleRows());
   // An earlier attempt's response may have been lost: look at the list again before creating anything.
   if (retry) {
     try {
