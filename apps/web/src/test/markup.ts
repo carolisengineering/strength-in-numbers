@@ -16,7 +16,7 @@ export function markupOf(element: Element): string {
 }
 
 /** Spec 17.14: the screens harness's layout hooks, added after the markup baselines were recorded; not structure. */
-export const HARNESS_HOOKS = ["data-panel-actions", "data-editor-card", "data-panel-head", "data-panel-name"] as const;
+export const HARNESS_HOOKS = ["data-panel-actions", "data-editor-card", "data-panel-head", "data-panel-name", "data-section-name"] as const;
 
 /** `html` without the harness hooks, for the inline-snapshot baselines that normalize a card's `outerHTML` by hand. */
 export function withoutHarnessHooks(html: string): string {

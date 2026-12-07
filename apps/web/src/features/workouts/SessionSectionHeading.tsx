@@ -48,7 +48,7 @@ export function SessionSectionHeading({ id, heading, notes, onEdit, editRef, tim
     <div className={styles.heading}>
       {onEdit ? (
         <div className={styles.row}>
-          <h2 className={styles.name} id={id}>
+          <h2 className={styles.name} id={id} data-section-name>
             {heading}
           </h2>
           <Button variant="secondary" aria-label={editLabel(heading)} onClick={onEdit} ref={editRef}>
@@ -56,7 +56,7 @@ export function SessionSectionHeading({ id, heading, notes, onEdit, editRef, tim
           </Button>
         </div>
       ) : (
-        <h2 className={styles.name} id={id}>
+        <h2 className={styles.name} id={id} data-section-name>
           {heading}
         </h2>
       )}

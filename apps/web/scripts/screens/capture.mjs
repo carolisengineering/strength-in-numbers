@@ -1169,7 +1169,7 @@ async function layoutChecks(page, { base16, needs = [] }) {
   return page.evaluate(
     ({ T, base16, needs }) => {
       const out = [];
-      const counts = { stepper: 0, panel: 0, card: 0 };
+      const counts = { stepper: 0, panel: 0, card: 0, section: 0 };
       const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize);
       const box = (el) => el.getBoundingClientRect();
       // Drawn: it has a height (a closed sheet or a hidden block has none). Its width is judged, so a collapsed
@@ -1234,6 +1234,32 @@ async function layoutChecks(page, { base16, needs = [] }) {
         const name = (summary.getAttribute("aria-label") ?? "").split(",")[0];
         judge(`editor card "${name}"`, card, T["editor-card"], box(options).top >= box(summary).bottom - 1, sameTop(summary, options));
       }
+      // #452: a section name breaks inside a word only when that word alone is wider than its row; its button moves
+      // under it first. Each word's range must sit on one line unless its drawn width is more than the row's.
+      for (const nameEl of document.querySelectorAll("[data-section-name]")) {
+        if (!shown(nameEl)) continue;
+        counts.section += 1;
+        const row = nameEl.closest("h2")?.parentElement;
+        const walker = document.createTreeWalker(nameEl, window.NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          for (const match of node.data.matchAll(/\S+/g)) {
+            const range = document.createRange();
+            range.setStart(node, match.index);
+            range.setEnd(node, match.index + match[0].length);
+            const tops = [];
+            let width = 0;
+            for (const rect of range.getClientRects()) {
+              if (rect.width === 0) continue;
+              width += rect.width;
+              if (!tops.some((t) => Math.abs(t - rect.top) <= 1)) tops.push(rect.top);
+            }
+            const fits = row ? width <= box(row).width : true;
+            if (tops.length > 1 && fits) out.push(`section name "${nameEl.textContent.trim()}" breaks inside "${match[0]}", which fits its row`);
+          }
+        }
+        // A word wider than every row must break, never run past its heading's row (#452 review).
+        if (row && box(nameEl).right > box(row).right + 1) out.push(`section name "${nameEl.textContent.trim()}" runs past its row`);
+      }
       for (const kind of needs) if (counts[kind] === 0) out.push(`no ${kind} to check on this shot`);
       return out;
     },
@@ -1294,7 +1320,7 @@ async function zoomPass(browser) {
   ];
   const sheetButton = (p, name) => p.locator("dialog[open] [data-sheet-actions]").getByRole("button", { name, exact: true });
   const SCREENS = [
-    { name: "z1-workout", path: "/app/workouts", primary: (p) => p.locator("[data-session-bar] > button"), needs: ["stepper", "panel"] },
+    { name: "z1-workout", path: "/app/workouts", primary: (p) => p.locator("[data-session-bar] > button"), needs: ["stepper", "panel", "section"] },
     {
       name: "z2-picker",
       path: "/app/workouts",
@@ -1326,7 +1352,7 @@ async function zoomPass(browser) {
     { name: "z5-history", path: "/app/history" },
     { name: "z6-exercise-page", path: `/app/exercises/${D.ids.bench}` },
     { name: "z7-summary", path: `/app/history/${D.ids.latestPush}` },
-    { name: "z8-routine-editor", path: `/app/workouts/routines/${D.ids.PUSH_ID}/edit`, primary: (p) => p.locator("[data-action-bar]").getByRole("button", { name: "Save", exact: true }), needs: ["card"] },
+    { name: "z8-routine-editor", path: `/app/workouts/routines/${D.ids.PUSH_ID}/edit`, primary: (p) => p.locator("[data-action-bar]").getByRole("button", { name: "Save", exact: true }), needs: ["card", "section"] },
     { name: "z9-profile", path: "/app/profile", primary: (p) => p.getByRole("button", { name: "Save", exact: true }) },
     // Spec 06.7 (Phase B2): the offline finish's three screens, seeded through storage (`outbox`), finish PATCH held.
     { name: "z10-waiting-card", path: "/app/workouts", outbox: "queued" },
@@ -1354,6 +1380,21 @@ async function zoomPass(browser) {
       },
       primary: (p) => p.locator("[data-session-bar] > button"),
       needs: ["stepper", "panel"],
+    },
+    // #452 review: a section named with one word wider than any row must break inside the word, never run past its row
+    // or widen the page. Renamed in the editor's draft only (Done commits to the draft; nothing is saved).
+    {
+      name: "z15-long-section-name",
+      path: `/app/workouts/routines/${D.ids.PUSH_ID}/edit`,
+      open: async (p) => {
+        await p.getByRole("button", { name: "Edit section Accessories", exact: true }).click();
+        await p.waitForSelector("dialog[open] [data-sheet-actions]", { timeout: 4000 });
+        await p.locator("dialog[open]").getByLabel("Name", { exact: true }).fill("Supercalifragilisticexpialidocious");
+        await sheetButton(p, "Done").click();
+        await p.waitForSelector("dialog[open]", { state: "detached", timeout: 4000 });
+      },
+      primary: (p) => p.locator("[data-action-bar]").getByRole("button", { name: "Save", exact: true }),
+      needs: ["section"],
     },
   ];
   THEME = "light";
