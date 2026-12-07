@@ -369,14 +369,15 @@ describe("minors 1066, 1068 — after another call's hand-back", () => {
 describe("minor 1069 — the counter is per workout", () => {
   it("minor 1069: another workout's hand-back doesn't silence this workout's gone call", async () => {
     let answer: WorkoutDetail | null = live(W);
-    let hold: ReturnType<typeof deferred<WorkoutDetail | null>> | undefined;
-    const s = setup(() => hold?.promise ?? Promise.resolve(answer));
+    const hold = deferred<WorkoutDetail | null>();
+    let holding = false;
+    const s = setup(() => (holding ? hold.promise : Promise.resolve(answer)));
     await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
     answer = live(B);
     await s.queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active });
     s.hook.rerender({ workoutId: B });
     const goneB = s.hook.result.current;
-    hold = deferred<WorkoutDetail | null>();
+    holding = true;
     goneB("gone");
     await settle(10);
     s.gone("finished"); // W's function, from the first render
