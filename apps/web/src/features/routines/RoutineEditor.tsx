@@ -182,6 +182,7 @@ export function RoutineEditor({ routine, initial }: { routine: Routine | null; i
     prepare: initial?.prepareBody,
     write,
     writing: create.isPending || replace.isPending,
+    modalityOf: (id) => lookupExercise(id).modality,
     onSaved: (saved) => {
       leave.disarm(); // before navigating (AC34)
       if (routine && back) navigate(-1); // the preview behind us reads the saved copy from the cache

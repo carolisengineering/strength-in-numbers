@@ -107,3 +107,23 @@ describe("10.9 AC7 — a name another routine has is made free", () => {
     expect(free).toHaveLength(80);
   });
 });
+
+describe("minors 1111, 1112 — freeRoutineName's whitespace", () => {
+  it("minor 1111: a doubled space before (n) counts on from the base", () => {
+    expect(freeRoutineName("Push Day  (2)", ["Push Day  (2)", "Push Day (2)"])).toBe("Push Day (3)");
+  });
+
+  it("Review Focus 3: with only itself taken, the single-space name is free", () => {
+    expect(freeRoutineName("Push Day  (2)", ["Push Day  (2)"])).toBe("Push Day (2)");
+  });
+
+  it("minor 1112: outer spaces are trimmed on both paths", () => {
+    expect(freeRoutineName(" Leg day ", [])).toBe("Leg day");
+    expect(freeRoutineName(" Leg day ", ["Leg day"])).toBe("Leg day (2)");
+    expect(freeRoutineName(" Push Day (2) ", ["Push Day (2)"])).toBe("Push Day (3)");
+  });
+
+  it("Review Focus 4: a bare (2) has no base and keeps it", () => {
+    expect(freeRoutineName("(2)", ["(2)"])).toBe("(2) (2)");
+  });
+});

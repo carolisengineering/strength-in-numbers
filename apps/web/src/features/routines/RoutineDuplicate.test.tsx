@@ -11,8 +11,6 @@ import { makeRoutine, makeRoutineItem, makeRoutineSection, routineId, sectionId 
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { ONE_OFF_TAG } from "./messages";
 import { routineDuplicatePath, routinePath, WORKOUTS_PATH } from "./paths";
-import { draftFromRoutine } from "./routineDraft";
-import { toRoutineInput } from "./validateDraft";
 import { auth } from "../../test/authStub";
 
 beforeEach(() => {
@@ -50,6 +48,33 @@ const full = makeRoutine({
     makeRoutineItem({ position: 3, exerciseId: exerciseId(3), sectionId: sectionId(2), targetSets: 1 }),
   ],
 });
+
+const working = (repsLow: number, repsHigh: number) => ({ setType: "working", repsLow, repsHigh });
+/** `full` as the server must receive it, written out by hand: never derived through the draft code it checks. */
+const FULL_COPY_BODY = {
+  name: "Push A (copy)",
+  notes: "Heavy day",
+  sections: [
+    { key: "s1", name: "Main", notes: "Go heavy" },
+    { key: "s2", name: "Finisher", timer: { format: "amrap", capSeconds: 600 } },
+  ],
+  items: [
+    { exerciseId: exerciseId(3), targetRpe: null, restSeconds: null, supersetGroup: null, notes: "Strict", sets: [working(8, 10), working(8, 10), working(8, 10)] },
+    {
+      exerciseId: exerciseId(1),
+      targetRpe: 8,
+      restSeconds: 90,
+      supersetGroup: 1,
+      sectionKey: "s1",
+      sets: [
+        { setType: "warmup", repsLow: 10, repsHigh: 10, weight: 40, weightUnit: "kg" },
+        { setType: "working", repsLow: 5, repsHigh: 5, weight: 80, weightUnit: "kg" },
+      ],
+    },
+    { exerciseId: exerciseId(2), targetRpe: null, restSeconds: null, supersetGroup: 1, notes: "Pause at top", sectionKey: "s1", targetRepsLow: null, targetRepsHigh: null },
+    { exerciseId: exerciseId(3), targetRpe: null, restSeconds: null, supersetGroup: null, sectionKey: "s2", sets: [{ setType: "working" }] },
+  ],
+};
 
 function start(routines: Routine[] = [full]) {
   const fake = createWorkoutFake({ finished: [], active: null, catalog: [...catalog], routines });
@@ -104,7 +129,7 @@ describe("10.10 AC1 — a single column at desktop widths (D7, 17.12 AC25)", () 
   });
 });
 
-describe("10.10 AC2 — everything carries over", () => {
+describe("10.10 AC2, minor 847 — everything carries over", () => {
   it("shows the sections, exercises and notes, and Save sends the original's own body but for the name", async () => {
     const { fake, writes } = start();
     const { user, router } = await duplicateFromPreview();
@@ -118,10 +143,34 @@ describe("10.10 AC2 — everything carries over", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(created(fake, full)).toHaveLength(1));
     await waitFor(() => expect(router.state.location.pathname).toBe(routinePath(created(fake, full)[0]!.id)));
-    const sent = writes()[0]!.body as Record<string, unknown>;
-    const original = toRoutineInput(draftFromRoutine(full), { modalityOf: () => "weight_reps" });
-    expect({ ...sent, name: original.name }).toEqual(original);
-    expect(sent.name).toBe("Push A (copy)");
+    expect(writes()[0]!.body).toEqual(FULL_COPY_BODY);
+  });
+
+  it("minor 847: a routine whose exercise left the catalog duplicates, and the row reads Removed exercise", async () => {
+    const odd = makeRoutine({ id: routineId(4), name: "Odd", items: [makeRoutineItem({ position: 0, exerciseId: exerciseId(99) })] });
+    start([odd]);
+    renderApp(routineDuplicatePath(odd.id));
+    await editor();
+    expect(nameField()).toHaveValue("Odd (copy)");
+    await waitFor(() => expect(rowNames()).toEqual(["Removed exercise"]));
+    expect(screen.getByRole("button", { name: "Removed exercise, no longer available" })).toBeInTheDocument();
+  });
+});
+
+describe("10.10 AC3, minor 848 — a copy opened while the routines list fails", () => {
+  it("minor 848: opens as (copy), and Save's 409 marks the name", async () => {
+    const taken = makeRoutine({ ...full, id: routineId(2), name: "Push A (copy)" });
+    const { fake, writes } = start([full, taken]);
+    fake.failNext({ method: "GET", path: /^\/v1\/routines$/ }, () => problemResponse(500, "internal"), 20);
+    const { user } = renderApp(routineDuplicatePath(full.id));
+    await editor();
+    expect(nameField()).toHaveValue("Push A (copy)");
+    expect(screen.queryByText("You already have a routine with this name")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(nameField()).toHaveFocus());
+    expect(nameField()).toHaveAccessibleDescription(/You already have a routine with this name/);
+    expect(writes().map((r) => `${r.method} ${r.path}`)).toEqual(["POST /v1/routines"]);
+    expect(fake.state.routines.size).toBe(2);
   });
 });
 

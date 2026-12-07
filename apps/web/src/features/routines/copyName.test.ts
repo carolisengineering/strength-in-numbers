@@ -61,3 +61,14 @@ describe("10.10 AC3 — firstFreeName, shared with Spec 10.9", () => {
     expect(firstFreeName("Legs", ["legs", "LEGS (2)"], plain)).toBe("Legs (3)");
   });
 });
+
+describe("minor 1111 — any whitespace before (copy) is part of the suffix", () => {
+  it("minor 1111: a doubled space before (copy) counts on from the base", () => {
+    expect(copyName("Push A  (copy)", named("Push A  (copy)", "Push A (copy)"))).toBe("Push A (copy 2)");
+    expect(copyName("Push A \t(copy 2)", [])).toBe("Push A (copy)");
+  });
+
+  it("Review Focus 4: a name that is only a suffix keeps it", () => {
+    expect(copyName("(copy)", [])).toBe("(copy) (copy)");
+  });
+});

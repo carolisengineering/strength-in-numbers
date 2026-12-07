@@ -2,25 +2,34 @@ import { cutName, ROUTINE_NAME_MAX } from "@sin/core";
 
 const keyOf = (name: string): string => name.trim().toLowerCase();
 
+/** True when a name in `taken` matches `name`, compared trimmed and without case (minor 1113). */
+const isTaken = (name: string, taken: readonly string[]): boolean => taken.some((t) => keyOf(t) === keyOf(name));
+
 /**
  * Specs 10.9 AC7, 10.10 AC3: the first of `name + suffixOf(1)`, `name + suffixOf(2)`, … that no name in `taken`
  * has (compared trimmed and without case, like `nameTaken`), the name cut (whole graphemes) so each suffix fits in
  * `ROUTINE_NAME_MAX`. The server's `409 routine-name-taken` still guards the Save.
  */
 export function firstFreeName(name: string, taken: readonly string[], suffixOf: (n: number) => string): string {
-  const used = new Set(taken.map(keyOf));
   for (let n = 1; ; n += 1) {
     const suffix = suffixOf(n);
     const candidate = cutName(name, ROUTINE_NAME_MAX - suffix.length) + suffix;
-    if (!used.has(keyOf(candidate))) return candidate;
+    if (!isTaken(candidate, taken)) return candidate;
   }
 }
 
+/** "name", "name (2)", "name (3)" … */
+const plainSuffix = (n: number): string => (n === 1 ? "" : ` (${n})`);
+
+/** "base (2)", "base (3)" … */
+const fromTwo = (n: number): string => ` (${n + 1})`;
+
 /**
- * One trailing " (n)": a space, then a bare one- or two-digit number in brackets, after at least one other character.
- * A longer number is part of the name ("Smolov Jr (2025)", "Wendler (531)"), so it is kept (#450 review).
+ * One trailing " (n)": any whitespace, then a bare one- or two-digit number in brackets, after at least one other
+ * character (minor 1111). A longer number is part of the name ("Smolov Jr (2025)", "Wendler (531)"), so it is kept
+ * (#450 review).
  */
-const NUMBERED = /^(.*\S) \(\d{1,2}\)$/;
+const NUMBERED = /^(.*\S)\s+\(\d{1,2}\)$/;
 
 /**
  * Spec 10.9 AC7: `name` if no routine has it, else "name (2)", "name (3)" …. A taken name that already ends in
@@ -28,7 +37,8 @@ const NUMBERED = /^(.*\S) \(\d{1,2}\)$/;
  * bare base.
  */
 export function freeRoutineName(name: string, taken: readonly string[]): string {
-  const base = NUMBERED.exec(name.trim())?.[1];
-  if (base === undefined || !taken.some((t) => keyOf(t) === keyOf(name))) return firstFreeName(name, taken, (n) => (n === 1 ? "" : ` (${n})`));
-  return firstFreeName(base, taken, (n) => ` (${n + 1})`);
+  const trimmed = name.trim(); // minor 1112: both paths take the trimmed name
+  const base = NUMBERED.exec(trimmed)?.[1];
+  if (base === undefined || !isTaken(trimmed, taken)) return firstFreeName(trimmed, taken, plainSuffix);
+  return firstFreeName(base, taken, fromTwo);
 }
