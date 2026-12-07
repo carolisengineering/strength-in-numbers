@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { memoryStorageAdapter, type StorageAdapter } from "../storage/storage";
+import { memoryStorageAdapter, watchExternalWrites, type StorageAdapter } from "../storage/storage";
 import { DevicePreference, type PreferenceCodec } from "./devicePreference";
 
 const KEY = "sin:pref:test";
@@ -33,6 +33,27 @@ function throwingAdapter() {
 function externalWrite(key: string): void {
   window.dispatchEvent(new StorageEvent("storage", { key, storageArea: window.localStorage }));
 }
+
+/** The `"storage"` listeners the window gained and lost since `storageListeners()` was called. */
+function storageListeners() {
+  const added = vi.spyOn(window, "addEventListener");
+  const removed = vi.spyOn(window, "removeEventListener");
+  const of = (spy: typeof added | typeof removed) => spy.mock.calls.filter(([type]) => type === "storage").length;
+  return { live: () => of(added) - of(removed), added: () => of(added) };
+}
+
+// Minor 904: every test leaves no storage listener behind (its subscriptions and hold watchers stopped).
+let listeners: ReturnType<typeof storageListeners>;
+beforeEach(() => {
+  listeners = storageListeners();
+});
+afterEach(() => {
+  try {
+    expect(listeners.live()).toBe(0);
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
 
 describe("refactor PR 7b — DevicePreference.read", () => {
   it("is the default with nothing stored", () => {
@@ -71,6 +92,7 @@ describe("refactor PR 7b — DevicePreference.write", () => {
     expect(() => pref.write(true)).not.toThrow();
     expect(pref.read()).toBe(true);
     expect(inner.get(KEY)).toBeNull();
+    pref.resetForTests();
   });
 
   it("clears the hold on a successful write", () => {
@@ -108,11 +130,13 @@ describe("refactor PR 7b — instances share nothing (Review Focus 1)", () => {
     const device = new DevicePreference(KEY, onOff, refused.adapter);
     const other = new DevicePreference(KEY, onOff, memoryStorageAdapter());
     const listener = vi.fn();
-    device.subscribe(listener);
+    const unsubscribe = device.subscribe(listener);
     device.write(true);
     expect(other.read()).toBe(false);
     other.write(true);
     expect(listener).toHaveBeenCalledTimes(1);
+    unsubscribe();
+    device.resetForTests();
   });
 });
 
@@ -120,7 +144,7 @@ describe("refactor PR 7b — another tab's write (Review Focus 2)", () => {
   it("clears the hold and tells the listener", () => {
     const { adapter, fail } = throwingAdapter();
     fail.set = true;
-    const pref = new DevicePreference(KEY, onOff, adapter);
+    const pref = new DevicePreference(KEY, onOff, adapter, watchExternalWrites);
     pref.write(true);
     const listener = vi.fn();
     const unsubscribe = pref.subscribe(listener);
@@ -133,29 +157,20 @@ describe("refactor PR 7b — another tab's write (Review Focus 2)", () => {
   });
 
   it("ignores another key", () => {
-    const pref = new DevicePreference(KEY, onOff, memoryStorageAdapter());
+    const pref = new DevicePreference(KEY, onOff, memoryStorageAdapter(), watchExternalWrites);
     const listener = vi.fn();
-    pref.subscribe(listener);
+    const unsubscribe = pref.subscribe(listener);
     externalWrite("sin:pref:other");
     expect(listener).not.toHaveBeenCalled();
+    unsubscribe();
   });
 });
 
 describe("#443 — a held value hears another tab with nothing subscribed", () => {
-  afterEach(() => vi.restoreAllMocks());
-
-  /** The `"storage"` listeners the window gained and lost since `storageListeners()` was called. */
-  function storageListeners() {
-    const added = vi.spyOn(window, "addEventListener");
-    const removed = vi.spyOn(window, "removeEventListener");
-    const of = (spy: typeof added | typeof removed) => spy.mock.calls.filter(([type]) => type === "storage").length;
-    return { live: () => of(added) - of(removed), added: () => of(added) };
-  }
-
   it("another tab's write drops the hold, with no subscriber", () => {
     const { adapter, fail } = throwingAdapter();
     fail.set = true;
-    const pref = new DevicePreference(KEY, onOff, adapter);
+    const pref = new DevicePreference(KEY, onOff, adapter, watchExternalWrites);
     pref.write(true);
     expect(pref.read()).toBe(true);
 
@@ -167,7 +182,7 @@ describe("#443 — a held value hears another tab with nothing subscribed", () =
   it("a storage clear (key null) drops the hold too", () => {
     const { adapter, fail } = throwingAdapter();
     fail.set = true;
-    const pref = new DevicePreference(KEY, onOff, adapter);
+    const pref = new DevicePreference(KEY, onOff, adapter, watchExternalWrites);
     pref.write(true);
 
     window.dispatchEvent(new StorageEvent("storage", { key: null, storageArea: window.localStorage }));
@@ -176,9 +191,8 @@ describe("#443 — a held value hears another tab with nothing subscribed", () =
   });
 
   it("watches only while holding: one listener for two refusals, none after a successful write, the other tab's write or resetForTests", () => {
-    const listeners = storageListeners();
     const { adapter, fail } = throwingAdapter();
-    const pref = new DevicePreference(KEY, onOff, adapter);
+    const pref = new DevicePreference(KEY, onOff, adapter, watchExternalWrites);
     expect(listeners.added()).toBe(0);
 
     fail.set = true;
@@ -205,22 +219,23 @@ describe("#443 — a held value hears another tab with nothing subscribed", () =
   it("a subscriber hears another tab's write once, and the hold drops", () => {
     const { adapter, fail } = throwingAdapter();
     fail.set = true;
-    const pref = new DevicePreference(KEY, onOff, adapter);
+    const pref = new DevicePreference(KEY, onOff, adapter, watchExternalWrites);
     pref.write(true);
     const listener = vi.fn();
-    pref.subscribe(listener);
+    const unsubscribe = pref.subscribe(listener);
 
     externalWrite(KEY);
 
     expect(listener).toHaveBeenCalledTimes(1);
     expect(pref.read()).toBe(false);
+    unsubscribe();
   });
 
   it("…and the same when it subscribed before the refused write", () => {
     const { adapter, fail } = throwingAdapter();
-    const pref = new DevicePreference(KEY, onOff, adapter);
+    const pref = new DevicePreference(KEY, onOff, adapter, watchExternalWrites);
     const listener = vi.fn();
-    pref.subscribe(listener);
+    const unsubscribe = pref.subscribe(listener);
     fail.set = true;
     pref.write(true);
     listener.mockClear();
@@ -229,6 +244,7 @@ describe("#443 — a held value hears another tab with nothing subscribed", () =
 
     expect(listener).toHaveBeenCalledTimes(1);
     expect(pref.read()).toBe(false);
+    unsubscribe();
   });
 });
 
@@ -240,5 +256,69 @@ describe("refactor PR 7b — DevicePreference.resetForTests", () => {
     pref.write(true);
     pref.resetForTests();
     expect(pref.read()).toBe(false);
+  });
+});
+
+describe("minor 901 — an instance on a passed adapter hears no other tab", () => {
+  it("subscribes, but another tab's write doesn't call its listener", () => {
+    const pref = new DevicePreference(KEY, onOff, memoryStorageAdapter());
+    const listener = vi.fn();
+    const unsubscribe = pref.subscribe(listener);
+    externalWrite(KEY);
+    expect(listener).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  it("a refused write starts no storage listener", () => {
+    const { adapter, fail } = throwingAdapter();
+    fail.set = true;
+    const pref = new DevicePreference(KEY, onOff, adapter);
+    pref.write(true);
+    expect(listeners.added()).toBe(0);
+    pref.resetForTests();
+  });
+
+  it("a passed watch serves both subscribe and the hold", () => {
+    const stop = vi.fn();
+    const watch = vi.fn(() => stop);
+    const { adapter, fail } = throwingAdapter();
+    const pref = new DevicePreference(KEY, onOff, adapter, watch);
+    const unsubscribe = pref.subscribe(() => {});
+    fail.set = true;
+    pref.write(true);
+    expect(watch).toHaveBeenCalledTimes(2);
+    expect(watch).toHaveBeenNthCalledWith(1, KEY, expect.any(Function));
+    expect(watch).toHaveBeenNthCalledWith(2, KEY, expect.any(Function));
+    unsubscribe();
+    pref.resetForTests();
+    expect(stop).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("minor 1089 — a refused write in a subscriber's callback keeps its hold", () => {
+  it("the listener's hold outlives the event, and another tab's next write drops it", () => {
+    const { adapter, fail } = throwingAdapter();
+    fail.set = true;
+    const pref = new DevicePreference(KEY, onOff, adapter, watchExternalWrites);
+    let armed = false;
+    // Subscribed first, so its watcher runs before the hold watcher.
+    const unsubscribe = pref.subscribe(() => {
+      if (armed) {
+        armed = false;
+        pref.write(true);
+      }
+    });
+    pref.write(true);
+    armed = true;
+
+    externalWrite(KEY);
+    expect(pref.read()).toBe(true);
+
+    // Review Focus 2: the new hold is still watched.
+    externalWrite(KEY);
+    expect(pref.read()).toBe(false);
+
+    unsubscribe();
+    pref.resetForTests();
   });
 });

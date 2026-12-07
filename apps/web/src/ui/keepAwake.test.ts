@@ -98,4 +98,12 @@ describe("#108 — a choice the device's storage refuses holds for this page vie
     setKeepAwake(false, throwing);
     expect(readKeepAwake()).toBe(true);
   });
+
+  describe("minor 1090 — a throwaway instance keeps no listener", () => {
+    it("a refused write through a passed adapter starts no storage listener", () => {
+      const added = vi.spyOn(window, "addEventListener");
+      setKeepAwake(false, throwing);
+      expect(added.mock.calls.filter(([type]) => type === "storage")).toHaveLength(0);
+    });
+  });
 });
