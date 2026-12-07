@@ -23,6 +23,8 @@ import { cutName, cutNote, IMPORT_NOTICE_ORDER, type ImportNotice, type ImportNo
 export interface ResolvedExercise {
   readonly id: string;
   readonly modality: Modality;
+  /** The name the editor shows for it (the newest copy's), for `sets-cut` (minor 840). */
+  readonly name: string;
 }
 
 export type WorkoutRoutineNotice =
@@ -227,9 +229,13 @@ export function routinePlanFromWorkout(
   const items = surviving.slice(0, ROUTINE_ITEMS_MAX);
 
   // (6) One row per logged set, at most 20.
+  // Minor 840: named as the editor's row shows it (the resolved copy's name), once per copy.
   const setsCut: string[] = [];
-  for (const { exercise } of items) {
-    if (exercise.sets.length > PLANNED_SETS_PER_ITEM_MAX && !setsCut.includes(exercise.exerciseNameSnapshot)) setsCut.push(exercise.exerciseNameSnapshot);
+  const cutIds = new Set<string>();
+  for (const { exercise, resolved } of items) {
+    if (exercise.sets.length <= PLANNED_SETS_PER_ITEM_MAX || cutIds.has(resolved.id)) continue;
+    cutIds.add(resolved.id);
+    setsCut.push(resolved.name);
   }
   if (setsCut.length > 0) found.set("sets-cut", { code: "sets-cut", names: setsCut });
 

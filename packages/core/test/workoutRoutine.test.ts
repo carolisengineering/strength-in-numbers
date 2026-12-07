@@ -134,11 +134,12 @@ function plan(
 ): WorkoutRoutinePlan {
   const workout = workoutOf(spec);
   const logged = new Map(workout.exercises.map((e) => [e.exerciseId as string, e.modalitySnapshot]));
+  const named = new Map(workout.exercises.map((e) => [e.exerciseId as string, e.exerciseNameSnapshot]));
   return routinePlanFromWorkout(
     workout,
     (id) => {
       const answer = override(id);
-      return answer === undefined ? { id, modality: logged.get(id)! } : answer;
+      return answer === undefined ? { id, modality: logged.get(id)!, name: named.get(id)! } : answer;
     },
     OPTIONS,
   );
@@ -274,7 +275,7 @@ describe("10.9 AC6 — exercises missing from the catalog, newest copies, and no
   });
 
   it("uses the id the resolver answers (the newest copy)", () => {
-    const p = plan({ exercises: [{ name: "A" }] }, () => ({ id: "fork-of-A", modality: "weight_reps" }));
+    const p = plan({ exercises: [{ name: "A" }] }, () => ({ id: "fork-of-A", modality: "weight_reps", name: "A (mine)" }));
     expect(ids(p)).toEqual(["fork-of-A"]);
   });
 
@@ -471,9 +472,9 @@ describe("10.9 §6.1 — section order and refused measures", () => {
   });
 
   it("drops reps and weight the resolved type refuses", () => {
-    const p = plan({ exercises: [{ name: "A", sets: [{ reps: 8, weight: 50, unit: "kg" }] }] }, (id) => ({ id, modality: "duration" }));
+    const p = plan({ exercises: [{ name: "A", sets: [{ reps: 8, weight: 50, unit: "kg" }] }] }, (id) => ({ id, modality: "duration", name: "A" }));
     expect(p.items[0]!.rows).toEqual([{ setType: "working", repsLow: null, repsHigh: null, weight: null, weightUnit: null }]);
-    const q = plan({ exercises: [{ name: "A", sets: [{ reps: 8, weight: 50, unit: "kg" }] }] }, (id) => ({ id, modality: "bodyweight_reps" }));
+    const q = plan({ exercises: [{ name: "A", sets: [{ reps: 8, weight: 50, unit: "kg" }] }] }, (id) => ({ id, modality: "bodyweight_reps", name: "A" }));
     expect(q.items[0]!.rows).toEqual([{ setType: "working", repsLow: 8, repsHigh: 8, weight: null, weightUnit: null }]);
   });
 
@@ -640,5 +641,27 @@ describe("10.9 §5, minor 842 (#417) — a section done in two parts", () => {
       (id) => (id === "ex-Gone" ? null : undefined),
     );
     expect(codes(p)).toEqual(["exercises-left-out", "section-joined", "name-cut"]);
+  });
+});
+
+describe("10.9 AC5, minor 840 — sets cut names the copy the editor shows", () => {
+  const sets22 = (n: number) => Array.from({ length: n }, () => ({}));
+
+  it("minor 840: the newest copy's name", () => {
+    const p = plan({ exercises: [{ name: "Curl", sets: sets22(22) }] }, () => ({ id: "fork", modality: "weight_reps", name: "Curl (mine)" }));
+    expect(notice(p, "sets-cut")).toEqual({ code: "sets-cut", names: ["Curl (mine)"] });
+  });
+
+  it("Review Focus 4: two logged exercises with one newest copy are named once", () => {
+    const p = plan(
+      {
+        exercises: [
+          { name: "Bench", exerciseId: "ex-b1", sets: sets22(22) },
+          { name: "Bench old", exerciseId: "ex-b2", sets: sets22(21) },
+        ],
+      },
+      () => ({ id: "fork", modality: "weight_reps", name: "Bench (mine)" }),
+    );
+    expect(notice(p, "sets-cut")).toEqual({ code: "sets-cut", names: ["Bench (mine)"] });
   });
 });

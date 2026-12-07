@@ -17,7 +17,7 @@ const MODALITIES: readonly Modality[] = ["weight_reps", "bodyweight_reps", "weig
 
 function send(workout: WorkoutDetail) {
   const modalityOfExercise = new Map(workout.exercises.map((e) => [e.exerciseId as string, e.modalitySnapshot]));
-  const plan = routinePlanFromWorkout(workout, (id) => ({ id, modality: modalityOfExercise.get(id)! }), { fallbackName: "Workout Oct 2", otherSectionName: "Other exercises" });
+  const plan = routinePlanFromWorkout(workout, (id) => ({ id, modality: modalityOfExercise.get(id)!, name: "x" }), { fallbackName: "Workout Oct 2", otherSectionName: "Other exercises" });
   const body = toRoutineInput(draftFromWorkout(plan), { modalityOf: (id) => modalityOfExercise.get(id) ?? null });
   return { plan, body, parsed: RoutineWriteSchema.safeParse(body) };
 }

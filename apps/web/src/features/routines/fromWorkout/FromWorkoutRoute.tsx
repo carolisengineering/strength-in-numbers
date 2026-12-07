@@ -49,7 +49,7 @@ function startFrom(workout: WorkoutDetail, rows: readonly Exercise[], routines: 
     workout,
     (exerciseId) => {
       const row = newestCopyOf(rows, exerciseId);
-      return row === null ? null : { id: row.id, modality: row.modality };
+      return row === null ? null : { id: row.id, modality: row.modality, name: row.name };
     },
     { fallbackName: fallbackNameFor(workout.localDate), otherSectionName: OTHER_EXERCISES_HEADING },
   );

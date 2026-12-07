@@ -493,3 +493,17 @@ describe("10.9 §5, minor 842 (#417) — a section done in two parts", () => {
     expect(alerts()).toEqual([sectionJoined(["Strength"])]);
   });
 });
+
+describe("10.9 AC5, minor 840 — sets cut names the newest copy", () => {
+  it("minor 840: an edited exercise with 22 sets is named as its row shows it", async () => {
+    const rows = [...catalog, makeExercise({ id: exerciseId(20), name: "Bench (mine)", forkedFromExerciseId: exerciseId(1), createdAt: "2026-03-01T00:00:00.000Z" })];
+    const workout = finished({
+      exercises: [{ modality: "weight_reps", name: "Bench Press", exerciseId: exerciseId(1), sets: Array.from({ length: 22 }, (_, i) => makeSet({ setNumber: i + 1 })) }],
+    });
+    start({ workout, rows });
+    open(workout.id);
+    await editor();
+    expect(rowNames()).toEqual(["Bench (mine)"]);
+    expect(alerts()).toEqual([importNoticeText({ code: "sets-cut", names: ["Bench (mine)"] })]);
+  });
+});
