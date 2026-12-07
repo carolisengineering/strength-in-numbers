@@ -15,8 +15,10 @@ import { catalogKey } from "../../catalog/constants";
 import { ME_QUERY_KEY } from "../../me/useMe";
 import { WorkoutClientContext } from "../../workouts/queries";
 import type { WorkoutClient } from "../../workouts/workoutClient";
-import { HEVY_SEND_KEYS } from "../keys";
+import { HEVY_KEYS, HEVY_SEND_KEYS } from "../keys";
 import { hevyKeyStore } from "../keyStore";
+import type { SendOutcome } from "./runSend";
+import { sendRegistryFor } from "./sendRegistry";
 import { useHevyLink } from "./useHevyLink";
 import { setSendSleepForTests, useSendRunner, useSendToHevy } from "./useSendToHevy";
 import { auth } from "../../../test/authStub";
@@ -173,5 +175,125 @@ describe("#451 — busy from the moment a send starts", () => {
     s.release();
     await p;
     await waitFor(() => expect(section.result.current.pending).toBe(false));
+  });
+});
+
+/**
+ * Minor 1014: the refresh of `queryKey` rejects once (no MSW reply can: `invalidateQueries` swallows a failed refetch).
+ * Returns whether it has fired, so a test can't pass with the spy never matching.
+ */
+function rejectRefreshOnce(queryClient: ReturnType<typeof setup>["queryClient"], queryKey: readonly unknown[]): () => boolean {
+  const original = queryClient.invalidateQueries.bind(queryClient);
+  const key = JSON.stringify(queryKey);
+  let rejected = false;
+  vi.spyOn(queryClient, "invalidateQueries").mockImplementation(((filters?: { queryKey?: unknown }, options?: unknown) => {
+    if (!rejected && JSON.stringify(filters?.queryKey) === key) {
+      rejected = true;
+      return Promise.reject(new Error("refresh failed"));
+    }
+    return original(filters as Parameters<typeof original>[0], options as Parameters<typeof original>[1]);
+  }) as typeof queryClient.invalidateQueries);
+  return () => rejected;
+}
+
+describe("minor 1014 — a link refresh that rejects still records the outcome (#454)", () => {
+  it("minor 1014: the run resolves done, landed holds it on the cached link's state, and busy ends", async () => {
+    const s = setup();
+    const { result } = renderHook(() => ({ link: useHevyLink(WORKOUT_ID), send: useSendToHevy(WORKOUT_ID) }), { wrapper: s.wrapper });
+    await waitFor(() => expect(result.current.link.data?.state).toBe("none"));
+    const fired = rejectRefreshOnce(s.queryClient, HEVY_SEND_KEYS.link(WORKOUT_ID));
+    let outcome: unknown;
+    await act(async () => void (outcome = await result.current.send.run({ kind: "send" })));
+    expect(fired()).toBe(true);
+    expect(outcome).toMatchObject({ kind: "done" });
+    // The refresh was skipped, so the cached link still reads the state from before the send.
+    expect(result.current.send.landed).toMatchObject({ outcome: { kind: "done" }, base: "none" });
+    expect(result.current.send.pending).toBe(false);
+  });
+
+  it("Review Focus 2: with no link cached, the run still resolves and busy ends; landed stays null", async () => {
+    const s = setup();
+    const { result } = renderHook(() => useSendToHevy(WORKOUT_ID), { wrapper: s.wrapper });
+    const fired = rejectRefreshOnce(s.queryClient, HEVY_SEND_KEYS.link(WORKOUT_ID));
+    let outcome: unknown;
+    await act(async () => void (outcome = await result.current.run({ kind: "send" })));
+    expect(fired()).toBe(true);
+    expect(outcome).toMatchObject({ kind: "done" });
+    expect(result.current.landed).toBeNull();
+    expect(result.current.pending).toBe(false);
+  });
+
+  it("final review: a status refresh that rejects still lets the link refresh land before the outcome is recorded", async () => {
+    const s = setup();
+    const { result } = renderHook(() => ({ link: useHevyLink(WORKOUT_ID), send: useSendToHevy(WORKOUT_ID) }), { wrapper: s.wrapper });
+    await waitFor(() => expect(result.current.link.data?.state).toBe("none"));
+    const fired = rejectRefreshOnce(s.queryClient, HEVY_KEYS.statusAll);
+    let outcome: unknown;
+    await act(async () => void (outcome = await result.current.send.run({ kind: "send" })));
+    expect(fired()).toBe(true);
+    expect(outcome).toMatchObject({ kind: "done" });
+    expect(result.current.send.landed).toMatchObject({ outcome: { kind: "done" }, base: "sent" });
+    expect(result.current.send.pending).toBe(false);
+  });
+});
+
+/** Minor 1116: every render's `{ pending, landed }` across one held send, from the first busy render on. */
+async function rendersAcrossASend(s: ReturnType<typeof setup>) {
+  const renders: { pending: boolean; landed: unknown }[] = [];
+  const { result } = renderHook(
+    () => {
+      const link = useHevyLink(WORKOUT_ID);
+      const send = useSendToHevy(WORKOUT_ID);
+      renders.push({ pending: send.pending, landed: send.landed });
+      return { link, send };
+    },
+    { wrapper: s.wrapper },
+  );
+  await waitFor(() => expect(result.current.link.data?.state).toBe("none"));
+  s.holdNextCreate();
+  let p!: Promise<unknown>;
+  act(() => {
+    p = result.current.send.run({ kind: "send" });
+  });
+  s.release();
+  await act(async () => void (await p));
+  await waitFor(() => expect(result.current.send.pending).toBe(false));
+  const start = renders.findIndex((r) => r.pending);
+  return { renders, start };
+}
+
+describe("minor 1116 — the outcome is recorded before busy ends", () => {
+  it("minor 1116: no render after the start is not busy with nothing landed", async () => {
+    const s = setup();
+    const { renders, start } = await rendersAcrossASend(s);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(renders.slice(start).filter((r) => !r.pending && r.landed === null)).toEqual([]);
+    expect(renders.at(-1)!.landed).toMatchObject({ outcome: { kind: "done" } });
+  });
+
+  it("Review Focus 4: a send Hevy refuses records its outcome before busy ends too", async () => {
+    const s = setup();
+    s.hevy.fail("create", "400");
+    const { renders, start } = await rendersAcrossASend(s);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(renders.slice(start).filter((r) => !r.pending && r.landed === null)).toEqual([]);
+    expect(renders.at(-1)!.landed).not.toBeNull();
+  });
+});
+
+describe("minor 1117 — the registry alone makes a section busy", () => {
+  it("minor 1117: a run joined straight on the registry, with no mutation, reads busy at mount and not busy after", async () => {
+    const s = setup();
+    let resolve: (o: SendOutcome) => void = () => {};
+    const promise = new Promise<SendOutcome>((r) => (resolve = r));
+    const p = sendRegistryFor(s.queryClient).join(WORKOUT_ID, () => promise);
+    const { result } = renderHook(() => useSendToHevy(WORKOUT_ID), { wrapper: s.wrapper });
+    expect(result.current.pending).toBe(true);
+    expect(s.queryClient.isMutating()).toBe(0);
+    await act(async () => {
+      resolve({ kind: "failed", reason: "bad_key" });
+      await p;
+    });
+    expect(result.current.pending).toBe(false);
   });
 });

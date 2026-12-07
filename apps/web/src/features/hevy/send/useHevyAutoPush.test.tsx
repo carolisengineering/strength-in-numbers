@@ -78,7 +78,7 @@ function setupHook(opts: { detail?: WorkoutDetail; mapping?: HevyMapping; owner?
       </CatalogProvider>
     </QueryClientProvider>,
   );
-  return { link, hevy, n, getById, view, holdNextCreate, release: () => releaseCreate() };
+  return { link, hevy, n, getById, view, queryClient, holdNextCreate, release: () => releaseCreate() };
 }
 
 type Hook = ReturnType<typeof setupHook>;
@@ -254,6 +254,8 @@ describe("20.2 AC26 — never blocks", () => {
     // The run goes on after the emit: let it land here, or it begins against the next test's fakes (each test's client
     // has its own SendRegistry since refactor PR 14c, so the next test's run no longer joins it).
     await waitFor(() => expect(linkMethods(s)).toContain("PUT"));
+    // Minor 1012: and let its `onSettled` refresh finish, so nothing of this run outlives the test.
+    await waitFor(() => expect(s.queryClient.isMutating()).toBe(0));
   });
 
   it("Review Focus 3: unmounting right after the event still reaches complete", async () => {

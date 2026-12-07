@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
+import { observability } from "../../../test/observabilityStub";
 import type { SendOutcome } from "./runSend";
 import { SendRegistry, sendRegistryFor } from "./sendRegistry";
 
@@ -117,5 +118,29 @@ describe("SendRegistry running (#451)", () => {
     off();
     await registry.join("w1", async () => OUTCOME);
     expect(heard).not.toHaveBeenCalled();
+  });
+});
+
+describe("minor 1115 — a listener that throws is reported and skipped", () => {
+  it("minor 1115: join still returns and resolves with the outcome, the next listener hears both changes, running clears, and each throw is reported", async () => {
+    const registry = new SendRegistry();
+    const boom = new Error("listener");
+    registry.subscribe(() => {
+      throw boom;
+    });
+    const heard = vi.fn();
+    registry.subscribe(heard);
+    const run = held();
+    const p = registry.join("w1", () => run.promise);
+    expect(heard).toHaveBeenCalledTimes(1);
+    run.resolve(OUTCOME);
+    await expect(p).resolves.toBe(OUTCOME);
+    expect(heard).toHaveBeenCalledTimes(2);
+    expect(registry.running("w1")).toBe(false);
+    const tags = { source: "hevy-send", op: "send-registry-listener" };
+    expect(observability.reportError.mock.calls).toEqual([
+      [boom, tags],
+      [boom, tags],
+    ]);
   });
 });
