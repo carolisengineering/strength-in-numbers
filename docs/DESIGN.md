@@ -719,7 +719,10 @@ writes and start stay pessimistic (workout-exercise create has no idempotency
 key) and say "You're offline" when the network is down. Moves and superset
 changes redraw at once from their plan and send in the background, one PATCH at
 a time and online only; taps queue, and reads of the workout wait until the
-queue drains (Spec 10.8). **Finish is queued too
+queue drains (Spec 10.8). A change with no answer in 20 s is put back and says
+"That took too long. Try again." with Try again (a lone move), or "That took too
+long. Check the order, then tap again." with no button (a superset, or a move
+with others queued; minors 1058, 1071). **Finish is queued too
 (Spec 06.7, Q37):** it is a `finish` op that sends last for its workout with the
 end time of the tap, so it works with no signal; the lifter is told plainly the
 workout is saved on the phone only and sends while the app is open; a refused
