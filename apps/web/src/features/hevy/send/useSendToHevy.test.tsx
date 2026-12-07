@@ -16,7 +16,7 @@ import { catalogKey } from "../../catalog/constants";
 import { ME_QUERY_KEY } from "../../me/useMe";
 import { WorkoutClientContext } from "../../workouts/queries";
 import type { WorkoutClient } from "../../workouts/workoutClient";
-import { HEVY_SEND_KEYS } from "../keys";
+import { HEVY_KEYS, HEVY_SEND_KEYS } from "../keys";
 import { hevyKeyStore } from "../keyStore";
 import type { SendOutcome } from "./runSend";
 import { sendRegistryFor } from "./sendRegistry";
@@ -179,18 +179,22 @@ describe("#451 — busy from the moment a send starts", () => {
   });
 });
 
-/** Minor 1014: the link's refresh rejects once (no MSW reply can: `invalidateQueries` swallows a failed refetch). */
-function rejectLinkRefreshOnce(queryClient: ReturnType<typeof setup>["queryClient"]) {
+/**
+ * Minor 1014: the refresh of `queryKey` rejects once (no MSW reply can: `invalidateQueries` swallows a failed refetch).
+ * Returns whether it has fired, so a test can't pass with the spy never matching.
+ */
+function rejectRefreshOnce(queryClient: ReturnType<typeof setup>["queryClient"], queryKey: readonly unknown[]): () => boolean {
   const original = queryClient.invalidateQueries.bind(queryClient);
-  const linkKey = JSON.stringify(HEVY_SEND_KEYS.link(WORKOUT_ID));
+  const key = JSON.stringify(queryKey);
   let rejected = false;
   vi.spyOn(queryClient, "invalidateQueries").mockImplementation(((filters?: { queryKey?: unknown }, options?: unknown) => {
-    if (!rejected && JSON.stringify(filters?.queryKey) === linkKey) {
+    if (!rejected && JSON.stringify(filters?.queryKey) === key) {
       rejected = true;
       return Promise.reject(new Error("refresh failed"));
     }
     return original(filters as Parameters<typeof original>[0], options as Parameters<typeof original>[1]);
   }) as typeof queryClient.invalidateQueries);
+  return () => rejected;
 }
 
 describe("minor 1014 — a link refresh that rejects still records the outcome (#454)", () => {
@@ -198,24 +202,39 @@ describe("minor 1014 — a link refresh that rejects still records the outcome (
     const s = setup();
     const { result } = renderHook(() => ({ link: useHevyLink(WORKOUT_ID), send: useSendToHevy(WORKOUT_ID) }), { wrapper: s.wrapper });
     await waitFor(() => expect(result.current.link.data?.state).toBe("none"));
-    rejectLinkRefreshOnce(s.queryClient);
+    const fired = rejectRefreshOnce(s.queryClient, HEVY_SEND_KEYS.link(WORKOUT_ID));
     let outcome: unknown;
     await act(async () => void (outcome = await result.current.send.run({ kind: "send" })));
+    expect(fired()).toBe(true);
     expect(outcome).toMatchObject({ kind: "done" });
-    const base = s.queryClient.getQueryData<HevyLinkState>(HEVY_SEND_KEYS.link(WORKOUT_ID))?.state;
-    expect(result.current.send.landed).toMatchObject({ outcome: { kind: "done" }, base });
+    // The refresh was skipped, so the cached link still reads the state from before the send.
+    expect(result.current.send.landed).toMatchObject({ outcome: { kind: "done" }, base: "none" });
     expect(result.current.send.pending).toBe(false);
   });
 
   it("Review Focus 2: with no link cached, the run still resolves and busy ends; landed stays null", async () => {
     const s = setup();
     const { result } = renderHook(() => useSendToHevy(WORKOUT_ID), { wrapper: s.wrapper });
-    rejectLinkRefreshOnce(s.queryClient);
+    const fired = rejectRefreshOnce(s.queryClient, HEVY_SEND_KEYS.link(WORKOUT_ID));
     let outcome: unknown;
     await act(async () => void (outcome = await result.current.run({ kind: "send" })));
+    expect(fired()).toBe(true);
     expect(outcome).toMatchObject({ kind: "done" });
     expect(result.current.landed).toBeNull();
     expect(result.current.pending).toBe(false);
+  });
+
+  it("final review: a status refresh that rejects still lets the link refresh land before the outcome is recorded", async () => {
+    const s = setup();
+    const { result } = renderHook(() => ({ link: useHevyLink(WORKOUT_ID), send: useSendToHevy(WORKOUT_ID) }), { wrapper: s.wrapper });
+    await waitFor(() => expect(result.current.link.data?.state).toBe("none"));
+    const fired = rejectRefreshOnce(s.queryClient, HEVY_KEYS.statusAll);
+    let outcome: unknown;
+    await act(async () => void (outcome = await result.current.send.run({ kind: "send" })));
+    expect(fired()).toBe(true);
+    expect(outcome).toMatchObject({ kind: "done" });
+    expect(result.current.send.landed).toMatchObject({ outcome: { kind: "done" }, base: "sent" });
+    expect(result.current.send.pending).toBe(false);
   });
 });
 
