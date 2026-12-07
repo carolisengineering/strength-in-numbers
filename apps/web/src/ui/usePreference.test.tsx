@@ -23,7 +23,7 @@ describe("minor 900 — usePreference takes only a primitive value", () => {
       memoryStorageAdapter(),
     );
     // @ts-expect-error minor 900: useSyncExternalStore compares snapshots by identity, so a fresh object each read would loop
-    const read = () => usePreference(objectPref);
-    expect(read).toBeTypeOf("function");
+    const useObjectPref = () => usePreference(objectPref);
+    expect(useObjectPref).toBeTypeOf("function");
   });
 });
