@@ -295,3 +295,20 @@ describe("10.6 AC6 / AC10 — focus after the final review", () => {
   });
 });
 
+
+describe("minor 827 — the live screen speaks a repeated sentence again", () => {
+  it("minor 827: two section removes in a row are two announcements", async () => {
+    const { user } = await setup({ sections: [{ name: "Warm-up" }, { name: "Cooldown", addedInWorkout: true }], exercises: [ex("Row Erg", 0)] });
+    await user.click(screen.getByRole("button", { name: "Edit section Cooldown" }));
+    await user.click(sheet("Edit section").getByRole("button", { name: "Remove section" }));
+    await user.click(sheet("Remove Cooldown?").getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(announcement()).toHaveTextContent("Section removed"));
+    const first = announcement().firstElementChild;
+
+    await user.click(screen.getByRole("button", { name: "Edit section Warm-up" }));
+    await user.click(sheet("Edit section").getByRole("button", { name: "Remove section" }));
+    await user.click(sheet("Remove Warm-up?").getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(announcement().firstElementChild).not.toBe(first));
+    expect(announcement()).toHaveTextContent("Section removed");
+  });
+});
