@@ -50,14 +50,23 @@ export function useFlaggedRows({
   // (each call is a new set), incomplete or not. A refused Finish's re-read can render one commit after its flags (Spec
   // 06.4 AC3): a screen that doesn't hold them yet means "not drawn yet", never "all fixed". A screen that holds them
   // already fixed (a queued edit) is drawn, so the banner says All fixed and the scroll ends. State adjusted while
-  // rendering, so the banner reads it in the same render; the scroll below reads it too.
+  // rendering, so the banner reads it in the same render; the scroll below reads it too. Minor 1081: another workout
+  // object rendered after the flags is at least as new as the re-read they came from (a later cache write builds on
+  // it), so flags it doesn't hold were deleted or fixed here, and are drawn. The same object is the re-read's rows a
+  // commit behind, which keeps them undrawn.
   const held = useMemo(
     () => flaggedIds.size > 0 && workout.exercises.some((exercise) => exercise.sets.some((s) => flaggedIds.has(s.id))),
     [flaggedIds, workout],
   );
+  const committed = useRef(workout);
+  useLayoutEffect(() => {
+    committed.current = workout;
+  });
+  const [flaggedOn, setFlaggedOn] = useState<WorkoutDetail | null>(null);
+  const moved = flaggedOn !== null && workout !== flaggedOn;
   const [drawnFor, setDrawnFor] = useState<ReadonlySet<string> | null>(null);
-  if (held && drawnFor !== flaggedIds) setDrawnFor(flaggedIds);
-  const flagsDrawn = flaggedIds.size > 0 && (drawnFor === flaggedIds || held);
+  if ((held || moved) && flaggedIds.size > 0 && drawnFor !== flaggedIds) setDrawnFor(flaggedIds);
+  const flagsDrawn = flaggedIds.size > 0 && (drawnFor === flaggedIds || held || moved);
 
   // The first flagged row in display order (exercise position, then set order) gets the ref.
   const firstFlagged = useMemo(() => {
@@ -112,6 +121,7 @@ export function useFlaggedRows({
   const flagAndScroll = useCallback((ids: readonly string[]) => {
     scrollPending.current = ids.length > 0;
     setFlaggedIds(new Set(ids));
+    setFlaggedOn(committed.current); // minor 1081: the workout on screen when the flags were set
   }, []);
 
   // The undo offer is made after this hook is called, so `showFailed` ends the latest one through this ref. A layout

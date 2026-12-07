@@ -255,3 +255,28 @@ describe("#439 — flagsDrawn: the flags have been drawn", () => {
     expect(calls).toEqual([]);
   });
 });
+
+describe("minor 1081 — flags none of which a newer workout holds are drawn", () => {
+  it("minor 1081: flags set on a workout without s2, then another workout object still without s2: drawn, and the scroll request ends", () => {
+    const { hook, calls } = setup({ workout: WITHOUT_S2 });
+    act(() => hook.result.current.flagAndScroll(["s2"]));
+    expect(hook.result.current.flagsDrawn).toBe(false);
+
+    hook.rerender({ workout: { ...WITHOUT_S2 } as WorkoutDetail, sync: NO_SYNC, onShowFailed: NOOP });
+    expect(hook.result.current.flagsDrawn).toBe(true);
+
+    hook.rerender({ workout: INCOMPLETE, sync: NO_SYNC, onShowFailed: NOOP });
+    expect(calls).toEqual([]); // a stale read that brings s2 back doesn't scroll
+    expect(hook.result.current.currentId).toBe("e1");
+  });
+
+  it("Review Focus 1: a re-render with the same workout object keeps them undrawn (the re-read's rows a commit behind)", () => {
+    const { hook, calls } = setup({ workout: WITHOUT_S2 });
+    act(() => hook.result.current.flagAndScroll(["s2"]));
+    hook.rerender({ workout: WITHOUT_S2, sync: NO_SYNC, onShowFailed: NOOP });
+    expect(hook.result.current.flagsDrawn).toBe(false);
+
+    hook.rerender({ workout: INCOMPLETE, sync: NO_SYNC, onShowFailed: NOOP });
+    expect(calls).toEqual(["select e2", "scroll flagged"]);
+  });
+});

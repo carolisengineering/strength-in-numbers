@@ -41,6 +41,8 @@ const CREATED = "Created in Hevy.";
 const pairedWith = (title: string) => `Paired with ${title}`;
 const LEFT_OUT = "Left out of this workout.";
 const CHANGE = "Change";
+// Owner call 2026-12-06 (minor 500, #453): the card's own way out of pick and create, so the sheet's Cancel is the only Cancel.
+const BACK = "Back";
 
 // Plan copy.
 const ALREADY_IN_HEVY = "Hevy already has an exercise with this title. Pick it instead.";
@@ -88,7 +90,7 @@ export function MatchForHevySheet({
   const [saving, setSaving] = useState(false);
   /**
    * AC14: one create per card, never twice (a ref, so two clicks in one tick make one request). `locked` is its render
-   * twin (#445): while a card's create or check runs, its button is busy and its Cancel, title and type are disabled,
+   * twin (#445): while a card's create or check runs, its button is busy and its Back, title and type are disabled,
    * so Hevy's reply never lands on a choice made after the tap.
    */
   const creating = useRef(new Set<string>());
@@ -123,14 +125,13 @@ export function MatchForHevySheet({
   };
 
   /**
-   * What Create and Check Hevy share: one at a time per card (AC14), the card's error cleared, and Hevy's list read
-   * fresh for `fn`. Each caller catches its own failures.
+   * What Create and Check Hevy share: one at a time per card (AC14) and Hevy's list read fresh for `fn`. Each caller
+   * clears what it shows and catches its own failures (minor 1106: a check keeps the unsure reason).
    */
   const withCardCreate = async (id: string, fn: (templates: HevyTemplate[]) => Promise<void>) => {
     if (client === null || creating.current.has(id)) return;
     creating.current.add(id);
     setLocked((ids) => new Set(ids).add(id));
-    dispatchMatch({ type: "setError", id, error: "" });
     try {
       const fresh = await queryClient.fetchQuery({ ...hevyTemplatesQuery(client), staleTime: 0 });
       await fn(fresh);
@@ -148,11 +149,15 @@ export function MatchForHevySheet({
     const id = exercise.exerciseId;
     const draft = cardOf(match, id).draft;
     if (!draft || client === null) return;
+    // Minor 1004: only a failure after the create was sent may have made one; a failed fresh read made nothing.
+    let sent = false;
+    dispatchMatch({ type: "setError", id, error: "" });
     try {
       // Hevy can't delete a custom exercise: read its list fresh, and never make a second one with this title (a lost
       // reply may have made the first; code review 1/2).
       await withCardCreate(id, async (fresh) => {
         if (hasCustomTitled(fresh, draft.title)) return;
+        sent = true;
         const reply = await client.createTemplate(hevyExerciseCreateBody(draft));
         took(exercise, draft, reply.id);
       });
@@ -164,7 +169,7 @@ export function MatchForHevySheet({
         const kind = hevyKindOf(err);
         if (kind === "server" || kind === "unexpected_reply") reportError(err, { source: "hevy-send", op: "create-template" });
         // Minor 259: Hevy may have made it; a second tap could make a second, so the card asks Hevy instead.
-        if (mayHaveCreated(err)) dispatchMatch({ type: "createUnsure", id, sent: draft, error: NOT_SURE_CREATED });
+        if (sent && mayHaveCreated(err)) dispatchMatch({ type: "createUnsure", id, sent: draft, error: NOT_SURE_CREATED });
         else dispatchMatch({ type: "setError", id, error: hevyFailureSentence(kind) });
       }
     }
@@ -176,24 +181,32 @@ export function MatchForHevySheet({
     const choice = { kind: "create" as const, draft, created: { id: hevyId } };
     setChoice(exercise.exerciseId, choice);
     dispatchMatch({ type: "setUnsure", id: exercise.exerciseId, unsure: undefined });
+    dispatchMatch({ type: "setError", id: exercise.exerciseId, error: "" });
     // Saved at once, so a Cancel can't leave Hevy holding an exercise nothing pairs (Continue saves it again).
     patch.mutateAsync({ upsert: upsertsFor([{ exercise, choice }]) }).catch(() => {});
   };
 
-  /** Minor 259: after an unclear create, read Hevy's list fresh: found, the card takes it; not there, Create is back. */
+  /**
+   * Minor 259: after an unclear create, read Hevy's list fresh: found, the card takes it; not there, Create is back.
+   * Minor 1106: a failed check keeps the unsure reason and says its own sentence on a line of its own.
+   */
   const checkCreate = async (exercise: UnmappedExercise) => {
     const id = exercise.exerciseId;
     const draft = cardOf(match, id).unsure;
     if (!draft || client === null) return;
+    dispatchMatch({ type: "setCheckFailure", id, failure: undefined });
     try {
       await withCardCreate(id, async (fresh) => {
         const found = customTitled(fresh, draft.title);
         if (found) took(exercise, draft, found.id);
-        else dispatchMatch({ type: "setUnsure", id, unsure: undefined });
+        else {
+          dispatchMatch({ type: "setUnsure", id, unsure: undefined });
+          dispatchMatch({ type: "setError", id, error: "" });
+        }
       });
     } catch (err) {
       const kind = hevyKindOf(err);
-      dispatchMatch({ type: "setError", id, error: hevyFailureSentence(kind) });
+      dispatchMatch({ type: "setCheckFailure", id, failure: hevyFailureSentence(kind) });
     }
   };
 
@@ -288,7 +301,7 @@ export function MatchForHevySheet({
                     ))}
                   </ul>
                   <Button variant="secondary" onClick={() => setMode(id, "choose")}>
-                    {C.cancel}
+                    {BACK}
                   </Button>
                 </div>
               ) : null}
@@ -311,29 +324,35 @@ export function MatchForHevySheet({
                   <p className={styles.meta}>{`Primary muscle: ${sinMuscleToHevy(draft.primaryMuscle)}`}</p>
                   <p className={styles.meta}>{`Other muscles: ${[...new Set(draft.otherMuscles.map(sinMuscleToHevy))].join(", ") || "none"}`}</p>
                   <p className={styles.meta}>{`Equipment: ${sinEquipmentToHevy(draft.equipment)}`}</p>
-                  <p className={styles.text}>{C.createWarning}</p>
+                  {/* Minor 1101: a polite region mounted with the create step, so "already has" is heard when it appears. */}
+                  <div className={styles.createNotes} role="status" aria-atomic="false">
+                    <p className={styles.text}>{C.createWarning}</p>
+                    {card.unsure === undefined && hasCustomTitled(templates.data, draft.title) ? <p className={styles.error}>{ALREADY_IN_HEVY}</p> : null}
+                  </div>
                   <div className={styles.actions}>
                     <Button variant="secondary" disabled={busy} onClick={() => setMode(id, "choose")}>
-                      {C.cancel}
+                      {BACK}
                     </Button>
                     {card.unsure !== undefined ? (
                       <Button variant="secondary" busy={busy} onClick={() => void checkCreate(exercise)}>
                         {C.checkHevy}
                       </Button>
                     ) : (
-                      <>
-                        {hasCustomTitled(templates.data, draft.title) ? <p className={styles.error}>{ALREADY_IN_HEVY}</p> : null}
-                        <Button
-                          variant="secondary"
-                          disabled={draft.title.trim() === "" || hasCustomTitled(templates.data, draft.title)}
-                          busy={busy}
-                          onClick={() => void confirmCreate(exercise)}
-                        >
-                          {C.create}
-                        </Button>
-                      </>
+                      <Button
+                        variant="secondary"
+                        disabled={draft.title.trim() === "" || hasCustomTitled(templates.data, draft.title)}
+                        busy={busy}
+                        onClick={() => void confirmCreate(exercise)}
+                      >
+                        {C.create}
+                      </Button>
                     )}
                   </div>
+                  {card.checkFailure ? (
+                    <p className={styles.error} role="alert">
+                      {card.checkFailure}
+                    </p>
+                  ) : null}
                 </div>
               ) : null}
             </fieldset>

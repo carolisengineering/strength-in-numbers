@@ -143,4 +143,18 @@ describe("1058 — a timeout's wording", () => {
     online(true);
     expect(resolveEditFailure("move-exercise", ApiError.network("r", null))).toMatchObject({ text: EDIT_COPY.offline });
   });
+
+  it("minor 1071: a regroup timeout while online, with no Try again, says to check the order", () => {
+    online(true);
+    expect(resolveEditFailure("regroup", ApiError.timedOut(null))).toMatchObject({
+      type: "message",
+      text: "That took too long. Check the order, then tap again.",
+      retry: false,
+    });
+  });
+
+  it("Review Focus 4: a regroup timeout while offline keeps the offline text", () => {
+    online(false);
+    expect(resolveEditFailure("regroup", ApiError.timedOut(null))).toMatchObject({ text: EDIT_COPY.offline });
+  });
 });

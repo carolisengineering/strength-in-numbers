@@ -177,7 +177,8 @@ function labelBox({ x, text, anchor }: { x: number; text: string; anchor: LabelA
  * when the label kept after it is end-anchored and their estimated boxes meet. Centered labels keep today's thinning:
  * the estimate is generous (`LABEL_CHAR_WIDTH`), so checking them too would drop en-US labels that fit (final review).
  * Minor 698, the start-edge mirror: a start-anchored label moves toward the one after it, so it is dropped when their
- * boxes meet. The earlier label goes, so the newest stays.
+ * boxes meet. The earlier label goes, so the newest stays. Minor 792: the two end labels (no two month starts in the
+ * span) go through it too, so a long date at each edge of a narrow chart can't overlap.
  */
 function dropMeeting<T extends { x: number; text: string; anchor: LabelAnchor }>(labels: T[]): T[] {
   const kept: T[] = [];
@@ -237,8 +238,8 @@ export function xLabels(layout: ChartLayout): { x: number; text: string; anchor:
   // would run off a phone's screen.
   return span === 0
     ? [{ x: first.x, text: dayMonth(first), anchor: "middle" }]
-    : [
+    : dropMeeting<{ x: number; text: string; anchor: LabelAnchor }>([
         { x: first.x, text: dayMonth(first), anchor: "start" },
         { x: last.x, text: dayMonth(last), anchor: "end" },
-      ];
+      ]);
 }

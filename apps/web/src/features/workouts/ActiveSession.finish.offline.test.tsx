@@ -120,7 +120,7 @@ describe("06.7 AC17 — a local check runs at tap time", () => {
     const { fake, user } = await setup({ exercises: incomplete, offline });
     await user.click(finishButton());
     await user.click(within(dialog()).getByRole("button", { name: "Finish" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("1 working set is missing data. Fix or delete them, then finish again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("1 working set is missing data. Fix or delete it, then finish again.");
     expect(within(screen.getByRole("article", { name: "X" })).getAllByText("Needs data")).toHaveLength(1);
     expect(storedOps()).toEqual([]);
     expect(patches(fake)).toEqual([]);

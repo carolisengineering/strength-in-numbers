@@ -605,3 +605,14 @@ describe("minor 717 — the load sheet's live region mounts with the sheet", () 
     expect(region).toBeEmptyDOMElement();
   });
 });
+
+describe("minor 791 — the load sheet's counts have a singular", () => {
+  it("minor 791: one pairing and one line read singular; two read plural", () => {
+    expect(loadButton(1)).toBe("Load 1 pairing");
+    expect(loadButton(2)).toBe("Load 2 pairings");
+    expect(loaded(1)).toBe("Loaded 1 pairing.");
+    expect(loaded(2)).toBe("Loaded 2 pairings.");
+    expect(leaveOutNote(1)).toBe("leave out 1 line");
+    expect(leaveOutNote(2)).toBe("leave out 2 lines");
+  });
+});
