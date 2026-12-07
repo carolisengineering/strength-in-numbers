@@ -26,6 +26,28 @@ describe("#452 — a section name wraps its button under it before a word breaks
     }
   });
 
+  it("the editor's name text, a flex item inside the button, may shrink below its longest word, so a word wider than the row breaks (#452 review)", () => {
+    expect(cssRuleBody(editorCss, ".nameText")).toMatch(/min-width:\s*0\s*;/);
+    const { container } = render(
+      <SectionHeader
+        name="Supercalifragilisticexpialidocious"
+        notes=""
+        timer={null}
+        index={0}
+        count={1}
+        headingId="h"
+        error={null}
+        errorId="e"
+        registerMain={noop}
+        onOpen={noop}
+        onMoveUp={noop}
+        onMoveDown={noop}
+        onDelete={noop}
+      />,
+    );
+    expect(container.querySelector("[data-section-name]")?.className).toMatch(/nameText/);
+  });
+
   it("the editor's and the session's names carry the harness hook, stripped from markup (#452)", () => {
     const views = [
       render(

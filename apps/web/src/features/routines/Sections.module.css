@@ -51,6 +51,12 @@
   cursor: pointer;
 }
 
+/* #452 review: the text is a flex item of the inline-flex button, so it needs min-width: 0 to shrink below its
+   longest word and let break-word break a word wider than the row; its min-content still counts in the heading's. */
+.nameText {
+  min-width: 0;
+}
+
 .nameButton:focus-visible {
   outline: var(--focus-ring-width) solid var(--color-focus);
   outline-offset: var(--space-1);

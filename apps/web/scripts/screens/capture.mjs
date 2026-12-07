@@ -1235,10 +1235,11 @@ async function layoutChecks(page, { base16, needs = [] }) {
         judge(`editor card "${name}"`, card, T["editor-card"], box(options).top >= box(summary).bottom - 1, sameTop(summary, options));
       }
       // #452: a section name breaks inside a word only when that word alone is wider than its row; its button moves
-      // under it first. Each word's range must sit on one line.
+      // under it first. Each word's range must sit on one line unless its drawn width is more than the row's.
       for (const nameEl of document.querySelectorAll("[data-section-name]")) {
         if (!shown(nameEl)) continue;
         counts.section += 1;
+        const row = nameEl.closest("h2")?.parentElement;
         const walker = document.createTreeWalker(nameEl, window.NodeFilter.SHOW_TEXT);
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
           for (const match of node.data.matchAll(/\S+/g)) {
@@ -1246,13 +1247,18 @@ async function layoutChecks(page, { base16, needs = [] }) {
             range.setStart(node, match.index);
             range.setEnd(node, match.index + match[0].length);
             const tops = [];
+            let width = 0;
             for (const rect of range.getClientRects()) {
               if (rect.width === 0) continue;
+              width += rect.width;
               if (!tops.some((t) => Math.abs(t - rect.top) <= 1)) tops.push(rect.top);
             }
-            if (tops.length > 1) out.push(`section name "${nameEl.textContent.trim()}" breaks inside "${match[0]}"`);
+            const fits = row ? width <= box(row).width : true;
+            if (tops.length > 1 && fits) out.push(`section name "${nameEl.textContent.trim()}" breaks inside "${match[0]}", which fits its row`);
           }
         }
+        // A word wider than every row must break, never run past its heading's row (#452 review).
+        if (row && box(nameEl).right > box(row).right + 1) out.push(`section name "${nameEl.textContent.trim()}" runs past its row`);
       }
       for (const kind of needs) if (counts[kind] === 0) out.push(`no ${kind} to check on this shot`);
       return out;
@@ -1374,6 +1380,21 @@ async function zoomPass(browser) {
       },
       primary: (p) => p.locator("[data-session-bar] > button"),
       needs: ["stepper", "panel"],
+    },
+    // #452 review: a section named with one word wider than any row must break inside the word, never run past its row
+    // or widen the page. Renamed in the editor's draft only (Done commits to the draft; nothing is saved).
+    {
+      name: "z15-long-section-name",
+      path: `/app/workouts/routines/${D.ids.PUSH_ID}/edit`,
+      open: async (p) => {
+        await p.getByRole("button", { name: "Edit section Accessories", exact: true }).click();
+        await p.waitForSelector("dialog[open] [data-sheet-actions]", { timeout: 4000 });
+        await p.locator("dialog[open]").getByLabel("Name", { exact: true }).fill("Supercalifragilisticexpialidocious");
+        await sheetButton(p, "Done").click();
+        await p.waitForSelector("dialog[open]", { state: "detached", timeout: 4000 });
+      },
+      primary: (p) => p.locator("[data-action-bar]").getByRole("button", { name: "Save", exact: true }),
+      needs: ["section"],
     },
   ];
   THEME = "light";

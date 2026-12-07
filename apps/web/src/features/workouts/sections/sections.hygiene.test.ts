@@ -89,7 +89,7 @@ describe("10.6 AC24 — text as text, no new storage", () => {
 });
 
 describe("10.6 AC24 — a long name wraps instead of overflowing", () => {
-  it("the section heading, the line and the sheet's text wrap anywhere", () => {
+  it("the section heading wraps (break-word, clamped to its row), and the line and the sheet's text wrap anywhere", () => {
     const rule = (css: string, selector: string) => css.replace(/\/\*[\s\S]*?\*\//g, "").match(new RegExp(`\\${selector}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
     // #452: the heading breaks a word only when the word alone is wider than its row (break-word, clamped to the row),
     // so a long name still wraps and never overflows; Edit moves under it first.
