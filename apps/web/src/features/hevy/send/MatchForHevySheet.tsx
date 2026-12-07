@@ -41,6 +41,8 @@ const CREATED = "Created in Hevy.";
 const pairedWith = (title: string) => `Paired with ${title}`;
 const LEFT_OUT = "Left out of this workout.";
 const CHANGE = "Change";
+// Owner call 2026-12-06 (minor 500, #453): the card's own way out of pick and create, so the sheet's Cancel is the only Cancel.
+const BACK = "Back";
 
 // Plan copy.
 const ALREADY_IN_HEVY = "Hevy already has an exercise with this title. Pick it instead.";
@@ -88,7 +90,7 @@ export function MatchForHevySheet({
   const [saving, setSaving] = useState(false);
   /**
    * AC14: one create per card, never twice (a ref, so two clicks in one tick make one request). `locked` is its render
-   * twin (#445): while a card's create or check runs, its button is busy and its Cancel, title and type are disabled,
+   * twin (#445): while a card's create or check runs, its button is busy and its Back, title and type are disabled,
    * so Hevy's reply never lands on a choice made after the tap.
    */
   const creating = useRef(new Set<string>());
@@ -288,7 +290,7 @@ export function MatchForHevySheet({
                     ))}
                   </ul>
                   <Button variant="secondary" onClick={() => setMode(id, "choose")}>
-                    {C.cancel}
+                    {BACK}
                   </Button>
                 </div>
               ) : null}
@@ -314,7 +316,7 @@ export function MatchForHevySheet({
                   <p className={styles.text}>{C.createWarning}</p>
                   <div className={styles.actions}>
                     <Button variant="secondary" disabled={busy} onClick={() => setMode(id, "choose")}>
-                      {C.cancel}
+                      {BACK}
                     </Button>
                     {card.unsure !== undefined ? (
                       <Button variant="secondary" busy={busy} onClick={() => void checkCreate(exercise)}>

@@ -483,8 +483,6 @@ const sources = import.meta.glob(["../**/*.tsx", "!../**/*.test.tsx"], { query: 
 const CANCEL_CONSTANTS = /\b[A-Z_]*CANCEL[A-Z_]*\b|\b[A-Z][A-Z_]*(?:\.[A-Za-z_]+)*\.cancel\b|"Cancel"|>\s*Cancel\s*</g;
 /** The text before a match that makes it a `dismissLabel` (minor 751: spaces allowed around `=` and inside `{`). */
 const DISMISS_LABEL_BEFORE = /dismissLabel\s*=\s*\{?\s*$/;
-/** Cancels that act on part of the body, not the sheet (AC7): Match for Hevy's in-card Cancel, in pick and create modes. */
-const IN_BODY_CANCELS: Record<string, number> = { "../features/hevy/send/MatchForHevySheet.tsx": 2 };
 /**
  * Minor 784: a lowercase alias of a copy object (`const copy = EDIT_COPY.lastSet; … {copy.cancel}`) in braces. It is a
  * Cancel when drawn as a JSX child or given to `label=` / `aria-label=`; after any other `=` it is a handler
@@ -530,11 +528,11 @@ describe("17.10 AC15, AC7 — every sheet uses the row", () => {
     expect(Object.keys(sources).filter((path) => sources[path]!.includes("noActionRow"))).toEqual([]);
   });
 
-  it("in a sheet or a file it imports from its folder, Cancel is only the sheet's dismissLabel (minor 499)", () => {
+  it("in a sheet or a file it imports from its folder, Cancel is only the sheet's dismissLabel (minors 499, 500: no exception)", () => {
     const stray: string[] = [];
     for (const path of sheetFiles()) {
       const others = strayCancels(sources[path]!);
-      if (others !== (IN_BODY_CANCELS[path] ?? 0)) stray.push(`${path}: ${others}`);
+      if (others !== 0) stray.push(`${path}: ${others}`);
     }
     expect(stray).toEqual([]);
   });
