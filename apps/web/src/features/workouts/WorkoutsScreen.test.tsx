@@ -243,4 +243,26 @@ describe("minor 1085 — a workout-finished whose read still shows the workout",
     gate.resolve();
     expect(await screen.findByText(GONE_NOTICE)).toBeInTheDocument();
   });
+
+  it("final review: a write that cancels the hand-back's read and writes the workout back doesn't forget the gone workout", async () => {
+    const { fake, user, queryClient } = await startLiveSession(auth, { exercises: [X] });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    const { gate, held } = holdNextActiveRead();
+    fake.failNext({ method: "DELETE", path: /\/workout-exercises\// }, () => problemResponse(409, "workout-finished"));
+    fake.state.active = null;
+    await removeX(user);
+    await waitFor(() => expect(held()).toBe(1));
+
+    // As `guardReads` then a write's response do: the read is canceled (back to idle) and the cache is written.
+    await act(async () => {
+      await queryClient.cancelQueries({ queryKey: WORKOUT_KEYS.active });
+      queryClient.setQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active, (d) => (d ? { ...d } : d));
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    gate.resolve();
+
+    await act(() => queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active }));
+    expect(await screen.findByRole("heading", { name: "Start a workout" })).toBeInTheDocument();
+    expect(await screen.findByText(GONE_NOTICE)).toBeInTheDocument();
+  });
 });

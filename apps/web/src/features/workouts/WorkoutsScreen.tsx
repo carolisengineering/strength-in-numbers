@@ -1,6 +1,7 @@
-import { useCallback, useEffect } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useState } from "react";
+import { matchQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
+import type { WorkoutDetail } from "@sin/core";
 
 import { InlineNotice } from "../../ui/InlineNotice";
 import { Screen } from "../../ui/Screen";
@@ -124,15 +125,27 @@ export function WorkoutsScreen() {
     setGone({ id: suspect.id, since: active.dataUpdatedAt });
   }, [suspect, active.status, active.dataUpdatedAt, active.data, drafts, restStores, setSuspect, setGone]);
 
-  // Minor 1085: a read that landed after the hand-back and still shows the workout means the hand-back didn't take
-  // (a `409 workout-finished` the server then reads live), as the suspect effect decides; forget it, so a later Discard
-  // doesn't say "already finished or removed". It waits for `idle`: a cache write while the read is out (a set's save,
-  // a paused read) raises `dataUpdatedAt` with the workout still shown, and must not decide.
+  // Minor 1085: a read that landed from the server after the hand-back and still shows the workout means the hand-back
+  // didn't take (a `409 workout-finished` the server then reads live); forget it, so a later Discard doesn't say
+  // "already finished or removed". Only a server read decides, as in `watchLandedReads`: a cache write (`setQueryData`,
+  // a `success` marked `manual`) still shows the workout while the read is out, or after a write canceled that read
+  // (`guardReads`), and must not (final review).
+  // The read can land before the render that sets `gone` commits, so every server read is noted from mount.
+  const [serverRead, setServerRead] = useState<{ at: number; id: string | null } | null>(null);
+  useEffect(
+    () =>
+      queryClient.getQueryCache().subscribe((event) => {
+        if (event.type !== "updated" || event.action.type !== "success" || event.action.manual) return;
+        if (!matchQuery({ queryKey: WORKOUT_KEYS.active, exact: true }, event.query)) return;
+        const read = event.query.state.data as WorkoutDetail | null | undefined;
+        setServerRead({ at: event.query.state.dataUpdatedAt, id: read?.id ?? null });
+      }),
+    [queryClient],
+  );
   useEffect(() => {
-    if (goneWorkout === null || active.status !== "success" || active.fetchStatus !== "idle") return;
-    if (active.dataUpdatedAt <= goneWorkout.since) return;
-    if (active.data?.id === goneWorkout.id) setGone(null);
-  }, [goneWorkout, active.status, active.fetchStatus, active.dataUpdatedAt, active.data, setGone]);
+    if (goneWorkout === null || serverRead === null || serverRead.at <= goneWorkout.since) return;
+    if (serverRead.id === goneWorkout.id) setGone(null);
+  }, [goneWorkout, serverRead, setGone]);
 
   const goneNotice = goneWorkout === null || active.data?.id === goneWorkout.id ? null : GONE_NOTICE;
   const shownNotice = goneNotice ?? notice;
