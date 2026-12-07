@@ -74,9 +74,10 @@ export const FILE_TOO_BIG = "That file is too big to be a mapping.";
 export const readingTemplates = (page: number, pageCount: number) => `Reading Hevy's exercise list… page ${page} of ${pageCount}`;
 export const CHECKING_FILE = "Checking your file…";
 export const CANCEL_LOAD = "Cancel";
-export const loadButton = (n: number) => `Load ${n} pairings`;
-export const leaveOutNote = (m: number) => `leave out ${m} lines`;
-export const loaded = (n: number) => `Loaded ${n} pairings.`;
+// Minor 791: one pairing and one line read singular.
+export const loadButton = (n: number) => `Load ${plural(n, "pairing")}`;
+export const leaveOutNote = (m: number) => `leave out ${plural(m, "line")}`;
+export const loaded = (n: number) => `Loaded ${plural(n, "pairing")}.`;
 export const MAPPING_REJECTED = "The server didn't accept this mapping";
 // Copied from routines/messages.ts (OFFLINE_SAVE, RATE_LIMITED), not imported: Hevy imports nothing from routines (AC31).
 export const MAPPING_OFFLINE = "You're offline — your changes are still here, try again when connected";

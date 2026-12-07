@@ -276,6 +276,31 @@ describe("#399 — when the re-read after the timeout hangs too, the workout sti
   });
 });
 
+describe("minor 1071 — a Superset that times out says to check the order, with no Try again", () => {
+  it("minor 1071: at REGROUP_SAVE_LIMIT_MS the banner says to check the order, offers no Try again, and the list is put back", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    let hold: ReturnType<typeof holdPatches> | undefined;
+    try {
+      const { user } = await setup([ex("A"), ex("B")]);
+      hold = holdPatches();
+      await showLinks(user);
+      await user.click(linkToggle("A", "B"));
+      await waitFor(() => expect(names()).toEqual(["A, superset 1", "B, superset 1"]));
+
+      await act(() => vi.advanceTimersByTimeAsync(REGROUP_SAVE_LIMIT_MS));
+
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("That took too long. Check the order, then tap again.");
+      expect(within(alert).queryByRole("button", { name: "Try again" })).toBeNull();
+      await waitFor(() => expect(names()).toEqual(["A", "B"]));
+      await drained();
+    } finally {
+      hold?.open();
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("10.8 AC5 — a lone plain move that fails keeps 06.1's copy and Try again", () => {
   it("Try again re-sends the same position", async () => {
     const { fake, user } = await setup([ex("A"), ex("B"), ex("C")]);

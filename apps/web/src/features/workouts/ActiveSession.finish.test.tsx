@@ -149,7 +149,7 @@ describe("AC27 — 409 incomplete-working-sets", () => {
     await user.click(within(finishDialog()).getByRole("button", { name: "Finish" }));
 
     const banner = await screen.findByRole("alert");
-    expect(banner).toHaveTextContent("1 working set is missing data. Fix or delete them, then finish again.");
+    expect(banner).toHaveTextContent("1 working set is missing data. Fix or delete it, then finish again.");
     const card = screen.getByRole("article", { name: "X" });
     const flagged = within(card).getAllByText("Needs data");
     expect(flagged).toHaveLength(1);
@@ -195,7 +195,7 @@ describe("AC27 — 409 incomplete-working-sets", () => {
     const sheet = screen.getByRole("dialog", { name: /Set 2/ });
     await user.type(within(sheet).getByLabelText("Weight"), "60");
     await user.click(within(sheet).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(banner).toHaveTextContent("1 working set is missing data. Fix or delete them, then finish again."));
+    await waitFor(() => expect(banner).toHaveTextContent("1 working set is missing data. Fix or delete it, then finish again."));
 
     await user.click(card.getByText("Needs data").closest("button")!);
     await deleteSetIn(user, screen.getByRole("dialog", { name: /Set 3/ }));

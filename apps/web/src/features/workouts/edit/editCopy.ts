@@ -8,6 +8,8 @@ export const EDIT_COPY = Object.freeze({
   offline: "You're offline — try again when you have signal",
   /** Minor 1058: a regroup save past its time limit (#399) while the phone is online. */
   tookTooLong: "That took too long. Try again.",
+  /** Minor 1071: the same timeout where the banner offers no Try again (a Superset, or a move with others queued). */
+  tookTooLongNoRetry: "That took too long. Check the order, then tap again.",
   setMissing: "That set no longer exists",
   exerciseMissing: "That exercise was removed from the workout",
   vanished: "That workout no longer exists.",
@@ -85,8 +87,10 @@ export const EDIT_COPY = Object.freeze({
 /**
  * Minor 1058: the words for a network failure on either session screen. A request given up on at its own time limit
  * (`ApiError.timedOut`, the regroup queue's #399 limit) took too long while the phone is online; offline, and for any
- * other network failure, the phone is offline as far as the lifter can tell. `online` is for tests.
+ * other network failure, the phone is offline as far as the lifter can tell. Minor 1071: where the banner offers no
+ * Try again (`retry` false), the timeout says to check the order and tap again instead. `online` is for tests.
  */
-export function networkFailureText(error: unknown, online: boolean = typeof navigator === "undefined" || navigator.onLine): string {
-  return error instanceof ApiError && error.isTimedOut() && online ? EDIT_COPY.tookTooLong : EDIT_COPY.offline;
+export function networkFailureText(error: unknown, retry: boolean, online: boolean = typeof navigator === "undefined" || navigator.onLine): string {
+  if (!(error instanceof ApiError && error.isTimedOut() && online)) return EDIT_COPY.offline;
+  return retry ? EDIT_COPY.tookTooLong : EDIT_COPY.tookTooLongNoRetry;
 }

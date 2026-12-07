@@ -78,3 +78,10 @@ describe("06.7 AC33 — the offline-finish copy is static and in one file", () =
     expect(SOURCE).not.toMatch(/dummy|purge|sync(ed|ing)?\b/i);
   });
 });
+
+describe("minor 1078 — the tap-time banner says 'it' for one set", () => {
+  it("minor 1078: one set is 'it', two are 'them'", () => {
+    expect(copy.incompleteAtTap(1)).toBe("1 working set is missing data. Fix or delete it, then finish again.");
+    expect(copy.incompleteAtTap(2)).toBe("2 working sets are missing data. Fix or delete them, then finish again.");
+  });
+});

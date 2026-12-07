@@ -58,7 +58,7 @@ export function resolveEditFailure(op: EditOperation, error: unknown): EditFailu
   const other: EditFailure = { type: "message", text: otherText(op), requestId, retry };
 
   // Offline: the sheet's own submit is its retry; add-exercise has no key, so no Try again (AC17).
-  if (kind === "network") return { type: "message", text: networkFailureText(error), requestId, retry };
+  if (kind === "network") return { type: "message", text: networkFailureText(error, retry), requestId, retry };
 
   switch (op) {
     case "create-set":
