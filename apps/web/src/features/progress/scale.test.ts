@@ -241,6 +241,13 @@ describe("minor 533 — month labels never meet", () => {
     expect(labels.at(-1)!.text).toMatch(/^янв/);
   });
 
+  it("minor 792: two end labels that meet keep only the newest (ru-RU, Dec 20 to Jan 10, 288 wide)", () => {
+    const labels = withLocale("ru-RU", () => xLabels(layoutChart([pt("a", "2025-12-20", 1), pt("b", "2026-01-10", 1)], { view: viewFor(288) })));
+    expect(labels).toHaveLength(1);
+    expect(labels[0]).toMatchObject({ anchor: "end" });
+    expect(labels[0]!.text).toMatch(/^10 янв/);
+  });
+
   it("Review Focus 5: en-US labels that don't touch are all kept", () => {
     expect(xLabels(layoutChart([pt("a", "2026-07-08", 1), pt("b", "2026-10-06", 1)])).map((l) => l.text)).toEqual(["Aug", "Sep", "Oct"]);
     const year = xLabels(layoutChart([pt("a", "2026-01-15", 1), pt("b", "2026-12-20", 1)]));
