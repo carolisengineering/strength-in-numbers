@@ -4,8 +4,8 @@ import { createContext, useContext, useMemo, useState, type Dispatch, type SetSt
 export interface WorkoutsNotices {
   readonly notice: string | null;
   readonly setNotice: Dispatch<SetStateAction<string | null>>;
-  readonly goneId: string | null;
-  readonly setGoneId: Dispatch<SetStateAction<string | null>>;
+  readonly gone: GoneSuspect | null;
+  readonly setGone: Dispatch<SetStateAction<GoneSuspect | null>>;
   /**
    * BL-35: a workout a write reported gone whose check couldn't be made (offline, a failed or canceled read). The first
    * `/active` read that lands after `since` (a `dataUpdatedAt`) settles it: still live, it is forgotten; gone, it takes
@@ -15,6 +15,7 @@ export interface WorkoutsNotices {
   readonly setSuspect: Dispatch<SetStateAction<GoneSuspect | null>>;
 }
 
+/** A workout and the active read's `dataUpdatedAt` when it was noted; also the workout a write reported gone (minor 1085). */
 export interface GoneSuspect {
   readonly id: string;
   readonly since: number;
@@ -31,16 +32,16 @@ export const WorkoutsNoticesContext = createContext<WorkoutsNotices | null>(null
 /** The layout's store: always created, and handed to the context only at desktop widths. */
 export function useWorkoutsNoticesStore(): WorkoutsNotices {
   const [notice, setNotice] = useState<string | null>(null);
-  const [goneId, setGoneId] = useState<string | null>(null);
+  const [gone, setGone] = useState<GoneSuspect | null>(null);
   const [suspect, setSuspect] = useState<GoneSuspect | null>(null);
-  return useMemo(() => ({ notice, setNotice, goneId, setGoneId, suspect, setSuspect }), [notice, goneId, suspect]);
+  return useMemo(() => ({ notice, setNotice, gone, setGone, suspect, setSuspect }), [notice, gone, suspect]);
 }
 
 /** The layout's notices when it shares them, else this screen's own (seeded from `initialNotice`). */
 export function useWorkoutsNotices(initialNotice: () => string | null): WorkoutsNotices {
   const shared = useContext(WorkoutsNoticesContext);
   const [notice, setNotice] = useState<string | null>(initialNotice);
-  const [goneId, setGoneId] = useState<string | null>(null);
+  const [gone, setGone] = useState<GoneSuspect | null>(null);
   const [suspect, setSuspect] = useState<GoneSuspect | null>(null);
-  return shared ?? { notice, setNotice, goneId, setGoneId, suspect, setSuspect };
+  return shared ?? { notice, setNotice, gone, setGone, suspect, setSuspect };
 }
