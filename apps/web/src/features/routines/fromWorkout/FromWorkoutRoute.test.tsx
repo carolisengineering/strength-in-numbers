@@ -507,3 +507,31 @@ describe("10.9 AC5, minor 840 — sets cut names the newest copy", () => {
     expect(alerts()).toEqual([importNoticeText({ code: "sets-cut", names: ["Bench (mine)"] })]);
   });
 });
+
+describe("10.9 AC7, minor 838 — a name cut to fit (2) says so", () => {
+  it("minor 838: a taken 78-character title", async () => {
+    const workout = finished({ title: "L".repeat(78) });
+    start({ workout, routines: [makeRoutine({ id: routineId(1), name: "L".repeat(78) })] });
+    open(workout.id);
+    await editor();
+    expect(nameField()).toHaveValue(`${"L".repeat(76)} (2)`);
+    expect(alerts()).toEqual([importNoticeText({ code: "name-cut" })]);
+  });
+
+  it("Review Focus 3: a taken 90-character title shows one name-cut line", async () => {
+    const workout = finished({ title: "T".repeat(90) });
+    start({ workout, routines: [makeRoutine({ id: routineId(1), name: "T".repeat(80) })] });
+    open(workout.id);
+    await editor();
+    expect(alerts()).toEqual([importNoticeText({ code: "name-cut" })]);
+  });
+
+  it("minor 838: a taken 76-character title gets (2) with no line", async () => {
+    const workout = finished({ title: "L".repeat(76) });
+    start({ workout, routines: [makeRoutine({ id: routineId(1), name: "L".repeat(76) })] });
+    open(workout.id);
+    await editor();
+    expect(nameField()).toHaveValue(`${"L".repeat(76)} (2)`);
+    expect(alerts()).toEqual([]);
+  });
+});

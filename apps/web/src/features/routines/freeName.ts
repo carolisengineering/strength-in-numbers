@@ -11,11 +11,23 @@ const isTaken = (name: string, taken: readonly string[]): boolean => taken.some(
  * `ROUTINE_NAME_MAX`. The server's `409 routine-name-taken` still guards the Save.
  */
 export function firstFreeName(name: string, taken: readonly string[], suffixOf: (n: number) => string): string {
+  return firstFree(name, taken, suffixOf).name;
+}
+
+/** `firstFreeName`'s loop, also saying whether `name` was shortened to fit its suffix (minor 838). */
+function firstFree(name: string, taken: readonly string[], suffixOf: (n: number) => string): FreeName {
   for (let n = 1; ; n += 1) {
     const suffix = suffixOf(n);
-    const candidate = cutName(name, ROUTINE_NAME_MAX - suffix.length) + suffix;
-    if (!isTaken(candidate, taken)) return candidate;
+    const base = cutName(name, ROUTINE_NAME_MAX - suffix.length);
+    const candidate = base + suffix;
+    if (!isTaken(candidate, taken)) return { name: candidate, cut: base !== name };
   }
+}
+
+/** A free name, and whether the name it came from was cut to make room for its suffix. */
+export interface FreeName {
+  readonly name: string;
+  readonly cut: boolean;
 }
 
 /** "name", "name (2)", "name (3)" … */
@@ -34,11 +46,12 @@ const NUMBERED = /^(.*\S)\s+\(\d{1,2}\)$/;
 /**
  * Spec 10.9 AC7: `name` if no routine has it, else "name (2)", "name (3)" …. A taken name that already ends in
  * " (n)" takes the first free "base (2)", "base (3)" … instead ("Push Day (2)" → "Push Day (3)", #450), never the
- * bare base.
+ * bare base. Minor 838: `cut` is true when the name was shortened to fit its suffix; Spec 10.9's route shows the
+ * name-cut line for it.
  */
-export function freeRoutineName(name: string, taken: readonly string[]): string {
+export function freeRoutineName(name: string, taken: readonly string[]): FreeName {
   const trimmed = name.trim(); // minor 1112: both paths take the trimmed name
   const base = NUMBERED.exec(trimmed)?.[1];
-  if (base === undefined || !isTaken(trimmed, taken)) return firstFreeName(trimmed, taken, plainSuffix);
-  return firstFreeName(base, taken, fromTwo);
+  if (base === undefined || !isTaken(trimmed, taken)) return firstFree(trimmed, taken, plainSuffix);
+  return firstFree(base, taken, fromTwo);
 }

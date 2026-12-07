@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { draftFromWorkout } from "./draftFromWorkout";
 import { freeRoutineName } from "../freeName";
 
+const freeName = (name: string, taken: readonly string[]) => freeRoutineName(name, taken).name;
+
 /** A draft row or section without its client-only key. */
 const keyless = <T extends { key: string }>(row: T): Omit<T, "key"> => {
   const copy: Partial<T> = { ...row };
@@ -71,38 +73,38 @@ describe("10.9 AC11 — rest, RPE and the adjusted notice reach the draft", () =
 
 describe("10.9 AC7 — a name another routine has is made free", () => {
   it("leaves a free name alone", () => {
-    expect(freeRoutineName("Leg day", ["Push A"])).toBe("Leg day");
+    expect(freeName("Leg day", ["Push A"])).toBe("Leg day");
   });
 
   it("adds (2), then (3), comparing trimmed and without case", () => {
-    expect(freeRoutineName("Leg day", [" leg DAY "])).toBe("Leg day (2)");
-    expect(freeRoutineName("Leg day", ["Leg day", "leg day (2)"])).toBe("Leg day (3)");
+    expect(freeName("Leg day", [" leg DAY "])).toBe("Leg day (2)");
+    expect(freeName("Leg day", ["Leg day", "leg day (2)"])).toBe("Leg day (3)");
   });
 
   it("a taken name ending in (n) counts on instead of adding another (#450)", () => {
-    expect(freeRoutineName("Push Day (2)", ["Push Day (2)"])).toBe("Push Day (3)");
-    expect(freeRoutineName("Push Day (2)", ["push day (2)", "Push Day (3)"])).toBe("Push Day (4)");
-    expect(freeRoutineName("Push Day (2)", ["Push Day (2)", "Push Day"])).toBe("Push Day (3)");
-    expect(freeRoutineName("Push Day (5)", ["Push Day (5)"])).toBe("Push Day (2)");
+    expect(freeName("Push Day (2)", ["Push Day (2)"])).toBe("Push Day (3)");
+    expect(freeName("Push Day (2)", ["push day (2)", "Push Day (3)"])).toBe("Push Day (4)");
+    expect(freeName("Push Day (2)", ["Push Day (2)", "Push Day"])).toBe("Push Day (3)");
+    expect(freeName("Push Day (5)", ["Push Day (5)"])).toBe("Push Day (2)");
   });
 
   it("keeps a free numbered name, and strips only a bare number at the end (#450)", () => {
-    expect(freeRoutineName("Push Day (2)", [])).toBe("Push Day (2)");
-    expect(freeRoutineName("Leg Day (Heavy)", ["Leg Day (Heavy)"])).toBe("Leg Day (Heavy) (2)");
-    expect(freeRoutineName("Day (2) extra", ["Day (2) extra"])).toBe("Day (2) extra (2)");
-    expect(freeRoutineName("Day (2) (3)", ["Day (2) (3)"])).toBe("Day (2) (2)");
-    expect(freeRoutineName("Day (2) (3)", ["Day (2) (3)", "Day (2) (2)"])).toBe("Day (2) (4)");
+    expect(freeName("Push Day (2)", [])).toBe("Push Day (2)");
+    expect(freeName("Leg Day (Heavy)", ["Leg Day (Heavy)"])).toBe("Leg Day (Heavy) (2)");
+    expect(freeName("Day (2) extra", ["Day (2) extra"])).toBe("Day (2) extra (2)");
+    expect(freeName("Day (2) (3)", ["Day (2) (3)"])).toBe("Day (2) (2)");
+    expect(freeName("Day (2) (3)", ["Day (2) (3)", "Day (2) (2)"])).toBe("Day (2) (4)");
   });
 
   it("keeps a year or a program number of three or more digits (#450 review)", () => {
-    expect(freeRoutineName("Smolov Jr (2025)", ["Smolov Jr (2025)"])).toBe("Smolov Jr (2025) (2)");
-    expect(freeRoutineName("Wendler (531)", ["Wendler (531)"])).toBe("Wendler (531) (2)");
-    expect(freeRoutineName("Week (12)", ["Week (12)"])).toBe("Week (2)");
+    expect(freeName("Smolov Jr (2025)", ["Smolov Jr (2025)"])).toBe("Smolov Jr (2025) (2)");
+    expect(freeName("Wendler (531)", ["Wendler (531)"])).toBe("Wendler (531) (2)");
+    expect(freeName("Week (12)", ["Week (12)"])).toBe("Week (2)");
   });
 
   it("cuts the name so the suffix fits in 80", () => {
     const long = "L".repeat(80);
-    const free = freeRoutineName(long, [long]);
+    const free = freeName(long, [long]);
     expect(free).toBe(`${"L".repeat(76)} (2)`);
     expect(free).toHaveLength(80);
   });
@@ -110,20 +112,28 @@ describe("10.9 AC7 — a name another routine has is made free", () => {
 
 describe("minors 1111, 1112 — freeRoutineName's whitespace", () => {
   it("minor 1111: a doubled space before (n) counts on from the base", () => {
-    expect(freeRoutineName("Push Day  (2)", ["Push Day  (2)", "Push Day (2)"])).toBe("Push Day (3)");
+    expect(freeName("Push Day  (2)", ["Push Day  (2)", "Push Day (2)"])).toBe("Push Day (3)");
   });
 
   it("Review Focus 3: with only itself taken, the single-space name is free", () => {
-    expect(freeRoutineName("Push Day  (2)", ["Push Day  (2)"])).toBe("Push Day (2)");
+    expect(freeName("Push Day  (2)", ["Push Day  (2)"])).toBe("Push Day (2)");
   });
 
   it("minor 1112: outer spaces are trimmed on both paths", () => {
-    expect(freeRoutineName(" Leg day ", [])).toBe("Leg day");
-    expect(freeRoutineName(" Leg day ", ["Leg day"])).toBe("Leg day (2)");
-    expect(freeRoutineName(" Push Day (2) ", ["Push Day (2)"])).toBe("Push Day (3)");
+    expect(freeName(" Leg day ", [])).toBe("Leg day");
+    expect(freeName(" Leg day ", ["Leg day"])).toBe("Leg day (2)");
+    expect(freeName(" Push Day (2) ", ["Push Day (2)"])).toBe("Push Day (3)");
   });
 
   it("Review Focus 4: a bare (2) has no base and keeps it", () => {
-    expect(freeRoutineName("(2)", ["(2)"])).toBe("(2) (2)");
+    expect(freeName("(2)", ["(2)"])).toBe("(2) (2)");
+  });
+});
+
+describe("10.9 AC7, minor 838 — the free name reports a cut", () => {
+  it("minor 838: cut only when the name was shortened for its suffix", () => {
+    expect(freeRoutineName("L".repeat(77), ["L".repeat(77)])).toEqual({ name: `${"L".repeat(76)} (2)`, cut: true });
+    expect(freeRoutineName("L".repeat(76), ["L".repeat(76)])).toEqual({ name: `${"L".repeat(76)} (2)`, cut: false });
+    expect(freeRoutineName("L".repeat(80), [])).toEqual({ name: "L".repeat(80), cut: false });
   });
 });
