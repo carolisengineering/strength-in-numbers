@@ -92,7 +92,8 @@ export function importNoticeText(notice: ImportNotice): string {
     case "item-note-cut":
       return plural(notice.count, "A note was", "N notes were") + ` cut to ${ROUTINE_ITEM_NOTES_MAX} characters.`;
     case "sections-left-out":
-      return `Only the first ${ROUTINE_SECTIONS_MAX} sections were kept. Left out: ${notice.names.join(", ")}.`;
+      // Minor 840: shared with Spec 10.9.
+      return `Only the first ${ROUTINE_SECTIONS_MAX} sections were kept. Left out, with their exercises: ${notice.names.join(", ")}.`;
     case "items-left-out":
       return `Only the first ${ROUTINE_ITEMS_MAX} exercises were kept. ` + plural(notice.count, "1 more was left out.", "N more were left out.");
     case "sets-cut":

@@ -19,7 +19,7 @@ import { importNoticeText } from "../import/messages";
 import { ADJUSTED_NOTICE, LOAD_ONE_FAILED } from "../messages";
 import { EDITOR_FROM_BACK, routineFromWorkoutPath } from "../paths";
 import { WORKOUT_KEYS } from "../../workouts/queries";
-import { exercisesLeftOut, FROM_WORKOUT_NOTICE, WORKOUT_LOAD_FAILED } from "./messages";
+import { exercisesLeftOut, FROM_WORKOUT_NOTICE, sectionJoined, WORKOUT_LOAD_FAILED } from "./messages";
 import { auth } from "../../../test/authStub";
 
 beforeEach(() => {
@@ -474,5 +474,64 @@ describe("10.9 §5 — a workout that can't be saved as a routine", () => {
     prepareApp({ auth, fake, catalog: [...catalog] });
     open(live.id);
     expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
+  });
+});
+
+describe("10.9 §5, minor 842 (#417) — a section done in two parts", () => {
+  it("minor 842: the exercises are together and the line names the section", async () => {
+    const workout = finished({
+      exercises: [
+        { modality: "weight_reps", name: "Bench Press", exerciseId: exerciseId(1), sectionIndex: 0, sets: [makeSet({ setNumber: 1 })] },
+        { modality: "weight_reps", name: "Overhead Press", exerciseId: exerciseId(3), sets: [makeSet({ setNumber: 1 })] },
+        { modality: "weight_reps", name: "Barbell Row", exerciseId: exerciseId(2), sectionIndex: 0, sets: [makeSet({ setNumber: 1 })] },
+      ],
+    });
+    start({ workout });
+    open(workout.id);
+    await editor();
+    expect(rowNames()).toEqual(["Bench Press", "Barbell Row", "Overhead Press"]);
+    expect(alerts()).toEqual([sectionJoined(["Strength"])]);
+  });
+});
+
+describe("10.9 AC5, minor 840 — sets cut names the newest copy", () => {
+  it("minor 840: an edited exercise with 22 sets is named as its row shows it", async () => {
+    const rows = [...catalog, makeExercise({ id: exerciseId(20), name: "Bench (mine)", forkedFromExerciseId: exerciseId(1), createdAt: "2026-03-01T00:00:00.000Z" })];
+    const workout = finished({
+      exercises: [{ modality: "weight_reps", name: "Bench Press", exerciseId: exerciseId(1), sets: Array.from({ length: 22 }, (_, i) => makeSet({ setNumber: i + 1 })) }],
+    });
+    start({ workout, rows });
+    open(workout.id);
+    await editor();
+    expect(rowNames()).toEqual(["Bench (mine)"]);
+    expect(alerts()).toEqual([importNoticeText({ code: "sets-cut", names: ["Bench (mine)"] })]);
+  });
+});
+
+describe("10.9 AC7, minor 838 — a name cut to fit (2) says so", () => {
+  it("minor 838: a taken 78-character title", async () => {
+    const workout = finished({ title: "L".repeat(78) });
+    start({ workout, routines: [makeRoutine({ id: routineId(1), name: "L".repeat(78) })] });
+    open(workout.id);
+    await editor();
+    expect(nameField()).toHaveValue(`${"L".repeat(76)} (2)`);
+    expect(alerts()).toEqual([importNoticeText({ code: "name-cut" })]);
+  });
+
+  it("Review Focus 3: a taken 90-character title shows one name-cut line", async () => {
+    const workout = finished({ title: "T".repeat(90) });
+    start({ workout, routines: [makeRoutine({ id: routineId(1), name: "T".repeat(80) })] });
+    open(workout.id);
+    await editor();
+    expect(alerts()).toEqual([importNoticeText({ code: "name-cut" })]);
+  });
+
+  it("minor 838: a taken 76-character title gets (2) with no line", async () => {
+    const workout = finished({ title: "L".repeat(76) });
+    start({ workout, routines: [makeRoutine({ id: routineId(1), name: "L".repeat(76) })] });
+    open(workout.id);
+    await editor();
+    expect(nameField()).toHaveValue(`${"L".repeat(76)} (2)`);
+    expect(alerts()).toEqual([]);
   });
 });

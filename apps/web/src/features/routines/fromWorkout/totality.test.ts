@@ -17,7 +17,7 @@ const MODALITIES: readonly Modality[] = ["weight_reps", "bodyweight_reps", "weig
 
 function send(workout: WorkoutDetail) {
   const modalityOfExercise = new Map(workout.exercises.map((e) => [e.exerciseId as string, e.modalitySnapshot]));
-  const plan = routinePlanFromWorkout(workout, (id) => ({ id, modality: modalityOfExercise.get(id)! }), { fallbackName: "Workout Oct 2", otherSectionName: "Other exercises" });
+  const plan = routinePlanFromWorkout(workout, (id) => ({ id, modality: modalityOfExercise.get(id)!, name: "x" }), { fallbackName: "Workout Oct 2", otherSectionName: "Other exercises" });
   const body = toRoutineInput(draftFromWorkout(plan), { modalityOf: (id) => modalityOfExercise.get(id) ?? null });
   return { plan, body, parsed: RoutineWriteSchema.safeParse(body) };
 }
@@ -70,6 +70,17 @@ describe("10.9 AC2, AC5 — every draft built from a workout is one the routine 
     expect(body.sections).toHaveLength(8);
     expect(body.items).toHaveLength(10);
     expect(parsed.success).toBe(true);
+  });
+
+  it("an empty section between two used ones, and a section in two pieces", () => {
+    const { plan, parsed } = send(
+      finished({
+        sections: [{ name: "S0" }, { name: "S1" }, { name: "S2" }],
+        exercises: [exercise(0, { sectionIndex: 0 }), exercise(1), exercise(2, { sectionIndex: 0 }), exercise(3, { sectionIndex: 2 })],
+      }),
+    );
+    expect(parsed.success).toBe(true);
+    expect(plan.notices.map((n) => n.code)).toEqual(["section-joined"]);
   });
 
   it.each(MODALITIES)("a %s exercise with 22 sets carrying every measure", (modality) => {

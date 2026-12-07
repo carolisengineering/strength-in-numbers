@@ -49,12 +49,21 @@ function startFrom(workout: WorkoutDetail, rows: readonly Exercise[], routines: 
     workout,
     (exerciseId) => {
       const row = newestCopyOf(rows, exerciseId);
-      return row === null ? null : { id: row.id, modality: row.modality };
+      return row === null ? null : { id: row.id, modality: row.modality, name: row.name };
     },
     { fallbackName: fallbackNameFor(workout.localDate), otherSectionName: OTHER_EXERCISES_HEADING },
   );
   const draft = draftFromWorkout(plan);
-  return { draft: { ...draft, name: freeRoutineName(draft.name, routines.map((r) => r.name)) }, notices: plan.notices };
+  const free = freeRoutineName(draft.name, routines.map((r) => r.name));
+  // Minor 838: core cut nothing, but the free name did, to fit its " (2)".
+  const notices = free.cut && !plan.notices.some((n) => n.code === "name-cut") ? withNameCut(plan.notices) : plan.notices;
+  return { draft: { ...draft, name: free.name }, notices };
+}
+
+/** This feature's own notices first, then `name-cut`, where core puts it: first of Spec 10.4's order. */
+function withNameCut(notices: readonly WorkoutRoutineNotice[]): WorkoutRoutineNotice[] {
+  const own = (n: WorkoutRoutineNotice) => n.code === "exercises-left-out" || n.code === "section-joined";
+  return [...notices.filter(own), { code: "name-cut" }, ...notices.filter((n) => !own(n))];
 }
 
 function FromWorkoutLoader({ workoutId }: { workoutId: string }) {

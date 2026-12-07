@@ -3,9 +3,18 @@ import { useState } from "react";
 
 import { InlineNotice } from "../../../ui/InlineNotice";
 import { importNoticeText } from "../import/messages";
-import { exercisesLeftOut, FROM_WORKOUT_NOTICE } from "./messages";
+import { exercisesLeftOut, FROM_WORKOUT_NOTICE, sectionJoined } from "./messages";
 
-const noticeText = (notice: WorkoutRoutineNotice): string => (notice.code === "exercises-left-out" ? exercisesLeftOut(notice.names) : importNoticeText(notice));
+function noticeText(notice: WorkoutRoutineNotice): string {
+  switch (notice.code) {
+    case "exercises-left-out":
+      return exercisesLeftOut(notice.names);
+    case "section-joined":
+      return sectionJoined(notice.names);
+    default:
+      return importNoticeText(notice);
+  }
+}
 
 /**
  * Spec 10.9 §5: above the pre-filled draft, as `ImportNotices` is above an import — the dismissible info line (a

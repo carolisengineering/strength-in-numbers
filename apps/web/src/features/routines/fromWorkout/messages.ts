@@ -16,5 +16,8 @@ export const TRY_AGAIN = "Try again";
 
 export const exercisesLeftOut =(names: readonly string[]): string => `Left out because they're no longer in your exercises: ${names.join(", ")}.`;
 
+/** Minor 842 (#417): a section the workout drew in two pieces, joined in the routine; names only its sections. */
+export const sectionJoined = (names: readonly string[]): string => `Exercises from a section done in two parts are together here: ${names.join(", ")}.`;
+
 /** "Workout Oct 6", or "Workout Oct 6, 2025" for another year: the name of a workout with no title. */
 export const fallbackRoutineName = (dateText: string): string => `Workout ${dateText}`;
