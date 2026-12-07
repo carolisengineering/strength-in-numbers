@@ -11,7 +11,9 @@ import type { WorkoutClient } from "../../workouts/workoutClient";
 export function workoutDetailOnce(queryClient: QueryClient, workouts: Pick<WorkoutClient, "getById">, workoutId: string) {
   return {
     queryKey: WORKOUT_KEYS.detail(workoutId),
-    queryFn: () => readWhenRegroupIdle(queryClient, WORKOUT_KEYS.detail(workoutId), () => workouts.getById(workoutId)),
+    // The context is optional: a caller may run the function by itself (minor 832 reads its signal only before a wait).
+    queryFn: (context?: { readonly signal: AbortSignal }) =>
+      readWhenRegroupIdle(queryClient, WORKOUT_KEYS.detail(workoutId), () => workouts.getById(workoutId), context),
     staleTime: 0,
     retry: false,
     networkMode: "always",

@@ -2,8 +2,11 @@ import { QueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { WorkoutDetail } from "@sin/core";
+import { memoryStorageAdapter } from "../../storage/storage";
+import { observability } from "../../test/observabilityStub";
 import { makeWorkoutDetail } from "../../test/workoutFixtures";
 import { watchLandedReads } from "./landedReads";
+import { createOutbox, outboxKey } from "./outbox/outbox";
 import type { OutboxOp } from "./outbox/ops";
 import { WORKOUT_KEYS } from "./queries";
 
@@ -85,5 +88,41 @@ describe("#411 — watchLandedReads", () => {
     });
     await serve(readWithout);
     expect(discard).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("minor 1053 — a throw while letting ops go is reported, and the read stays good", () => {
+  it("minor 1053: a discard that throws: the read resolves with its data and the error is reported once", async () => {
+    const { discard, serve } = setup();
+    const error = new Error("discard");
+    discard.mockImplementationOnce(() => {
+      throw error;
+    });
+    await expect(serve(readWithout)).resolves.toEqual(readWithout);
+    expect(queryClient.getQueryState(WORKOUT_KEYS.active)?.status).toBe("success");
+    expect(observability.reportError.mock.calls).toEqual([[error, { source: "workouts", op: "landed-reads" }]]);
+  });
+});
+
+describe("minor 1055 — a failed 404 op stored before a reload is let go by the first landed read", () => {
+  it("minor 1055: loaded from storage, discarded by a server read without its exercise, and gone from the stored file", async () => {
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const storage = memoryStorageAdapter();
+    storage.set(outboxKey("u"), JSON.stringify({ v: 1, userId: "u", ops: [failed404], idMap: {} }));
+    // A REST stub that never settles, so no op leaves the queue through a send.
+    const parkedRest = {
+      createSet: vi.fn(() => new Promise<never>(() => {})),
+      updateSet: vi.fn(() => new Promise<never>(() => {})),
+      deleteSet: vi.fn(() => new Promise<never>(() => {})),
+      setExerciseNote: vi.fn(() => new Promise<never>(() => {})),
+    };
+    const outbox = createOutbox({ storage, rest: parkedRest, userId: "u", isOnline: () => false });
+    expect(outbox.getState().ops.map((o) => o.id)).toEqual(["op-1"]);
+
+    watchLandedReads(queryClient, outbox);
+    await queryClient.fetchQuery({ queryKey: WORKOUT_KEYS.active, queryFn: () => readWithout, staleTime: 0 });
+
+    expect(outbox.getState().ops).toEqual([]);
+    expect(storage.get(outboxKey("u")) ?? "").not.toContain("op-1");
   });
 });

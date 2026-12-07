@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionOp, SessionPatch } from "@sin/core";
 
 import { ApiError } from "../../api";
+import { observability } from "../../test/observabilityStub";
 import { deferred } from "../../test/workoutHarness";
 import {
   REGROUP_SAVE_LIMIT_MS,
@@ -443,6 +444,91 @@ describe("10.8 AC7 — reads wait for the queue", () => {
     await settle();
     expect(result.value).toBe("the order after the move");
     h.stops[0]!.gate.resolve();
+  });
+});
+
+describe("minor 832 — a read canceled while it waits for the queue sends nothing", () => {
+  it("minor 832: hold the queue, abort, release: the client is never called and the read rejects", async () => {
+    const client = new QueryClient();
+    const h = hooks();
+    void regroupQueueFor(client, KEY).enqueue({ patches: [at("a", 1)], op: move("a") }, h.value);
+    const controller = new AbortController();
+    const read = vi.fn(() => Promise.resolve("x"));
+    const result = readWhenRegroupIdle(client, KEY, read, { signal: controller.signal });
+    const rejected = expect(result).rejects.toBeDefined();
+    await settle();
+    controller.abort();
+    h.sends[0]!.gate.resolve({});
+    await settle();
+    expect(read).not.toHaveBeenCalled();
+    await rejected;
+    h.stops[0]!.gate.resolve();
+  });
+
+  it("minor 832: a read that waits and isn't aborted still reads once after the drain", async () => {
+    const client = new QueryClient();
+    const h = hooks();
+    void regroupQueueFor(client, KEY).enqueue({ patches: [at("a", 1)], op: move("a") }, h.value);
+    const controller = new AbortController();
+    const read = vi.fn(() => Promise.resolve("x"));
+    const result = watch(readWhenRegroupIdle(client, KEY, read, { signal: controller.signal }));
+    await settle();
+    expect(read).not.toHaveBeenCalled();
+    h.sends[0]!.gate.resolve({});
+    await settle();
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(result.value).toBe("x");
+    h.stops[0]!.gate.resolve();
+  });
+
+  it("Review Focus 1: a read with nothing to wait for never touches the signal", async () => {
+    let touched = 0;
+    const controller = new AbortController();
+    const context = {
+      get signal() {
+        touched += 1;
+        return controller.signal;
+      },
+    };
+    const none = vi.fn(() => Promise.resolve("x"));
+    void readWhenRegroupIdle(new QueryClient(), KEY, none, context);
+    expect(none).toHaveBeenCalledTimes(1);
+
+    const client = new QueryClient();
+    regroupQueueFor(client, KEY); // a queue with nothing sending
+    const idle = vi.fn(() => Promise.resolve("x"));
+    void readWhenRegroupIdle(client, KEY, idle, context);
+    expect(idle).toHaveBeenCalledTimes(1);
+    await settle();
+    expect(touched).toBe(0);
+  });
+});
+
+describe("minor 1122 — a stop step that throws is reported", () => {
+  const CONTEXT = { source: "workouts", op: "regroup-stop" };
+
+  it("minor 1122: a rejected stop step is reported once, and the next change still runs", async () => {
+    const queue = regroupQueueFor(new QueryClient(), KEY);
+    const error = new Error("stop");
+    const send = vi.fn(() => Promise.resolve({}));
+    const onStop = vi.fn<QueueHooks["onStop"]>().mockRejectedValueOnce(error).mockResolvedValue(undefined);
+    const value: QueueHooks = { send, onStop };
+    await expect(queue.enqueue({ patches: [at("a", 1)], op: move("a") }, value)).resolves.toEqual({ status: "saved" });
+    expect(observability.reportError.mock.calls).toEqual([[error, CONTEXT]]);
+    await expect(queue.enqueue({ patches: [at("a", 2)], op: move("a") }, value)).resolves.toEqual({ status: "saved" });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(observability.reportError).toHaveBeenCalledTimes(1);
+  });
+
+  it("minor 1122: a stop step that throws before returning a promise is reported once too", async () => {
+    const queue = regroupQueueFor(new QueryClient(), KEY);
+    const error = new Error("stop");
+    const onStop = (() => {
+      throw error;
+    }) as QueueHooks["onStop"];
+    const value: QueueHooks = { send: () => Promise.resolve({}), onStop };
+    await expect(queue.enqueue({ patches: [at("a", 1)], op: move("a") }, value)).resolves.toEqual({ status: "saved" });
+    expect(observability.reportError.mock.calls).toEqual([[error, CONTEXT]]);
   });
 });
 
