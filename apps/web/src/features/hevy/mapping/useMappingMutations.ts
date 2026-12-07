@@ -77,16 +77,12 @@ export function mappingErrorMessage(error: unknown, generic: string = MAPPING_SA
 
 /**
  * A failed mapping write: report it when the failure is unexpected (`classifyMappingError` "other"), with static
- * tags, and return the sentence the screen shows (`mappingErrorMessage`). `wrapNonError` reports a thrown non-Error
- * as a static-message `HevyError` instead (the load sheet's save).
+ * tags, and return the sentence the screen shows (`mappingErrorMessage`). Anything that isn't an `ApiError` is
+ * reported as a static-message `HevyError` (minor 873).
  */
-export function reportMappingFailure(
-  err: unknown,
-  op: string,
-  options: { wrapNonError?: boolean; generic?: string } = {},
-): string {
+export function reportMappingFailure(err: unknown, op: string, options: { generic?: string } = {}): string {
   if (classifyMappingError(err) === "other") {
-    reportError(options.wrapNonError && !(err instanceof Error) ? new HevyError("unexpected_reply") : err, { source: "hevy", op });
+    reportError(err instanceof ApiError ? err : new HevyError("unexpected_reply"), { source: "hevy", op });
   }
   return mappingErrorMessage(err, options.generic);
 }

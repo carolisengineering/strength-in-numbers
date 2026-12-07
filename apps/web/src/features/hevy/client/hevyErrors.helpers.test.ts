@@ -37,6 +37,13 @@ describe("reportHevyFailure", () => {
     }
     expect(reported).toEqual([]);
   });
+
+  it("minor 872: a source tags the report, and a thrown non-HevyError still goes out as a static-message HevyError", () => {
+    reportHevyFailure(new TypeError("Failed at https://api.hevyapp.com/v1/exercise_templates"), "create-template", "hevy-send");
+    expect(reported[0]![0]).toBeInstanceOf(HevyError);
+    expect((reported[0]![0] as HevyError).kind).toBe("unexpected_reply");
+    expect(reported[0]![1]).toEqual({ source: "hevy-send", op: "create-template" });
+  });
 });
 
 describe("reportMappingFailure", () => {
@@ -56,11 +63,13 @@ describe("reportMappingFailure", () => {
     expect(reported).toEqual([]);
   });
 
-  it("passes the generic sentence through, and wraps a non-Error only when asked", () => {
+  it("minor 873: passes the generic sentence through, and reports any non-ApiError as a static-message HevyError", () => {
     expect(reportMappingFailure("odd", "mapping-patch", { generic: "Couldn't save." })).toBe("Couldn't save.");
-    expect(reported[0]![0]).toBe("odd");
-    reportMappingFailure("odd", "mapping-put", { wrapNonError: true });
+    reportMappingFailure(new TypeError("boom"), "mapping-put");
+    expect(reported[0]![0]).toBeInstanceOf(HevyError);
+    expect((reported[0]![0] as HevyError).kind).toBe("unexpected_reply");
     expect(reported[1]![0]).toBeInstanceOf(HevyError);
+    expect((reported[1]![0] as HevyError).kind).toBe("unexpected_reply");
     expect(reported[1]![1]).toEqual({ source: "hevy", op: "mapping-put" });
   });
 });

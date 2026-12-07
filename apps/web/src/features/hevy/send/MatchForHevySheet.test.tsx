@@ -10,6 +10,8 @@ import { findSheetError, sheetBody, sheetRow } from "../../../test/sheetHelpers"
 import { hevyFailureSentence } from "./messages";
 import { renderApp } from "../../../test/workoutHarness";
 import { auth } from "../../../test/authStub";
+import { observability } from "../../../test/observabilityStub";
+import { HevyError } from "../client/hevyErrors";
 
 afterEach(() => {
   cleanup();
@@ -534,5 +536,46 @@ describe("minor 1106 — a failed Check Hevy keeps the unsure reason", () => {
     expect(within(card).queryByText(hevyFailureSentence("network"))).toBeNull();
     await user.click(within(card).getByRole("button", { name: "Change" }));
     expect(within(card).queryByText(NOT_SURE)).toBeNull();
+  });
+});
+
+describe("minors 872, 1006 — the sheet's Hevy failures are reported by one rule", () => {
+  async function unsureCard() {
+    const s = setup({ calories: true });
+    s.hevy.fail("template", "network");
+    const view = await openSheet();
+    const card = within(view.sheet).getByRole("group", { name: "Echo Bike" });
+    await view.user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    await view.user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    expect(await within(card).findByText(NOT_SURE)).toBeInTheDocument();
+    return { ...view, s, card };
+  }
+
+  it("minor 1006: a Check Hevy whose list read gets a 503 is reported once, tagged check-template", async () => {
+    const { card, user } = await unsureCard();
+    server.use(http.get(HEVY_TEMPLATES_URL, () => HttpResponse.json({ error: "down" }, { status: 503 })));
+    await user.click(within(card).getByRole("button", { name: "Check Hevy" }));
+    expect(await within(card).findByText(hevyFailureSentence("server"))).toBeInTheDocument();
+    expect(observability.reportError.mock.calls).toEqual([[expect.any(HevyError), { source: "hevy-send", op: "check-template" }]]);
+    expect((observability.reportError.mock.calls[0]![0] as HevyError).kind).toBe("server");
+  });
+
+  it("minor 872: a create that gets a 5xx is reported as a HevyError tagged create-template", async () => {
+    const s = setup({ calories: true });
+    s.hevy.fail("template", "5xx");
+    const view = await openSheet();
+    const card = within(view.sheet).getByRole("group", { name: "Echo Bike" });
+    await view.user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    await view.user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    expect(await within(card).findByText(NOT_SURE)).toBeInTheDocument();
+    expect(observability.reportError.mock.calls).toEqual([[expect.any(HevyError), { source: "hevy-send", op: "create-template" }]]);
+  });
+
+  it("Review Focus 1: a Check Hevy that fails on the network is not reported", async () => {
+    const { card, user } = await unsureCard();
+    server.use(http.get(HEVY_TEMPLATES_URL, () => HttpResponse.error()));
+    await user.click(within(card).getByRole("button", { name: "Check Hevy" }));
+    expect(await within(card).findByText(hevyFailureSentence("network"))).toBeInTheDocument();
+    expect(observability.reportError).not.toHaveBeenCalled();
   });
 });
