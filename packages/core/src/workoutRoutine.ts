@@ -196,8 +196,9 @@ export function routinePlanFromWorkout(
     return { exercise, resolved, segment };
   });
   // Minor 839 (#416), owner ruling 2026-12-06: an empty section keeps its place, right after the section before it
-  // by position (first when there is none). That is before an "Other exercises" run that followed that section, as
-  // the workout screen draws it.
+  // by position (first when there is none), and so before an "Other exercises" run that followed that section. The
+  // workout screen (`sectionSegments`) places it before the first later section instead; the two differ only when
+  // sections were done out of position order, and the routine follows the owner's rule (pinned by a test).
   let anchor: Segment | null = null;
   for (const section of [...workout.sections].sort((a, b) => a.position - b.position)) {
     const used = segmentOf.get(section.id);
