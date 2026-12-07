@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { createLogoutGuard, type GuardOutbox } from "./logoutGuard";
 import { unsavedMessage } from "./messages";
+import { makeOutboxOp } from "../../test/workoutFixtures";
+import type { OutboxOp } from "./outbox/ops";
 
-const outboxOf = (ops: { kind: string; status: string }[], online = false): GuardOutbox => ({
-  getState: () => ({ ops, online, conflict: false }),
+const outboxOf = (ops: OutboxOp[], online = false): GuardOutbox => ({
+  getState: () => ({ ops, idMap: {}, online, conflict: false }),
   subscribe: () => () => {},
   retryNow: vi.fn(),
 });
-const warned = (ops: { kind: string; status: string }[]) => {
+const warned = (ops: OutboxOp[]) => {
   const guard = createLogoutGuard({ outbox: outboxOf(ops), proceed: vi.fn() });
   guard.request();
   expect(guard.getState().phase).toBe("warning");
@@ -15,22 +17,22 @@ const warned = (ops: { kind: string; status: string }[]) => {
 };
 
 describe("06.7 AC11 — the logout guard counts a waiting workout, as a workout", () => {
-  it.each(["queued", "sending", "failed"])("a %s finish op counts in workouts and in no other bucket", (status) => {
-    expect(warned([{ kind: "finish", status }])).toEqual({ sets: 0, notes: 0, workouts: 1 });
+  it.each(["queued", "sending", "failed"] as const)("a %s finish op counts in workouts and in no other bucket", (status) => {
+    expect(warned([makeOutboxOp("finish", { status })])).toEqual({ sets: 0, notes: 0, workouts: 1 });
   });
 
   it("sets are counted by kind, never by subtraction; workouts is present only above zero", () => {
     expect(
       warned([
-        { kind: "create", status: "queued" },
-        { kind: "update", status: "failed" },
-        { kind: "delete", status: "queued" },
-        { kind: "note", status: "queued" },
-        { kind: "round", status: "queued" },
-        { kind: "finish", status: "queued" },
+        makeOutboxOp("create", { status: "queued" }),
+        makeOutboxOp("update", { status: "failed" }),
+        makeOutboxOp("delete", { status: "queued" }),
+        makeOutboxOp("note", { status: "queued" }),
+        makeOutboxOp("round", { status: "queued" }),
+        makeOutboxOp("finish", { status: "queued" }),
       ]),
     ).toEqual({ sets: 3, notes: 1, timerEntries: 1, workouts: 1 });
-    expect(warned([{ kind: "create", status: "queued" }])).toEqual({ sets: 1, notes: 0 });
+    expect(warned([makeOutboxOp("create", { status: "queued" })])).toEqual({ sets: 1, notes: 0 });
   });
 
   it.each([

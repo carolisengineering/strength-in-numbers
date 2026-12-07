@@ -275,6 +275,26 @@ export function unsavedTimerEntries(ops: readonly OutboxOp[], workoutId: string)
 }
 
 /**
+ * Minor 822 (owner call 2026-12-06): the sign-out dialog's counts, the status line's rule summed over every workout in
+ * the outbox. A set, an exercise's note and a timer entry each count once however many of their ops are queued, and
+ * `workouts` is the number of workouts with a `finish` op.
+ */
+export function unsavedCounts(
+  ops: readonly OutboxOp[],
+  idMap: IdMap,
+): { sets: number; notes: number; timerEntries: number; workouts: number } {
+  const both = (u: { pending: number; failed: number }) => u.pending + u.failed;
+  const counts = { sets: 0, notes: 0, timerEntries: 0, workouts: 0 };
+  for (const workoutId of new Set(ops.map((op) => op.workoutId))) {
+    counts.sets += both(unsavedSets(ops, workoutId, idMap));
+    counts.notes += both(unsavedNotes(ops, workoutId));
+    counts.timerEntries += both(unsavedTimerEntries(ops, workoutId));
+  }
+  counts.workouts = new Set(ops.filter(isFinishOp).map((op) => op.workoutId)).size;
+  return counts;
+}
+
+/**
  * Spec 10.7 AC40 (minor 328) — what the section's outbox entries are doing: `failed` only when every one has failed
  * (they wait for Discard), `pending` while any can still send, `none` when it has none.
  */
