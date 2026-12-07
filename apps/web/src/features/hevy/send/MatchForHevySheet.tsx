@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import { Button } from "../../../ui/Button";
+import { SearchInput } from "../../../ui/SearchInput";
 import { Select } from "../../../ui/Select";
 import { Sheet } from "../../../ui/Sheet";
 import { SheetActions, sheetError, type SheetError } from "../../../ui/SheetActions";
@@ -10,6 +11,7 @@ import { MODALITY_LABELS } from "../../catalog/labels";
 import { useCatalog } from "../../catalog/useCatalog";
 import { HevyError, hevyKindOf, reportHevyFailure } from "../client/hevyErrors";
 import { HEVY_TYPE_LABELS } from "../labels";
+import { SEARCH_HEVY_EXERCISES } from "../messages";
 import { useHevyMapping } from "../mapping/useHevyMapping";
 import { mappingErrorMessage, useMappingMutations } from "../mapping/useMappingMutations";
 import { hevyTemplatesQuery, useHevyTemplates } from "../mapping/useHevyTemplates";
@@ -34,7 +36,6 @@ import { rootOfRows } from "./rootOf";
 import styles from "./MatchForHevySheet.module.css";
 
 // Plan copy.
-const SEARCH_LABEL = "Search Hevy exercises";
 const LOADING = "Loading Hevy exercises…";
 const CREATED = "Created in Hevy.";
 const pairedWith = (title: string) => `Paired with ${title}`;
@@ -272,13 +273,7 @@ export function MatchForHevySheet({
               ) : null}
               {mode === "pick" ? (
                 <div className={styles.pick}>
-                  <input
-                    type="search"
-                    className={styles.search}
-                    aria-label={SEARCH_LABEL}
-                    value={card.search}
-                    onChange={(e) => dispatchMatch({ type: "setSearch", id, search: e.target.value })}
-                  />
+                  <SearchInput label={SEARCH_HEVY_EXERCISES} value={card.search} onChange={(search) => dispatchMatch({ type: "setSearch", id, search })} />
                   {templates.isPending ? <p className={styles.text}>{LOADING}</p> : null}
                   {templates.isError && templates.data === undefined ? (
                     <div className={styles.row}>

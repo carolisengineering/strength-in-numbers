@@ -12,6 +12,7 @@ import { renderApp } from "../../../test/workoutHarness";
 import { auth } from "../../../test/authStub";
 import { observability } from "../../../test/observabilityStub";
 import { HevyError } from "../client/hevyErrors";
+import searchStyles from "../../../ui/SearchInput.module.css";
 
 afterEach(() => {
   cleanup();
@@ -654,5 +655,17 @@ describe("minors 872, 1006 — the sheet's Hevy failures are reported by one rul
     await user.click(within(card).getByRole("button", { name: "Check Hevy" }));
     expect(await within(card).findByText(hevyFailureSentence("network"))).toBeInTheDocument();
     expect(observability.reportError).not.toHaveBeenCalled();
+  });
+});
+
+describe("minor 890 — the Pick step's search box is the app's SearchInput", () => {
+  it("minor 890: the box has the shared look and the placeholder", async () => {
+    setup();
+    const { sheet, user } = await openSheet();
+    const card = within(sheet).getByRole("group", { name: "Row" });
+    await user.click(within(card).getByRole("button", { name: "Pick a Hevy exercise" }));
+    const box = within(card).getByRole("searchbox", { name: "Search Hevy exercises" });
+    expect(box).toHaveAttribute("placeholder", "Search Hevy exercises…");
+    expect(box).toHaveClass(searchStyles.search!);
   });
 });

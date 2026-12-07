@@ -3966,6 +3966,14 @@ try {
       await dialog.getByText("Hevy can't edit or delete an exercise after it's created. Check the details.").waitFor();
       await settle(sheet.sp);
       await shoot(sheet.sp, device, "hevy-send-sheet-create", "Match exercises for Hevy, a card's Create in Hevy step (Spec 20.2 AC13, AC14)");
+      // Minor 890: the same card's Pick step, with the shared search box (Plank's duration templates are listed).
+      const plankCard = dialog.getByRole("group").first();
+      await plankCard.getByRole("button", { name: "Back" }).click();
+      await plankCard.getByRole("button", { name: "Pick a Hevy exercise" }).click();
+      await plankCard.getByRole("searchbox", { name: "Search Hevy exercises" }).waitFor();
+      await plankCard.getByRole("button", { name: /^Stretching/ }).first().waitFor();
+      await settle(sheet.sp);
+      await shoot(sheet.sp, device, "hevy-send-sheet-pick", "Match exercises for Hevy, a card's Pick step with the shared search box (Spec 20.2 AC13, minor 890)");
       await sheet.sctx.close();
 
       const del = await sendContext({ link: D.hevyLinkOf("sent") });
