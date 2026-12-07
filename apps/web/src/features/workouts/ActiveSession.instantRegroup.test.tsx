@@ -5,13 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { API_BASE_URL } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
-import { makeSet, type ExerciseSpec } from "../../test/workoutFixtures";
+import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { card as cardByName, changeTimeButton, finishButton, linkToggle, logButton, makeCurrent, optionsButton, showLinks } from "../../test/sessionHelpers";
 import { auth } from "../../test/authStub";
 import { observability } from "../../test/observabilityStub";
-import { REGROUP_SAVE_LIMIT_MS } from "./regroupQueue";
+import { WORKOUT_KEYS } from "./queries";
+import { REGROUP_SAVE_LIMIT_MS, regroupQueueFor } from "./regroupQueue";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -484,6 +485,65 @@ describe("10.8 AC11 — leaving the screen mid-queue and coming back joins the q
     ]);
     expect(names()).toEqual(["A", "C", "D", "B"]);
     expect(storedOrder(fake)).toEqual(["A", "C", "D", "B"]);
+  });
+});
+
+describe("minor 1060 — a parked failure across screens (#413, #399)", () => {
+  const nav = () => within(screen.getByRole("navigation", { name: "Primary" }));
+  const toHistory = async (user: User) => {
+    await user.click(nav().getByRole("link", { name: "History" }));
+    await screen.findByRole("heading", { name: "History" });
+  };
+  const toWorkouts = async (user: User) => {
+    await user.click(nav().getByRole("link", { name: "Workouts" }));
+    await screen.findByRole("heading", { name: "Workout" });
+  };
+
+  it("minor 1060: a failure parked on one workout isn't shown on the next workout's screen", async () => {
+    const { fake, user, queryClient } = await setup([ex("A"), ex("B"), ex("C")]);
+    const hold = holdPatches();
+    fake.failNext({ method: "PATCH", path: /workout-exercises/ }, () => problemResponse(500, "about:blank"));
+    await openOptions(user, "B");
+    await user.click(moveButton("B", "down"));
+    await waitFor(() => expect(names()).toEqual(["A", "C", "B"]));
+    await toHistory(user);
+
+    fake.state.active = makeWorkoutDetail({ exercises: [ex("D"), ex("E")] }); // another workout
+    hold.open();
+    await waitFor(() => expect(regroupQueueFor(queryClient, WORKOUT_KEYS.active).parked()).not.toBeNull());
+    // Note 6: the new workout is cached before its screen mounts.
+    await act(() => queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active, type: "all" }));
+
+    await toWorkouts(user);
+    await waitFor(() => expect(names()).toEqual(["D", "E"]));
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(regroupQueueFor(queryClient, WORKOUT_KEYS.active).parked()).toBeNull(); // claimed and dropped
+  });
+
+  it("minors 1060, 1073: leave during a held PATCH, come back after the limit: the parked timeout shows, with no Request ID", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    let hold: ReturnType<typeof holdPatches> | undefined;
+    try {
+      const { user } = await setup([withSet("A"), ex("B"), ex("C")]);
+      hold = holdPatches();
+      await openOptions(user, "B");
+      await user.click(moveButton("B", "down"));
+      await waitFor(() => expect(names()).toEqual(["A", "C", "B"]));
+
+      await toHistory(user);
+      await act(() => vi.advanceTimersByTimeAsync(REGROUP_SAVE_LIMIT_MS));
+      await toWorkouts(user);
+
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(/That took too long/);
+      expect(alert).not.toHaveTextContent("Request ID");
+      await waitFor(() => expect(names()).toEqual(["A", "B", "C"]));
+      await drained();
+    } finally {
+      hold?.open();
+      vi.useRealTimers();
+    }
   });
 });
 
