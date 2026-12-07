@@ -95,8 +95,9 @@ export function leftOut(cards: readonly ExportCard[]): Set<string> {
 export type MatchMode = "choose" | "pick" | "create";
 
 /**
- * Refactor PR 14b: one card's view state on the sheet. Nothing here is reset by Change, a pick or Cancel, so a typed
- * search and an edited draft survive them; `error` is drawn whatever the mode.
+ * Refactor PR 14b: one card's view state on the sheet. Change, a pick and Back reset nothing here but `checkFailure`,
+ * which a mode change clears (minor 1106), so a typed search and an edited draft survive them. `error` is kept whatever
+ * the mode; the sheet draws it only while the card has no choice (#446, minor 1107).
  */
 export interface MatchCardState {
   mode: MatchMode;
@@ -109,14 +110,20 @@ export interface MatchCardState {
    * instead of Create, and the check looks for what was sent, whatever the fields say now.
    */
   unsure?: CreateDraft;
+  /**
+   * Minor 1106: a failed Check Hevy's sentence, drawn under Check Hevy while `error` stays the unsure reason. Cleared by
+   * the next check and by any mode change.
+   */
+  checkFailure?: string;
 }
 
 /** By exercise id; a missing entry is `INITIAL_CARD`. */
 export type MatchState = Readonly<Record<string, MatchCardState>>;
 
-export const INITIAL_CARD: MatchCardState = Object.freeze({ mode: "choose", search: "", error: "" });
+/** Minor 1002: read-only by type as well as frozen, so no caller can write to the shared object. */
+export const INITIAL_CARD: Readonly<MatchCardState> = Object.freeze({ mode: "choose", search: "", error: "" });
 
-export function cardOf(state: MatchState, id: string): MatchCardState {
+export function cardOf(state: MatchState, id: string): Readonly<MatchCardState> {
   return state[id] ?? INITIAL_CARD;
 }
 
@@ -128,6 +135,8 @@ export type MatchAction =
   | { type: "editDraft"; id: string; draft: CreateDraft }
   | { type: "setError"; id: string; error: string }
   | { type: "setUnsure"; id: string; unsure: CreateDraft | undefined }
+  /** Minor 1106: a failed Check Hevy's sentence, or `undefined` to clear it. */
+  | { type: "setCheckFailure"; id: string; failure: string | undefined }
   /** Hevy's custom-exercise limit: the error, and the card is back on its three choices. */
   | { type: "createLimited"; id: string; error: string }
   /** Minor 259: a create that may have reached Hevy: the draft that was sent, and the error. */
@@ -141,7 +150,7 @@ function withCard(state: MatchState, id: string, change: Partial<MatchCardState>
 export function matchReducer(state: MatchState, action: MatchAction): MatchState {
   switch (action.type) {
     case "setMode":
-      return withCard(state, action.id, { mode: action.mode });
+      return withCard(state, action.id, { mode: action.mode, checkFailure: undefined });
     case "setSearch":
       return withCard(state, action.id, { search: action.search });
     case "startCreate":
@@ -152,6 +161,8 @@ export function matchReducer(state: MatchState, action: MatchAction): MatchState
       return withCard(state, action.id, { error: action.error });
     case "setUnsure":
       return withCard(state, action.id, { unsure: action.unsure });
+    case "setCheckFailure":
+      return withCard(state, action.id, { checkFailure: action.failure });
     case "createLimited":
       return withCard(state, action.id, { error: action.error, mode: "choose" });
     case "createUnsure":

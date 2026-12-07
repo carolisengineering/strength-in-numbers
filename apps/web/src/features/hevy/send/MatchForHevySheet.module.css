@@ -46,6 +46,13 @@
   gap: var(--space-2);
 }
 
+/* Minor 1101: a polite region mounted with the create step, so "already has" is heard when it appears. */
+.createNotes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
 .search {
   min-height: var(--tap-target-min);
 }
