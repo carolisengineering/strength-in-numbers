@@ -2,7 +2,11 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { SessionOp, SessionPatch } from "@sin/core";
 
 import { ApiError } from "../../api";
+import { reportError } from "../../observability/reportError";
 import type { LayoutRow } from "./cache";
+
+/** Minor 1122: nobody awaits the stop step, so a throw from it is reported here. */
+const reportStop = (error: unknown): void => reportError(error, { source: "workouts", op: "regroup-stop" });
 
 /**
  * Spec 10.8: the queue of regroup changes (moves, superset links) for one cached workout. A tap redraws the cache at
@@ -170,8 +174,9 @@ function createQueue(): RegroupQueue {
     announce();
     stopChain = stopChain
       // A hung re-read must not hold the lock either (#399, final review): past the limit the changes settle.
-      .then(() => upToLimit(hooks!.onStop({ saved, failed, failedChange }).catch(() => undefined)))
-      .catch(() => undefined) // a stop step that throws must not leave the screen locked
+      // A rejected stop step: reported (minor 1122), and the changes still settle.
+      .then(() => upToLimit(hooks!.onStop({ saved, failed, failedChange }).catch(reportStop)))
+      .catch(reportStop) // a stop step that throws must not leave the screen locked; reported (minor 1122)
       .then(() => {
         stopping -= 1;
         if (failed) refusing -= 1;
@@ -248,14 +253,27 @@ export function awaitRegroupIdle(queryClient: QueryClient, key: QueryKey): Promi
  * Spec 10.8 AC7: how every `queryFn` for a workout key reads. The read waits until nothing is being sent, and an
  * answer that was in flight while a change was sent is thrown away and asked for again, so no read can put an
  * older or half-saved order over the redrawn list. While nothing is being sent the client is called in the same tick.
+ *
+ * Minor 832: a read canceled while it waits (its screen gone, or `cancelQueries`) sends nothing. The query's signal is
+ * read only before a wait, because reading it makes TanStack cancel and revert the read when its last observer leaves,
+ * where a read that doesn't wait finishes and fills the cache, as before.
  */
-export async function readWhenRegroupIdle<T>(queryClient: QueryClient, key: QueryKey, read: () => Promise<T>): Promise<T> {
+export async function readWhenRegroupIdle<T>(
+  queryClient: QueryClient,
+  key: QueryKey,
+  read: () => Promise<T>,
+  context?: { readonly signal: AbortSignal },
+): Promise<T> {
   // Looked up each time, never made here: a workout that is only read gets no queue, and one made while the read
   // was in flight starts at a later epoch than "none" (0).
   const epoch = (): number => existing(queryClient, key)?.epoch() ?? 0;
   for (;;) {
     const queue = existing(queryClient, key);
-    while (queue?.sending()) await queue.idle();
+    while (queue?.sending()) {
+      const signal = context?.signal;
+      await queue.idle();
+      signal?.throwIfAborted();
+    }
     const before = epoch();
     const answer = await read();
     if (epoch() === before) return answer;

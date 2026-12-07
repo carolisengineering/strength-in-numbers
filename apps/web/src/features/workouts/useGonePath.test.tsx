@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WorkoutDetail } from "@sin/core";
 
 import { observability } from "../../test/observabilityStub";
+import { deferred } from "../../test/workoutHarness";
 import { WORKOUT_KEYS } from "./queries";
 import { useGonePath } from "./useGonePath";
 
@@ -11,6 +12,7 @@ import { useGonePath } from "./useGonePath";
 // client, so the tests fake that read with a query function on a live observer, as the screen's own read is.
 
 const W = "w1";
+const B = "w2";
 const live = (id: string) => ({ id }) as WorkoutDetail;
 
 let clients: QueryClient[] = [];
@@ -29,7 +31,9 @@ function setup(read: () => Promise<WorkoutDetail | null>) {
   const drafts = { clearWorkout: vi.fn() };
   const restStores = { clearWorkout: vi.fn() };
   const onGone = vi.fn();
-  const hook = renderHook(() => useGonePath({ queryClient, workoutId: W, drafts, restStores, onGone }));
+  const hook = renderHook((props: { workoutId?: string } = {}) =>
+    useGonePath({ queryClient, workoutId: props.workoutId ?? W, drafts, restStores, onGone }),
+  );
   return { queryClient, queryFn, drafts, restStores, onGone, hook, gone: hook.result.current };
 }
 
@@ -269,5 +273,121 @@ describe("#436 — a throw in the gone path is reported and the hand-back still 
     s.gone("gone");
     await waitFor(() => expect(s.onGone).toHaveBeenCalledWith({ unconfirmed: true }));
     expect(observability.reportError.mock.calls).toEqual([[error, CONTEXT]]);
+  });
+});
+
+// Minors 961 and 1067: a re-read that doesn't land hands its doubt on once per workout, however many failures read
+// together; the Workouts screen's next landed read settles it.
+describe("minors 961, 1067 — a doubt is handed on once", () => {
+  it("minor 961: offline, two gone calls hand the doubt on once", async () => {
+    const s = setup(async () => live(W));
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    onlineManager.setOnline(false);
+    s.gone("gone");
+    s.gone("gone");
+    await waitFor(() => expect(s.onGone).toHaveBeenCalled());
+    await settle(20);
+    expect(s.onGone.mock.calls).toEqual([[{ unconfirmed: true }]]);
+    expect(conflicts()).toEqual([["workout_conflict", { kind: "unchecked" }]]);
+  });
+
+  it("minor 1067: two gone calls whose re-reads fail hand the doubt on once", async () => {
+    let fail = false;
+    const s = setup(async () => {
+      if (fail) throw new Error("read failed");
+      return live(W);
+    });
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    fail = true;
+    s.gone("gone");
+    s.gone("gone");
+    await waitFor(() => expect(s.onGone).toHaveBeenCalled());
+    await settle(20);
+    expect(s.onGone.mock.calls).toEqual([[{ unconfirmed: true }]]);
+    expect(conflicts()).toEqual([["workout_conflict", { kind: "unchecked" }]]);
+  });
+
+  it("Review Focus 2: a failure after the doubt was handed on hands it on again", async () => {
+    const s = setup(async () => live(W));
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    onlineManager.setOnline(false);
+    s.gone("gone");
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(1));
+    s.gone("gone");
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(2));
+    expect(s.onGone.mock.calls).toEqual([[{ unconfirmed: true }], [{ unconfirmed: true }]]);
+  });
+});
+
+// Minors 1066 and 1068: a call that re-read while its workout was handed back stays quiet only if its own read landed
+// or the hand-back's mark still holds; a hand-back whose read failed doesn't swallow it.
+describe("minors 1066, 1068 — after another call's hand-back", () => {
+  it("minor 1066: a hand-back whose read failed doesn't silence a call that was re-reading", async () => {
+    let calls = 0;
+    let fail = false;
+    const s = setup(() => {
+      calls += 1;
+      if (calls === 1) return Promise.resolve(live(W));
+      if (fail) return Promise.reject(new Error("read failed"));
+      return new Promise<WorkoutDetail | null>(() => {}); // A's re-read never settles by itself
+    });
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    s.gone("gone");
+    await settle(10);
+    s.gone("finished");
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(1));
+    fail = true;
+    // The Workouts screen's read fails; it cancels A's held read, so A's re-read settles with this failure.
+    await s.queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active });
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(2));
+    expect(s.onGone.mock.calls).toEqual([[undefined], [{ unconfirmed: true }]]);
+    expect(conflicts()).toEqual([
+      ["workout_conflict", { kind: "finished" }],
+      ["workout_conflict", { kind: "unchecked" }],
+    ]);
+  });
+
+  it("minor 1068: a re-read that fails while another call's hand-back still holds says nothing", async () => {
+    const s = setup(async () => live(W));
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    const reread = deferred<void>();
+    vi.spyOn(s.queryClient, "invalidateQueries").mockReturnValueOnce(reread.promise);
+    const error = new Error("reread");
+    s.gone("gone");
+    s.gone("finished");
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(1));
+    reread.reject(error);
+    await settle(20);
+    expect(s.onGone).toHaveBeenCalledTimes(1);
+    expect(conflicts()).toEqual([["workout_conflict", { kind: "finished" }]]);
+    expect(observability.reportError.mock.calls).toEqual([[error, { source: "workouts", op: "gone-path" }]]);
+  });
+});
+
+// Minor 1069: a read that swaps workout W for B re-renders the screen with B's id; W's hand-back must not swallow
+// B's gone call.
+describe("minor 1069 — the counter is per workout", () => {
+  it("minor 1069: another workout's hand-back doesn't silence this workout's gone call", async () => {
+    let answer: WorkoutDetail | null = live(W);
+    const hold = deferred<WorkoutDetail | null>();
+    let holding = false;
+    const s = setup(() => (holding ? hold.promise : Promise.resolve(answer)));
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    answer = live(B);
+    await s.queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active });
+    s.hook.rerender({ workoutId: B });
+    const goneB = s.hook.result.current;
+    holding = true;
+    goneB("gone");
+    await settle(10);
+    s.gone("finished"); // W's function, from the first render
+    hold.resolve(null);
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(2));
+    expect(s.onGone.mock.calls).toEqual([[undefined], [{ refetched: true }]]);
+    expect(s.drafts.clearWorkout).toHaveBeenLastCalledWith(B);
+    expect(conflicts()).toEqual([
+      ["workout_conflict", { kind: "finished" }],
+      ["workout_conflict", { kind: "gone" }],
+    ]);
   });
 });

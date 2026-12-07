@@ -1,6 +1,7 @@
-import { useCallback, useEffect } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useState } from "react";
+import { matchQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
+import type { WorkoutDetail } from "@sin/core";
 
 import { InlineNotice } from "../../ui/InlineNotice";
 import { Screen } from "../../ui/Screen";
@@ -72,7 +73,7 @@ export function WorkoutsScreen() {
   const location = useLocation();
   const navigate = useNavigate();
   // At desktop widths the routines layout shares these across the screen's moves between panes (code review #1).
-  const { notice, setNotice, goneId, setGoneId, suspect, setSuspect } = useWorkoutsNotices(() => noticeFromLocation(location.state));
+  const { notice, setNotice, gone: goneWorkout, setGone, suspect, setSuspect } = useWorkoutsNotices(() => noticeFromLocation(location.state));
   const drafts = useDraftStores();
   const restStores = useRestStores();
   // Spec 17.12 AC26: beside a routine this screen stays mounted across navigation, so a notice handed over later (the
@@ -82,7 +83,7 @@ export function WorkoutsScreen() {
   useEffect(() => {
     if (locationNotice === null) return;
     setNotice(locationNotice);
-    setGoneId(null);
+    setGone(null);
     // Read once, then taken out of the entry (keeping anything else it holds), so a Back into it — after a summary's
     // delete goes Back (minor 696), or a plain Back — or a reload never says it again.
     const rest: Record<string, unknown> = { ...(location.state as Record<string, unknown>) };
@@ -90,7 +91,7 @@ export function WorkoutsScreen() {
     void navigate(`${location.pathname}${location.search}`, { replace: true, state: Object.keys(rest).length > 0 ? rest : null });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per location: the key is the event, not the text
   }, [location.key]);
-  // `goneId` is the workout a write reported gone (§5.8). What to say about it is derived from what the refetch
+  // `goneWorkout` is the workout a write reported gone (§5.8). What to say about it is derived from what the refetch
   // finds, not decided up front: the API answers 404 for a set or exercise that vanished while the
   // workout itself is fine, and "already finished or removed" would then be false. Until the read lands, the cache
   // still shows the workout reported gone, so nothing is said yet (#442); a landed read of no workout, or another one,
@@ -105,10 +106,10 @@ export function WorkoutsScreen() {
         return;
       }
       setSuspect(null);
-      setGoneId(workoutId);
+      setGone({ id: workoutId, since: queryClient.getQueryState(WORKOUT_KEYS.active)?.dataUpdatedAt ?? 0 });
       if (!options.refetched) void queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
     },
-    [queryClient, setGoneId, setSuspect],
+    [queryClient, setGone, setSuspect],
   );
 
   // BL-35: an unconfirmed gone is settled by the first `/active` read that lands after it. The same workout still live:
@@ -121,18 +122,43 @@ export function WorkoutsScreen() {
     drafts?.clearWorkout(suspect.id);
     restStores?.clearWorkout(suspect.id);
     track("workout_conflict", { kind: "gone" });
-    setGoneId(suspect.id);
-  }, [suspect, active.status, active.dataUpdatedAt, active.data, drafts, restStores, setSuspect, setGoneId]);
+    setGone({ id: suspect.id, since: active.dataUpdatedAt });
+  }, [suspect, active.status, active.dataUpdatedAt, active.data, drafts, restStores, setSuspect, setGone]);
 
-  // Clears the state the notice is derived from, so a banner clearing later cannot bring it back.
+  // Minor 1085: a read that landed from the server after the hand-back and still shows the workout means the hand-back
+  // didn't take (a `409 workout-finished` the server then reads live); forget it, so a later Discard doesn't say
+  // "already finished or removed". Only a server read decides, as in `watchLandedReads`: a cache write (`setQueryData`,
+  // a `success` marked `manual`) still shows the workout while the read is out, or after a write canceled that read
+  // (`guardReads`), and must not (final review).
+  // The read can land before the render that sets `gone` commits, so every server read is noted from mount.
+  const [serverRead, setServerRead] = useState<{ at: number; id: string | null } | null>(null);
+  useEffect(
+    () =>
+      queryClient.getQueryCache().subscribe((event) => {
+        if (event.type !== "updated" || event.action.type !== "success" || event.action.manual) return;
+        if (!matchQuery({ queryKey: WORKOUT_KEYS.active, exact: true }, event.query)) return;
+        const read = event.query.state.data as WorkoutDetail | null | undefined;
+        setServerRead({ at: event.query.state.dataUpdatedAt, id: read?.id ?? null });
+      }),
+    [queryClient],
+  );
+  useEffect(() => {
+    if (goneWorkout === null || serverRead === null || serverRead.at <= goneWorkout.since) return;
+    if (serverRead.id === goneWorkout.id) setGone(null);
+  }, [goneWorkout, serverRead, setGone]);
+
+  const goneNotice = goneWorkout === null || active.data?.id === goneWorkout.id ? null : GONE_NOTICE;
+  const shownNotice = goneNotice ?? notice;
+
+  // Clears the state the notice is derived from, so a banner clearing later cannot bring it back. Minor 1084: only
+  // while the gone notice is the one shown; Dismiss on another notice ("resumed") must not cancel the gone notice
+  // still to come, nor the suspect's check.
   const dismissNotice = useCallback(() => {
     setNotice(null);
-    setGoneId(null);
+    if (goneNotice === null) return;
+    setGone(null);
     setSuspect(null);
-  }, [setNotice, setGoneId, setSuspect]);
-
-  const goneNotice = goneId === null || active.data?.id === goneId ? null : GONE_NOTICE;
-  const shownNotice = goneNotice ?? notice;
+  }, [goneNotice, setNotice, setGone, setSuspect]);
 
   const { requestId: activeRequestId } = useReportedFailure(active, "workouts", "load-active");
 
@@ -192,7 +218,7 @@ export function WorkoutsScreen() {
           // Spec 17.12 AC26: a started workout turns the panes off by itself, and the session's screen is a new
           // instance; at desktop widths these notices are the routines layout's, so it reads "resumed" there. Minor
           // 666: nothing navigates, so a lifter who left before a slow start landed stays where they went.
-          setGoneId(null);
+          setGone(null);
           setSuspect(null);
           setNotice(resumed ? RESUMED_NOTICE : null);
         }}

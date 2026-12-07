@@ -3,12 +3,18 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import { http } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 
+import type { UserEvent } from "@testing-library/user-event";
+import type { WorkoutDetail } from "@sin/core";
+
 import { API_BASE_URL } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
-import { makeWorkoutDetail } from "../../test/workoutFixtures";
+import { discardWorkout, optionsButton } from "../../test/sessionHelpers";
+import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
-import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
+import { cleanupApp, deferred, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { auth } from "../../test/authStub";
+import { WORKOUT_KEYS } from "./queries";
+import { GONE_NOTICE, RESUMED_NOTICE } from "./WorkoutsScreen";
 
 const ACTIVE_URL = `${API_BASE_URL}/v1/workouts/active`;
 const activeReads = (fake: WorkoutFake) =>
@@ -147,5 +153,116 @@ describe("10.0 AC23 — one-time notices from router state", () => {
     await act(() => router.navigate("/app/workouts", { state: { notice: "bogus" } }));
     await screen.findByRole("button", { name: "Start empty workout" });
     expect(screen.queryByRole("status", { name: /./ })).toBeNull();
+  });
+});
+
+const X = { modality: "weight_reps" as const, name: "X", sets: [makeSet({ setNumber: 1 })] };
+
+/** Remove X through its card's Options, as the hardening file's gone-notice test does. */
+async function removeX(user: UserEvent): Promise<void> {
+  await user.click(optionsButton("X"));
+  await user.click(within(screen.getByRole("article", { name: "X" })).getByRole("button", { name: "Remove exercise" }));
+  await user.click(within(await screen.findByRole("dialog", { name: /^Remove X/ })).getByRole("button", { name: "Remove" }));
+}
+
+/** #442's gate: the first `GET /active` after this waits for `gate`; later ones go on to the fake. */
+function holdNextActiveRead() {
+  const gate = deferred<void>();
+  let n = 0;
+  server.use(
+    http.get(ACTIVE_URL, async () => {
+      n += 1;
+      if (n > 1) return undefined;
+      await gate.promise;
+      return undefined; // on to the fake
+    }),
+  );
+  return { gate, held: () => n };
+}
+
+describe("minor 1084 — dismissing another notice keeps the coming gone notice", () => {
+  it('minor 1084: Dismiss on "resumed" while the hand-back\'s read is out; once it lands, Start says the workout was finished or removed', async () => {
+    const fake = createWorkoutFake();
+    prepareApp({ auth, fake });
+    const { user, queryClient } = renderApp("/app/workouts");
+    const start = await screen.findByRole("button", { name: "Start empty workout" });
+    fake.state.active = makeWorkoutDetail({ exercises: [X] });
+    await user.click(start);
+    expect(await screen.findByText(RESUMED_NOTICE)).toBeInTheDocument();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+    const { gate, held } = holdNextActiveRead();
+    fake.failNext({ method: "DELETE", path: /\/workout-exercises\// }, () => problemResponse(409, "workout-finished"));
+    fake.state.active = null;
+    await removeX(user);
+    await waitFor(() => expect(held()).toBe(1));
+    expect(screen.getByText(RESUMED_NOTICE)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText(RESUMED_NOTICE)).toBeNull();
+
+    gate.resolve();
+    expect(await screen.findByRole("heading", { name: "Start a workout" })).toBeInTheDocument();
+    expect(await screen.findByText(GONE_NOTICE)).toBeInTheDocument();
+  });
+});
+
+describe("minor 1085 — a workout-finished whose read still shows the workout", () => {
+  it("minor 1085: the session stays, and a later own Discard shows Start with no gone notice", async () => {
+    const { fake, user, queryClient } = await startLiveSession(auth, { exercises: [X] });
+    fake.failNext({ method: "DELETE", path: /\/workout-exercises\// }, () => problemResponse(409, "workout-finished"));
+    // `fake.state.active` stays: the server bug 1085 needs (it says finished, then still reads the workout live).
+    const reads = activeReads(fake);
+    await removeX(user);
+    await waitFor(() => expect(activeReads(fake)).toBeGreaterThan(reads));
+    await waitFor(() => expect(queryClient.getQueryState(WORKOUT_KEYS.active)?.fetchStatus).toBe("idle"));
+    expect(screen.getByRole("heading", { name: "Workout" })).toBeInTheDocument();
+
+    await discardWorkout(user);
+    await user.click(within(screen.getByRole("dialog", { name: "Discard this workout?" })).getByRole("button", { name: "Discard" }));
+    expect(await screen.findByRole("heading", { name: "Start a workout" })).toBeInTheDocument();
+    expect(screen.queryByText(GONE_NOTICE)).toBeNull();
+  });
+
+  it("Review Focus 3: a cache write while the hand-back's read is out doesn't forget the gone workout", async () => {
+    const { fake, user, queryClient } = await startLiveSession(auth, { exercises: [X] });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    const { gate, held } = holdNextActiveRead();
+    fake.failNext({ method: "DELETE", path: /\/workout-exercises\// }, () => problemResponse(409, "workout-finished"));
+    fake.state.active = null;
+    await removeX(user);
+    await waitFor(() => expect(held()).toBe(1));
+
+    // A set's save writes the cache while the hand-back's read is out; TanStack tells the screen on a later task, so
+    // wait for that render before the read lands.
+    await act(async () => {
+      queryClient.setQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active, (d) => (d ? { ...d } : d));
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    gate.resolve();
+    expect(await screen.findByText(GONE_NOTICE)).toBeInTheDocument();
+  });
+
+  it("final review: a write that cancels the hand-back's read and writes the workout back doesn't forget the gone workout", async () => {
+    const { fake, user, queryClient } = await startLiveSession(auth, { exercises: [X] });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    const { gate, held } = holdNextActiveRead();
+    fake.failNext({ method: "DELETE", path: /\/workout-exercises\// }, () => problemResponse(409, "workout-finished"));
+    fake.state.active = null;
+    await removeX(user);
+    await waitFor(() => expect(held()).toBe(1));
+
+    // As `guardReads` then a write's response do: the read is canceled (back to idle) and the cache is written.
+    await act(async () => {
+      await queryClient.cancelQueries({ queryKey: WORKOUT_KEYS.active });
+      queryClient.setQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active, (d) => (d ? { ...d } : d));
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    gate.resolve();
+
+    await act(() => queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active }));
+    expect(await screen.findByRole("heading", { name: "Start a workout" })).toBeInTheDocument();
+    expect(await screen.findByText(GONE_NOTICE)).toBeInTheDocument();
   });
 });

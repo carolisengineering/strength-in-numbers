@@ -36,6 +36,10 @@ interface LeftMark {
  * later failure hand back a second time; that repeat is harmless (the same notice, drafts already cleared, one more
  * read), and telling the two apart would need a cache subscription.
  *
+ * Two counts per workout: hand-backs, and doubts handed on. A call that read while this workout was handed back stays
+ * quiet if its read landed or the mark still holds (minors 1066, 1069). A call whose read didn't land hands its doubt
+ * on unless another call of this workout already did since it began (minors 961, 1067).
+ *
  * Nobody awaits the path, so every throw in it is reported under `gone-path` (#436): a re-read that throws is one that
  * didn't land, no step before a hand-back can keep it from happening, and an `onGone` that throws leaves no mark, so
  * the next failure tries again.
@@ -55,7 +59,13 @@ export function useGonePath({
 }): (reason: GoneReason, options?: { refetched?: boolean }) => void {
   // BL-35: the workout this screen has already handed back, so a second failure landing with the first leaves once.
   const leftWorkout = useRef<LeftMark | null>(null);
-  const handBacks = useRef(0); // counts every hand-back, so a call that read meanwhile knows one happened
+  // Per workout: every hand-back, so a call that read meanwhile knows one happened, and every doubt handed on.
+  const handBacks = useRef(new Map<string, number>());
+  const doubts = useRef(new Map<string, number>());
+  const countOf = (counts: { current: Map<string, number> }): number => counts.current.get(workoutId) ?? 0;
+  const bump = (counts: { current: Map<string, number> }): void => {
+    counts.current.set(workoutId, countOf(counts) + 1);
+  };
   /** This workout's mark, unless a read has settled since it was set and still shows the workout (#447). */
   const markFor = (): LeftMark | null => {
     const mark = leftWorkout.current;
@@ -87,13 +97,18 @@ export function useGonePath({
   };
   const run = async (reason: GoneReason, options: { refetched?: boolean } | undefined): Promise<void> => {
     if (markFor()) return;
-    const before = handBacks.current;
+    const before = countOf(handBacks);
+    const beforeDoubts = countOf(doubts);
     let refetched = options?.refetched ?? false;
     if (reason === "gone" && !refetched) {
       const landed = await landedReread();
-      // Another call handed back while this one read: it has already left.
-      if (handBacks.current !== before) return;
+      // Another call handed this workout back while this one read: it has already left, unless this read didn't land
+      // and the hand-back visibly didn't take (its mark expired, minor 1066).
+      if (countOf(handBacks) !== before && (landed || markFor())) return;
       if (!landed) {
+        // One doubt per read: another call of this workout handed one on since this call began (minors 961, 1067).
+        if (countOf(doubts) !== beforeDoubts) return;
+        bump(doubts);
         guarded(() => track("workout_conflict", { kind: "unchecked" }));
         onGone({ unconfirmed: true });
         return;
@@ -105,7 +120,7 @@ export function useGonePath({
       refetched = true;
     }
     const state = queryClient.getQueryState(WORKOUT_KEYS.active);
-    handBacks.current += 1;
+    bump(handBacks);
     const mark: LeftMark = (leftWorkout.current = {
       id: workoutId,
       dataUpdateCount: state?.dataUpdateCount ?? 0,

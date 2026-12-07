@@ -10,6 +10,7 @@ import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../../test/wor
 import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../../test/workoutHarness";
 import { card, cardNames, editDoneButton, optionsButton } from "../../../test/sessionHelpers";
+import { REGROUP_SAVE_LIMIT_MS } from "../regroupQueue";
 import { EDIT_COPY } from "./editCopy";
 import { auth } from "../../../test/authStub";
 import { observability } from "../../../test/observabilityStub";
@@ -307,6 +308,31 @@ describe("10.8 AC12 — the edit refresh still runs when a later change fails", 
     expect(hold.seen.sent).toBe(2);
     expect(edits()).toEqual([{ edit: "exercise_moved" }]);
     expect(refreshedProgress(invalidate)).toBe(1);
+  });
+});
+
+describe("minor 1073 — the edit screen's Move timeout", () => {
+  it("minor 1073: a Move whose PATCH never answers shows the timeout banner at the limit", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    let hold: ReturnType<typeof holdPatches> | undefined;
+    try {
+      const { user } = await open([lift("Bench Press"), lift("Row"), lift("Dips")]);
+      hold = holdPatches();
+      await user.click(optionsButton("Bench Press"));
+      await user.click(moveDown("Bench Press"));
+      await waitFor(() => expect(cardNames()).toEqual(["Row", "Bench Press", "Dips"]));
+
+      await act(() => vi.advanceTimersByTimeAsync(REGROUP_SAVE_LIMIT_MS));
+
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(/That took too long/);
+      expect(alert).not.toHaveTextContent("Request ID");
+      await waitFor(() => expect(cardNames()).toEqual(["Bench Press", "Row", "Dips"]));
+      await waitFor(() => expect(editDoneButton()).toBeEnabled());
+    } finally {
+      hold?.open();
+      vi.useRealTimers();
+    }
   });
 });
 

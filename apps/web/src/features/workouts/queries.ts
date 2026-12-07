@@ -38,7 +38,7 @@ export function useActiveWorkout({ enabled = true }: { enabled?: boolean } = {})
   const queryClient = useQueryClient();
   return useQuery({
     queryKey: WORKOUT_KEYS.active,
-    queryFn: () => readWhenRegroupIdle(queryClient, WORKOUT_KEYS.active, () => client.getActive()),
+    queryFn: (context) => readWhenRegroupIdle(queryClient, WORKOUT_KEYS.active, () => client.getActive(), context),
     // Spec 17.12 AC30: the routines layout reads it only at desktop widths, so a phone sends today's requests.
     enabled,
     staleTime: 0,
@@ -70,7 +70,7 @@ export function useEditableWorkout(id: string, { enabled = true }: { enabled?: b
   const queryClient = useQueryClient();
   return useQuery({
     queryKey: WORKOUT_KEYS.detail(id),
-    queryFn: () => readWhenRegroupIdle(queryClient, WORKOUT_KEYS.detail(id), () => client.getById(id)),
+    queryFn: (context) => readWhenRegroupIdle(queryClient, WORKOUT_KEYS.detail(id), () => client.getById(id), context),
     // #160: off while the screen deletes the workout, so nothing re-reads it on the way out.
     enabled,
     // Stale at once, so a focus re-reads it (the app default staleTime would skip a focus within 30 s).
@@ -88,7 +88,7 @@ export function useWorkoutDetail(id: string): UseQueryResult<WorkoutDetail> {
   const queryClient = useQueryClient();
   return useQuery({
     queryKey: WORKOUT_KEYS.detail(id),
-    queryFn: () => readWhenRegroupIdle(queryClient, WORKOUT_KEYS.detail(id), () => client.getById(id)),
+    queryFn: (context) => readWhenRegroupIdle(queryClient, WORKOUT_KEYS.detail(id), () => client.getById(id), context),
     retry: false,
   });
 }
