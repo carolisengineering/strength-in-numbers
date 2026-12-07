@@ -445,7 +445,7 @@ describe("10.9 AC11 — a routine-started workout", () => {
 });
 
 describe("10.9 §6.1 — section order and refused measures", () => {
-  it("a section the workout drew in two pieces becomes one section; the loose run between follows it, unlinked", () => {
+  it("minor 842 (#417): a section the workout drew in two pieces becomes one section; the loose run between follows it, unlinked, and a line says so", () => {
     const p = plan({
       sections: [{ id: "sA", name: "A" }],
       exercises: [
@@ -458,6 +458,7 @@ describe("10.9 §6.1 — section order and refused measures", () => {
     expect(ids(p)).toEqual(["ex-a1", "ex-a2", "ex-y"]);
     expect(p.items.map((i) => i.supersetGroup)).toEqual([null, null, null]);
     expect(p.supersetsAdjusted).toBe(false);
+    expect(p.notices).toEqual([{ code: "section-joined", names: ["A"] }]);
   });
 
   it("leaves reps empty at 0 and over 100", () => {
@@ -584,5 +585,60 @@ describe("10.9 AC5, minor 839 — over 8 sections, empty ones leave first", () =
     const p = plan({ sections: sectionsOf(9), exercises: usedExcept(9, 3) });
     expect(names(p)).toEqual(["S0", "S1", "S2", "S4", "S5", "S6", "S7", "S8"]);
     expect(notice(p, "sections-left-out")).toEqual({ code: "sections-left-out", count: 1, names: ["S3"] });
+  });
+});
+
+describe("10.9 §5, minor 842 (#417) — a section done in two parts", () => {
+  it("minor 842: split by another section, it is named once, by the name the routine shows", () => {
+    const p = plan({
+      sections: [
+        { id: "sA", name: "A".repeat(45) },
+        { id: "sB", name: "B" },
+      ],
+      exercises: [
+        { name: "a1", section: "sA" },
+        { name: "b1", section: "sB" },
+        { name: "a2", section: "sA" },
+        { name: "b2", section: "sB" },
+        { name: "a3", section: "sA" },
+      ],
+    });
+    expect(notice(p, "section-joined")).toEqual({ code: "section-joined", names: ["A".repeat(40), "B"] });
+  });
+
+  it("Review Focus 2: an exercise left out between two pieces joins nothing", () => {
+    const p = plan(
+      {
+        sections: [{ id: "sA", name: "A" }],
+        exercises: [{ name: "a1", section: "sA" }, { name: "x" }, { name: "a2", section: "sA" }],
+      },
+      (id) => (id === "ex-x" ? null : undefined),
+    );
+    expect(codes(p)).toEqual(["exercises-left-out"]);
+  });
+
+  it("minor 842: a joined section that is left out over 8 is not named", () => {
+    const p = plan({
+      sections: Array.from({ length: 9 }, (_, i) => ({ id: `s${i}`, name: `S${i}` })),
+      exercises: [
+        ...Array.from({ length: 8 }, (_, i) => ({ name: `E${i}`, section: `s${i}` })),
+        { name: "X1", section: "s8" },
+        { name: "F", section: "s7" },
+        { name: "X2", section: "s8" },
+      ],
+    });
+    expect(notice(p, "section-joined")).toEqual({ code: "section-joined", names: ["S7"] });
+  });
+
+  it("minor 842: section-joined comes after exercises-left-out and before Spec 10.4's order", () => {
+    const p = plan(
+      {
+        title: "T".repeat(90),
+        sections: [{ id: "sA", name: "A" }],
+        exercises: [{ name: "Gone" }, { name: "a1", section: "sA" }, { name: "y" }, { name: "a2", section: "sA" }],
+      },
+      (id) => (id === "ex-Gone" ? null : undefined),
+    );
+    expect(codes(p)).toEqual(["exercises-left-out", "section-joined", "name-cut"]);
   });
 });

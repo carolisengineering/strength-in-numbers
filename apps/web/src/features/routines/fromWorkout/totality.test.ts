@@ -72,6 +72,17 @@ describe("10.9 AC2, AC5 — every draft built from a workout is one the routine 
     expect(parsed.success).toBe(true);
   });
 
+  it("an empty section between two used ones, and a section in two pieces", () => {
+    const { plan, parsed } = send(
+      finished({
+        sections: [{ name: "S0" }, { name: "S1" }, { name: "S2" }],
+        exercises: [exercise(0, { sectionIndex: 0 }), exercise(1), exercise(2, { sectionIndex: 0 }), exercise(3, { sectionIndex: 2 })],
+      }),
+    );
+    expect(parsed.success).toBe(true);
+    expect(plan.notices.map((n) => n.code)).toEqual(["section-joined"]);
+  });
+
   it.each(MODALITIES)("a %s exercise with 22 sets carrying every measure", (modality) => {
     const sets = Array.from({ length: 22 }, (_, i) =>
       makeSet({ setNumber: i + 1, setType: i === 0 ? "warmup" : "working", reps: i === 1 ? 0 : 150 - i * 7, weight: 42.5, weightUnit: i % 2 ? "lb" : "kg", durationS: 30, calories: 12 }),

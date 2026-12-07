@@ -25,7 +25,11 @@ export interface ResolvedExercise {
   readonly modality: Modality;
 }
 
-export type WorkoutRoutineNotice = ImportNotice | { readonly code: "exercises-left-out"; readonly names: readonly string[] };
+export type WorkoutRoutineNotice =
+  | ImportNotice
+  | { readonly code: "exercises-left-out"; readonly names: readonly string[] }
+  /** Minor 842 (#417): sections the workout drew in two or more pieces, joined in the routine (their routine names). */
+  | { readonly code: "section-joined"; readonly names: readonly string[] };
 
 export interface WorkoutRoutineItem {
   readonly exerciseId: string;
@@ -46,7 +50,10 @@ export interface WorkoutRoutinePlan {
   readonly sections: readonly ImportPlanSection[];
   /** Routine order: loose, then section by section, each in the workout's order. */
   readonly items: readonly WorkoutRoutineItem[];
-  /** `exercises-left-out` first, then `IMPORT_NOTICE_ORDER`; never `superset-split` (`supersetsAdjusted` covers it). */
+  /**
+   * `exercises-left-out` first, then `section-joined`, then `IMPORT_NOTICE_ORDER`; never `superset-split`
+   * (`supersetsAdjusted` covers it).
+   */
   readonly notices: readonly WorkoutRoutineNotice[];
   /** The supersets differ from the ones the workout screen drew. */
   readonly supersetsAdjusted: boolean;
@@ -154,25 +161,37 @@ export function routinePlanFromWorkout(
   const segments: Segment[] = [];
   const segmentOf = new Map<string, Segment>();
   let openRun: Segment | null = null;
+  // Minor 842 (#417), owner ruling 2026-12-06: a routine can't hold a section twice, so the pieces join and a line
+  // says so. `previous` is the segment of the previous kept exercise (the loose top is `null`), so an exercise left
+  // out between two pieces moves nothing and joins nothing.
+  let previous: Segment | null = null;
+  const joined = new Set<Segment>();
   const placed: Placed[] = kept.map(({ exercise, resolved }) => {
     const sectionId = exercise.sectionId as string | null;
     const section = sectionId === null ? undefined : sectionById.get(sectionId);
+    let segment: Segment | null;
     if (section !== undefined && sectionId !== null) {
       openRun = null;
-      let segment = segmentOf.get(sectionId);
-      if (segment === undefined) {
+      const made = segmentOf.get(sectionId);
+      if (made === undefined) {
         segment = { name: section.name, notes: section.notes, timer: section.timer, made: false, empty: false };
         segments.push(segment);
         segmentOf.set(sectionId, segment);
+      } else {
+        if (previous !== made) joined.add(made);
+        segment = made;
       }
-      return { exercise, resolved, segment };
+    } else if (segments.length === 0) {
+      segment = null;
+    } else {
+      if (openRun === null) {
+        openRun = { name: options.otherSectionName, notes: null, timer: null, made: true, empty: false };
+        segments.push(openRun);
+      }
+      segment = openRun;
     }
-    if (segments.length === 0) return { exercise, resolved, segment: null };
-    if (openRun === null) {
-      openRun = { name: options.otherSectionName, notes: null, timer: null, made: true, empty: false };
-      segments.push(openRun);
-    }
-    return { exercise, resolved, segment: openRun };
+    previous = segment;
+    return { exercise, resolved, segment };
   });
   // Minor 839 (#416), owner ruling 2026-12-06: an empty section keeps its place, right after the section before it
   // by position (first when there is none). That is before an "Other exercises" run that followed that section, as
@@ -240,6 +259,7 @@ export function routinePlanFromWorkout(
     if (notes !== full) count("section-note-cut");
     return { name, notes: blankToNull(notes), ...(segment.timer ? { timer: segment.timer } : {}) };
   });
+  const joinedNames = keptSegments.flatMap((s, i) => (joined.has(s) ? [sections[i]!.name] : []));
   // The workout's own title, else the name of the routine it was started from (what History shows for it), else the
   // name the caller gives a workout with neither.
   const fullName = [workout.title, workout.routineName].map((text) => (text ?? "").trim()).find((text) => text !== "") ?? options.fallbackName;
@@ -271,6 +291,7 @@ export function routinePlanFromWorkout(
     items: planItems,
     notices: [
       ...(leftOut.length > 0 ? [{ code: "exercises-left-out" as const, names: leftOut }] : []),
+      ...(joinedNames.length > 0 ? [{ code: "section-joined" as const, names: joinedNames }] : []),
       ...IMPORT_NOTICE_ORDER.flatMap((code) => (found.has(code) ? [found.get(code)!] : [])),
     ],
     supersetsAdjusted,

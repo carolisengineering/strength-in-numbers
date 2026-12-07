@@ -19,7 +19,7 @@ import { importNoticeText } from "../import/messages";
 import { ADJUSTED_NOTICE, LOAD_ONE_FAILED } from "../messages";
 import { EDITOR_FROM_BACK, routineFromWorkoutPath } from "../paths";
 import { WORKOUT_KEYS } from "../../workouts/queries";
-import { exercisesLeftOut, FROM_WORKOUT_NOTICE, WORKOUT_LOAD_FAILED } from "./messages";
+import { exercisesLeftOut, FROM_WORKOUT_NOTICE, sectionJoined, WORKOUT_LOAD_FAILED } from "./messages";
 import { auth } from "../../../test/authStub";
 
 beforeEach(() => {
@@ -474,5 +474,22 @@ describe("10.9 §5 — a workout that can't be saved as a routine", () => {
     prepareApp({ auth, fake, catalog: [...catalog] });
     open(live.id);
     expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
+  });
+});
+
+describe("10.9 §5, minor 842 (#417) — a section done in two parts", () => {
+  it("minor 842: the exercises are together and the line names the section", async () => {
+    const workout = finished({
+      exercises: [
+        { modality: "weight_reps", name: "Bench Press", exerciseId: exerciseId(1), sectionIndex: 0, sets: [makeSet({ setNumber: 1 })] },
+        { modality: "weight_reps", name: "Overhead Press", exerciseId: exerciseId(3), sets: [makeSet({ setNumber: 1 })] },
+        { modality: "weight_reps", name: "Barbell Row", exerciseId: exerciseId(2), sectionIndex: 0, sets: [makeSet({ setNumber: 1 })] },
+      ],
+    });
+    start({ workout });
+    open(workout.id);
+    await editor();
+    expect(rowNames()).toEqual(["Bench Press", "Barbell Row", "Overhead Press"]);
+    expect(alerts()).toEqual([sectionJoined(["Strength"])]);
   });
 });
