@@ -2,6 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
+import type { HevyLinkState } from "@sin/core";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -173,5 +174,45 @@ describe("#451 — busy from the moment a send starts", () => {
     s.release();
     await p;
     await waitFor(() => expect(section.result.current.pending).toBe(false));
+  });
+});
+
+/** Minor 1014: the link's refresh rejects once (no MSW reply can: `invalidateQueries` swallows a failed refetch). */
+function rejectLinkRefreshOnce(queryClient: ReturnType<typeof setup>["queryClient"]) {
+  const original = queryClient.invalidateQueries.bind(queryClient);
+  const linkKey = JSON.stringify(HEVY_SEND_KEYS.link(WORKOUT_ID));
+  let rejected = false;
+  vi.spyOn(queryClient, "invalidateQueries").mockImplementation(((filters?: { queryKey?: unknown }, options?: unknown) => {
+    if (!rejected && JSON.stringify(filters?.queryKey) === linkKey) {
+      rejected = true;
+      return Promise.reject(new Error("refresh failed"));
+    }
+    return original(filters as Parameters<typeof original>[0], options as Parameters<typeof original>[1]);
+  }) as typeof queryClient.invalidateQueries);
+}
+
+describe("minor 1014 — a link refresh that rejects still records the outcome (#454)", () => {
+  it("minor 1014: the run resolves done, landed holds it on the cached link's state, and busy ends", async () => {
+    const s = setup();
+    const { result } = renderHook(() => ({ link: useHevyLink(WORKOUT_ID), send: useSendToHevy(WORKOUT_ID) }), { wrapper: s.wrapper });
+    await waitFor(() => expect(result.current.link.data?.state).toBe("none"));
+    rejectLinkRefreshOnce(s.queryClient);
+    let outcome: unknown;
+    await act(async () => void (outcome = await result.current.send.run({ kind: "send" })));
+    expect(outcome).toMatchObject({ kind: "done" });
+    const base = s.queryClient.getQueryData<HevyLinkState>(HEVY_SEND_KEYS.link(WORKOUT_ID))?.state;
+    expect(result.current.send.landed).toMatchObject({ outcome: { kind: "done" }, base });
+    expect(result.current.send.pending).toBe(false);
+  });
+
+  it("Review Focus 2: with no link cached, the run still resolves and busy ends; landed stays null", async () => {
+    const s = setup();
+    const { result } = renderHook(() => useSendToHevy(WORKOUT_ID), { wrapper: s.wrapper });
+    rejectLinkRefreshOnce(s.queryClient);
+    let outcome: unknown;
+    await act(async () => void (outcome = await result.current.run({ kind: "send" })));
+    expect(outcome).toMatchObject({ kind: "done" });
+    expect(result.current.landed).toBeNull();
+    expect(result.current.pending).toBe(false);
   });
 });

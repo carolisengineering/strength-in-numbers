@@ -83,11 +83,12 @@ export function sendMutationOptions(queryClient: QueryClient, ctx: SendContext, 
       });
     },
     onSettled: async (outcome: SendOutcome | undefined, _error: unknown, variables: SendVariables) => {
+      // Minor 1014 (#454): a refresh that rejects must not lose the run; `settle` then reads the cached link.
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: HEVY_SEND_KEYS.link(workoutId) }),
         // The status carries `linkCount`.
         queryClient.invalidateQueries({ queryKey: HEVY_KEYS.statusAll }),
-      ]);
+      ]).catch(() => {});
       const base = queryClient.getQueryData<HevyLinkState>(HEVY_SEND_KEYS.link(workoutId))?.state;
       sendRegistryFor(queryClient).settle(
         workoutId,
