@@ -67,12 +67,15 @@ interface Segment {
   readonly timer: SectionTimer | null;
   /** Made here from a loose run: its name is not the lifter's, so it is never reported as cut. */
   readonly made: boolean;
+  /** A workout section with no surviving exercise: over 8 sections, these leave first (minor 839). */
+  readonly empty: boolean;
 }
 
 interface Placed {
   readonly exercise: WorkoutExerciseDetail;
   readonly resolved: ResolvedExercise;
-  readonly segment: number | null;
+  /** `null` = the loose top. Compared by identity until the sections are final. */
+  readonly segment: Segment | null;
 }
 
 const blankToNull = (text: string): string | null => (text === "" ? null : text);
@@ -149,36 +152,58 @@ export function routinePlanFromWorkout(
   // (3) Sections by first appearance; a loose run after the first sectioned exercise becomes a section of its own.
   const sectionById = new Map(workout.sections.map((s) => [s.id as string, s]));
   const segments: Segment[] = [];
-  const segmentOf = new Map<string, number>();
-  let openRun: number | null = null;
+  const segmentOf = new Map<string, Segment>();
+  let openRun: Segment | null = null;
   const placed: Placed[] = kept.map(({ exercise, resolved }) => {
     const sectionId = exercise.sectionId as string | null;
     const section = sectionId === null ? undefined : sectionById.get(sectionId);
     if (section !== undefined && sectionId !== null) {
       openRun = null;
-      let index = segmentOf.get(sectionId);
-      if (index === undefined) {
-        index = segments.push({ name: section.name, notes: section.notes, timer: section.timer, made: false }) - 1;
-        segmentOf.set(sectionId, index);
+      let segment = segmentOf.get(sectionId);
+      if (segment === undefined) {
+        segment = { name: section.name, notes: section.notes, timer: section.timer, made: false, empty: false };
+        segments.push(segment);
+        segmentOf.set(sectionId, segment);
       }
-      return { exercise, resolved, segment: index };
+      return { exercise, resolved, segment };
     }
     if (segments.length === 0) return { exercise, resolved, segment: null };
-    openRun ??= segments.push({ name: options.otherSectionName, notes: null, timer: null, made: true }) - 1;
+    if (openRun === null) {
+      openRun = { name: options.otherSectionName, notes: null, timer: null, made: true, empty: false };
+      segments.push(openRun);
+    }
     return { exercise, resolved, segment: openRun };
   });
+  // Minor 839 (#416), owner ruling 2026-12-06: an empty section keeps its place, right after the section before it
+  // by position (first when there is none). That is before an "Other exercises" run that followed that section, as
+  // the workout screen draws it.
+  let anchor: Segment | null = null;
   for (const section of [...workout.sections].sort((a, b) => a.position - b.position)) {
-    if (!segmentOf.has(section.id)) segments.push({ name: section.name, notes: section.notes, timer: section.timer, made: false });
+    const used = segmentOf.get(section.id);
+    if (used !== undefined) {
+      anchor = used;
+      continue;
+    }
+    const empty: Segment = { name: section.name, notes: section.notes, timer: section.timer, made: false, empty: true };
+    segments.splice(anchor === null ? 0 : segments.indexOf(anchor) + 1, 0, empty);
+    anchor = empty;
   }
 
-  // (4) The first 8 sections; the rest leave with their exercises.
+  // (4) The first 8 sections; over 8, empty ones leave first, from the last one back and only as many as needed
+  // (minor 839); then the rest leave with their exercises.
+  const dropped = new Set<Segment>();
+  for (let i = segments.length - 1; i >= 0 && segments.length - dropped.size > ROUTINE_SECTIONS_MAX; i -= 1) {
+    if (segments[i]!.empty) dropped.add(segments[i]!);
+  }
+  const keptSegments = segments.filter((s) => !dropped.has(s)).slice(0, ROUTINE_SECTIONS_MAX);
+  const indexOf = new Map(keptSegments.map((s, i) => [s, i]));
   if (segments.length > ROUTINE_SECTIONS_MAX) {
-    const names = segments.slice(ROUTINE_SECTIONS_MAX).map((s) => s.name);
+    const names = segments.filter((s) => !indexOf.has(s)).map((s) => s.name);
     found.set("sections-left-out", { code: "sections-left-out", count: names.length, names });
   }
   // (5) Routine order (the sort is stable, so each section keeps the workout's order), then the first 30.
-  const rank = (p: Placed) => p.segment ?? -1;
-  const surviving = placed.filter((p) => p.segment === null || p.segment < ROUTINE_SECTIONS_MAX).sort((a, b) => rank(a) - rank(b));
+  const rank = (p: Placed) => (p.segment === null ? -1 : indexOf.get(p.segment)!);
+  const surviving = placed.filter((p) => p.segment === null || indexOf.has(p.segment)).sort((a, b) => rank(a) - rank(b));
   if (surviving.length > ROUTINE_ITEMS_MAX) count("items-left-out", surviving.length - ROUTINE_ITEMS_MAX);
   const items = surviving.slice(0, ROUTINE_ITEMS_MAX);
 
@@ -207,7 +232,7 @@ export function routinePlanFromWorkout(
   const supersetsAdjusted = before.length !== after.length || before.some((key, i) => key !== after[i]);
 
   // (8) Names and notes.
-  const sections = segments.slice(0, ROUTINE_SECTIONS_MAX).map((segment): ImportPlanSection => {
+  const sections = keptSegments.map((segment): ImportPlanSection => {
     const name = cutName(segment.name, SECTION_NAME_MAX);
     if (name !== segment.name && !segment.made) count("section-name-cut");
     const full = segment.notes ?? "";
@@ -230,7 +255,7 @@ export function routinePlanFromWorkout(
     if (note !== fullNote) count("item-note-cut");
     return {
       exerciseId: resolved.id,
-      section: segment,
+      section: segment === null ? null : indexOf.get(segment)!,
       supersetGroup: groupOf.get(exercise.id) ?? null,
       notes: blankToNull(note),
       targetRpe: rpeOk(exercise.targetRpe) ? exercise.targetRpe : null,

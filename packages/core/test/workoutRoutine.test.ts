@@ -445,23 +445,6 @@ describe("10.9 AC11 — a routine-started workout", () => {
 });
 
 describe("10.9 §6.1 — section order and refused measures", () => {
-  it("lists sections by first appearance, then the empty ones by position", () => {
-    const p = plan({
-      sections: [
-        { id: "sA", name: "A" },
-        { id: "sEmpty", name: "Empty" },
-        { id: "sB", name: "B" },
-      ],
-      exercises: [
-        { name: "b1", section: "sB" },
-        { name: "a1", section: "sA" },
-      ],
-    });
-    expect(p.sections.map((s) => s.name)).toEqual(["B", "A", "Empty"]);
-    expect(ids(p)).toEqual(["ex-b1", "ex-a1"]);
-    expect(p.items.map((i) => i.section)).toEqual([0, 1]);
-  });
-
   it("a section the workout drew in two pieces becomes one section; the loose run between follows it, unlinked", () => {
     const p = plan({
       sections: [{ id: "sA", name: "A" }],
@@ -499,5 +482,107 @@ describe("10.9 §6.1 — section order and refused measures", () => {
       (id) => (id === "ex-Gone" ? null : undefined),
     );
     expect(codes(p)).toEqual(["exercises-left-out", "name-cut", "items-left-out"]);
+  });
+});
+
+const names = (p: WorkoutRoutinePlan) => p.sections.map((s) => s.name);
+
+describe("10.9 §6.1, minor 839 (#416) — an empty section keeps its place", () => {
+  it("minor 839: an empty section follows the section before it by position", () => {
+    const p = plan({
+      sections: [
+        { id: "sA", name: "A" },
+        { id: "sEmpty", name: "Empty" },
+        { id: "sB", name: "B" },
+      ],
+      exercises: [
+        { name: "a1", section: "sA" },
+        { name: "b1", section: "sB" },
+      ],
+    });
+    expect(names(p)).toEqual(["A", "Empty", "B"]);
+    expect(p.items.map((i) => i.section)).toEqual([0, 2]);
+  });
+
+  it("Review Focus 1: sections done out of order — the empty one follows the one before it by position (the owner's rule, not the screen's)", () => {
+    const p = plan({
+      sections: [
+        { id: "sA", name: "A" },
+        { id: "sEmpty", name: "Empty" },
+        { id: "sB", name: "B" },
+      ],
+      exercises: [
+        { name: "b1", section: "sB" },
+        { name: "a1", section: "sA" },
+      ],
+    });
+    expect(names(p)).toEqual(["B", "A", "Empty"]);
+    expect(ids(p)).toEqual(["ex-b1", "ex-a1"]);
+    expect(p.items.map((i) => i.section)).toEqual([0, 1]);
+  });
+
+  it("minor 839: an empty section at the lowest position comes first, after the loose top", () => {
+    const p = plan({
+      sections: [
+        { id: "sEmpty", name: "Empty" },
+        { id: "sA", name: "A" },
+      ],
+      exercises: [{ name: "x" }, { name: "a1", section: "sA" }],
+    });
+    expect(names(p)).toEqual(["Empty", "A"]);
+    expect(p.items.map((i) => i.section)).toEqual([null, 1]);
+  });
+
+  it("minor 839: two empty sections keep their order, before the Other exercises run after the section before them", () => {
+    const p = plan({
+      sections: [
+        { id: "sA", name: "A" },
+        { id: "sE1", name: "E1" },
+        { id: "sE2", name: "E2" },
+      ],
+      exercises: [{ name: "a1", section: "sA" }, { name: "y" }],
+    });
+    expect(names(p)).toEqual(["A", "E1", "E2", "Other exercises"]);
+    expect(p.items.map((i) => i.section)).toEqual([0, 3]);
+  });
+
+  it("minor 839: a section whose exercises were all left out keeps its place", () => {
+    const p = plan(
+      {
+        sections: [
+          { id: "sA", name: "A" },
+          { id: "sG", name: "G" },
+          { id: "sB", name: "B" },
+        ],
+        exercises: [
+          { name: "a1", section: "sA" },
+          { name: "g1", section: "sG" },
+          { name: "b1", section: "sB" },
+        ],
+      },
+      (id) => (id === "ex-g1" ? null : undefined),
+    );
+    expect(names(p)).toEqual(["A", "G", "B"]);
+  });
+});
+
+describe("10.9 AC5, minor 839 — over 8 sections, empty ones leave first", () => {
+  const sectionsOf = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `s${i}`, name: `S${i}` }));
+  const usedExcept = (n: number, empty: number) =>
+    Array.from({ length: n }, (_, i) => i)
+      .filter((i) => i !== empty)
+      .map((i) => ({ name: `E${i}`, section: `s${i}` }));
+
+  it("Review Focus 5: nine used and one empty in the middle — the empty one and the ninth used leave, named in routine order", () => {
+    const p = plan({ sections: sectionsOf(10), exercises: usedExcept(10, 3) });
+    expect(names(p)).toEqual(["S0", "S1", "S2", "S4", "S5", "S6", "S7", "S8"]);
+    expect(notice(p, "sections-left-out")).toEqual({ code: "sections-left-out", count: 2, names: ["S3", "S9"] });
+    expect(ids(p)).not.toContain("ex-E9");
+  });
+
+  it("minor 839: eight used and one empty in the middle — only the empty one leaves", () => {
+    const p = plan({ sections: sectionsOf(9), exercises: usedExcept(9, 3) });
+    expect(names(p)).toEqual(["S0", "S1", "S2", "S4", "S5", "S6", "S7", "S8"]);
+    expect(notice(p, "sections-left-out")).toEqual({ code: "sections-left-out", count: 1, names: ["S3"] });
   });
 });
