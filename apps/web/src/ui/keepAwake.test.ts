@@ -99,6 +99,12 @@ describe("#108 — a choice the device's storage refuses holds for this page vie
     expect(readKeepAwake()).toBe(true);
   });
 
+  it("minor 906: a passed storage never reads the device's hold", () => {
+    refuse("setItem");
+    setKeepAwake(false);
+    expect(readKeepAwake(memoryStorageAdapter())).toBe(true);
+  });
+
   describe("minor 1090 — a throwaway instance keeps no listener", () => {
     it("a refused write through a passed adapter starts no storage listener", () => {
       const added = vi.spyOn(window, "addEventListener");

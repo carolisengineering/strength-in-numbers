@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, vi } from "vitest";
 import { resetUserDataWritesForTests } from "../storage/storage";
 import { resetKeepAwakeForTests } from "../ui/keepAwake";
 import { resetThemeForTests } from "../ui/theme";
+import { resetHevyAutoPushForTests } from "../ui/hevyAutoPush";
 import { auth, resetAuth } from "./authStub";
 import { applyLocale } from "./locale";
 import { server } from "./msw/server";
@@ -30,6 +31,7 @@ afterEach(() => {
   // A device preference the browser refused to store is held in memory; don't let it leak across tests.
   resetKeepAwakeForTests();
   resetThemeForTests();
+  resetHevyAutoPushForTests();
   // The shared auth state and spies start each test fresh, as each file's own did once per file.
   resetAuth();
   resetObservability();

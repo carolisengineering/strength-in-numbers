@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { KEEP_AWAKE_KEY } from "../../ui/keepAwake";
+import { KEEP_AWAKE_KEY, setKeepAwake } from "../../ui/keepAwake";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
 import { createWorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
@@ -54,5 +54,21 @@ describe("#108 — the workout screen keeps the screen on", () => {
     prepareApp({ auth, fake: createWorkoutFake({ active: null }) });
     renderApp("/app/profile");
     expect(await screen.findByRole("checkbox", { name: "Keep screen on during workouts" })).toBeChecked();
+  });
+});
+
+describe("minor 856 — a refused 'off' reaches the workout screen", () => {
+  it("asks for no wake lock", async () => {
+    const refused = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+    setKeepAwake(false);
+    refused.mockRestore();
+    expect(window.localStorage.getItem(KEEP_AWAKE_KEY)).toBeNull();
+
+    prepareApp({ auth, fake: createWorkoutFake({ active: active() }) });
+    renderApp("/app/workouts");
+    await screen.findByRole("heading", { name: "Workout" });
+    expect(request).not.toHaveBeenCalled();
   });
 });
