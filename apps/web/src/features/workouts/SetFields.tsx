@@ -244,20 +244,26 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
           onChange("seconds", next.seconds);
         };
         const durationStep = `${DURATION_STEP_S} s`;
+        const timeAside = asideOf("durationS");
         return (
           // Minors 462, 463: the shape of every other stepper, a label above ("Time"), one row of − inputs +, and the
           // units under the figures ("min", "s") where a weight shows "lb". The row holds only the two inputs, so
           // −5 s / +5 s center on the figures by structure, and the two fields stay side by side down to 320 px (as
           // field labels, "Minutes" and "Seconds" were wider than the 44 px each field gets there), which keeps the
-          // panel above the bar. The inputs keep "Minutes" and "Seconds" as their names.
-          <div role="group" aria-labelledby={id("duration-label")} className={`${fieldStyles.field} ${styles.duration}`} data-duration="">
-            {asideOf("durationS") ? (
+          // panel above the bar. The inputs keep "Minutes" and "Seconds" as their names. Minor 814: with the rest slot
+          // beside "Time", the group is the − inputs + row instead, so the slot isn't read inside it.
+          <div
+            {...(timeAside ? {} : { role: "group", "aria-labelledby": id("duration-label") })}
+            className={`${fieldStyles.field} ${styles.duration}`}
+            data-duration=""
+          >
+            {timeAside ? (
               // Spec 17.14 AC7: the rest slot at the right end of "Time"'s line, as a stepper's Field draws it.
               <div className={fieldStyles.labelLine}>
                 <span className={fieldStyles.label} id={id("duration-label")}>
                   Time
                 </span>
-                {asideOf("durationS")}
+                {timeAside}
               </div>
             ) : (
               <span className={fieldStyles.label} id={id("duration-label")}>
@@ -273,6 +279,7 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
               canIncrease={!durationAtLimit(draft.minutes, draft.seconds, "up")}
               onDecrease={() => stepTo("down")}
               onIncrease={() => stepTo("up")}
+              group={timeAside ? { "aria-labelledby": id("duration-label") } : undefined}
             >
               <div className={styles.durationPair}>
                 <DurationInput name="minutes" label="Minutes" value={draft.minutes} error={errors.minutes} onChange={(v) => onChange("minutes", v)} id={id} className={figure} />

@@ -311,9 +311,7 @@ describe("17.14 AC7 — one rest slot, beside the name or on the first measure's
     fire();
     expect(slots()).toHaveLength(1);
     expect(head().querySelector("[data-rest-slot]")).toBeNull();
-    const weight = panel().getByRole("group", { name: "Weight · lb" });
     const slot = slots()[0] as HTMLElement;
-    expect(weight.contains(slot)).toBe(true);
     expect(within(slot.parentElement as HTMLElement).getByText("Weight", { selector: "label" })).toBeInTheDocument();
     await user.click(logButton("X"));
     await within(card("X")).findByRole("timer");
@@ -359,10 +357,8 @@ describe("17.14 AC7 — one rest slot, beside the name or on the first measure's
     fakeLayout();
     await setup([X({ modality: "duration" })]);
     fire();
-    const time = panel().getByRole("group", { name: "Time" });
     const slot = slots()[0] as HTMLElement;
     expect(slots()).toHaveLength(1);
-    expect(time.contains(slot)).toBe(true);
     expect(within(slot.parentElement as HTMLElement).getByText("Time")).toBeInTheDocument();
   });
 
@@ -375,6 +371,35 @@ describe("17.14 AC7 — one rest slot, beside the name or on the first measure's
     slotWidth = 200; // a long rest's readout, past the reserve
     fire();
     expect(head().querySelector("[data-rest-slot]")).not.toBeNull();
+  });
+
+  it('minor 814: on the Weight label line the slot is outside the "Weight · lb" group, which still holds − Weight +', async () => {
+    fakeLayout();
+    await setup([X()]);
+    fire();
+    const weight = panel().getByRole("group", { name: "Weight · lb" });
+    const slot = slots()[0] as HTMLElement;
+    expect(weight.contains(slot)).toBe(false);
+    expect(within(slot.parentElement as HTMLElement).getByText("Weight", { selector: "label" })).toBeInTheDocument();
+    expect(within(weight).getByLabelText("Weight")).toBe(panel().getByLabelText("Weight"));
+    expect(within(weight).getAllByRole("button").map((b) => b.textContent)).toEqual(["−5", "+5"]);
+  });
+
+  it("minor 814: a duration's slot beside Time is outside the Time group", async () => {
+    fakeLayout();
+    await setup([X({ modality: "duration" })]);
+    fire();
+    const time = panel().getByRole("group", { name: "Time" });
+    const slot = slots()[0] as HTMLElement;
+    expect(time.contains(slot)).toBe(false);
+    expect(within(slot.parentElement as HTMLElement).getByText("Time")).toBeInTheDocument();
+    expect(within(time).getByRole("textbox", { name: "Minutes" })).toBeInTheDocument();
+    expect(within(time).getByRole("textbox", { name: "Seconds" })).toBeInTheDocument();
+  });
+
+  it('Review Focus 2: with the slot in the head, "Weight · lb" is the whole stepper as before', async () => {
+    await setup([X()]);
+    expect(within(panel().getByRole("group", { name: "Weight · lb" })).getByText("Weight", { selector: "label" })).toBeInTheDocument();
   });
 });
 

@@ -44,6 +44,11 @@ export interface StepperFrameProps {
   onIncrease: () => void;
   /** The center of the row: one input (`NumberStepper`) or a duration's two fields (Spec 17.8 AC11). */
   children: ReactNode;
+  /**
+   * Minor 814: when given, the row is the measure's `role="group"` with these names, because the rest slot sits on the
+   * label line and must not be read inside the group.
+   */
+  group?: { "aria-label"?: string; "aria-labelledby"?: string };
 }
 
 /**
@@ -51,9 +56,9 @@ export interface StepperFrameProps {
  * harness's hook). A duration stepper is this frame around two fields, a sibling of `NumberStepper`, not a second
  * implementation.
  */
-export function StepperFrame({ decreaseText, increaseText, decreaseLabel, increaseLabel, canDecrease, canIncrease, onDecrease, onIncrease, children }: StepperFrameProps) {
+export function StepperFrame({ decreaseText, increaseText, decreaseLabel, increaseLabel, canDecrease, canIncrease, onDecrease, onIncrease, children, group }: StepperFrameProps) {
   return (
-    <div className={styles.row} data-stepper-row>
+    <div className={styles.row} data-stepper-row {...(group ? { role: "group", ...group } : {})}>
       <Button variant="secondary" className={styles.step} aria-label={decreaseLabel} disabled={!canDecrease} onClick={onDecrease}>
         {decreaseText}
       </Button>
@@ -72,14 +77,18 @@ export function StepperFrame({ decreaseText, increaseText, decreaseLabel, increa
  * centered on the number by structure (D2), and each button shows its step as text, not an icon (D1).
  */
 export function NumberStepper({ id, label, unit, below, labelAside, value, inputMode, error, decreaseText, increaseText, decreaseLabel, increaseLabel, canDecrease, canIncrease, onChange, onDecrease, onIncrease }: NumberStepperProps) {
+  // Named only when it carries a unit ("Weight · lb"): a unitless group named like its input ("Reps") would give
+  // two controls the same name. The ± buttons are named on their own either way.
+  const name = unit ? { "aria-label": `${label} · ${unit}` } : {};
+  // Minor 814: with the rest slot on the label line, the group is the − number + row, so the slot isn't read inside it.
+  // Only attributes move: the node tree is the same either way, so the input never remounts.
+  const onLabelLine = labelAside != null;
   return (
-    // Named only when it carries a unit ("Weight · lb"): a unitless group named like its input ("Reps") would give
-    // two controls the same name. The ± buttons are named on their own either way.
-    <div role="group" {...(unit ? { "aria-label": `${label} · ${unit}` } : {})} className={styles.stepper}>
+    <div {...(onLabelLine ? {} : { role: "group", ...name })} className={styles.stepper}>
       <Field id={id} label={label} error={error} aside={labelAside}>
         {(control) => (
           <>
-            <StepperFrame {...{ decreaseText, increaseText, decreaseLabel, increaseLabel, canDecrease, canIncrease, onDecrease, onIncrease }}>
+            <StepperFrame {...{ decreaseText, increaseText, decreaseLabel, increaseLabel, canDecrease, canIncrease, onDecrease, onIncrease }} group={onLabelLine ? name : undefined}>
               <input
                 {...control}
                 className={styles.input}
