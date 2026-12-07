@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -66,5 +66,19 @@ describe("AC22 — choosing applies and persists", () => {
     await user.click(screen.getByRole("radio", { name: "System" }));
     expect(document.documentElement.dataset.theme).toBeUndefined();
     expect(storage.get(THEME_KEY)).toBeNull();
+  });
+});
+
+describe("minor 1088 (final review) — an open strip follows another tab, as the page does", () => {
+  it("shows Dark when another tab picks it", () => {
+    render(<ThemeSetting />);
+    expect(screen.getByRole("radio", { name: "System" })).toBeChecked();
+
+    storage.set(THEME_KEY, "dark");
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: THEME_KEY, storageArea: window.localStorage }));
+    });
+
+    expect(screen.getByRole("radio", { name: "Dark" })).toBeChecked();
   });
 });

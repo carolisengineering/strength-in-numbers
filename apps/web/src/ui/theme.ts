@@ -80,6 +80,14 @@ export function followThemeAcrossTabs(): () => void {
   return device.subscribe(() => apply(device.read()));
 }
 
+/**
+ * Hears every write to the device's theme, this tab's and another's, so Profile's open strip shows what the page shows
+ * (minor 1088, final review). Returns the unsubscribe.
+ */
+export function subscribeThemePreference(listener: () => void): () => void {
+  return device.subscribe(listener);
+}
+
 /** Forget a held choice, so one test file's refused write never reaches the next (called from the web test setup). */
 export function resetThemeForTests(): void {
   device.resetForTests();
