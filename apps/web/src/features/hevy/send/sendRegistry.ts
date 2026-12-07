@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { HevyLinkState } from "@sin/core";
 
+import { reportError } from "../../../observability/reportError";
 import type { SendOutcome } from "./runSend";
 
 /**
@@ -48,14 +49,23 @@ export class SendRegistry {
     return this.#inFlight.has(workoutId);
   }
 
-  /** Calls `listener` whenever a run starts or ends, for any workout; returns the unsubscribe. */
+  /**
+   * Calls `listener` whenever a run starts or ends, for any workout; returns the unsubscribe. A listener that throws is
+   * reported and skipped; the run and the other listeners go on (minor 1115).
+   */
   subscribe(listener: () => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
   }
 
   #notify(): void {
-    for (const listener of this.#listeners) listener();
+    for (const listener of this.#listeners) {
+      try {
+        listener();
+      } catch (err) {
+        reportError(err, { source: "hevy-send", op: "send-registry-listener" });
+      }
+    }
   }
 
   /** The last run's outcome for this workout, or null. */
