@@ -46,7 +46,7 @@ const codec: PreferenceCodec<ThemePreference> = {
 /**
  * The device's own preference. A choice its storage refused (private mode, a full quota) is held there for this page
  * view, so Profile shows the theme the page shows; a successful write clears it. A passed adapter gets a throwaway
- * instance, so it never reads or sets that hold (as `hevyAutoPush.ts`).
+ * instance, so it never reads or sets that hold (as `hevyAutoPush.ts`), and hears no other tab (minor 901).
  */
 const device = new DevicePreference(THEME_KEY, codec);
 const instanceFor = (storage?: StorageAdapter): DevicePreference<ThemePreference> =>
@@ -69,6 +69,23 @@ export function applyStoredTheme(storage?: StorageAdapter): void {
 export function setThemePreference(pref: ThemePreference, storage?: StorageAdapter): void {
   apply(pref);
   instanceFor(storage).write(pref);
+}
+
+/**
+ * Minor 1088: another tab's write to the theme is re-applied to the page right away, a held choice included (Spec 17.0
+ * §6.1); this tab's own writes re-apply the value it has just applied. Started by `bootstrap()` for the page's life.
+ * Returns the stop.
+ */
+export function followThemeAcrossTabs(): () => void {
+  return device.subscribe(() => apply(device.read()));
+}
+
+/**
+ * Hears every write to the device's theme, this tab's and another's, so Profile's open strip shows what the page shows
+ * (minor 1088, final review). Returns the unsubscribe.
+ */
+export function subscribeThemePreference(listener: () => void): () => void {
+  return device.subscribe(listener);
 }
 
 /** Forget a held choice, so one test file's refused write never reaches the next (called from the web test setup). */

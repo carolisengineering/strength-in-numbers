@@ -14,3 +14,16 @@ describe("refactor PR 7b — usePreference", () => {
     expect(result.current).toBe(true);
   });
 });
+
+describe("minor 900 — usePreference takes only a primitive value", () => {
+  it("an object-valued preference doesn't type-check", () => {
+    const objectPref = new DevicePreference<{ on: boolean }>(
+      "sin:pref:test",
+      { parse: (raw) => ({ on: raw === "on" }), format: (v) => (v.on ? "on" : null) },
+      memoryStorageAdapter(),
+    );
+    // @ts-expect-error minor 900: useSyncExternalStore compares snapshots by identity, so a fresh object each read would loop
+    const useObjectPref = () => usePreference(objectPref);
+    expect(useObjectPref).toBeTypeOf("function");
+  });
+});

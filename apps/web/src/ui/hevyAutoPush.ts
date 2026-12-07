@@ -15,8 +15,8 @@ const codec: PreferenceCodec<boolean> = { parse: (raw) => raw === "on", format: 
 /**
  * The device's own preference. A choice its storage refused (private mode, a full quota) is held there for this page
  * view, so the switch and what auto-push does agree; a successful write clears it. Its listeners are this tab's readers
- * of the choice (minor 264). A passed adapter gets a throwaway instance: it never reads or sets that hold, and its write
- * tells no listener.
+ * of the choice (minor 264). A passed adapter gets a throwaway instance: it never reads or sets that hold, its write
+ * tells no listener, and it hears no other tab (minor 901).
  */
 const device = new DevicePreference(HEVY_AUTO_PUSH_KEY, codec);
 const instanceFor = (storage?: StorageAdapter): DevicePreference<boolean> =>
@@ -32,12 +32,9 @@ export function setHevyAutoPush(on: boolean, storage?: StorageAdapter): void {
   instanceFor(storage).write(on);
 }
 
-/**
- * Minor 264: hears a change to the device's choice, from this tab or another (the `storage` event). Another tab's write
- * is what storage now holds, so it replaces a choice this page view kept after a refused write.
- */
-export function subscribeHevyAutoPush(listener: () => void): () => void {
-  return device.subscribe(listener);
+/** Forget a held choice, so one test file's refused write never reaches the next (called from the web test setup). */
+export function resetHevyAutoPushForTests(): void {
+  device.resetForTests();
 }
 
 /** The device's choice, following every change (the switch, and what the workout screen shows with it). */

@@ -6,6 +6,9 @@ export interface PreferenceCodec<T> {
   format(value: T): string | null;
 }
 
+/** The watch of an instance on a passed adapter: it hears no other tab (minor 901). */
+const watchNothing: typeof watchExternalWrites = () => () => {};
+
 /**
  * One per-device preference under one key (refactor PR 7b): theme, keep-awake and Hevy auto-push. React-free.
  *
@@ -15,7 +18,9 @@ export interface PreferenceCodec<T> {
  * not anything subscribes: a held value watches for it until the hold goes (#443), and only then.
  *
  * With no `storage`, it uses the device's own (whose adapter reads the browser's storage lazily on every call, so a
- * privacy mode whose getter throws lands inside the `try`s below, never in the constructor).
+ * privacy mode whose getter throws lands inside the `try`s below, never in the constructor). Only then does it hear
+ * other tabs by default: an instance on a passed adapter listens to no other tab unless given a `watch` (minor 901),
+ * so a throwaway instance keeps no listener (minor 1090).
  */
 export class DevicePreference<T> {
   private held: { value: T } | null = null;
@@ -23,13 +28,17 @@ export class DevicePreference<T> {
   private unwatchHold: (() => void) | null = null;
   private readonly listeners = new Set<() => void>();
   private readonly storage: StorageAdapter;
+  /** How it hears another tab's write to its key; returns the stop. */
+  private readonly watch: typeof watchExternalWrites;
 
   constructor(
     private readonly key: string,
     private readonly codec: PreferenceCodec<T>,
     storage?: StorageAdapter,
+    watch?: typeof watchExternalWrites,
   ) {
     this.storage = storage ?? localStorageAdapter();
+    this.watch = watch ?? (storage === undefined ? watchExternalWrites : watchNothing);
   }
 
   /** The held value, else the stored one; anything unreadable or unknown is the codec's default. Never throws. */
@@ -52,8 +61,9 @@ export class DevicePreference<T> {
       this.stopWatchingHold();
     } catch {
       this.held = { value };
-      // Subscribers hear another tab through their own watchers; this one only drops the hold, so nobody hears it twice.
-      this.unwatchHold ??= watchExternalWrites(this.key, () => {
+      // Subscribers hear another tab through their own watchers, which also stop this one (minor 1089); it only drops
+      // the hold, so nobody hears it twice.
+      this.unwatchHold ??= this.watch(this.key, () => {
         this.held = null;
         this.stopWatchingHold();
       });
@@ -64,8 +74,11 @@ export class DevicePreference<T> {
   /** Hear this instance's writes and another tab's (which clears a held value). Returns the unsubscribe. */
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
-    const unwatch = watchExternalWrites(this.key, () => {
+    const unwatch = this.watch(this.key, () => {
+      // Stop the hold's watcher with the hold (minor 1089): one removed mid-event doesn't run, so a refused write in
+      // the listener below holds, with a fresh watcher, instead of being dropped by the old one later in this event.
       this.held = null;
+      this.stopWatchingHold();
       listener();
     });
     return () => {

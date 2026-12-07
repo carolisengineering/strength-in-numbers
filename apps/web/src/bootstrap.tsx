@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { startTextSize } from "./ui/textSize";
-import { applyStoredTheme } from "./ui/theme";
+import { applyStoredTheme, followThemeAcrossTabs } from "./ui/theme";
 
 // Global stylesheets (Spec 04.1 §6.2): tokens first so `reset.css` can read
 // them. Imported here rather than in `AppRoot` so the config-error fallback
@@ -31,6 +31,8 @@ export function bootstrap(rootElement: HTMLElement): void {
   applyStoredTheme();
   // Then the iPhone's Text Size (Spec 17.14 AC4), still before the config parse and React, so the first paint has it.
   startTextSize();
+  // Then follow another tab's theme for the page's life (minor 1088).
+  followThemeAcrossTabs();
   try {
     getConfig();
   } catch (error) {

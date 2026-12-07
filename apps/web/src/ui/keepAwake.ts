@@ -13,7 +13,7 @@ const codec: PreferenceCodec<boolean> = { parse: (raw) => raw !== "off", format:
 /**
  * The device's own preference. A choice its storage refused (private mode, a full quota) is held there for this page
  * view, so the workout screen does what the setting shows; a successful write clears it. A passed adapter gets a
- * throwaway instance, so it never reads or sets that hold (as `hevyAutoPush.ts`).
+ * throwaway instance, so it never reads or sets that hold (as `hevyAutoPush.ts`), and hears no other tab (minor 901).
  */
 const device = new DevicePreference(KEEP_AWAKE_KEY, codec);
 const instanceFor = (storage?: StorageAdapter): DevicePreference<boolean> =>

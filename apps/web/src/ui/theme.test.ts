@@ -2,7 +2,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { clearUserData, isUserDataKey } from "../storage/clearUserData";
 import { memoryStorageAdapter, type StorageAdapter } from "../storage/storage";
-import { applyStoredTheme, readThemePreference, resetThemeForTests, setThemePreference, THEME_KEY } from "./theme";
+import {
+  applyStoredTheme,
+  followThemeAcrossTabs,
+  readThemePreference,
+  resetThemeForTests,
+  setThemePreference,
+  THEME_KEY,
+} from "./theme";
 
 const html = () => document.documentElement;
 
@@ -153,3 +160,59 @@ describe("17.0 AC23 — a choice the device's storage refuses holds for this pag
   });
 });
 
+
+describe("minor 1088 — the theme follows another tab", () => {
+  let stop = () => {};
+  const refuseWrites = () =>
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+  /** Another tab's write to the theme, as the browser reports it. */
+  const otherTabWrote = () => window.dispatchEvent(new StorageEvent("storage", { key: THEME_KEY, storageArea: window.localStorage }));
+
+  afterEach(() => {
+    stop();
+    stop = () => {};
+    vi.restoreAllMocks();
+    resetThemeForTests();
+    window.localStorage.clear();
+  });
+
+  it("a held Dark gives way to another tab's System, on the page too", () => {
+    stop = followThemeAcrossTabs();
+    refuseWrites();
+    setThemePreference("dark");
+    vi.restoreAllMocks();
+
+    window.localStorage.removeItem(THEME_KEY);
+    otherTabWrote();
+
+    expect(html().dataset.theme).toBeUndefined();
+    expect(readThemePreference()).toBe("system");
+  });
+
+  it("with nothing held, another tab's Dark applies right away", () => {
+    stop = followThemeAcrossTabs();
+
+    window.localStorage.setItem(THEME_KEY, "dark");
+    otherTabWrote();
+
+    expect(html().dataset.theme).toBe("dark");
+  });
+
+  it("Review Focus 3: this tab's refused choice stays on the page while following, and a stopped follow hears nothing", () => {
+    stop = followThemeAcrossTabs();
+    refuseWrites();
+    setThemePreference("dark");
+    expect(html().dataset.theme).toBe("dark");
+    vi.restoreAllMocks();
+
+    stop();
+    stop = () => {};
+    resetThemeForTests();
+    window.localStorage.setItem(THEME_KEY, "light");
+    otherTabWrote();
+
+    expect(html().dataset.theme).toBe("dark");
+  });
+});
