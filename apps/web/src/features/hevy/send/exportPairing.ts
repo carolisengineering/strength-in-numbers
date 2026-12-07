@@ -130,8 +130,8 @@ export function cardOf(state: MatchState, id: string): Readonly<MatchCardState> 
 export type MatchAction =
   | { type: "setMode"; id: string; mode: MatchMode }
   | { type: "setSearch"; id: string; search: string }
-  /** Opens Create in Hevy and clears the error; the draft is made only if the card has none. */
-  | { type: "startCreate"; id: string; initial: () => CreateDraft }
+  /** Opens Create in Hevy and clears the error; `draft` is used only when the card has none (minor 1008: the caller builds it, so the reducer is pure). */
+  | { type: "startCreate"; id: string; draft: CreateDraft }
   | { type: "editDraft"; id: string; draft: CreateDraft }
   | { type: "setError"; id: string; error: string }
   | { type: "setUnsure"; id: string; unsure: CreateDraft | undefined }
@@ -154,7 +154,7 @@ export function matchReducer(state: MatchState, action: MatchAction): MatchState
     case "setSearch":
       return withCard(state, action.id, { search: action.search });
     case "startCreate":
-      return withCard(state, action.id, { mode: "create", error: "", draft: cardOf(state, action.id).draft ?? action.initial() });
+      return withCard(state, action.id, { mode: "create", error: "", draft: cardOf(state, action.id).draft ?? action.draft });
     case "editDraft":
       return withCard(state, action.id, { draft: action.draft });
     case "setError":

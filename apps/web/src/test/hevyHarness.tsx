@@ -37,13 +37,39 @@ export const userInfoOk = (over: { is_pro?: boolean } = {}) =>
     return HttpResponse.json({ data: { ...reply.data, ...over } });
   });
 
-/** Hevy's template list, served in pages of `perPage`; `hold` keeps a page from ever answering. */
-export function templatesHandler(templates: readonly unknown[], opts: { perPage?: number; hold?: number } = {}) {
+/**
+ * Test-only: each `wait()` is held until the test releases it by call index, 0 first (minors 1097, 1099). `count()` is
+ * the calls made so far.
+ */
+export function heldCalls(): { wait: () => Promise<void>; count: () => number; release: (index: number) => void } {
+  const gates: (() => void)[] = [];
+  const released = new Set<number>();
+  return {
+    wait: () =>
+      new Promise<void>((resolve) => {
+        const index = gates.length;
+        gates.push(resolve);
+        if (released.has(index)) resolve();
+      }),
+    count: () => gates.length,
+    release: (index) => {
+      released.add(index);
+      gates[index]?.();
+    },
+  };
+}
+
+/**
+ * Hevy's template list, served in pages of `perPage`; `hold` keeps a page from ever answering, and `wait` is awaited
+ * before every page's answer (a `heldCalls().wait`, so the test decides when each read answers).
+ */
+export function templatesHandler(templates: readonly unknown[], opts: { perPage?: number; hold?: number; wait?: () => Promise<void> } = {}) {
   const perPage = opts.perPage ?? 100;
   const pageCount = Math.max(1, Math.ceil(templates.length / perPage));
   return http.get(HEVY_TEMPLATES_URL, async ({ request }) => {
     const page = Number(new URL(request.url).searchParams.get("page"));
     if (page === opts.hold) await new Promise<never>(() => {});
+    await opts.wait?.();
     return HttpResponse.json({ page, page_count: pageCount, exercise_templates: templates.slice((page - 1) * perPage, page * perPage) });
   });
 }

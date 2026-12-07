@@ -164,7 +164,7 @@ export function LoadMappingSheet({ open, current, onClose, onLoaded }: LoadMappi
       reset();
       onLoaded(loaded(pairs.length));
     } catch (err) {
-      const message = reportMappingFailure(err, "mapping-put", { wrapNonError: true });
+      const message = reportMappingFailure(err, "mapping-put");
       setStep({ kind: "preview", resolved, error: sheetError(message) });
     }
   }

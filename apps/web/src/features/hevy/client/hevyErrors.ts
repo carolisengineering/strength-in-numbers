@@ -38,11 +38,12 @@ export function hevyKindOf(err: unknown): HevyErrorKind {
 
 /**
  * §9: only the Hevy failures worth a look are reported (`server`, `unexpected_reply`), with static tags and the
- * static-message error — a `HevyError`, never what was thrown when it is something else.
+ * static-message error — a `HevyError`, never what was thrown when it is something else. `source` is the screen's
+ * tag (`hevy` by default; the send sheet's `hevy-send`, minors 872, 1006).
  */
-export function reportHevyFailure(err: unknown, op: string): void {
+export function reportHevyFailure(err: unknown, op: string, source: string = "hevy"): void {
   const kind = hevyKindOf(err);
-  if (kind === "unexpected_reply" || kind === "server") reportError(err instanceof HevyError ? err : new HevyError(kind), { source: "hevy", op });
+  if (kind === "unexpected_reply" || kind === "server") reportError(err instanceof HevyError ? err : new HevyError(kind), { source, op });
 }
 
 /** Hevy's error text for its custom-exercise cap (20.2 AC14); any other 403 is a key Hevy refused. */

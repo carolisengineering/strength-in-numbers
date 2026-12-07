@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { cardOf, INITIAL_CARD, matchReducer, type CreateDraft, type MatchState } from "./exportPairing";
 
@@ -33,22 +33,20 @@ describe("Match for Hevy's card state (refactor PR 14b): matchReducer", () => {
     expect(before).toEqual({});
   });
 
-  it("startCreate opens create, clears the error and makes the draft lazily, only the first time", () => {
-    const initial = vi.fn(() => draft("Bench Press"));
+  it("minor 1008: startCreate opens create, clears the error, and keeps the card's draft over the one sent", () => {
     let s = matchReducer({}, { type: "setError", id: A, error: "Earlier failure." });
-    s = matchReducer(s, { type: "startCreate", id: A, initial });
+    s = matchReducer(s, { type: "startCreate", id: A, draft: draft("Bench Press") });
     expect(cardOf(s, A)).toEqual({ mode: "create", search: "", error: "", draft: draft("Bench Press") });
-    expect(initial).toHaveBeenCalledTimes(1);
 
+    // Review Focus 4: the draft is built at every tap now; an edited one survives a second Create.
     s = matchReducer(s, { type: "editDraft", id: A, draft: draft("My Bench") });
     s = matchReducer(s, { type: "setMode", id: A, mode: "choose" });
-    s = matchReducer(s, { type: "startCreate", id: A, initial });
-    expect(initial).toHaveBeenCalledTimes(1);
+    s = matchReducer(s, { type: "startCreate", id: A, draft: draft("Bench Press") });
     expect(cardOf(s, A).draft).toEqual(draft("My Bench"));
   });
 
   it("editDraft takes the whole next draft", () => {
-    let s = matchReducer({}, { type: "startCreate", id: A, initial: () => draft("Bench Press") });
+    let s = matchReducer({}, { type: "startCreate", id: A, draft: draft("Bench Press") });
     s = matchReducer(s, { type: "editDraft", id: A, draft: { ...draft("Bench"), hevyType: "reps_only" } });
     expect(cardOf(s, A).draft).toEqual({ ...draft("Bench"), hevyType: "reps_only" });
   });
@@ -57,12 +55,12 @@ describe("Match for Hevy's card state (refactor PR 14b): matchReducer", () => {
     let s = matchReducer({}, { type: "setMode", id: A, mode: "pick" });
     s = matchReducer(s, { type: "setSearch", id: A, search: "press" });
     s = matchReducer(s, { type: "setMode", id: A, mode: "choose" }); // Back, or Change
-    s = matchReducer(s, { type: "startCreate", id: A, initial: () => draft("Bench Press") });
+    s = matchReducer(s, { type: "startCreate", id: A, draft: draft("Bench Press") });
     s = matchReducer(s, { type: "editDraft", id: A, draft: draft("Edited") });
     s = matchReducer(s, { type: "setMode", id: A, mode: "choose" }); // Back
     s = matchReducer(s, { type: "setMode", id: A, mode: "pick" });
     expect(cardOf(s, A).search).toBe("press");
-    s = matchReducer(s, { type: "startCreate", id: A, initial: () => draft("Bench Press") });
+    s = matchReducer(s, { type: "startCreate", id: A, draft: draft("Bench Press") });
     expect(cardOf(s, A).draft).toEqual(draft("Edited"));
   });
 
@@ -75,7 +73,7 @@ describe("Match for Hevy's card state (refactor PR 14b): matchReducer", () => {
   });
 
   it("Review Focus 2 (minor 259): createUnsure holds the draft that was sent, apart from the editable one", () => {
-    let s = matchReducer({}, { type: "startCreate", id: A, initial: () => draft("Bench Press") });
+    let s = matchReducer({}, { type: "startCreate", id: A, draft: draft("Bench Press") });
     s = matchReducer(s, { type: "createUnsure", id: A, sent: draft("Bench Press"), error: "Not sure." });
     expect(cardOf(s, A)).toMatchObject({ mode: "create", error: "Not sure.", unsure: draft("Bench Press") });
     s = matchReducer(s, { type: "editDraft", id: A, draft: draft("Something else") });
@@ -84,7 +82,7 @@ describe("Match for Hevy's card state (refactor PR 14b): matchReducer", () => {
   });
 
   it("createLimited shows the error and sends the card back to choose, keeping its draft", () => {
-    let s = matchReducer({}, { type: "startCreate", id: A, initial: () => draft("Bench Press") });
+    let s = matchReducer({}, { type: "startCreate", id: A, draft: draft("Bench Press") });
     s = matchReducer(s, { type: "createLimited", id: A, error: "Hevy's limit." });
     expect(cardOf(s, A)).toEqual({ mode: "choose", search: "", error: "Hevy's limit.", draft: draft("Bench Press") });
   });

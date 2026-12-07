@@ -2,15 +2,16 @@ import { sinEquipmentToHevy, sinMuscleToHevy, type HevyTemplate, type HevyType, 
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 
-import { reportError } from "../../../observability/reportError";
 import { Button } from "../../../ui/Button";
+import { SearchInput } from "../../../ui/SearchInput";
 import { Select } from "../../../ui/Select";
 import { Sheet } from "../../../ui/Sheet";
 import { SheetActions, sheetError, type SheetError } from "../../../ui/SheetActions";
 import { MODALITY_LABELS } from "../../catalog/labels";
 import { useCatalog } from "../../catalog/useCatalog";
-import { HevyError, hevyKindOf } from "../client/hevyErrors";
+import { HevyError, hevyKindOf, reportHevyFailure } from "../client/hevyErrors";
 import { HEVY_TYPE_LABELS } from "../labels";
+import { SEARCH_HEVY_EXERCISES } from "../messages";
 import { useHevyMapping } from "../mapping/useHevyMapping";
 import { mappingErrorMessage, useMappingMutations } from "../mapping/useMappingMutations";
 import { hevyTemplatesQuery, useHevyTemplates } from "../mapping/useHevyTemplates";
@@ -35,7 +36,6 @@ import { rootOfRows } from "./rootOf";
 import styles from "./MatchForHevySheet.module.css";
 
 // Plan copy.
-const SEARCH_LABEL = "Search Hevy exercises";
 const LOADING = "Loading Hevy exercises…";
 const CREATED = "Created in Hevy.";
 const pairedWith = (title: string) => `Paired with ${title}`;
@@ -121,7 +121,7 @@ export function MatchForHevySheet({
       return;
     }
     const row = rows.find((r) => r.id === exercise.exerciseId);
-    dispatchMatch({ type: "startCreate", id: exercise.exerciseId, initial: () => createDraftFor(exercise, row) });
+    dispatchMatch({ type: "startCreate", id: exercise.exerciseId, draft: createDraftFor(exercise, row) });
   };
 
   /**
@@ -167,7 +167,7 @@ export function MatchForHevySheet({
         setChoice(id, null);
       } else {
         const kind = hevyKindOf(err);
-        if (kind === "server" || kind === "unexpected_reply") reportError(err, { source: "hevy-send", op: "create-template" });
+        reportHevyFailure(err, "create-template", "hevy-send");
         // Minor 259: Hevy may have made it; a second tap could make a second, so the card asks Hevy instead.
         if (sent && mayHaveCreated(err)) dispatchMatch({ type: "createUnsure", id, sent: draft, error: NOT_SURE_CREATED });
         else dispatchMatch({ type: "setError", id, error: hevyFailureSentence(kind) });
@@ -205,8 +205,8 @@ export function MatchForHevySheet({
         }
       });
     } catch (err) {
-      const kind = hevyKindOf(err);
-      dispatchMatch({ type: "setCheckFailure", id, failure: hevyFailureSentence(kind) });
+      reportHevyFailure(err, "check-template", "hevy-send");
+      dispatchMatch({ type: "setCheckFailure", id, failure: hevyFailureSentence(hevyKindOf(err)) });
     }
   };
 
@@ -273,13 +273,7 @@ export function MatchForHevySheet({
               ) : null}
               {mode === "pick" ? (
                 <div className={styles.pick}>
-                  <input
-                    type="search"
-                    className={styles.search}
-                    aria-label={SEARCH_LABEL}
-                    value={card.search}
-                    onChange={(e) => dispatchMatch({ type: "setSearch", id, search: e.target.value })}
-                  />
+                  <SearchInput label={SEARCH_HEVY_EXERCISES} value={card.search} onChange={(search) => dispatchMatch({ type: "setSearch", id, search })} />
                   {templates.isPending ? <p className={styles.text}>{LOADING}</p> : null}
                   {templates.isError && templates.data === undefined ? (
                     <div className={styles.row}>
