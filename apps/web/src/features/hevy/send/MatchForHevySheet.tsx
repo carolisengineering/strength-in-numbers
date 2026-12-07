@@ -120,7 +120,7 @@ export function MatchForHevySheet({
       return;
     }
     const row = rows.find((r) => r.id === exercise.exerciseId);
-    dispatchMatch({ type: "startCreate", id: exercise.exerciseId, initial: () => createDraftFor(exercise, row) });
+    dispatchMatch({ type: "startCreate", id: exercise.exerciseId, draft: createDraftFor(exercise, row) });
   };
 
   /**
