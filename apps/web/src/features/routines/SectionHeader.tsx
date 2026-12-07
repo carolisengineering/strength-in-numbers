@@ -44,7 +44,9 @@ export function SectionHeader(props: SectionHeaderProps) {
             {...(props.error ? { "aria-describedby": props.errorId } : {})}
             onClick={props.onOpen}
           >
-            <span id={props.headingId}>{props.name}</span>
+            <span id={props.headingId} data-section-name>
+              {props.name}
+            </span>
             <PencilIcon className={styles.pencil} />
           </button>
         </h2>

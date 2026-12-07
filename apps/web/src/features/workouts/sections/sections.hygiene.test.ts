@@ -91,7 +91,11 @@ describe("10.6 AC24 — text as text, no new storage", () => {
 describe("10.6 AC24 — a long name wraps instead of overflowing", () => {
   it("the section heading, the line and the sheet's text wrap anywhere", () => {
     const rule = (css: string, selector: string) => css.replace(/\/\*[\s\S]*?\*\//g, "").match(new RegExp(`\\${selector}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
-    expect(rule(readFileSync(join(here, "../SessionSectionHeading.module.css"), "utf8"), ".name")).toMatch(/overflow-wrap:\s*anywhere/);
+    // #452: the heading breaks a word only when the word alone is wider than its row (break-word, clamped to the row),
+    // so a long name still wraps and never overflows; Edit moves under it first.
+    const heading = rule(readFileSync(join(here, "../SessionSectionHeading.module.css"), "utf8"), ".name");
+    expect(heading).toMatch(/overflow-wrap:\s*break-word/);
+    expect(heading).toMatch(/max-width:\s*100%/);
     expect(rule(read("NewExercisesLine.module.css"), ".line")).toMatch(/overflow-wrap:\s*anywhere/);
     expect(rule(readFileSync(join(here, "../../../ui/ConfirmDialog.module.css"), "utf8"), ".title")).toMatch(/overflow-wrap:\s*anywhere/); // "Remove {name}?"
   });

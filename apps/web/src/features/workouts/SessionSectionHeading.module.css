@@ -9,16 +9,20 @@
 /* Spec 10.6 AC1: the name and its Edit button on one line; a long name wraps beside it. */
 .row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
   gap: var(--space-2);
 }
 
+/* #452: grows from 0 with its longest word as its minimum, clamped by the row, so Edit moves under the name before a
+   word breaks; a word wider than the whole row still breaks. */
 .name {
+  flex: 1 1 0;
+  max-width: 100%;
   margin: 0;
   font-size: var(--font-size-lg);
-  overflow-wrap: anywhere;
-  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 /* User text is text: wrapped in full, line breaks kept (AC36). */
