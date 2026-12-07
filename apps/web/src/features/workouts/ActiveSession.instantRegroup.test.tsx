@@ -160,8 +160,8 @@ describe("10.8 AC3 — three quick Move-down taps", () => {
   });
 });
 
-describe("10.8 AC4 — a failure on the second of three queued changes", () => {
-  it("the third is never sent, the list shows the server's state, the regroup banner has no Try again", async () => {
+describe("10.8 AC4, minor 837 — a failure on the second of three queued moves", () => {
+  it("minor 837: the third is never sent, the list shows the server's state, the move banner has no Try again", async () => {
     const { fake, user } = await setup([ex("A"), ex("B"), ex("C"), ex("D")]);
     const hold = holdPatches();
     fake.failNext({ method: "PATCH", path: /workout-exercises/ }, () => problemResponse(500, "about:blank"), 1, 1);
@@ -173,7 +173,7 @@ describe("10.8 AC4 — a failure on the second of three queued changes", () => {
 
     hold.open();
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Couldn't change the superset — try again");
+    expect(alert).toHaveTextContent("Couldn't move that exercise — try again");
     expect(within(alert).queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
     expect(hold.seen.sent).toBe(2);
     expect(storedOrder(fake)).toEqual(["B", "A", "C", "D"]);

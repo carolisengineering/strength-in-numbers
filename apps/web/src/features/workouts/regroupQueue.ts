@@ -42,6 +42,8 @@ export type ChangeResult =
 export interface ParkedFailure {
   readonly error: unknown;
   readonly retry: SessionPatch | null;
+  /** The change was one `{ position }` PATCH of a Move, even with taps queued behind it (minor 837). */
+  readonly plainMove: boolean;
   readonly op: SessionOp;
   /** #413: the cached workout the change was made on (null when nothing was cached at the tap). */
   readonly workoutId: string | null;

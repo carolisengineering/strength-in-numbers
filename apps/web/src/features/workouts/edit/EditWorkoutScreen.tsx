@@ -343,7 +343,7 @@ function EditBody({
   /** §5.4's structure rows; the screen's banner is where they show. */
   async function handleFailure(op: StructureOp, error: unknown, retry?: () => void, options: { refetched?: boolean } = {}) {
     reportUnexpected(op, error);
-    const failure = resolveEditFailure(op, error);
+    const failure = resolveEditFailure(op, error, { offered: retry !== undefined });
     switch (failure.type) {
       case "done":
         return;

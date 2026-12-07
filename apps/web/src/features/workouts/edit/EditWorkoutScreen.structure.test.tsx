@@ -290,7 +290,7 @@ describe("10.8 AC9 — the edit screen redraws at once and refreshes after the d
   });
 });
 
-describe("10.8 AC12 — the edit refresh still runs when a later change fails", () => {
+describe("10.8 AC12, minor 837 — the edit refresh still runs when a later change fails", () => {
   it("the first move saved: one workout_edit and one refresh; the second is taken back and the banner shows", async () => {
     const { fake, queryClient, user } = await open([lift("Bench Press"), lift("Row"), lift("Dips"), lift("Curl")]);
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
@@ -303,7 +303,9 @@ describe("10.8 AC12 — the edit refresh still runs when a later change fails", 
     await waitFor(() => expect(cardNames()).toEqual(["Row", "Dips", "Curl", "Bench Press"]));
 
     hold.open();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't change the superset — try again");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't move that exercise — try again");
+    expect(within(alert).queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
     await waitFor(() => expect(cardNames()).toEqual(["Row", "Bench Press", "Dips", "Curl"]));
     expect(hold.seen.sent).toBe(2);
     expect(edits()).toEqual([{ edit: "exercise_moved" }]);

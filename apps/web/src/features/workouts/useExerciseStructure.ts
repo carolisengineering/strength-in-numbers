@@ -100,7 +100,8 @@ export function useExerciseStructure(deps: StructureDeps): ExerciseStructure {
    * joins the workout's queue; a tap is turned away only while add, remove or a section action holds the structure
    * lock. `useRegroup` already put the list back and re-read the workout on failure. A failed plain move (one position
    * PATCH) keeps 06.1's copy and Try again, which re-sends that same absolute position; any other
-   * failed plan offers none (D7).
+   * failed plan offers none (D7). A plain move that can't be re-sent because taps were queued behind it keeps the move
+   * copy, with no Try again (minor 837).
    */
   async function runRegroup(request: RegroupRequest, resend?: SessionPatch) {
     // Spec 10.8: only the screen's own writes (add, remove, a section action) turn a tap away; a regroup that is
@@ -128,6 +129,8 @@ export function useExerciseStructure(deps: StructureDeps): ExerciseStructure {
       const { retry } = outcome;
       if (retry !== null) {
         await handleFailure("move-exercise", outcome.error, () => void runRegroup(request, retry), { refetched: true });
+      } else if (outcome.plainMove) {
+        await handleFailure("move-exercise", outcome.error, undefined, { refetched: true });
       } else {
         await handleFailure("regroup", outcome.error, undefined, { refetched: true });
       }
@@ -143,6 +146,7 @@ export function useExerciseStructure(deps: StructureDeps): ExerciseStructure {
     if (!failure) return;
     const { op, retry, error } = failure;
     if (retry !== null && op.type === "move") void handleFailure("move-exercise", error, () => void runRegroup(op, retry), { refetched: true });
+    else if (failure.plainMove) void handleFailure("move-exercise", error, undefined, { refetched: true });
     else void handleFailure("regroup", error, undefined, { refetched: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- handleFailure / runRegroup are this render's; run only when a failure is parked
   }, [orphanedRegroup]);
