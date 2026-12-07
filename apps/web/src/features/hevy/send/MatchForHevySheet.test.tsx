@@ -1,7 +1,7 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { HEVY_TEMPLATES_URL, templatesHandler } from "../../../test/hevyHarness";
+import { HEVY_TEMPLATES_URL, heldCalls, templatesHandler } from "../../../test/hevyHarness";
 import { cleanupSendScreen, setupSendScreen, WORKOUT_ID } from "../../../test/hevySendHarness";
 import { EXERCISE_A, EXERCISE_B, sendFixture } from "../../../test/hevySendFakes";
 import { http, HttpResponse } from "msw";
@@ -28,7 +28,7 @@ const TEMPLATES = [
 ];
 
 /** Bench is paired; Row (weight_reps) is not — or, with `calories`, Echo Bike (Calories) is not. */
-function setup(opts: { calories?: boolean; unpaired?: boolean; holdTemplate?: Promise<void> } = {}) {
+function setup(opts: { calories?: boolean; unpaired?: boolean; holdTemplate?: Promise<void> | (() => Promise<void>) } = {}) {
   const base = sendFixture();
   const detail = opts.calories
     ? { ...base.detail, exercises: [base.detail.exercises[0]!, { ...base.detail.exercises[1]!, exerciseNameSnapshot: "Echo Bike", modalitySnapshot: "calories" as const, sets: [] }] }
@@ -350,7 +350,7 @@ describe("minor 500 — a card's own button is Back; the sheet's Cancel is the o
   });
 });
 
-describe("#445 — a card is locked while its create runs", () => {
+describe("20.2 AC14 (#445) — a card is locked while its create runs", () => {
   function gate() {
     let open!: () => void;
     const held = new Promise<void>((resolve) => (open = resolve));
@@ -377,7 +377,7 @@ describe("#445 — a card is locked while its create runs", () => {
     expect(within(card).getByRole("button", { name: "Change" })).toBeEnabled();
   });
 
-  it("a limit reply after the hold returns the card to its choices, unlocked", async () => {
+  it("a limit reply after the hold returns the card to its choices, unlocked (minor 1098)", async () => {
     const g = gate();
     const s = setup({ calories: true, holdTemplate: g.held });
     s.hevy.fail("template", "403-limit");
@@ -390,9 +390,17 @@ describe("#445 — a card is locked while its create runs", () => {
     act(() => g.open());
     expect(await within(card).findByText("Your Hevy account has reached its custom exercise limit.")).toBeInTheDocument();
     expect(within(card).getByRole("button", { name: "Pick a Hevy exercise" })).toBeEnabled();
+    // Minor 1098: Create again shows the lock gone: the step's Back, title, type and button are all live.
+    await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    expect(within(card).getByRole("button", { name: "Back" })).toBeEnabled();
+    expect(within(card).getByRole("textbox", { name: "Title" })).toBeEnabled();
+    expect(within(card).getByRole("combobox", { name: "Hevy type" })).toBeEnabled();
+    const again = within(card).getByRole("button", { name: "Create in Hevy" });
+    expect(again).toBeEnabled();
+    expect(again).not.toHaveAttribute("aria-busy");
   });
 
-  it("while Check Hevy reads Hevy's list, Check Hevy is busy and the card's Back is disabled", async () => {
+  it("while Check Hevy reads Hevy's list, Check Hevy is busy and the card's Back is disabled (minors 1096, 1097)", async () => {
     const s = setup({ calories: true });
     s.hevy.fail("template", "network");
     const { sheet, user } = await openSheet();
@@ -404,18 +412,77 @@ describe("#445 — a card is locked while its create runs", () => {
     expect(check).toBeEnabled();
     expect(check).not.toHaveAttribute("aria-busy");
     expect(within(card).getByRole("button", { name: "Back" })).toBeEnabled();
-    server.use(templatesHandler(TEMPLATES, { hold: 1 }));
+    const list = heldCalls();
+    server.use(templatesHandler(TEMPLATES, { wait: list.wait }));
     await user.click(check);
     await waitFor(() => expect(check).toHaveAttribute("aria-busy", "true"));
     expect(within(card).getByRole("button", { name: "Back" })).toBeDisabled();
+    // Minor 1096: the title and type are locked too.
+    expect(within(card).getByRole("textbox", { name: "Title" })).toBeDisabled();
+    expect(within(card).getByRole("combobox", { name: "Hevy type" })).toBeDisabled();
+    // Minor 1097: the read answers, finds nothing, and the lock is seen lifting (Note 2: Check Hevy gives way to Create).
+    await waitFor(() => expect(list.count()).toBe(1));
+    act(() => list.release(0));
+    const create = await within(card).findByRole("button", { name: "Create in Hevy" });
+    expect(create).toBeEnabled();
+    expect(create).not.toHaveAttribute("aria-busy");
+    expect(within(card).getByRole("button", { name: "Back" })).toBeEnabled();
+    expect(within(card).getByRole("textbox", { name: "Title" })).toBeEnabled();
+    expect(within(card).getByRole("combobox", { name: "Hevy type" })).toBeEnabled();
+  });
+
+  it("minor 1099: the sheet closed while a create is held still saves the pair, with no report and no alert", async () => {
+    const g = heldCalls();
+    const s = setup({ calories: true, holdTemplate: g.wait });
+    const { sheet, user } = await openSheet();
+    const card = within(sheet).getByRole("group", { name: "Echo Bike" });
+    await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    await waitFor(() => expect(g.count()).toBe(1));
+    await user.click(sheetRow().getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Match exercises for Hevy" })).toBeNull());
+    act(() => g.release(0));
+    await waitFor(() => expect(s.patches).toHaveLength(1));
+    expect(s.patches[0]).toEqual({ upsert: [expect.objectContaining({ exerciseId: EXERCISE_B, hevyTemplateId: "t1" })] });
+    // Review Focus 3: a create that lands after the sheet closed throws, alerts and reports nothing.
+    expect(observability.reportError).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("minor 1099: two cards held at once each unlock with their own reply", async () => {
+    const g = heldCalls();
+    const s = setup({ calories: true, unpaired: true, holdTemplate: g.wait });
+    const { sheet, user } = await openSheet();
+    const echo = within(sheet).getByRole("group", { name: "Echo Bike" });
+    const bench = within(sheet).getByRole("group", { name: "Bench Press" });
+    await user.click(within(echo).getByRole("button", { name: "Create in Hevy" }));
+    const echoConfirm = within(echo).getByRole("button", { name: "Create in Hevy" });
+    await user.click(echoConfirm);
+    await waitFor(() => expect(g.count()).toBe(1));
+    await user.click(within(bench).getByRole("button", { name: "Create in Hevy" }));
+    const benchConfirm = within(bench).getByRole("button", { name: "Create in Hevy" });
+    await user.click(benchConfirm);
+    await waitFor(() => expect(g.count()).toBe(2));
+    expect(echoConfirm).toHaveAttribute("aria-busy", "true");
+    expect(benchConfirm).toHaveAttribute("aria-busy", "true");
+
+    act(() => g.release(1));
+    expect(await within(bench).findByText("Created in Hevy.")).toBeInTheDocument();
+    expect(echoConfirm).toHaveAttribute("aria-busy", "true");
+    expect(within(echo).getByRole("button", { name: "Back" })).toBeDisabled();
+    expect(within(echo).getByRole("textbox", { name: "Title" })).toBeDisabled();
+
+    act(() => g.release(0));
+    expect(await within(echo).findByText("Created in Hevy.")).toBeInTheDocument();
+    expect(s.hevy.calls.filter((c) => c.op === "template")).toHaveLength(2);
   });
 });
 
-describe("#446 — a card with a choice shows no error", () => {
+describe("20.2 AC14 (#446) — a card with a choice shows no error", () => {
   const LIMIT = "Your Hevy account has reached its custom exercise limit.";
 
-  async function hitLimit() {
-    const s = setup({ calories: true });
+  async function hitLimit(opts: { unpaired?: boolean } = {}) {
+    const s = setup({ calories: true, unpaired: opts.unpaired });
     s.hevy.fail("template", "403-limit");
     const view = await openSheet();
     const card = within(view.sheet).getByRole("group", { name: "Echo Bike" });
@@ -434,6 +501,16 @@ describe("#446 — a card with a choice shows no error", () => {
     expect(within(card).queryByRole("alert")).toBeNull();
     await user.click(within(card).getByRole("button", { name: "Change" }));
     expect(within(card).getByText(LIMIT)).toBeInTheDocument();
+  });
+
+  it("minor 1105: a pick on another card leaves this card's limit sentence up", async () => {
+    const { sheet, card, user } = await hitLimit({ unpaired: true });
+    const bench = within(sheet).getByRole("group", { name: "Bench Press" });
+    await user.click(within(bench).getByRole("button", { name: "Pick a Hevy exercise" }));
+    await user.click(await within(bench).findByRole("button", { name: /^Bent Over Row/ }));
+    expect(within(bench).getByText("Paired with Bent Over Row (Barbell)")).toBeInTheDocument();
+    expect(within(card).getByText(LIMIT)).toBeInTheDocument();
+    expect(within(card).getByRole("alert")).toBeInTheDocument();
   });
 
   it("after the limit, Leave out hides the limit sentence", async () => {

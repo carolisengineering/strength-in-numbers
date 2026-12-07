@@ -19,7 +19,7 @@ import { cleanupApp, prepareApp } from "./workoutHarness";
  */
 export function setupSendScreen(
   auth: Parameters<typeof prepareApp>[0]["auth"],
-  opts: { detail?: WorkoutDetail; mapping?: HevyMapping; key?: boolean; owner?: boolean; holdCreate?: Promise<void>; holdTemplate?: Promise<void> } = {},
+  opts: { detail?: WorkoutDetail; mapping?: HevyMapping; key?: boolean; owner?: boolean; holdCreate?: Promise<void>; holdTemplate?: Promise<void> | (() => Promise<void>) } = {},
 ) {
   const fixture = sendFixture();
   const detail = opts.detail ?? fixture.detail;
@@ -33,6 +33,8 @@ export function setupSendScreen(
   let mapping: HevyMapping = opts.mapping ?? fixture.mapping;
   const patches: unknown[] = [];
   const patchFailures: number[] = [];
+  // Minor 1099: a function is called once per template create, so each create can be held on its own.
+  const holdTemplate = () => (typeof opts.holdTemplate === "function" ? opts.holdTemplate() : opts.holdTemplate);
   // Minor 486: not the owner answers the same 404 as the default handler (`msw/handlers.ts`), counted, so a test can
   // wait for the status read to have happened instead of sleeping.
   let statusReads = 0;
@@ -63,7 +65,7 @@ export function setupSendScreen(
       return HttpResponse.json(mapping);
     }),
     ...hevyLinkHandlers(link),
-    ...hevyApiHandlers(hevy, { hold: (op) => (op === "create" ? opts.holdCreate : op === "template" ? opts.holdTemplate : undefined) }),
+    ...hevyApiHandlers(hevy, { hold: (op) => (op === "create" ? opts.holdCreate : op === "template" ? holdTemplate() : undefined) }),
   );
   if (opts.key !== false) hevyKeyStore.set(USER_ID, VALID_KEY, { remember: true });
   return { fake, link, hevy, detail, patches, failPatch: (status: number) => void patchFailures.push(status), statusReads: () => statusReads };
