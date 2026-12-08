@@ -46,6 +46,6 @@ export interface Banner {
   readonly text: string;
   readonly requestId?: string | null;
   readonly retry?: () => void;
-  /** #439: the tap-time missing-data banner, whose text is built at render from the sets still flagged. */
-  readonly incompleteSets?: true;
+  /** #439, minor 1080: the tap-time missing-data banner's own ids; its text counts those still incomplete. */
+  readonly incompleteSets?: readonly string[];
 }

@@ -425,7 +425,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   function showIncomplete(ids: readonly string[]) {
     track("finish_blocked", { incompleteCount: ids.length });
     flagAndScroll(ids, workout); // minor 1079: the ids come from the workout on screen
-    setBanner({ tone: "warning", text: incompleteAtTap(ids.length), incompleteSets: true });
+    setBanner({ tone: "warning", text: incompleteAtTap(ids.length), incompleteSets: ids });
   }
 
   /**
@@ -620,6 +620,13 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   const refused = failedRowCount(outboxState.ops, workout.id, outboxState.idMap);
   // Refactor PR 12c: the refused finish op, its re-read and the banner's scroll. Called after every other hook and
   // effect: the banner's scroll must follow the open-panel reveal (Spec 06.7 AC29, 17.1 AC9).
+  // Minor 1080: the tap-time banner counts the sets flagged at its own tap that are still incomplete, so a refused
+  // Finish's re-read landing later (which sets other flags) doesn't change its count.
+  const tapLeft = useMemo(() => {
+    if (!banner?.incompleteSets) return 0;
+    const open = new Set(findIncompleteWorkingSets(workout));
+    return banner.incompleteSets.filter((id) => open.has(id)).length;
+  }, [banner, workout]);
   const { refusedOp, refusedKind, rereadDone, bannerRef } = useRefusedFinish({ workout, failedCount, flagAndScroll, refetchActive, mounted });
   // Rows, not ops: a create and its edit are one row (minor 642), and the banner says what the line says (minor 697).
   const refusedDetail =
@@ -730,7 +737,8 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
             : {})}
           {...(dismiss ? { onDismiss: dismiss } : {})}
         >
-          {shown.incompleteSets ? (flagged.size > 0 ? incompleteAtTap(flagged.size) : ALL_FIXED) : shown.text}
+          {/* minor 1080: the tap's own count; the row markers still follow `flagged` */}
+          {shown.incompleteSets ? (tapLeft > 0 ? incompleteAtTap(tapLeft) : ALL_FIXED) : shown.text}
         </InlineNotice>
       ) : null}
       <RetryingLine retrying={timedGrouping.retrying} />
