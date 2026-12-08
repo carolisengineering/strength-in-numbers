@@ -49,20 +49,25 @@ const SCOPED_FILE = /[\\/]src[\\/]db[\\/]scoped\.ts$/;
 const PRISMA_CLIENT_FILE = /[\\/]\.?prisma[\\/]client[\\/]/;
 const declaredIn = (sym: ts.Symbol | undefined, file: RegExp) => (sym?.getDeclarations() ?? []).some((d) => file.test(d.getSourceFile().fileName));
 const UTILITY_NARROWS = new Set(["Pick", "Omit"]);
-/** Prisma 6's `ITXClientDenyList` (`@prisma/client/runtime/library.d.ts`): what a transaction client lacks. */
-const ITX_DENY_LIST = ["$connect", "$disconnect", "$on", "$transaction", "$extends"];
+/** Where Prisma 6 declares `ITXClientDenyList` (`@prisma/client/runtime/library.d.ts`), what a transaction client lacks. */
+const PRISMA_RUNTIME_FILE = /[\\/]@prisma[\\/]client[\\/]runtime[\\/]/;
 
 /**
  * AC14: each property access on a bare client (any union member), as `file:line text`. A union member is bare when:
  * - (minor 567) it has `$transaction` plus at least one model delegate, so an intersection (`PrismaClient & {…}`) or an
  *   `$extends` client is one too, unless it is one of the scoped handle's types declared in `src/db/scoped.ts`
  *   (minor 738);
- * - (minor 741) it has a member typed as a Prisma model `*Delegate`, no `$transaction`, and isn't a transaction client
- *   (`Prisma.TransactionClient`, or the `Omit<PrismaClient, ITXClientDenyList>` Prisma hands a `$transaction` callback),
+ * - (minor 741) it has a member typed as a Prisma model `*Delegate`, no `$transaction`, and isn't a transaction client,
  *   so `Pick<PrismaClient, "workout">` and an alias of it are bare.
+ * A transaction client is `Prisma.TransactionClient`, or an `Omit` alias whose keys name Prisma's own `ITXClientDenyList`
+ * (minor 800). An inline `Omit` is judged by what it narrows, whatever keys it drops: TypeScript doesn't keep the
+ * `ITXClientDenyList` alias on the type, so the keys Prisma hands a bare client's `$transaction` callback look exactly
+ * like a hand-written five-key list. That callback's parameter is bare too (its transaction carries no user setting).
  * A `Pick<X, …>` / `Omit<X, …>`, inline or behind a local alias (minor 777), is judged by `X`:
  * `Pick<Prisma.TransactionClient, "workout">` is the same type as `Pick<PrismaClient, "workout">` structurally, and only
- * the type it narrows tells them apart.
+ * the type it narrows tells them apart. A generic alias (`type Only<T, K> = Pick<T, K>`) is read through the arguments
+ * it is given here (minor 801); an argument that wraps a parameter (`Pick<Partial<T>, K>`) is left to the structural
+ * check.
  */
 export function bareClientUses(p: ts.Program, files: readonly string[]): string[] {
   const checker = p.getTypeChecker();
@@ -72,31 +77,44 @@ export function bareClientUses(p: ts.Program, files: readonly string[]): string[
       const sym = m.aliasSymbol ?? m.getSymbol();
       return sym !== undefined && sym.getName().endsWith("Delegate") && declaredIn(sym, PRISMA_CLIENT_FILE);
     });
-  // Prisma's transaction client is `Omit<PrismaClient, ITXClientDenyList>`: it drops all five of these. An `Omit` that
-  // drops fewer (only `$transaction`, say) is a hand-narrowed bare client (final review).
-  const omitsDenyList = (keys: ts.Type | undefined) => {
-    if (keys === undefined) return false;
-    const omitted = new Set((keys.isUnion() ? keys.types : [keys]).flatMap((k) => (k.isStringLiteral() ? [k.value] : [])));
-    return ITX_DENY_LIST.every((k) => omitted.has(k));
+  // Minor 800: a type-argument node that names Prisma's own `ITXClientDenyList` (through an import's alias).
+  const namesItxDenyList = (node: ts.TypeNode | undefined) => {
+    if (node === undefined || !ts.isTypeReferenceNode(node)) return false;
+    let sym = checker.getSymbolAtLocation(ts.isQualifiedName(node.typeName) ? node.typeName.right : node.typeName);
+    if (sym !== undefined && sym.flags & ts.SymbolFlags.Alias) sym = checker.getAliasedSymbol(sym);
+    return sym?.getName() === "ITXClientDenyList" && declaredIn(sym, PRISMA_RUNTIME_FILE);
   };
   /**
    * A `Pick` / `Omit` and its type arguments: written inline (`aliasSymbol` is the utility itself), or (minor 777) behind
-   * a local alias whose declaration is one (`type TxWorkout = Pick<Prisma.TransactionClient, "workout">`).
+   * a local alias whose declaration is one (`type TxWorkout = Pick<Prisma.TransactionClient, "workout">`). A generic
+   * alias's parameters are replaced by the arguments it is given here (minor 801). `itxKeys` is true only for an alias
+   * whose `Omit` keys name Prisma's `ITXClientDenyList` (minor 800).
    */
-  const utilityOf = (x: ts.Type): { name: string; args: readonly ts.Type[] } | undefined => {
+  const utilityOf = (x: ts.Type): { name: string; args: readonly ts.Type[]; itxKeys: boolean } | undefined => {
     const alias = x.aliasSymbol;
     if (alias === undefined) return undefined;
-    if (UTILITY_NARROWS.has(alias.getName())) return { name: alias.getName(), args: x.aliasTypeArguments ?? [] };
+    if (UTILITY_NARROWS.has(alias.getName())) return { name: alias.getName(), args: x.aliasTypeArguments ?? [], itxKeys: false };
     const decl = alias.getDeclarations()?.find(ts.isTypeAliasDeclaration);
-    // A generic alias (`type Only<T, K> = Pick<T, K>`) names its own parameters, not the arguments used here, so it is
-    // left to the structural check, as before minor 777 (final review).
-    if (decl === undefined || (decl.typeParameters?.length ?? 0) > 0 || !ts.isTypeReferenceNode(decl.type) || !ts.isIdentifier(decl.type.typeName) || !UTILITY_NARROWS.has(decl.type.typeName.text)) return undefined;
-    return { name: decl.type.typeName.text, args: (decl.type.typeArguments ?? []).map((a) => checker.getTypeFromTypeNode(a)) };
+    if (decl === undefined || !ts.isTypeReferenceNode(decl.type) || !ts.isIdentifier(decl.type.typeName) || !UTILITY_NARROWS.has(decl.type.typeName.text)) return undefined;
+    const params = (decl.typeParameters ?? []).map((t) => t.name.text);
+    const nodes = decl.type.typeArguments ?? [];
+    const paramIndex = (n: ts.TypeNode) => (ts.isTypeReferenceNode(n) && ts.isIdentifier(n.typeName) && n.typeArguments === undefined ? params.indexOf(n.typeName.text) : -1);
+    const mentionsParam = (n: ts.Node): boolean =>
+      (ts.isTypeReferenceNode(n) && ts.isIdentifier(n.typeName) && params.includes(n.typeName.text)) || ts.forEachChild(n, (c) => mentionsParam(c) || undefined) === true;
+    const args: ts.Type[] = [];
+    for (const n of nodes) {
+      const i = paramIndex(n);
+      const given = i >= 0 ? x.aliasTypeArguments?.[i] : undefined;
+      if (given !== undefined) args.push(given);
+      else if (i >= 0 || mentionsParam(n)) return undefined; // Note 6: a wrapped parameter is left to the structural check.
+      else args.push(checker.getTypeFromTypeNode(n));
+    }
+    return { name: decl.type.typeName.text, args, itxKeys: decl.type.typeName.text === "Omit" && namesItxDenyList(nodes[1]) };
   };
   const isTransactionClient = (x: ts.Type) => {
     if (x.aliasSymbol?.getName() === "TransactionClient" && declaredIn(x.aliasSymbol, PRISMA_CLIENT_FILE)) return true;
     const utility = utilityOf(x);
-    return utility?.name === "Omit" && omitsDenyList(utility.args[1]);
+    return utility?.name === "Omit" && utility.itxKeys;
   };
   const bareType = (x: ts.Type, depth = 0): boolean => {
     const name = (x.aliasSymbol ?? x.getSymbol())?.getName();
@@ -220,20 +238,43 @@ describe("Spec 21.1 AC14 / minor 406 — no statement on a bare PrismaClient any
     ).toEqual([]);
   });
 
-  it("21.1 AC14 — minor 741 (final review): an Omit that drops only $transaction is a narrowed bare client, not a transaction client", () => {
+  it("21.1 AC14 — minor 741 (final review), minor 800: an Omit written by hand is a narrowed bare client, whatever keys it drops", () => {
     const uses = usesIn(`${head}export const f = (p: Omit<PrismaClient, "$transaction">) => p.workout.findMany();\n`);
     expect(uses).toHaveLength(1);
     expect(uses[0]).toMatch(/:2 p\.workout/);
-    // Prisma's own transaction-client shape drops its whole deny list, and stays not bare.
+    // minor 800: a hand-written deny list is bare too.
+    const handWritten = usesIn(`${head}export const g = (t: Omit<PrismaClient, "$connect" | "$disconnect" | "$on" | "$transaction" | "$extends">) => t.workout.findMany();\n`);
+    expect(handWritten).toHaveLength(1);
+    expect(handWritten[0]).toMatch(/:2 t\.workout/);
+  });
+
+  it("minor 777, minor 800: a named Pick of a transaction client is not bare; a named hand-written deny-list Omit is", () => {
+    const uses = usesIn(
+      `${head}import type { Prisma } from "@prisma/client";\ntype TxWorkout = Pick<Prisma.TransactionClient, "workout">;\ntype TxAll = Omit<PrismaClient, "$connect" | "$disconnect" | "$on" | "$transaction" | "$extends">;\nexport const f = (n: TxWorkout, t: TxAll) => Promise.all([n.workout.findMany(), t.workout.findMany()]);\n`,
+    );
+    expect(uses).toHaveLength(1);
+    expect(uses[0]).toMatch(/t\.workout/);
+  });
+
+  it("minor 800: an Omit alias of Prisma's own ITXClientDenyList is a transaction client", () => {
     expect(
-      usesIn(`${head}export const g = (t: Omit<PrismaClient, "$connect" | "$disconnect" | "$on" | "$transaction" | "$extends">) => t.workout.findMany();\n`),
+      usesIn(
+        `${head}import type { ITXClientDenyList } from "@prisma/client/runtime/library";\ntype TxReal = Omit<PrismaClient, ITXClientDenyList>;\nexport const f = (t: TxReal) => t.workout.findMany();\n`,
+      ),
     ).toEqual([]);
   });
 
-  it("minor 777: a named alias of a narrowed transaction client is not bare", () => {
+  it("minor 800: a bare client's own $transaction callback parameter is bare", () => {
+    const uses = usesIn(`${head}export const f = (p: PrismaClient) => p.$transaction(async (tx) => tx.workout.findMany());\n`);
+    expect(uses).toHaveLength(2);
+    expect(uses.some((u) => /p\.\$transaction/.test(u))).toBe(true);
+    expect(uses.some((u) => /tx\.workout/.test(u))).toBe(true);
+  });
+
+  it("minor 801: a generic alias of a transaction client is judged by its arguments", () => {
     expect(
       usesIn(
-        `${head}import type { Prisma } from "@prisma/client";\ntype TxWorkout = Pick<Prisma.TransactionClient, "workout">;\ntype TxAll = Omit<PrismaClient, "$connect" | "$disconnect" | "$on" | "$transaction" | "$extends">;\nexport const f = (n: TxWorkout, t: TxAll) => Promise.all([n.workout.findMany(), t.workout.findMany()]);\n`,
+        `${head}import type { Prisma } from "@prisma/client";\ntype Only<T, K extends keyof T> = Pick<T, K>;\nexport const f = (n: Only<Prisma.TransactionClient, "workout">) => n.workout.findMany();\n`,
       ),
     ).toEqual([]);
   });
@@ -253,10 +294,12 @@ describe("Spec 21.1 AC14 / minor 406 — no statement on a bare PrismaClient any
     expect(uses[0]).toMatch(/:4 r\.workout/);
   });
 
-  it("a model call on the transaction client is not a bare use (Review Focus 5)", () => {
+  it("a model call on a bare client's own transaction is flagged with the $transaction that opened it (Review Focus 5, minor 800)", () => {
     const uses = usesIn(`${head}export const f = (p: PrismaClient) => p.$transaction(async (tx) => tx.user.findUnique({ where: { id: "1" } }));\n`);
-    expect(uses).toHaveLength(1);
+    // minor 800: the callback's `tx` is bare too (its transaction carries no user setting), so it is flagged beside `p.$transaction`.
+    expect(uses).toHaveLength(2);
     expect(uses[0]).toContain("p.$transaction");
+    expect(uses[1]).toContain("tx.user");
   });
 
   it("the scan sees a bare client where there is one (src/db.ts's readiness probe)", () => {

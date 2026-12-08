@@ -244,29 +244,53 @@ export function extractStatements(sources: readonly Source[]): Extracted[] {
   // or a named import from a relative path, so a same-named const in another file is not taken for the fragment. A
   // named import is itself a second name (`import { ownedA as base }`). Minor 773: a name is credited only in its own
   // file (`keysOf` returns `file#name` keys and `namesIn` reads them per file), so `base` in one file never makes an
-  // unrelated `${base}` in another a caller.
+  // unrelated `${base}` in another a caller. Minor 796: a relative namespace import, default import or `export * as`
+  // can't be followed, so it throws rather than credit no caller (type-only and package imports name no fragment).
+  // Minor 799: an `export *` hands the barrel only what its source exports (an `export` declaration or a local
+  // `export { … }` list, whose `a as b` is itself a second name).
   const aliasTarget = new Map<string, string>();
   // Minor 778: what each file declares at top level, the keys its own `export … from` registered, and its `export *`s.
   const topLevelOf = new Map<string, Set<string>>();
+  const exportedOf = new Map<string, Set<string>>();
   const reexported = new Set<string>();
   const starExports: { file: string; from: string }[] = [];
   for (const { file, sf } of parsed) {
     const topLevel = new Set<string>();
     topLevelOf.set(file, topLevel);
+    const exported = new Set<string>();
+    exportedOf.set(file, exported);
+    const isExported = (statement: ts.Statement) => ts.canHaveModifiers(statement) && !!ts.getModifiers(statement)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+    const cantFollow = (statement: ts.Statement) =>
+      new Error(`query audit: ${file}: can't follow \`${statement.getText(sf)}\` (minor 796); import the names it uses`);
     const imported = new Map<string, string>();
     for (const statement of sf.statements) {
       if (ts.isVariableStatement(statement)) {
-        for (const d of statement.declarationList.declarations) if (ts.isIdentifier(d.name)) topLevel.add(d.name.text);
+        for (const d of statement.declarationList.declarations) {
+          if (!ts.isIdentifier(d.name)) continue;
+          topLevel.add(d.name.text);
+          if (isExported(statement)) exported.add(d.name.text);
+        }
       } else if (ts.isFunctionDeclaration(statement) && statement.name) {
         topLevel.add(statement.name.text);
+        if (isExported(statement)) exported.add(statement.name.text);
+      } else if (ts.isExportDeclaration(statement) && !statement.moduleSpecifier && !statement.isTypeOnly && statement.exportClause && ts.isNamedExports(statement.exportClause)) {
+        // Minor 799: a local `export { a, b as c }` exports `a` and `c`; `c` is a second name for `a`.
+        for (const el of statement.exportClause.elements) {
+          if (el.isTypeOnly) continue;
+          exported.add(el.name.text);
+          if (el.propertyName) aliasTarget.set(`${file}#${el.name.text}`, `${file}#${el.propertyName.text}`);
+        }
       } else if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier) && statement.moduleSpecifier.text.startsWith(".")) {
+        const clause = statement.importClause;
+        if (clause && !clause.isTypeOnly && (clause.name || (clause.namedBindings && ts.isNamespaceImport(clause.namedBindings)))) throw cantFollow(statement);
         const from = moduleFile(file, statement.moduleSpecifier.text);
-        const named = statement.importClause?.namedBindings;
+        const named = clause?.namedBindings;
         if (named && ts.isNamedImports(named)) {
           for (const el of named.elements) imported.set(el.name.text, `${from}#${(el.propertyName ?? el.name).text}`);
         }
       } else if (ts.isExportDeclaration(statement) && statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier) && statement.moduleSpecifier.text.startsWith(".")) {
         // Minor 778: `export { a as b } from "./x.js"` names `b` here for `a` there; `export * from "./x.js"` every name x has.
+        if (!statement.isTypeOnly && statement.exportClause && ts.isNamespaceExport(statement.exportClause)) throw cantFollow(statement);
         const from = moduleFile(file, statement.moduleSpecifier.text);
         if (!statement.exportClause) starExports.push({ file, from });
         else if (ts.isNamedExports(statement.exportClause)) {
@@ -288,12 +312,15 @@ export function extractStatements(sources: readonly Source[]): Extracted[] {
       }
     }
   }
-  // An `export *` gives the barrel each name its source declares or itself re-exports, unless the barrel already has that
-  // name; repeated until nothing changes, so a chain of barrels resolves and two that `export *` each other stop.
-  for (let grew = true; grew; ) {
+  // An `export *` gives the barrel each name its source exports or itself re-exports, unless the barrel already has that
+  // name; repeated until nothing changes, so a chain of barrels resolves and two that `export *` each other stop. A name
+  // moves at least one hop per pass, so more passes than `export *`s (plus the pass that finds nothing) means the loop
+  // can't settle: it throws rather than hang the test worker (minor 797).
+  for (let grew = true, passes = 0; grew; ) {
     grew = false;
+    if (++passes > starExports.length + 1) throw new Error("query audit: export * resolution didn't settle (minor 797)");
     for (const { file, from } of starExports) {
-      const names = new Set([...(topLevelOf.get(from) ?? [])]);
+      const names = new Set([...(exportedOf.get(from) ?? [])]);
       for (const key of reexported) if (key.slice(0, key.lastIndexOf("#")) === from) names.add(key.slice(key.lastIndexOf("#") + 1));
       for (const name of names) {
         const key = `${file}#${name}`;
@@ -377,8 +404,7 @@ export function extractStatements(sources: readonly Source[]): Extracted[] {
 
 /**
  * Minor 778: the file a relative specifier names: `./x.js` is `x.ts`, and a specifier with no extension gets `.ts`.
- * Limits: a directory import (`./dir` for `./dir/index.ts`) and a local `export { a as b }` (no `from`) aren't followed;
- * `src` uses neither (NodeNext, explicit `.js`).
+ * Limits: a directory import (`./dir` for `./dir/index.ts`) isn't followed; `src` uses none (NodeNext, explicit `.js`).
  */
 function moduleFile(file: string, specifier: string): string {
   const path = posix.join(posix.dirname(file), specifier);

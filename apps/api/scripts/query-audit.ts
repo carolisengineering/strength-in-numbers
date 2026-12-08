@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync, statSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkAudit, parseAudit, writeAudit } from "./lib/query-audit-doc.js";
+import { checkAuditDocument, parseAudit, writeAudit } from "./lib/query-audit-doc.js";
 import { UNSAFE_ALLOWLIST, extractStatements, type Source } from "./lib/query-extract.js";
 
 export const API_ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -28,14 +28,15 @@ export function readSources(): Source[] {
 
 function main(): void {
   const extracted = extractStatements(readSources());
-  const existing = existsSync(AUDIT_PATH) ? parseAudit(readFileSync(AUDIT_PATH, "utf8")) : [];
+  const md = existsSync(AUDIT_PATH) ? readFileSync(AUDIT_PATH, "utf8") : "";
   if (process.argv.includes("--write")) {
     mkdirSync(dirname(AUDIT_PATH), { recursive: true });
-    writeFileSync(AUDIT_PATH, writeAudit(existing, extracted));
+    writeFileSync(AUDIT_PATH, writeAudit(parseAudit(md), extracted));
     process.stdout.write(`wrote ${relative(process.cwd(), AUDIT_PATH)}: ${extracted.length} statements\n`);
     return;
   }
-  const failures = checkAudit(extracted, existing, UNSAFE_ALLOWLIST);
+  // Minor 1024: the whole document, not only its rows.
+  const failures = checkAuditDocument(md, extracted, UNSAFE_ALLOWLIST);
   if (failures.length === 0) {
     process.stdout.write(`query audit: ${extracted.length} statements, all classified and current\n`);
     return;
