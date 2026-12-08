@@ -4,6 +4,7 @@ import { ExportResultCode } from "@opentelemetry/core";
 import type { SpanExporter } from "@opentelemetry/sdk-trace-base";
 import { PeriodicExportingMetricReader, type PushMetricExporter } from "@opentelemetry/sdk-metrics";
 import { startTestTelemetry, stopTestTelemetry, type TelemetryHarness } from "../../helpers/telemetry.js";
+import { BEARER } from "../../helpers/bearer.js";
 
 const failingSpans: SpanExporter = {
   // The OTLP exporter's real error text names no signal (AC11: still reported as "traces").
@@ -42,7 +43,7 @@ afterAll(async () => {
 describe("AC11 — export failures never reach a request", () => {
   it("responses are normal while both exporters fail; failures are warned, throttled", async () => {
     for (let i = 0; i < 5; i++) {
-      const res = await fetch(`${base}/v1/me`, { headers: { authorization: "Bearer test-token" } });
+      const res = await fetch(`${base}/v1/me`, { headers: BEARER });
       expect(res.status).toBe(200);
       expect(await res.json()).toMatchObject({ email: "a@b.com" });
     }

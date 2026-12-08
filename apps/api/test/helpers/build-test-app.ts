@@ -35,15 +35,8 @@ export const TEST_ENV: Record<string, string> = {
 
 export const testConfig = (): Config => loadConfig({ ...TEST_ENV });
 
-/**
- * A bearer header for tests whose verifier is a `fakeVerifier`, and the same with a JSON body. Importing this module loads the app,
- * so the telemetry tests, which load it only after telemetry starts, keep their own copy.
- */
-export const BEARER: Readonly<{ authorization: string }> = { authorization: "Bearer test-token" };
-export const BEARER_JSON: Readonly<{ authorization: string; "content-type": string }> = {
-  ...BEARER,
-  "content-type": "application/json",
-};
+/** The bearer headers, re-exported from their leaf module (`bearer.ts`, which the telemetry tests import directly). */
+export { BEARER, BEARER_JSON } from "./bearer.js";
 
 export interface TestAppOptions<
   R extends ExerciseRepository = FakeExerciseRepository,

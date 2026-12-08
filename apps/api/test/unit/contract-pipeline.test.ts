@@ -6,10 +6,9 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import type { Validator as ValidatorType } from "@seriousme/openapi-schema-validator";
 import { Validator } from "@seriousme/openapi-schema-validator";
 import { assertRouteHasResponseSchema } from "../../src/app.js";
-import { buildTestApp, BEARER } from "../helpers/build-test-app.js";
+import { buildTestApp, BEARER, BEARER_JSON } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier, FakeUserRepository, makeUser } from "../helpers/fakes.js";
 
-const JSON_HEADERS = { ...BEARER, "content-type": "application/json" };
 
 /**
  * Registers the AC2 / AC7 probe routes on the root instance (never shipped —
@@ -101,7 +100,7 @@ describe("AC2 — Zod validation errors keep the RFC 9457 contract, without leak
     const res = await app.inject({
       method: "PATCH",
       url: "/v1/me",
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: { unitPreference: secret },
     });
     expect(res.statusCode).toBe(422);
@@ -444,7 +443,7 @@ describe("AC3 — /v1/me behaviour preserved on the contract pipeline", () => {
     const res = await app.inject({
       method: "PATCH",
       url: "/v1/me",
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: { nickname: "x" },
     });
     expect(res.statusCode).toBe(422);
@@ -456,7 +455,7 @@ describe("AC3 — /v1/me behaviour preserved on the contract pipeline", () => {
     const res = await app.inject({
       method: "PATCH",
       url: "/v1/me",
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: { timezone: "Mars/Phobos" },
     });
     expect(res.statusCode).toBe(422);
@@ -468,7 +467,7 @@ describe("AC3 — /v1/me behaviour preserved on the contract pipeline", () => {
     const res = await app.inject({
       method: "PATCH",
       url: "/v1/me",
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: { unitPreference: "lb" },
     });
     expect(res.statusCode).toBe(200);

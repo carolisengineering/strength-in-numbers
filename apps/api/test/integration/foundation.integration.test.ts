@@ -10,11 +10,10 @@ import type { FastifyInstance } from "fastify";
 import { buildApp } from "../../src/app.js";
 import { checkDatabaseReady } from "../../src/db.js";
 import { createUserRepository } from "../../src/repositories/user.prisma.js";
-import { testConfig, BEARER } from "../helpers/build-test-app.js";
+import { testConfig, BEARER, BEARER_JSON } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
 import { shouldRunIntegration, startIntegrationDb, appRepositories, type AppIntegrationDb } from "./helpers.js";
 
-const JSON_HEADERS = { ...BEARER, "content-type": "application/json" };
 
 describe.skipIf(!shouldRunIntegration())(
   "Foundation & Auth — integration (real Postgres)",
@@ -94,7 +93,7 @@ describe.skipIf(!shouldRunIntegration())(
       const res = await app.inject({
         method: "PATCH",
         url: "/v1/me",
-        headers: JSON_HEADERS,
+        headers: BEARER_JSON,
         payload: { displayName: "Carol", unitPreference: "lb", timezone: "America/Chicago" },
       });
       expect(res.statusCode).toBe(200);
@@ -113,7 +112,7 @@ describe.skipIf(!shouldRunIntegration())(
       const res = await app.inject({
         method: "PATCH",
         url: "/v1/me",
-        headers: JSON_HEADERS,
+        headers: BEARER_JSON,
         payload: { nope: 1 },
       });
       expect(res.statusCode).toBe(422);

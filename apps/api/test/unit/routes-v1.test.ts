@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildTestApp, BEARER } from "../helpers/build-test-app.js";
+import { buildTestApp, BEARER, BEARER_JSON } from "../helpers/build-test-app.js";
 import {
   FakeUserRepository,
   authContext,
@@ -11,7 +11,6 @@ import {
   InvalidTokenError,
 } from "../../src/errors/app-error.js";
 
-const JSON_HEADERS = { ...BEARER, "content-type": "application/json" };
 
 describe("GET /v1/me — provisioning (Criterion 7)", () => {
   it("provisions on first sight of a sub; isNewUser true then false", async () => {
@@ -153,7 +152,7 @@ describe("PATCH /v1/me (Criterion 10)", () => {
     const res = await app.inject({
       method: "PATCH",
       url: "/v1/me",
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: {
         displayName: "Carol",
         unitPreference: "lb",
@@ -176,7 +175,7 @@ describe("PATCH /v1/me (Criterion 10)", () => {
     const res = await app.inject({
       method: "PATCH",
       url: "/v1/me",
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: { nickname: "x" },
     });
     expect(res.statusCode).toBe(422);
@@ -189,7 +188,7 @@ describe("PATCH /v1/me (Criterion 10)", () => {
     const res = await app.inject({
       method: "PATCH",
       url: "/v1/me",
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: { unitPreference: "stone" },
     });
     expect(res.statusCode).toBe(422);
@@ -200,7 +199,7 @@ describe("PATCH /v1/me (Criterion 10)", () => {
     const res = await app.inject({
       method: "PATCH",
       url: "/v1/me",
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: { timezone: "Mars/Phobos" },
     });
     expect(res.statusCode).toBe(422);
@@ -212,7 +211,7 @@ describe("PATCH /v1/me (Criterion 10)", () => {
     const res = await app.inject({
       method: "PATCH",
       url: "/v1/me",
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: { displayName: "z".repeat(81) },
     });
     expect(res.statusCode).toBe(422);

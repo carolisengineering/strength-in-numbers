@@ -4,7 +4,7 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { ResponseSerializationError } from "fastify-type-provider-zod";
 import { createLogger, loggerOptions } from "../../src/logging.js";
 import { InternalError } from "../../src/errors/app-error.js";
-import { buildTestApp, testConfig } from "../helpers/build-test-app.js";
+import { BEARER_JSON, buildTestApp, testConfig } from "../helpers/build-test-app.js";
 import { FakeUserRepository, authContext } from "../helpers/fakes.js";
 import type { UserRecord } from "../../src/repositories/user.js";
 
@@ -401,7 +401,7 @@ describe("error handler + real logger — end to end (#7)", () => {
     const res = await app.inject({
       method: "PATCH",
       url: "/v1/me",
-      headers: { authorization: "Bearer test-token", "content-type": "application/json" },
+      headers: BEARER_JSON,
       payload: { displayName: NAME },
     });
     expect(res.statusCode).toBe(500);

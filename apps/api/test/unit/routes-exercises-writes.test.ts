@@ -1,9 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { buildTestApp, BEARER } from "../helpers/build-test-app.js";
+import { buildTestApp, BEARER, BEARER_JSON } from "../helpers/build-test-app.js";
 import { FakeExerciseRepository, FakeUserRepository, fakeVerifier, makeUser } from "../helpers/fakes.js";
 import { InvalidTokenError } from "../../src/errors/app-error.js";
 
-const JSON_HEADERS = { ...BEARER, "content-type": "application/json" };
 
 const validCreateBody = {
   name: "Cable Fly",
@@ -18,7 +17,7 @@ describe("POST /v1/exercises (Spec 03.2 AC2, AC3)", () => {
     const res = await app.inject({
       method: "POST",
       url: "/v1/exercises",
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: validCreateBody,
     });
 
@@ -51,7 +50,7 @@ describe("POST /v1/exercises (Spec 03.2 AC2, AC3)", () => {
     const res = await app.inject({
       method: "POST",
       url: "/v1/exercises",
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: { ...validCreateBody, secondaryMuscleIds: ["c", "a", "b"] },
     });
 
@@ -64,7 +63,7 @@ describe("POST /v1/exercises (Spec 03.2 AC2, AC3)", () => {
     const res = await app.inject({
       method: "POST",
       url: "/v1/exercises",
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: { name: "", modality: "isometric_hold" },
     });
     expect(res.statusCode).toBe(422);
@@ -78,7 +77,7 @@ describe("POST /v1/exercises (Spec 03.2 AC2, AC3)", () => {
     const res = await app.inject({
       method: "POST",
       url: "/v1/exercises",
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: {
         ...validCreateBody,
         primaryMuscleId: "no-such-muscle",
@@ -101,7 +100,7 @@ describe("POST /v1/exercises (Spec 03.2 AC2, AC3)", () => {
     const first = await app.inject({
       method: "POST",
       url: "/v1/exercises",
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: validCreateBody,
     });
     expect(first.statusCode).toBe(201);
@@ -109,7 +108,7 @@ describe("POST /v1/exercises (Spec 03.2 AC2, AC3)", () => {
     const second = await app.inject({
       method: "POST",
       url: "/v1/exercises",
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: { ...validCreateBody, name: "Second" },
     });
     expect(second.statusCode).toBe(409);
@@ -136,7 +135,7 @@ describe("POST /v1/exercises (Spec 03.2 AC2, AC3)", () => {
     const res = await app.inject({
       method: "POST",
       url: "/v1/exercises",
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: validCreateBody,
     });
     expect(res.statusCode).toBe(401);
@@ -180,7 +179,7 @@ describe("PATCH /v1/exercises/{id} (Spec 03.2 AC4, AC5, AC8)", () => {
     const res = await app.inject({
       method: "PATCH",
       url: `/v1/exercises/${row.id}`,
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: { name: "New" },
     });
     expect(res.statusCode).toBe(200);
@@ -210,7 +209,7 @@ describe("PATCH /v1/exercises/{id} (Spec 03.2 AC4, AC5, AC8)", () => {
     const res = await app.inject({
       method: "PATCH",
       url: `/v1/exercises/${globalId}`,
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: { name: "Hijacked" },
     });
     expect(res.statusCode).toBe(409);
@@ -222,7 +221,7 @@ describe("PATCH /v1/exercises/{id} (Spec 03.2 AC4, AC5, AC8)", () => {
     const res = await app.inject({
       method: "PATCH",
       url: "/v1/exercises/018f9c8e-0000-7000-8000-0000000000ff",
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: { name: "x" },
     });
     expect(res.statusCode).toBe(404);
@@ -258,7 +257,7 @@ describe("PATCH /v1/exercises/{id} (Spec 03.2 AC4, AC5, AC8)", () => {
     const res = await app.inject({
       method: "PATCH",
       url: `/v1/exercises/${id}`,
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: {
         primaryMuscleId: "no-such-muscle",
         secondaryMuscleIds: ["also-missing"],
@@ -311,7 +310,7 @@ describe("POST /v1/exercises/{id}/fork (Spec 03.2 AC6, AC7, AC8, AC10)", () => {
     const res = await app.inject({
       method: "POST",
       url: `/v1/exercises/${globalId}/fork`,
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: {},
     });
     expect(res.statusCode).toBe(201);
@@ -349,7 +348,7 @@ describe("POST /v1/exercises/{id}/fork (Spec 03.2 AC6, AC7, AC8, AC10)", () => {
     const res = await app.inject({
       method: "POST",
       url: `/v1/exercises/${overCapId}/fork`,
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: {},
     });
     expect(res.statusCode).toBe(201);
@@ -383,7 +382,7 @@ describe("POST /v1/exercises/{id}/fork (Spec 03.2 AC6, AC7, AC8, AC10)", () => {
     const res = await app.inject({
       method: "POST",
       url: `/v1/exercises/${globalId}/fork`,
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: "",
     });
     expect(res.statusCode).toBe(201);
@@ -398,7 +397,7 @@ describe("POST /v1/exercises/{id}/fork (Spec 03.2 AC6, AC7, AC8, AC10)", () => {
     const res = await app.inject({
       method: "POST",
       url: `/v1/exercises/${globalId}/fork`,
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: { name: "My Squat Variant" },
     });
     expect(res.statusCode).toBe(201);
@@ -413,7 +412,7 @@ describe("POST /v1/exercises/{id}/fork (Spec 03.2 AC6, AC7, AC8, AC10)", () => {
     const res = await app.inject({
       method: "POST",
       url: `/v1/exercises/${globalId}/fork`,
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: { notAField: true },
     });
     expect(res.statusCode).toBe(422);
@@ -428,7 +427,7 @@ describe("POST /v1/exercises/{id}/fork (Spec 03.2 AC6, AC7, AC8, AC10)", () => {
     const res = await app.inject({
       method: "POST",
       url: `/v1/exercises/${globalId}/fork`,
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: { name: "" },
     });
     expect(res.statusCode).toBe(422);
@@ -467,7 +466,7 @@ describe("POST /v1/exercises/{id}/fork (Spec 03.2 AC6, AC7, AC8, AC10)", () => {
     const res = await app.inject({
       method: "POST",
       url: `/v1/exercises/${ownId}/fork`,
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: {},
     });
     expect(res.statusCode).toBe(409);
@@ -479,7 +478,7 @@ describe("POST /v1/exercises/{id}/fork (Spec 03.2 AC6, AC7, AC8, AC10)", () => {
     const res = await app.inject({
       method: "POST",
       url: "/v1/exercises/018f9c8e-0000-7000-8000-0000000000ff/fork",
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: {},
     });
     expect(res.statusCode).toBe(404);
@@ -581,7 +580,7 @@ describe("DELETE /v1/exercises/{id} (Spec 03.2 AC8, AC9)", () => {
     const res = await app.inject({
       method: "DELETE",
       url: `/v1/exercises/${id}`,
-      headers: JSON_HEADERS,
+      headers: BEARER_JSON,
       payload: "",
     });
     expect(res.statusCode).toBe(204);
@@ -669,7 +668,7 @@ describe("#26 — PATCH / fork / DELETE at the route boundary (Spec 03.2 AC4–A
 
   it("AC5 — PATCH on the caller's retired row → 409 exercise-retired", async () => {
     const app = await appWith(row({ ownerUserId: caller.id, isActive: false }));
-    const res = await app.inject({ method: "PATCH", url: `/v1/exercises/${ROW_ID}`, headers: JSON_HEADERS, payload: { name: "New" } });
+    const res = await app.inject({ method: "PATCH", url: `/v1/exercises/${ROW_ID}`, headers: BEARER_JSON, payload: { name: "New" } });
     expect(res.statusCode).toBe(409);
     expect(res.json().type).toContain("exercise-retired");
   });
@@ -680,7 +679,7 @@ describe("#26 — PATCH / fork / DELETE at the route boundary (Spec 03.2 AC4–A
     const userRepo = new FakeUserRepository();
     userRepo.seed(caller);
     const { app } = await buildTestApp({ exerciseRepository: exerciseRepo, userRepository: userRepo });
-    const res = await app.inject({ method: "PATCH", url: `/v1/exercises/${ROW_ID}`, headers: JSON_HEADERS, payload: { name: "New" } });
+    const res = await app.inject({ method: "PATCH", url: `/v1/exercises/${ROW_ID}`, headers: BEARER_JSON, payload: { name: "New" } });
     expect(res.statusCode).toBe(409);
     expect(res.json().type).toContain("exercise-retired");
     expect(exerciseRepo.byId.get(ROW_ID)).toMatchObject({ ownerUserId: null, isActive: false });
@@ -689,14 +688,14 @@ describe("#26 — PATCH / fork / DELETE at the route boundary (Spec 03.2 AC4–A
 
   it("AC5 — PATCH on an active global row is still 409 exercise-immutable-use-fork", async () => {
     const app = await appWith(row({ ownerUserId: null, isActive: true }));
-    const res = await app.inject({ method: "PATCH", url: `/v1/exercises/${ROW_ID}`, headers: JSON_HEADERS, payload: { name: "New" } });
+    const res = await app.inject({ method: "PATCH", url: `/v1/exercises/${ROW_ID}`, headers: BEARER_JSON, payload: { name: "New" } });
     expect(res.statusCode).toBe(409);
     expect(res.json().type).toContain("exercise-immutable-use-fork");
   });
 
   it("AC4 — PATCH whose merged result restates the stored primary as a secondary → 422 on secondaryMuscleIds", async () => {
     const app = await appWith(row({ ownerUserId: caller.id, primaryMuscleId: "chest" }));
-    const res = await app.inject({ method: "PATCH", url: `/v1/exercises/${ROW_ID}`, headers: JSON_HEADERS, payload: { secondaryMuscleIds: ["chest"] } });
+    const res = await app.inject({ method: "PATCH", url: `/v1/exercises/${ROW_ID}`, headers: BEARER_JSON, payload: { secondaryMuscleIds: ["chest"] } });
     expect(res.statusCode).toBe(422);
     expect(res.json().type).toContain("validation-error");
     expect(res.json().errors).toEqual([expect.objectContaining({ path: "secondaryMuscleIds" })]);
@@ -711,7 +710,7 @@ describe("#26 — PATCH / fork / DELETE at the route boundary (Spec 03.2 AC4–A
 
   it("AC6 — fork whose overlay merges into an invalid row → 422 on secondaryMuscleIds", async () => {
     const app = await appWith(row({ ownerUserId: null, primaryMuscleId: "chest" }));
-    const res = await app.inject({ method: "POST", url: `/v1/exercises/${ROW_ID}/fork`, headers: JSON_HEADERS, payload: { secondaryMuscleIds: ["chest"] } });
+    const res = await app.inject({ method: "POST", url: `/v1/exercises/${ROW_ID}/fork`, headers: BEARER_JSON, payload: { secondaryMuscleIds: ["chest"] } });
     expect(res.statusCode).toBe(422);
     expect(res.json().errors).toEqual([expect.objectContaining({ path: "secondaryMuscleIds" })]);
   });
@@ -723,7 +722,7 @@ describe("#26 — PATCH / fork / DELETE at the route boundary (Spec 03.2 AC4–A
   ] as const)("AC8 — %s on another user's row is a 404 indistinguishable from an absent id", async (method, url, payload) => {
     const app = await appWith(row({ ownerUserId: "018f9c8e-0000-7000-8000-00000000b0b0" }));
     const send = (id: string) =>
-      app.inject({ method, url: url(id), headers: payload ? JSON_HEADERS : BEARER, ...(payload ? { payload } : {}) });
+      app.inject({ method, url: url(id), headers: payload ? BEARER_JSON : BEARER, ...(payload ? { payload } : {}) });
     const foreign = await send(ROW_ID);
     const absent = await send(ABSENT_ID);
     expect(foreign.statusCode).toBe(404);
@@ -742,7 +741,7 @@ describe("#26 — PATCH / fork / DELETE at the route boundary (Spec 03.2 AC4–A
         throw new InvalidTokenError("signature check failed");
       }),
     });
-    const res = await app.inject({ method, url, headers: method === "PATCH" ? JSON_HEADERS : BEARER, ...(method === "PATCH" ? { payload: { name: "x" } } : {}) });
+    const res = await app.inject({ method, url, headers: method === "PATCH" ? BEARER_JSON : BEARER, ...(method === "PATCH" ? { payload: { name: "x" } } : {}) });
     expect(res.statusCode).toBe(401);
     expect(res.json().type).toContain("invalid-token");
   });

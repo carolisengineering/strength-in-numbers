@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { WorkoutSectionSchema } from "@sin/core";
 import { RATE_LIMITS } from "../../src/plugins/rate-limit.js";
-import { buildTestApp, GENEROUS_LIMITS, BEARER_JSON } from "../helpers/build-test-app.js";
+import { buildTestApp, GENEROUS_LIMITS, BEARER_JSON, BEARER } from "../helpers/build-test-app.js";
 import { FakeExerciseRepository, FakeWorkoutRepository, makeExerciseRecord } from "../helpers/fakes.js";
 import { exerciseEditKind } from "../../src/routes/finished-edit-log.js";
 import { SPAN_ATTRIBUTE_ALLOWLIST } from "../../src/telemetry/allowlist.js";
@@ -22,7 +22,7 @@ async function setup() {
   const workoutRepo = new FakeWorkoutRepository(new FakeExerciseRepository());
   const { app } = await buildTestApp({ logger, workoutRepository: workoutRepo, rateLimits: GENEROUS_LIMITS });
   const call = (method: "GET" | "POST" | "PATCH" | "DELETE", url: string, payload?: unknown) =>
-    app.inject({ method, url, headers: method === "DELETE" ? { authorization: BEARER_JSON.authorization } : BEARER_JSON, ...(payload === undefined ? {} : { payload: payload as object }) });
+    app.inject({ method, url, headers: method === "DELETE" ? BEARER : BEARER_JSON, ...(payload === undefined ? {} : { payload: payload as object }) });
   const workoutId = (await call("POST", "/v1/workouts", { clientGeneratedId: uuidv7(), startedAt: STARTED_AT })).json().id as string;
   return { app, call, lines, workoutRepo, workoutId };
 }
