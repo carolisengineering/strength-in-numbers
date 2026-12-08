@@ -499,6 +499,27 @@ describe("minor 832 — a read canceled while it waits for the queue sends nothi
     h.stops[0]!.gate.resolve();
   });
 
+  it("minor 1133: a read answered after a change began, then the queue stops and the signal aborts: read once, and the call rejects", async () => {
+    const client = new QueryClient();
+    const h = hooks();
+    const controller = new AbortController();
+    const answers = [deferred<string>()];
+    const read = vi.fn(() => answers[read.mock.calls.length - 1]?.promise ?? Promise.resolve("new"));
+    const result = readWhenRegroupIdle(client, KEY, read, { signal: controller.signal }); // nothing saving: out at once
+    const rejected = expect(result).rejects.toBeDefined();
+    void regroupQueueFor(client, KEY).enqueue({ patches: [at("a", 1)], op: move("a") }, h.value);
+    h.sends[0]!.gate.resolve({});
+    await settle();
+    controller.abort(); // the queue is no longer sending; the read's screen goes
+
+    answers[0]!.resolve("old");
+    await settle();
+
+    expect(read).toHaveBeenCalledTimes(1);
+    await rejected;
+    h.stops[0]!.gate.resolve();
+  });
+
   it("Review Focus 1: a read with nothing to wait for never touches the signal", async () => {
     let touched = 0;
     const controller = new AbortController();

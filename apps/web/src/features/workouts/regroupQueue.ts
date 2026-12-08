@@ -264,8 +264,9 @@ export function awaitRegroupIdle(queryClient: QueryClient, key: QueryKey): Promi
  * older or half-saved order over the redrawn list. While nothing is being sent the client is called in the same tick.
  *
  * Minor 832: a read canceled while it waits (its screen gone, or `cancelQueries`) sends nothing. The query's signal is
- * read only before a wait, because reading it makes TanStack cancel and revert the read when its last observer leaves,
- * where a read that doesn't wait finishes and fills the cache, as before.
+ * read only before a wait, and before a repeat read, the same trade-off (minor 1133), because reading it makes TanStack
+ * cancel and revert the read when its last observer leaves, where a read that doesn't wait finishes and fills the
+ * cache, as before.
  */
 export async function readWhenRegroupIdle<T>(
   queryClient: QueryClient,
@@ -286,5 +287,6 @@ export async function readWhenRegroupIdle<T>(
     const before = epoch();
     const answer = await read();
     if (epoch() === before) return answer;
+    context?.signal.throwIfAborted(); // minor 1133: canceled while its thrown-away read was out
   }
 }
