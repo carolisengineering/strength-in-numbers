@@ -223,3 +223,19 @@ describe("10.7 AC55 — Save sends the timer", () => {
     expect(USER_DATA_KEY_PREFIXES).toEqual(["sin:catalog:", "sin:recents:", "sin:workout:", "sin:hevy:"]);
   });
 });
+
+describe("minor 821 — a retry whose exercise-list refresh fails stops (#418)", () => {
+  it("minor 821: the second Save sends no exercise and shows the save failure", async () => {
+    const { user, fake, exercisePosts } = start();
+    fake.failNext({ method: "POST", path: EXERCISES }, () => problemResponse(500, "about:blank"), 1, 1);
+    await toEditor(user);
+    await user.click(save());
+    expect(await screen.findByText(createFailed("Front Raise"))).toBeInTheDocument();
+    await waitFor(() => expect(save()).toBeEnabled());
+    fake.failNext({ method: "GET", path: EXERCISES }, () => problemResponse(500, "about:blank"));
+    await user.click(save());
+    expect(await screen.findByText(SAVE_FAILED)).toBeInTheDocument();
+    expect(exercisePosts()).toEqual(["Hand Release Pushups", "Front Raise"]);
+    await waitFor(() => expect(save()).toBeEnabled());
+  });
+});
