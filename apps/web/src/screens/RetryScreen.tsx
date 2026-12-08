@@ -1,3 +1,5 @@
+import { RequestId } from "../ui/InlineNotice";
+
 export interface RetryScreenProps {
   onRetry: () => void;
   /** The failing request id, shown for support correlation (Spec 04.0 §5 / §9). */
@@ -15,7 +17,7 @@ export function RetryScreen({ onRetry, requestId }: RetryScreenProps) {
       <h1>Couldn&apos;t reach the server</h1>
       <p>Check your connection and try again.</p>
       {requestId ? (
-        <p data-testid="retry-request-id">Reference: {requestId}</p>
+        <RequestId id={requestId} testId="retry-request-id" />
       ) : null}
       <button type="button" onClick={onRetry}>
         Try again

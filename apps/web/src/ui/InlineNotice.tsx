@@ -14,6 +14,17 @@ export interface InlineNoticeProps {
   onDismiss?: () => void;
   /** `false` draws no role, for a notice placed inside a live region that announces it (a sheet's save failure). */
   live?: boolean;
+  /** Put on the notice's root as `data-testid`. */
+  testId?: string;
+}
+
+/** Minor 816: the one place the request id's label is written; `InlineNotice` and the retry screen draw it. */
+export function RequestId({ id, testId }: { id: string; testId?: string }) {
+  return (
+    <p className={styles.requestId} data-testid={testId}>
+      Request ID: {id}
+    </p>
+  );
 }
 
 /**
@@ -30,11 +41,16 @@ export function InlineNotice({
   onAction,
   onDismiss,
   live = true,
+  testId,
 }: InlineNoticeProps) {
   return (
-    <div className={`${styles.notice} ${styles[tone]}`} role={live ? (tone === "info" ? "status" : "alert") : undefined}>
+    <div
+      className={`${styles.notice} ${styles[tone]}`}
+      role={live ? (tone === "info" ? "status" : "alert") : undefined}
+      data-testid={testId}
+    >
       <p className={styles.message}>{children}</p>
-      {requestId ? <p className={styles.requestId}>Request ID: {requestId}</p> : null}
+      {requestId ? <RequestId id={requestId} /> : null}
       {actionLabel && onAction ? (
         <Button variant="secondary" onClick={onAction}>
           {actionLabel}

@@ -2,7 +2,7 @@ import type { Exercise } from "@sin/core";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { track } from "../../observability/track";
-import { Button } from "../../ui/Button";
+import { InlineNotice } from "../../ui/InlineNotice";
 import { SearchInput } from "../../ui/SearchInput";
 import { Select } from "../../ui/Select";
 import { Sheet } from "../../ui/Sheet";
@@ -103,10 +103,9 @@ export function ExercisePicker({ open, onPick, onClose, allowCreate = true }: Ex
     const empty = state.rows.length === 0;
     if (empty && state.status === "error") {
       return (
-        <div className={styles.notice} role="alert">
-          <p>Couldn't load exercises</p>
-          <Button onClick={() => void refresh(true)}>Retry</Button>
-        </div>
+        <InlineNotice tone="error" actionLabel="Retry" onAction={() => void refresh(true)}>
+          Couldn't load exercises
+        </InlineNotice>
       );
     }
     // `lastRefreshAt === null` covers the first render, before the refresh

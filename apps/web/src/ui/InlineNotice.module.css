@@ -29,4 +29,6 @@
 .requestId {
   color: var(--color-muted);
   font-size: var(--font-size-sm);
+  /* A 36-character id wraps rather than widening a 320 px screen (minor 816). */
+  overflow-wrap: anywhere;
 }

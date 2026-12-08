@@ -82,10 +82,3 @@
 .empty {
   color: var(--color-muted);
 }
-
-.notice {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-3);
-}
