@@ -2,8 +2,8 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { TIES, anchorsOf, checkAudit, parseAudit, writeAudit } from "../../scripts/lib/query-audit-doc.js";
-import { MODEL_DELEGATES, UNSAFE_ALLOWLIST, extractStatements, fingerprint, type Source } from "../../scripts/lib/query-extract.js";
+import { TIES, anchorsOf, checkAudit, checkAuditDocument, parseAudit, writeAudit } from "../../scripts/lib/query-audit-doc.js";
+import { MODEL_DELEGATES, UNSAFE_ALLOWLIST, WRITE_COMMAND, extractStatements, fingerprint, type Source } from "../../scripts/lib/query-extract.js";
 import { hasUserPredicate, sanityIssues } from "../../scripts/lib/query-sanity.js";
 import { AUDIT_PATH, readSources } from "../../scripts/query-audit.js";
 
@@ -607,7 +607,8 @@ describe("the real audit — docs/security/query-audit.md against apps/api/src",
 
   it("AC18, AC20, AC28 — every statement has exactly one current, classified row (the staleness check, run by the unit job)", () => {
     expect(new Set(rows.map((r) => r.key)).size).toBe(rows.length);
-    expect(checkAudit(extracted, rows, UNSAFE_ALLOWLIST)).toEqual([]);
+    // minor 1024: the whole document, not only its rows.
+    expect(checkAuditDocument(readFileSync(AUDIT_PATH, "utf8"), extracted, UNSAFE_ALLOWLIST)).toEqual([]);
   });
 
   it("AC21 — every row passes the category sanity checks (sanityIssues)", () => {
@@ -639,6 +640,46 @@ describe("the real audit — docs/security/query-audit.md against apps/api/src",
     expect(md).toContain("a fragment chosen outside the template");
     expect(md).toContain("so review the variable's definition too");
     for (const key of Object.keys(TIES)) expect(md).toContain(`\`${key}\``);
+  });
+});
+
+describe("minor 1024 — the check compares the whole document", () => {
+  const md = readFileSync(AUDIT_PATH, "utf8");
+  const extracted = extractStatements(readSources());
+  const rows = extractStatements([REPO]);
+
+  it("minor 1024: the real document is exactly what --write writes", () => {
+    expect(writeAudit(parseAudit(md), extracted)).toBe(md);
+    expect(checkAuditDocument(md, extracted, UNSAFE_ALLOWLIST)).toEqual([]);
+  });
+
+  it("minor 1024: a hand-edited summary count fails", () => {
+    const edited = md.replace(/^(\d+) statements: (\d+) user-filtered/m, (_, n: string, u: string) => `${n} statements: ${Number(u) + 1} user-filtered`);
+    expect(edited).not.toBe(md);
+    const failures = checkAuditDocument(edited, extracted, UNSAFE_ALLOWLIST);
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toContain(WRITE_COMMAND);
+  });
+
+  it("minor 1024: a hand-edited callers cell fails", () => {
+    const edited = md.replace(/\| callers: src\/[^|]+ \|/, "| callers: none |");
+    expect(edited).not.toBe(md);
+    const failures = checkAuditDocument(edited, extracted, UNSAFE_ALLOWLIST);
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toContain(WRITE_COMMAND);
+  });
+
+  it("minor 1024: rows classified by hand without re-running --write fail on the stale summary", () => {
+    const doc = writeAudit([], rows).replaceAll("| uncategorized | needs review |", "| user-filtered | ok |");
+    expect(checkAudit(rows, parseAudit(doc), {})).toEqual([]);
+    expect(checkAuditDocument(doc, rows, {})).toHaveLength(1);
+  });
+
+  it("Review Focus 1: a row that needs review fails exactly as before", () => {
+    const doc = writeAudit([], rows);
+    const before = checkAudit(rows, parseAudit(doc), {});
+    expect(before.length).toBeGreaterThan(0);
+    expect(checkAuditDocument(doc, rows, {})).toEqual(before);
   });
 });
 

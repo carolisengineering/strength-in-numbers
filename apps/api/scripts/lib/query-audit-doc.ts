@@ -1,6 +1,8 @@
 /**
  * Spec 21.0 §6.6 — the query audit document, `docs/security/query-audit.md`: parse its rows, reconcile them with the
- * extracted statements (`query-extract.ts`), write it, and check it. `TIES` (minor 390) lives here too.
+ * extracted statements (`query-extract.ts`), write it, and check it. `TIES` (minor 390) lives here too. The check
+ * (`checkAuditDocument`) compares the whole document with what `--write` writes, so a hand-edited summary, callers list
+ * or anchored list fails too (minor 1024).
  */
 import { CATEGORIES, WRITE_COMMAND, type AuditRow, type Extracted } from "./query-extract.js";
 
@@ -107,7 +109,8 @@ Every SQL statement in \`apps/api/src\`, read and classified (Spec 21.0 §6.6). 
 rows"; the only shared data is the reference catalog. This file is generated and checked: \`apps/api/scripts/query-audit.ts\`
 extracts the statements from the TypeScript syntax tree, and a unit test fails when a statement is added, removed or edited
 without its row changing here. After any SQL change run \`${WRITE_COMMAND}\`, then set the category of every row it marks
-\`needs review\` (the test refuses that status).
+\`needs review\` (the test refuses that status). Then run it once more: the check compares the whole document, so the
+summary, the callers lists and the anchored list must be the ones it writes.
 
 What the check can't see. The fingerprint covers each statement's text and every \`\${…}\` in it by name; a fragment chosen outside the template (\`const g = c ? Prisma.sql… : Prisma.empty\`) changes the statement without changing its fingerprint, so review the variable's definition too. An anchored statement keyed by an id from the request must also tie itself to the locked row (\`AND workout_id = \${…}\`); the check reads that tie only for the rows listed in \`TIES\` (\`apps/api/scripts/lib/query-audit-doc.ts\`): ${Object.keys(TIES)
   .map((k) => `\`${k}\``)
@@ -173,4 +176,19 @@ export function checkAudit(extracted: readonly Extracted[], rows: readonly Audit
     else if (!CATEGORIES.has(r.category)) failures.push(`${r.key}: "${r.category}" is not a category (${[...CATEGORIES].join(", ")}).`);
   }
   return failures;
+}
+
+/**
+ * Minor 1024: the check `audit:queries` and the unit job run. The rows first, with `checkAudit`'s messages unchanged (a
+ * row that needs review fails exactly as before); once they pass, the whole document must be what `--write` writes,
+ * since `reconcile` regenerates the summary, the fragments' callers and the anchored list but `checkAudit` never reads
+ * them.
+ */
+export function checkAuditDocument(md: string, extracted: readonly Extracted[], allowlist: Readonly<Record<string, string>>): string[] {
+  const rows = checkAudit(extracted, parseAudit(md), allowlist);
+  if (rows.length > 0) return rows;
+  if (writeAudit(parseAudit(md), extracted) === md) return [];
+  return [
+    `docs/security/query-audit.md: the summary, a callers list, the anchored list or the intro differs from what \`${WRITE_COMMAND}\` writes. Run it and commit the result.`,
+  ];
 }
