@@ -429,6 +429,24 @@ describe("17.5 AC9 — the rest", () => {
   });
 });
 
+describe("minor 827 — Undo no longer clears the screen's announcer", () => {
+  it("minor 827: an Undo announces only its result", async () => {
+    const set = makeSet({ setNumber: 1 });
+    const exercise = makeWorkoutDetail({ exercises: [{ modality: "weight_reps", name: "A", sets: [set] }] }).exercises[0]!;
+    const rest = { get: () => null, start: vi.fn(), clear: vi.fn(), subscribe: vi.fn() } as unknown as RestStore;
+    const announce = vi.fn();
+    const { result } = renderHook(
+      () => useUndoLastLog({ exercises: [exercise], ops: [], idMap: {}, rest, overlayOpen: false, select: vi.fn(), choiceNow: () => 0, focusLeavesWith: () => false, revealPanel: vi.fn(), onFailure: vi.fn(), announce }),
+      { wrapper: wrapperWith(makeQueryClient(), fakeClient({ deleteSet: () => Promise.resolve() })) },
+    );
+    act(() => result.current.offerFrom({ exerciseId: exercise.id, set, advance: true, wasExtra: false, value: "60 × 8" }, { name: "A", modality: "weight_reps" }, 1000));
+    await waitFor(() => expect(result.current.offer).not.toBeNull());
+    act(() => result.current.undo({ currentTarget: document.createElement("button") } as unknown as MouseEvent<HTMLButtonElement>));
+    await waitFor(() => expect(result.current.undoText).toBe("Set 1 undone"));
+    expect(announce.mock.calls).toEqual([["Set 1 undone"]]);
+  });
+});
+
 describe("17.5 AC10 — back to the exercise", () => {
   it("after an auto-advance in a superset, the logged card is current again, shown without stealing focus", async () => {
     const { user } = await setup([ex("A", { supersetGroup: 1, plannedSets: planned(3) }), ex("B", { supersetGroup: 1, plannedSets: planned(3) })]);

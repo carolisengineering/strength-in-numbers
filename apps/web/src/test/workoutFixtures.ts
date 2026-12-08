@@ -26,6 +26,7 @@ import {
   type WorkoutDetail,
   type WorkoutSummary,
 } from "@sin/core";
+import type { OutboxOp } from "../features/workouts/outbox/ops";
 
 let counter = 0;
 const nextId = (): string => `10000000-0000-4000-8000-${String(++counter).padStart(12, "0")}`;
@@ -289,4 +290,45 @@ export function makeRoutine(overrides: Record<string, unknown> = {}): Routine {
     oneOffUntil: null,
     ...overrides,
   });
+}
+
+let opCounter = 0;
+const FINISH_META = {
+  startedAt: "2026-11-08T09:00:00.000Z",
+  exerciseCount: 3,
+  setCount: 12,
+  endedEarly: false,
+  unloggedPlannedSets: 0,
+  hadPlannedDuration: false,
+};
+
+/**
+ * Minor 822: an outbox op of `kind`, queued and never sent, on workout `"w"` of user `"u"`. Each call writes a fresh
+ * thing (a new set, exercise or section), so several ops of one kind count as several things unless a test aims them.
+ */
+export function makeOutboxOp<K extends OutboxOp["kind"]>(
+  kind: K,
+  over: Partial<Extract<OutboxOp, { kind: K }>> = {},
+): Extract<OutboxOp, { kind: K }> {
+  const n = ++opCounter;
+  const common = {
+    id: `op-${n}`,
+    workoutId: "w",
+    userId: "u",
+    status: "queued" as const,
+    attempted: false,
+    attempts: 0,
+    nextAttemptAt: 0,
+    enqueuedAt: 0,
+  };
+  const byKind: Record<OutboxOp["kind"], object> = {
+    create: { workoutExerciseId: `we-${n}`, target: { clientGeneratedId: `c-${n}` }, body: { clientGeneratedId: `c-${n}`, reps: 5, isComplete: true } },
+    update: { workoutExerciseId: `we-${n}`, target: { setId: `s-${n}` }, body: { reps: 5 } },
+    delete: { workoutExerciseId: `we-${n}`, target: { setId: `s-${n}` }, body: null },
+    note: { workoutExerciseId: `we-${n}`, body: { notes: "Pause" } },
+    round: { sectionId: `sec-${n}`, round: 1, body: { seconds: 60 } },
+    result: { sectionId: `sec-${n}`, body: null },
+    finish: { body: { endedAt: "2026-11-08T10:15:00.000Z" }, meta: FINISH_META },
+  };
+  return { ...common, ...byKind[kind], kind, ...over } as Extract<OutboxOp, { kind: K }>;
 }

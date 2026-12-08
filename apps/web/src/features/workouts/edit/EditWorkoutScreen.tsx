@@ -14,7 +14,7 @@ import { Button } from "../../../ui/Button";
 import { InlineNotice } from "../../../ui/InlineNotice";
 import { Screen } from "../../../ui/Screen";
 import { Spinner } from "../../../ui/Spinner";
-import { VisuallyHidden } from "../../../ui/VisuallyHidden";
+import { StatusAnnouncer, useStatusAnnouncer } from "../../../ui/StatusAnnouncer";
 import { ExercisePicker } from "../../catalog/ExercisePicker";
 import { useCatalog } from "../../catalog/useCatalog";
 import { useUnitPreference } from "../../me/useUnitPreference";
@@ -167,9 +167,8 @@ function EditBody({
   const location = useLocation();
   const queryClient = useQueryClient();
   const writing = useIsEditWritePending();
-  // Each announcement gets a fresh node (the count is its key), so the same text twice is spoken twice (AC44).
-  const [announcement, setAnnouncementState] = useState({ text: "", count: 0 });
-  const setAnnouncement = useCallback((text: string) => setAnnouncementState((a) => ({ text, count: a.count + 1 })), []);
+  // The shared announcer gives each announcement a fresh node, so the same text twice is spoken twice (AC44, minor 827).
+  const { announcement, announce: setAnnouncement } = useStatusAnnouncer();
   const [banner, setBanner] = useState<Banner | null>(null);
   const [lastSetOpen, setLastSetOpen] = useState(false);
   const deleteWorkout = useDeleteWorkout();
@@ -343,7 +342,7 @@ function EditBody({
   /** §5.4's structure rows; the screen's banner is where they show. */
   async function handleFailure(op: StructureOp, error: unknown, retry?: () => void, options: { refetched?: boolean } = {}) {
     reportUnexpected(op, error);
-    const failure = resolveEditFailure(op, error);
+    const failure = resolveEditFailure(op, error, { offered: retry !== undefined });
     switch (failure.type) {
       case "done":
         return;
@@ -531,9 +530,7 @@ function EditBody({
           ) : null}
         </ExerciseList>
 
-        <p role="status" data-testid="edit-announcement">
-          <VisuallyHidden key={announcement.count}>{announcement.text}</VisuallyHidden>
-        </p>
+        <StatusAnnouncer announcement={announcement} testId="edit-announcement" />
 
         {details.target !== null ? (
           <DetailsSheet key={details.sessionKey} open={details.open} workout={workout} onClose={details.hide} mode={mode} />

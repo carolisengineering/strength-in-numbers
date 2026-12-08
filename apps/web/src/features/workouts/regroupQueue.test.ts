@@ -326,7 +326,7 @@ describe("#399 — a save that never answers fails at REGROUP_SAVE_LIMIT_MS", ()
 });
 
 describe("#413 — a parked failure is shown only on its own workout", () => {
-  const failure = (workoutId: string | null) => ({ error: new Error("x"), retry: null, op: move("a"), workoutId });
+  const failure = (workoutId: string | null) => ({ error: new Error("x"), retry: null, plainMove: true, op: move("a"), workoutId });
 
   it("claim hands over a failure parked on that workout and drops one parked on another", () => {
     const queue = regroupQueueFor(new QueryClient(), KEY);

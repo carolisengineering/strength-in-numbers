@@ -1,3 +1,6 @@
+import { unsavedCounts } from "./outbox/ops";
+import type { OutboxState } from "./outbox/outbox";
+
 /** Spec 06.5 D7: a first guess for a flaky gym connection; tunable after the phone week (O3). */
 export const SYNC_WAIT_MS = 8000;
 
@@ -17,7 +20,7 @@ export interface GuardState {
 
 /** The slice of the 06.2 `Outbox` the guard reads. */
 export interface GuardOutbox {
-  getState(): { ops: readonly { kind: string; status: string }[]; online: boolean; conflict: boolean };
+  getState(): Pick<OutboxState, "ops" | "idMap" | "online" | "conflict">;
   subscribe(listener: () => void): () => void;
   retryNow(): void;
 }
@@ -37,8 +40,9 @@ const IDLE: GuardState = { phase: "idle", unsaved: { sets: 0, notes: 0 } };
 
 /**
  * The sign-out state machine (Spec 06.5 §6.5): `idle → syncing → warning`. React-free; tests drive it
- * with a fake outbox and fake timers. "Unsaved" is every op still in the outbox (queued, sending or
- * failed): the outbox only ever holds the signed-in user's ops (06.2 AC8).
+ * with a fake outbox and fake timers. "Unsaved" is every set, exercise note, timer entry and finished workout
+ * with an op still in the outbox (queued, sending or failed), each counted once, as the status line counts them
+ * (minor 822); the outbox only ever holds the signed-in user's ops (06.2 AC8). Only an empty outbox signs out at once.
  */
 export function createLogoutGuard(deps: { outbox: GuardOutbox; proceed: () => void; waitMs?: number }): LogoutGuard {
   const { outbox, proceed } = deps;
@@ -55,17 +59,16 @@ export function createLogoutGuard(deps: { outbox: GuardOutbox; proceed: () => vo
   };
 
   function count(): Unsaved {
-    const ops = outbox.getState().ops;
-    const of = (...kinds: string[]) => ops.filter((o) => kinds.includes(o.kind)).length;
-    // Each kind counts in its own bucket (Spec 06.7 AC11: never sets by subtraction; 10.7 AC39: a timer entry is never a set).
-    const unsaved: Unsaved = { sets: of("create", "update", "delete"), notes: of("note") };
-    const timerEntries = of("round", "result");
-    const workouts = of("finish");
+    const s = outbox.getState();
+    // Each kind counts in its own bucket (Spec 06.7 AC11: never sets by subtraction; 10.7 AC39: a timer entry is never a set),
+    // and each thing once, as the status line counts it (minor 822).
+    const { sets, notes, timerEntries, workouts } = unsavedCounts(s.ops, s.idMap);
+    const unsaved: Unsaved = { sets, notes };
     if (timerEntries > 0) unsaved.timerEntries = timerEntries;
     if (workouts > 0) unsaved.workouts = workouts;
     return unsaved;
   }
-  const total = (u: Unsaved) => u.sets + u.notes + (u.timerEntries ?? 0) + (u.workouts ?? 0);
+  const isEmpty = () => outbox.getState().ops.length === 0;
 
   function canSync(): boolean {
     const s = outbox.getState();
@@ -95,10 +98,9 @@ export function createLogoutGuard(deps: { outbox: GuardOutbox; proceed: () => vo
 
   /** Every move toward `proceed` re-reads the outbox once more (AC18c). Returns true when it left the phase. */
   function settleIfEmpty(): boolean {
-    if (total(count()) !== 0) return false;
-    const again = count();
-    if (total(again) === 0) finish();
-    else warn(again);
+    if (!isEmpty()) return false;
+    if (isEmpty()) finish();
+    else warn(count());
     return true;
   }
 

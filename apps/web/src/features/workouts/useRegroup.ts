@@ -15,8 +15,12 @@ export const NO_FREE_GROUP_MESSAGE = "This workout has too many supersets";
 export type RegroupOutcome =
   | { readonly status: "done" }
   | { readonly status: "refused"; readonly message: string }
-  /** `retry`: the change was one `{ position }` PATCH with nothing queued behind it — a plain 06.1 move, safe to re-send as-is (D7); otherwise null. */
-  | { readonly status: "failed"; readonly error: unknown; readonly retry: SessionPatch | null }
+  /**
+   * `retry`: the change was one `{ position }` PATCH with nothing queued behind it — a plain 06.1 move, safe to re-send
+   * as-is (D7); otherwise null. `plainMove`: the change was one `{ position }` PATCH of a Move, even with taps queued
+   * behind it (minor 837).
+   */
+  | { readonly status: "failed"; readonly error: unknown; readonly retry: SessionPatch | null; readonly plainMove: boolean }
   /** Spec 10.8: queued behind a change that failed, so never sent; the failed change's outcome carries the banner. */
   | { readonly status: "dropped" }
   /** Spec 10.8 AC6: the browser reports offline, so nothing was redrawn or sent. */
@@ -131,6 +135,8 @@ export function useRegroup({ refresh = WORKOUT_KEYS.active, client, onDone }: Re
   /** Everything before the first `await` is synchronous: an `await` before the redraw would let a second tap plan from the old cache. */
   const enqueue = useCallback(
     async (patches: readonly SessionPatch[], op: SessionOp): Promise<RegroupOutcome> => {
+      // Minor 837: one `{ position }` PATCH of a Move — the move copy, even when taps queued behind it rule out Try again.
+      const plainMove = op.type === "move" && patches.length === 1 && "position" in patches[0]!;
       let before: readonly LayoutRow[] | undefined;
       let workoutId: string | null = null;
       queryClient.setQueryData<WorkoutDetail | null>(options.current.refresh, (d) => {
@@ -142,9 +148,10 @@ export function useRegroup({ refresh = WORKOUT_KEYS.active, client, onDone }: Re
       const result = await queue.enqueue({ patches, op, ...(before ? { before } : {}) }, hooks);
       if (result.status === "failed" && !alive.current) {
         // AC11: nobody here to raise the banner. The screen that joined the queue claims it.
-        queue.park({ error: result.error, retry: result.retry, op, workoutId });
+        queue.park({ error: result.error, retry: result.retry, plainMove, op, workoutId });
         return { status: "dropped" };
       }
+      if (result.status === "failed") return { ...result, plainMove };
       return result.status === "saved" ? { status: "done" } : result;
     },
     [hooks, queryClient, queue],

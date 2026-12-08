@@ -83,6 +83,7 @@ export function useUndoLastLog({
 
   // AC13: announced from the queue's own answer, so a canceled create says only "undone".
   const spoken = undoing?.settled && phase !== null ? undoAnnouncement(phase, undoing.row.setNumber) : null;
+  // The screen's announcer speaks a repeated sentence itself (minor 827).
   useEffect(() => {
     if (spoken !== null) announce(spoken);
   }, [spoken, announce]);
@@ -120,7 +121,6 @@ export function useUndoLastLog({
     live.current = null;
     setHeld(null);
     setUndoing({ row: target.row, settled: false });
-    announce(""); // AC13: a live region says nothing when its words don't change, and "Set N undone" can repeat
     // Undo unmounts, and so does a card it collapses, so focus in either goes to Log rather than falling to the page.
     // `preventScroll`: scrolling to a sticky element drags the list.
     const button = event.currentTarget;

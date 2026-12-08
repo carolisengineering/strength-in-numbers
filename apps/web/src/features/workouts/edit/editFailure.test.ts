@@ -158,3 +158,31 @@ describe("1058 — a timeout's wording", () => {
     expect(resolveEditFailure("regroup", ApiError.timedOut(null))).toMatchObject({ text: EDIT_COPY.offline });
   });
 });
+
+describe("minor 837 — the edit banner's Try again follows what the screen offers", () => {
+  let spy: { mockRestore(): void } | undefined;
+  afterEach(() => spy?.mockRestore()); // only this spy, never the shared stubs
+  const online = (value: boolean) => {
+    spy = vi.spyOn(navigator, "onLine", "get").mockReturnValue(value);
+  };
+
+  it("minor 837: a move the screen offers no Try again for resolves retry false, with the move text", () => {
+    expect(resolveEditFailure("move-exercise", ERRORS["500"], { offered: false })).toEqual({
+      type: "message",
+      text: EDIT_COPY.retry["move-exercise"],
+      requestId: "req-1",
+      retry: false,
+    });
+  });
+
+  it("minor 837: its timeout while online resolves retry false", () => {
+    online(true);
+    const failure = resolveEditFailure("move-exercise", ApiError.timedOut(null), { offered: false });
+    expect(failure).toMatchObject({ type: "message", retry: false, text: expect.stringMatching(/^That took too long\./) });
+    expect(failure).toMatchObject({ text: EDIT_COPY.tookTooLongNoRetry });
+  });
+
+  it("minor 837: with no options a move still offers Try again", () => {
+    expect(resolveEditFailure("move-exercise", ERRORS["500"])).toMatchObject({ retry: true });
+  });
+});

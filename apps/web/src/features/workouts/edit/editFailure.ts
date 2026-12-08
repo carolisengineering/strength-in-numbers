@@ -50,11 +50,12 @@ function otherText(op: EditOperation): string {
 
 /**
  * Spec 18.0 §5.4 as one pure function. Decides by status and problem slug only — never by the error's
- * text, so nothing the server says reaches the screen.
+ * text, so nothing the server says reaches the screen. `offered: false` when the screen has no Try again to give
+ * (minor 837: a plain move with taps queued behind it), so the banner's flag, and the timeout sentence, follow it.
  */
-export function resolveEditFailure(op: EditOperation, error: unknown): EditFailure {
+export function resolveEditFailure(op: EditOperation, error: unknown, options: { offered?: boolean } = {}): EditFailure {
   const { kind, requestId, fieldErrors } = classifyWorkoutError(error, { op });
-  const retry = BANNER_RETRY.has(op);
+  const retry = BANNER_RETRY.has(op) && (options.offered ?? true);
   const other: EditFailure = { type: "message", text: otherText(op), requestId, retry };
 
   // Offline: the sheet's own submit is its retry; add-exercise has no key, so no Try again (AC17).

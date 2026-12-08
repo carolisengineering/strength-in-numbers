@@ -286,7 +286,7 @@ describe("refactor 8b — useExerciseStructure: regroup (Spec 10.8)", () => {
   it("a failed lone move goes to handleFailure as move-exercise with a Try again that re-sends its patch", async () => {
     const error = new Error("nope");
     const patch: SessionPatch = { id: "x", position: 0 };
-    const regroup = fakeRegroup({ run: vi.fn(async (): Promise<RegroupOutcome> => ({ status: "failed", error, retry: patch })) });
+    const regroup = fakeRegroup({ run: vi.fn(async (): Promise<RegroupOutcome> => ({ status: "failed", error, retry: patch, plainMove: true })) });
     const { result, deps, detail, calls } = setup({}, regroup);
     const request = { type: "move" as const, id: detail.exercises[B]!.id, direction: "up" as const };
     await act(() => result.current.runRegroup(request));
@@ -302,7 +302,7 @@ describe("refactor 8b — useExerciseStructure: regroup (Spec 10.8)", () => {
 
   it("any other failure goes to handleFailure as regroup with no Try again", async () => {
     const error = new Error("nope");
-    const regroup = fakeRegroup({ run: vi.fn(async (): Promise<RegroupOutcome> => ({ status: "failed", error, retry: null })) });
+    const regroup = fakeRegroup({ run: vi.fn(async (): Promise<RegroupOutcome> => ({ status: "failed", error, retry: null, plainMove: false })) });
     const { result, deps, detail } = setup({}, regroup);
     const [a, b] = detail.exercises;
     await act(() => result.current.runRegroup({ type: "toggleLink", upperId: a!.id, lowerId: b!.id }));
@@ -311,12 +311,37 @@ describe("refactor 8b — useExerciseStructure: regroup (Spec 10.8)", () => {
   });
 });
 
+describe("minor 837 — a failed plain move with taps queued behind it says the move text", () => {
+  it("minor 837: run's failure with plainMove and no retry goes to handleFailure as move-exercise with no Try again", async () => {
+    const error = new Error("nope");
+    const regroup = fakeRegroup({ run: vi.fn(async (): Promise<RegroupOutcome> => ({ status: "failed", error, retry: null, plainMove: true })) });
+    const { result, deps, detail } = setup({}, regroup);
+    await act(() => result.current.runRegroup({ type: "move", id: detail.exercises[B]!.id, direction: "up" }));
+    expect(deps.handleFailure).toHaveBeenCalledWith("move-exercise", error, undefined, { refetched: true });
+  });
+
+  it("minor 837: a parked plain move with no retry is claimed as move-exercise with no Try again", () => {
+    const error = new Error("nope");
+    const detail = workout();
+    const parked: ParkedFailure = {
+      error,
+      retry: null,
+      plainMove: true,
+      op: { type: "move", id: detail.exercises[B]!.id, direction: "down" },
+      workoutId: detail.id,
+    };
+    const { deps, rerender } = setup({}, fakeRegroup({ claimOrphan: vi.fn(() => parked) }), detail);
+    rerender({ orphan: parked });
+    expect(deps.handleFailure).toHaveBeenCalledWith("move-exercise", error, undefined, { refetched: true });
+  });
+});
+
 describe("refactor 8b Review Focus 2 — a regroup failure parked by an earlier screen", () => {
   it("is claimed and shown once, through this render's handleFailure, with Try again for a lone move", async () => {
     const error = new Error("nope");
     const patch: SessionPatch = { id: "x", position: 0 };
     const detail = workout();
-    const parked: ParkedFailure = { error, retry: patch, op: { type: "move", id: detail.exercises[B]!.id, direction: "down" }, workoutId: detail.id };
+    const parked: ParkedFailure = { error, retry: patch, plainMove: true, op: { type: "move", id: detail.exercises[B]!.id, direction: "down" }, workoutId: detail.id };
     const regroup = fakeRegroup({ claimOrphan: vi.fn(() => parked) });
     const { deps, rerender } = setup({}, regroup, detail);
     expect(regroup.claimOrphan).not.toHaveBeenCalled();
@@ -337,7 +362,7 @@ describe("refactor 8b Review Focus 2 — a regroup failure parked by an earlier 
 
   it("#413 — passes the workout it shows to claimOrphan", () => {
     const detail = workout();
-    const parked: ParkedFailure = { error: new Error("nope"), retry: null, op: { type: "toggleLink", index: 0 }, workoutId: detail.id };
+    const parked: ParkedFailure = { error: new Error("nope"), retry: null, plainMove: false, op: { type: "toggleLink", index: 0 }, workoutId: detail.id };
     const regroup = fakeRegroup({ claimOrphan: vi.fn(() => parked) });
     const { rerender } = setup({}, regroup, detail);
     rerender({ orphan: parked });
@@ -346,7 +371,7 @@ describe("refactor 8b Review Focus 2 — a regroup failure parked by an earlier 
 
   it("a parked failure with no Try again is shown as regroup", () => {
     const error = new Error("nope");
-    const parked: ParkedFailure = { error, retry: null, op: { type: "toggleLink", index: 0 }, workoutId: null };
+    const parked: ParkedFailure = { error, retry: null, plainMove: false, op: { type: "toggleLink", index: 0 }, workoutId: null };
     const { deps, rerender } = setup({}, fakeRegroup({ claimOrphan: vi.fn(() => parked) }));
     rerender({ orphan: parked });
     expect(deps.handleFailure).toHaveBeenCalledWith("regroup", error, undefined, { refetched: true });
@@ -354,7 +379,7 @@ describe("refactor 8b Review Focus 2 — a regroup failure parked by an earlier 
 
   it("a failure parked before mount is shown on mount", () => {
     const error = new Error("nope");
-    const parked: ParkedFailure = { error, retry: null, op: { type: "toggleLink", index: 0 }, workoutId: null };
+    const parked: ParkedFailure = { error, retry: null, plainMove: false, op: { type: "toggleLink", index: 0 }, workoutId: null };
     const regroup = fakeRegroup({ orphan: parked, claimOrphan: vi.fn(() => parked) });
     const segments = sectionSegments(supersetRows(workout().exercises), []);
     const handleFailure = vi.fn(async () => {});

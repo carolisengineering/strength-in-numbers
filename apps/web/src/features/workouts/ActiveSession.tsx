@@ -10,7 +10,7 @@ import { Button } from "../../ui/Button";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { InlineNotice } from "../../ui/InlineNotice";
 import { Screen } from "../../ui/Screen";
-import { VisuallyHidden } from "../../ui/VisuallyHidden";
+import { StatusAnnouncer, useStatusAnnouncer } from "../../ui/StatusAnnouncer";
 import { ExercisePicker } from "../catalog/ExercisePicker";
 import { SupersetBracket } from "../routines/SupersetBracket";
 import { useCatalog } from "../catalog/useCatalog";
@@ -208,7 +208,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   });
 
   const [logStore] = useState(createLogActionStore);
-  const [announcement, setAnnouncement] = useState("");
+  const { announcement, announce: setAnnouncement } = useStatusAnnouncer();
   const currentIdRef = useRef<string | null>(current.currentId);
   useLayoutEffect(() => {
     currentIdRef.current = current.currentId;
@@ -787,9 +787,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
         </ExerciseList>
       </LiveCardContext.Provider>
 
-      <p role="status" data-testid="session-announcement">
-        <VisuallyHidden>{announcement}</VisuallyHidden>
-      </p>
+      <StatusAnnouncer announcement={announcement} testId="session-announcement" />
       <SyncStatus
         pending={pendingCount}
         failed={failedCount}

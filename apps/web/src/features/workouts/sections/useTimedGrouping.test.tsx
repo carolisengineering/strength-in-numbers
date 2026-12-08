@@ -48,7 +48,7 @@ describe("10.7 AC22 / AC23 — useTimedGrouping", () => {
     ["moved", "Exercise moved, but it couldn't be grouped — try again"],
   ])("a failed regroup after %s raises the error banner with Try again", async (cause, text) => {
     const d = loose3();
-    const { result, banners } = setup(d, [{ status: "failed", error: new Error("x"), retry: null }]);
+    const { result, banners } = setup(d, [{ status: "failed", error: new Error("x"), retry: null, plainMove: false }]);
     await act(() => result.current.couple(d.sections[1]!.id, "fill", cause));
     expect(banners).toHaveLength(1);
     expect(banners[0]).toMatchObject({ tone: "error", text });
@@ -57,7 +57,7 @@ describe("10.7 AC22 / AC23 — useTimedGrouping", () => {
 
   it("Try again recomputes from the current detail: already grouped sends nothing and clears the banner (Review Focus 3)", async () => {
     const d = loose3();
-    const { result, run, banners, setDetail, structureLock } = setup(d, [{ status: "failed", error: new Error("x"), retry: null }]);
+    const { result, run, banners, setDetail, structureLock } = setup(d, [{ status: "failed", error: new Error("x"), retry: null, plainMove: false }]);
     await act(() => result.current.couple(d.sections[1]!.id, "fill", "timer"));
     // Another device grouped them meanwhile.
     setDetail({ ...d, exercises: d.exercises.map((e) => (e.sectionId === d.sections[1]!.id ? { ...e, supersetGroup: 3 } : e)) });
@@ -69,7 +69,7 @@ describe("10.7 AC22 / AC23 — useTimedGrouping", () => {
 
   it("Try again while another structure write holds the lock does nothing", async () => {
     const d = loose3();
-    const { result, run, banners, structureLock } = setup(d, [{ status: "failed", error: new Error("x"), retry: null }]);
+    const { result, run, banners, structureLock } = setup(d, [{ status: "failed", error: new Error("x"), retry: null, plainMove: false }]);
     await act(() => result.current.couple(d.sections[1]!.id, "fill", "timer"));
     structureLock.current = true;
     await act(async () => banners[0]!.retry!());
@@ -79,7 +79,7 @@ describe("10.7 AC22 / AC23 — useTimedGrouping", () => {
 
   it("Try again re-runs and takes the lock itself", async () => {
     const d = loose3();
-    const { result, run, banners, structureLock } = setup(d, [{ status: "failed", error: new Error("x"), retry: null }]);
+    const { result, run, banners, structureLock } = setup(d, [{ status: "failed", error: new Error("x"), retry: null, plainMove: false }]);
     await act(() => result.current.couple(d.sections[1]!.id, "fill", "timer"));
     let locked = false;
     run.mockImplementationOnce(async () => {
@@ -111,7 +111,7 @@ describe("minor 321 — Try again re-reads the workout before it plans", () => {
     const d = loose3();
     let setDetail: (d: WorkoutDetail) => void = () => {};
     // The cache still shows the loose list; only the re-read brings the other device's superset.
-    const t = setup(d, [{ status: "failed", error: new Error("x"), retry: null }], {
+    const t = setup(d, [{ status: "failed", error: new Error("x"), retry: null, plainMove: false }], {
       reread: async () => {
         setDetail(grouped(d));
         return true;
@@ -128,7 +128,7 @@ describe("minor 321 — Try again re-reads the workout before it plans", () => {
 
   it("a failed re-read sends nothing and raises the banner again (Review Focus 1)", async () => {
     const d = loose3();
-    const { result, run, banners, structureLock } = setup(d, [{ status: "failed", error: new Error("x"), retry: null }], {
+    const { result, run, banners, structureLock } = setup(d, [{ status: "failed", error: new Error("x"), retry: null, plainMove: false }], {
       reread: async () => false,
     });
     await act(() => result.current.couple(d.sections[1]!.id, "fill", "timer"));
@@ -144,7 +144,7 @@ describe("minor 321 — Try again re-reads the workout before it plans", () => {
     const d = loose3();
     let locked = false;
     const lockRef = { current: { current: false } };
-    const t = setup(d, [{ status: "failed", error: new Error("x"), retry: null }], {
+    const t = setup(d, [{ status: "failed", error: new Error("x"), retry: null, plainMove: false }], {
       reread: async () => {
         locked = lockRef.current.current;
         return true;
@@ -168,7 +168,7 @@ describe("minor 564 — Try again says it's working", () => {
   it("a held re-read shows retrying and no banner; a success clears both", async () => {
     const d = loose3();
     const held = heldRead();
-    const t = setup(d, [{ status: "failed", error: new Error("x"), retry: null }], { reread: held.reread });
+    const t = setup(d, [{ status: "failed", error: new Error("x"), retry: null, plainMove: false }], { reread: held.reread });
     await act(() => t.result.current.couple(d.sections[1]!.id, "fill", "timer"));
     expect(t.result.current.retrying).toBe(false);
     let done: Promise<void> = Promise.resolve();
@@ -188,7 +188,7 @@ describe("minor 564 — Try again says it's working", () => {
   it("Review Focus 4: a failed re-read ends retrying and brings the banner back", async () => {
     const d = loose3();
     const held = heldRead();
-    const t = setup(d, [{ status: "failed", error: new Error("x"), retry: null }], { reread: held.reread });
+    const t = setup(d, [{ status: "failed", error: new Error("x"), retry: null, plainMove: false }], { reread: held.reread });
     await act(() => t.result.current.couple(d.sections[1]!.id, "fill", "timer"));
     let done: Promise<void> = Promise.resolve();
     act(() => {

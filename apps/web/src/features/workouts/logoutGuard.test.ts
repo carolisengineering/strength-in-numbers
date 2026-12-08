@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeOutboxOp } from "../../test/workoutFixtures";
 import { createLogoutGuard, SYNC_WAIT_MS, type GuardOutbox } from "./logoutGuard";
+import { OUTBOX_OP_KINDS, unsavedSets, type IdMap, type OutboxOp } from "./outbox/ops";
 
-type Op = { kind: string; status: string };
-const op = (kind: string = "create", status: string = "queued"): Op => ({ kind, status });
+type Op = OutboxOp;
+/** Minor 822: real-shaped ops; each call writes a different thing, so each counts once. */
+const op = (kind: OutboxOp["kind"] = "create", status: OutboxOp["status"] = "queued"): Op => makeOutboxOp(kind, { status });
 
-function fakeOutbox(initial: { ops?: Op[]; online?: boolean; conflict?: boolean } = {}) {
-  let state = { ops: [] as Op[], online: true, conflict: false, ...initial };
+function fakeOutbox(initial: { ops?: Op[]; idMap?: IdMap; online?: boolean; conflict?: boolean } = {}) {
+  let state = { ops: [] as Op[], idMap: {} as IdMap, online: true, conflict: false, ...initial };
   const listeners = new Set<() => void>();
   const outbox = {
     getState: () => state,
@@ -150,7 +153,9 @@ describe("06.5 AC18 — races", () => {
     guard.request(); // syncing
     const reads = vi.spyOn(fake.outbox, "getState");
     // first read: empty (the listener's check); second read, right before leaving: an op is back
-    reads.mockReturnValueOnce({ ops: [], online: true, conflict: false }).mockReturnValue({ ops: [op("create", "failed")], online: true, conflict: false });
+    reads
+      .mockReturnValueOnce({ ops: [], idMap: {}, online: true, conflict: false })
+      .mockReturnValue({ ops: [op("create", "failed")], idMap: {}, online: true, conflict: false });
     fake.set({ ops: [] });
     expect(proceed).not.toHaveBeenCalled();
     expect(guard.getState().phase).toBe("warning");
@@ -184,11 +189,68 @@ describe("06.5 AC18 — races", () => {
   });
 });
 
-describe("06.5 AC24 — counting", () => {
+describe("06.5 AC24, minor 822 — counting", () => {
   it("queued, sending and failed each count; note ops are counted apart", () => {
     const { guard } = make({ ops: [op("create", "queued"), op("update", "sending"), op("delete", "failed"), op("note", "queued")] });
     guard.request();
     expect(guard.getState().unsaved).toEqual({ sets: 3, notes: 1 });
+  });
+});
+
+describe("minor 822 — the dialog counts what the status line counts", () => {
+  it("minor 822: a set edited after its create was sent counts once, as the status line counts it", () => {
+    const ops = [
+      makeOutboxOp("create", { target: { clientGeneratedId: "c-1" }, status: "sending", attempted: true }),
+      makeOutboxOp("update", { target: { clientGeneratedId: "c-1" }, status: "queued" }),
+    ];
+    const { guard } = make({ ops, online: false });
+    guard.request();
+    expect(guard.getState().unsaved).toEqual({ sets: 1, notes: 0 });
+    const line = unsavedSets(ops, "w", {});
+    expect(line.pending + line.failed).toBe(1);
+  });
+
+  it("minor 822: a note edited again after its first send and a round re-entered count once each", () => {
+    const ops = [
+      makeOutboxOp("note", { workoutExerciseId: "we-1", status: "sending", attempted: true }),
+      makeOutboxOp("note", { workoutExerciseId: "we-1", status: "queued" }),
+      makeOutboxOp("round", { sectionId: "sec-1", round: 1, status: "failed" }),
+      makeOutboxOp("round", { sectionId: "sec-1", round: 1, status: "queued" }),
+    ];
+    const { guard } = make({ ops, online: false });
+    guard.request();
+    expect(guard.getState().unsaved).toEqual({ sets: 0, notes: 1, timerEntries: 1 });
+  });
+
+  it("Review Focus 1: a synced set edited once by its client key and once by its server id counts once", () => {
+    const { guard } = make({
+      idMap: { "c-1": { setId: "s-9", workoutId: "w" } },
+      ops: [
+        makeOutboxOp("update", { target: { clientGeneratedId: "c-1" }, status: "failed" }),
+        makeOutboxOp("update", { target: { setId: "s-9" }, status: "queued" }),
+      ],
+      online: false,
+    });
+    guard.request();
+    expect(guard.getState().unsaved.sets).toBe(1);
+  });
+
+  it("minor 822: two workouts' sets add up, and a finish counts its workout once", () => {
+    const { guard } = make({
+      ops: [makeOutboxOp("create"), makeOutboxOp("create", { workoutId: "w2" }), makeOutboxOp("finish", { workoutId: "w2" })],
+      online: false,
+    });
+    guard.request();
+    expect(guard.getState().unsaved).toEqual({ sets: 2, notes: 0, workouts: 1 });
+  });
+
+  it.each([...OUTBOX_OP_KINDS] as OutboxOp["kind"][])("Review Focus 2: a one-op outbox of kind %s opens the dialog with a positive count", (kind) => {
+    const { guard, proceed } = make({ ops: [makeOutboxOp(kind)], online: false });
+    guard.request();
+    expect(proceed).not.toHaveBeenCalled();
+    expect(guard.getState().phase).toBe("warning");
+    const u = guard.getState().unsaved;
+    expect(u.sets + u.notes + (u.timerEntries ?? 0) + (u.workouts ?? 0)).toBeGreaterThanOrEqual(1);
   });
 });
 

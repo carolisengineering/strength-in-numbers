@@ -107,7 +107,7 @@ describe("10.1 AC12 — sequential sending", () => {
   });
 });
 
-describe("10.1 AC13 — the first failure stops the plan", () => {
+describe("10.1 AC13, minor 837 — the first failure stops the plan", () => {
   it("stops after the failed PATCH, refetches once, reports a multi-patch failure", async () => {
     let n = 0;
     const update = vi.fn(async () => {
@@ -122,8 +122,22 @@ describe("10.1 AC13 — the first failure stops the plan", () => {
     });
     expect(update).toHaveBeenCalledTimes(2);
     expect(invalidate).toHaveBeenCalledTimes(1);
-    expect(outcome).toMatchObject({ status: "failed", retry: null });
+    expect(outcome).toMatchObject({ status: "failed", retry: null, plainMove: false });
     expect(tracked.track).not.toHaveBeenCalled();
+  });
+
+  it("Review Focus 3: a superset member's Move out of its superset (three PATCHes) is not a plain move", async () => {
+    const update = vi.fn(async () => {
+      throw boom();
+    }) as unknown as WorkoutClient["updateWorkoutExercise"];
+    const { result } = setup(update);
+    await act(async () =>
+      expect(await result.current.run(slots(1, 1, null), { type: "move", id: "we1", direction: "down" })).toMatchObject({
+        status: "failed",
+        retry: null,
+        plainMove: false,
+      }),
+    );
   });
   it("a one-position-PATCH move failure carries that patch to re-send (06.1's Try again applies, R1)", async () => {
     const update = vi.fn(async () => {
@@ -317,7 +331,7 @@ describe("10.8 AC12 — saved changes count when a later one fails", () => {
     expect(tracked.track).not.toHaveBeenCalled();
   });
 
-  it("a change queued behind a failure resolves dropped and is never sent", async () => {
+  it("minor 837: a plain move with a tap queued behind it fails with no retry and plainMove true", async () => {
     const { qc, ids, cachedSlots } = seeded(4);
     const update = vi.fn(async () => {
       throw boom();
@@ -329,7 +343,7 @@ describe("10.8 AC12 — saved changes count when a later one fails", () => {
       const second = result.current.run(cachedSlots(), { type: "move", id: ids[0]!, direction: "down" });
       outcomes = await Promise.all([first, second]);
     });
-    expect(outcomes[0]).toMatchObject({ status: "failed", retry: null });
+    expect(outcomes[0]).toMatchObject({ status: "failed", retry: null, plainMove: true });
     expect(outcomes[1]).toEqual({ status: "dropped" });
     expect(update).toHaveBeenCalledTimes(1);
   });
@@ -429,12 +443,12 @@ describe("10.8 AC11 — a failure whose screen has gone waits for the next one (
     await act(async () => expect(await outcome).toEqual({ status: "dropped" }));
 
     // #413: the parked failure names the workout it happened on.
-    expect(back.result.current.orphan).toEqual({ error, retry: { id: ids[0]!, position: 1 }, op, workoutId });
+    expect(back.result.current.orphan).toEqual({ error, retry: { id: ids[0]!, position: 1 }, plainMove: true, op, workoutId });
     let claimed: unknown;
     act(() => {
       claimed = back.result.current.claimOrphan(workoutId);
     });
-    expect(claimed).toEqual({ error, retry: { id: ids[0]!, position: 1 }, op, workoutId });
+    expect(claimed).toEqual({ error, retry: { id: ids[0]!, position: 1 }, plainMove: true, op, workoutId });
     expect(back.result.current.orphan).toBeNull();
     expect(regroupQueueFor(qc, WORKOUT_KEYS.active).parked()).toBeNull();
   });
