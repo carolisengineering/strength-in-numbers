@@ -18,7 +18,8 @@ export function parseAudit(md: string): AuditRow[] {
       kind: m[2] as AuditRow["kind"],
       category: m[3]!.trim(),
       status: m[4]!.trim(),
-      anchor: m[5]!.trim(),
+      // `writeAudit`'s `cell` escapes `|` in both cells, so both are unescaped here (minor 1024, final review).
+      anchor: m[5]!.trim().replace(/\\\|/g, "|"),
       fingerprint: m[6]!,
       description: m[7]!.trim().replace(/\\\|/g, "|"),
     });

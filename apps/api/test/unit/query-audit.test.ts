@@ -697,6 +697,21 @@ describe("minor 1024 — the check compares the whole document", () => {
   const extracted = extractStatements(readSources());
   const rows = extractStatements([REPO]);
 
+  it("minor 1024 (final review): a | in an Anchor or Description cell survives a second --write", () => {
+    let anchoredDone = false;
+    const withPipes = parseAudit(md).map((r, i) => {
+      if (!anchoredDone && r.category === "anchored") {
+        anchoredDone = true;
+        return { ...r, anchor: `${r.anchor} | note`, description: `${r.description} | why` };
+      }
+      return i === 0 ? { ...r, description: `${r.description} | why` } : r;
+    });
+    expect(anchoredDone).toBe(true);
+    const once = writeAudit(withPipes, extracted);
+    expect(writeAudit(parseAudit(once), extracted)).toBe(once);
+    expect(checkAuditDocument(once, extracted, UNSAFE_ALLOWLIST).filter((f) => f.includes("differs from what"))).toEqual([]);
+  });
+
   it("minor 1024: the real document is exactly what --write writes", () => {
     expect(writeAudit(parseAudit(md), extracted)).toBe(md);
     expect(checkAuditDocument(md, extracted, UNSAFE_ALLOWLIST)).toEqual([]);
