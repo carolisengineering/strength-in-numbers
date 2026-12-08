@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { pino } from "pino";
 import { buildApp } from "../../src/app.js";
-import { buildTestApp, testConfig } from "../helpers/build-test-app.js";
+import { BEARER, BEARER_JSON, buildTestApp, testConfig } from "../helpers/build-test-app.js";
 import {
   FakeAccountExportRepository,
   FakeHevyImportRepository,
@@ -280,10 +280,7 @@ describe("app hardening (Criterion 17)", () => {
     const res = await app.inject({
       method: "PATCH",
       url: "/v1/me",
-      headers: {
-        authorization: "Bearer test-token",
-        "content-type": "application/json",
-      },
+      headers: BEARER_JSON,
       payload: JSON.stringify({ displayName: oversized }),
     });
     expect(res.statusCode).toBe(413);
@@ -295,10 +292,7 @@ describe("app hardening (Criterion 17)", () => {
     const res = await app.inject({
       method: "POST",
       url: "/v1/exercises",
-      headers: {
-        authorization: "Bearer test-token",
-        "content-type": "application/json",
-      },
+      headers: BEARER_JSON,
       payload: "{oops",
     });
     expect(res.statusCode).toBe(422);
@@ -311,10 +305,7 @@ describe("app hardening (Criterion 17)", () => {
     const res = await app.inject({
       method: "POST",
       url: "/v1/exercises",
-      headers: {
-        authorization: "Bearer test-token",
-        "content-type": "application/json",
-      },
+      headers: BEARER_JSON,
       payload: "",
     });
     expect(res.statusCode).toBe(422);
@@ -331,10 +322,7 @@ describe("app hardening (Criterion 17)", () => {
     const res = await app.inject({
       method: "PATCH",
       url: "/v1/me",
-      headers: {
-        authorization: "Bearer test-token",
-        "content-type": "application/json",
-      },
+      headers: BEARER_JSON,
       payload: "",
     });
     expect(res.statusCode).toBe(422);
@@ -347,10 +335,7 @@ describe("app hardening (Criterion 17)", () => {
     const res = await app.inject({
       method: "PATCH",
       url: "/v1/me",
-      headers: {
-        authorization: "Bearer test-token",
-        "content-type": "application/json",
-      },
+      headers: BEARER_JSON,
       payload: "{oops",
     });
     expect(res.statusCode).toBe(422);
@@ -363,10 +348,7 @@ describe("app hardening (Criterion 17)", () => {
     const res = await app.inject({
       method: "POST",
       url: "/v1/exercises",
-      headers: {
-        authorization: "Bearer test-token",
-        "content-type": "application/json",
-      },
+      headers: BEARER_JSON,
       payload: '{"name":"x","modality":"weight_reps","__proto__":{"polluted":true}}',
     });
     expect(res.statusCode).toBe(422);
@@ -380,7 +362,7 @@ describe("app hardening (Criterion 17)", () => {
       method: "POST",
       url: "/v1/exercises",
       headers: {
-        authorization: "Bearer test-token",
+        ...BEARER,
         // Fastify has built-in parsers for application/json and text/plain
         // (which would just parse as a raw string and fail Zod validation
         // instead) — application/xml has no registered parser at all, so

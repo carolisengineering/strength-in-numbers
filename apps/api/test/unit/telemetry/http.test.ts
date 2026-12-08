@@ -10,6 +10,7 @@ import {
   type TelemetryHarness,
 } from "../../helpers/telemetry.js";
 import { METRIC_NAMES } from "../../../src/telemetry/views.js";
+import { BEARER } from "../../helpers/bearer.js";
 import { SPAN_ATTRIBUTE_ALLOWLIST } from "../../../src/telemetry/allowlist.js";
 
 // Global Constraints: SDK first, THEN load anything that imports Fastify.
@@ -17,8 +18,6 @@ let h: TelemetryHarness;
 let app: FastifyInstance;
 let base: string;
 const logLines: Record<string, unknown>[] = [];
-// Its own copy, not build-test-app's: importing that module loads the app before telemetry starts.
-const BEARER = { authorization: "Bearer test-token" };
 const WORKOUT_ID = "01900000-0000-7000-8000-000000000001";
 
 beforeAll(async () => {

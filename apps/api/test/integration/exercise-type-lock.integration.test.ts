@@ -89,6 +89,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 03.4 Phase A — the exercise typ
       const w = watched();
       const result = await w.repo.updateExercise(user, id, { name: "Renamed", modality: "weight_reps" });
       expect(result).toMatchObject({ exercise: { name: "Renamed", modality: "weight_reps" }, modalityChanged: false });
+      expect(w.statements.length).toBeGreaterThan(0);
       expect(w.touchedSets()).toBe(false);
     });
   });
@@ -164,6 +165,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 03.4 Phase A — the exercise typ
       const w = watched();
       const { exercise } = await w.repo.updateExercise(user, id, { name: "Plain", primaryMuscleId: null, secondaryMuscleIds: [], equipmentId: null });
       expect(exercise).toMatchObject({ name: "Plain", primaryMuscleId: null, secondaryMuscleIds: [], equipmentId: null });
+      expect(w.statements.length).toBeGreaterThan(0);
       expect(w.touchedSets()).toBe(false);
     });
   });
@@ -210,6 +212,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 03.4 Phase A — the exercise typ
       const w = watched();
       await w.repo.updateExercise(user, id, { modality: "weighted_bodyweight" });
       expect((await hash())[0]).toEqual(before);
+      expect(w.statements.length).toBeGreaterThan(0);
       expect(w.statements.some((s) => /pg_advisory|personal_record/.test(s))).toBe(false);
       await rebuildRecords(db.prisma, silent, { userId: user });
       expect((await hash())[0]).toEqual(before);
@@ -247,6 +250,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 03.4 Phase A — the exercise typ
       await logOn(user, builtIn, "weight_reps", [{ reps: 5, weight: 100 }]);
       const w = watched();
       expect((await w.repo.forkExercise(user, builtIn, { modality: "weight_reps" })).modality).toBe("weight_reps");
+      expect(w.statements.length).toBeGreaterThan(0);
       expect(w.touchedSets()).toBe(false);
     });
     it("with no sets in the lineage, every type forks", async () => {

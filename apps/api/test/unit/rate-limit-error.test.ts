@@ -1,17 +1,17 @@
-import Fastify, { type FastifyBaseLogger } from "fastify";
-import { pino } from "pino";
+import Fastify from "fastify";
 import { describe, expect, it } from "vitest";
 import { RateLimitedError } from "../../src/errors/app-error.js";
 import { registerErrorContract } from "../../src/errors/contract.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
-function appThrowing(err: Error, lines: Record<string, unknown>[]) {
-  const logger: FastifyBaseLogger = pino({ level: "debug" }, { write: (s: string) => lines.push(JSON.parse(s)) });
+function appThrowing(err: Error) {
+  const { logger, lines } = capturingLogger();
   const app = Fastify({ loggerInstance: logger });
   registerErrorContract(app);
   app.get("/x", { schema: { hide: true } }, async () => {
     throw err;
   });
-  return app;
+  return { app, lines };
 }
 
 describe("AC9 — RateLimitedError renders a 429 problem with Retry-After", () => {
@@ -26,8 +26,7 @@ describe("AC9 — RateLimitedError renders a 429 problem with Retry-After", () =
     expect(new RateLimitedError(Number.NaN).publicDetail).toBe("Too many requests — retry after 1 seconds.");
   });
   it("body: rate-limited type, 429, generic detail naming the delay, instance; Retry-After header", async () => {
-    const lines: Record<string, unknown>[] = [];
-    const app = appThrowing(new RateLimitedError(17, { layer: "user-rate", group: "sets" }), lines);
+    const { app } = appThrowing(new RateLimitedError(17, { layer: "user-rate", group: "sets" }));
     const res = await app.inject({ method: "GET", url: "/x" });
     expect(res.statusCode).toBe(429);
     expect(res.headers["content-type"]).toContain("application/problem+json");
@@ -44,8 +43,7 @@ describe("AC9 — RateLimitedError renders a 429 problem with Retry-After", () =
 
 describe("AC16 — a rejection logs one warn rate_limited line, not the generic error line", () => {
   it("logs layer + group at warn", async () => {
-    const lines: Record<string, unknown>[] = [];
-    const app = appThrowing(new RateLimitedError(5, { layer: "user-rate", group: "sets" }), lines);
+    const { app, lines } = appThrowing(new RateLimitedError(5, { layer: "user-rate", group: "sets" }));
     await app.inject({ method: "GET", url: "/x" });
     const hits = lines.filter((l) => l.msg === "rate_limited");
     expect(hits).toHaveLength(1);

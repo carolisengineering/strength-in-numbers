@@ -8,8 +8,6 @@ import { rlsInventoryProblems } from "./rls-inventory.js";
 describe.skipIf(!shouldRunIntegration())("Spec 21.1 AC33 — the table inventory (real Postgres)", () => {
   const db = useIntegrationDb();
 
-
-
   it("AC33 — the migrated schema is clean", async () => {
     expect(await rlsInventoryProblems(db.prisma)).toEqual([]);
   });

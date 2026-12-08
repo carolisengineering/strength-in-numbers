@@ -1,11 +1,11 @@
 import http from "node:http";
-import type { FastifyBaseLogger, FastifyRequest } from "fastify";
-import { pino } from "pino";
+import type { FastifyRequest } from "fastify";
 import { uuidv7 } from "uuidv7";
 import { describe, expect, it, vi } from "vitest";
 import { InflightCounter } from "../../src/plugins/rate-limit.js";
 import { RateLimitedError } from "../../src/errors/app-error.js";
 import { buildTestApp, limitsWith, BEARER } from "../helpers/build-test-app.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
 const startWorkout = () => ({
   method: "POST" as const,
@@ -139,8 +139,7 @@ describe("AC8 — a client abort keeps the slot until the handler finishes (D13)
 
 describe("AC16 — L3 rejection log", () => {
   it("warn rate_limited layer user-inflight with userId", async () => {
-    const lines: Record<string, unknown>[] = [];
-    const logger: FastifyBaseLogger = pino({ level: "debug" }, { write: (s: string) => lines.push(JSON.parse(s)) });
+    const { logger, lines } = capturingLogger();
     const { app } = await buildTestApp({ logger, rateLimits: limitsWith({ inflight: 0 }) });
     await app.inject(patchMe);
     const hit = lines.find((l) => l.msg === "rate_limited");

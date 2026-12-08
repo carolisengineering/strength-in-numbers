@@ -1,5 +1,4 @@
-import Fastify, { type FastifyBaseLogger } from "fastify";
-import { pino } from "pino";
+import Fastify from "fastify";
 import { describe, expect, it } from "vitest";
 import {
   AccountDeletedError,
@@ -13,15 +12,16 @@ import {
   ValidationError,
 } from "../../src/errors/app-error.js";
 import { registerErrorContract } from "../../src/errors/contract.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
-function appThrowing(err: Error, lines: Record<string, unknown>[]) {
-  const logger: FastifyBaseLogger = pino({ level: "debug" }, { write: (s: string) => lines.push(JSON.parse(s)) });
+function appThrowing(err: Error) {
+  const { logger, lines } = capturingLogger();
   const app = Fastify({ loggerInstance: logger });
   registerErrorContract(app);
   app.get("/x", { schema: { hide: true } }, async () => {
     throw err;
   });
-  return app;
+  return { app, lines };
 }
 
 const PINO_INFO = 30;
@@ -38,8 +38,8 @@ describe("#27 / BL-5 — a client error logs at info (a failed token check at wa
     ["403 account-deleted", new AccountDeletedError(), 403, "account-deleted"],
     ["400 bad-request", new BadRequestError(), 400, "bad-request"],
   ])("%s → one info 'request rejected' line with slug and status, no error line", async (_label, err, status, slug) => {
-    const lines: Record<string, unknown>[] = [];
-    const res = await appThrowing(err, lines).inject({ method: "GET", url: "/x" });
+    const { app, lines } = appThrowing(err);
+    const res = await app.inject({ method: "GET", url: "/x" });
     expect(res.statusCode).toBe(status);
     const rejected = lines.filter((l) => l.msg === "request rejected");
     expect(rejected).toHaveLength(1);
@@ -48,8 +48,8 @@ describe("#27 / BL-5 — a client error logs at info (a failed token check at wa
   });
 
   it("401 invalid-token (a token that fails verification) is a warn, so a broken auth setup stands out", async () => {
-    const lines: Record<string, unknown>[] = [];
-    const res = await appThrowing(new InvalidTokenError("signature check failed"), lines).inject({ method: "GET", url: "/x" });
+    const { app, lines } = appThrowing(new InvalidTokenError("signature check failed"));
+    const res = await app.inject({ method: "GET", url: "/x" });
     expect(res.statusCode).toBe(401);
     const rejected = lines.filter((l) => l.msg === "request rejected");
     expect(rejected).toHaveLength(1);
@@ -58,8 +58,8 @@ describe("#27 / BL-5 — a client error logs at info (a failed token check at wa
   });
 
   it("the problem sent is the one the level was picked from (a plain Error → one 500 body)", async () => {
-    const lines: Record<string, unknown>[] = [];
-    const res = await appThrowing(new Error("boom"), lines).inject({ method: "GET", url: "/x" });
+    const { app } = appThrowing(new Error("boom"));
+    const res = await app.inject({ method: "GET", url: "/x" });
     expect(res.json()).toMatchObject({ status: 500, type: expect.stringContaining("internal"), detail: "An unexpected error occurred." });
     expect(res.body).not.toContain("boom");
   });
@@ -68,8 +68,8 @@ describe("#27 / BL-5 — a client error logs at info (a failed token check at wa
     ["an InternalError", new InternalError()],
     ["a plain Error", new Error("boom")],
   ])("%s (500) still logs at error as 'request error'", async (_label, err) => {
-    const lines: Record<string, unknown>[] = [];
-    const res = await appThrowing(err, lines).inject({ method: "GET", url: "/x" });
+    const { app, lines } = appThrowing(err);
+    const res = await app.inject({ method: "GET", url: "/x" });
     expect(res.statusCode).toBe(500);
     const logged = lines.filter((l) => l.msg === "request error");
     expect(logged).toHaveLength(1);

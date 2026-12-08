@@ -11,6 +11,7 @@ import {
   type TelemetryHarness,
 } from "../helpers/telemetry.js";
 import { METRIC_NAMES } from "../../src/telemetry/views.js";
+import { BEARER_JSON } from "../helpers/bearer.js";
 
 /**
  * Spec 13.0 AC10 (counters count real events once) and AC6 (Prisma query spans
@@ -22,8 +23,6 @@ describe.skipIf(!shouldRunIntegration())("Spec 13.0 telemetry against real Postg
   let h: TelemetryHarness;
   let app: FastifyInstance;
   let base: string;
-  // Its own copy, not build-test-app's: importing that module loads the app before telemetry starts.
-  const BEARER = { authorization: "Bearer test-token", "content-type": "application/json" };
 
   beforeAll(async () => {
     if (!shouldRunIntegration()) return;
@@ -59,9 +58,9 @@ describe.skipIf(!shouldRunIntegration())("Spec 13.0 telemetry against real Postg
   const total = async (name: string, attrs?: Record<string, unknown>) =>
     counterTotal(await metricPoints(h.reader, name), attrs);
   const post = (path: string, body: unknown) =>
-    fetch(`${base}${path}`, { method: "POST", headers: BEARER, body: JSON.stringify(body) });
+    fetch(`${base}${path}`, { method: "POST", headers: BEARER_JSON, body: JSON.stringify(body) });
   const patch = (path: string, body: unknown) =>
-    fetch(`${base}${path}`, { method: "PATCH", headers: BEARER, body: JSON.stringify(body) });
+    fetch(`${base}${path}`, { method: "PATCH", headers: BEARER_JSON, body: JSON.stringify(body) });
 
   it("AC10 — started counts fresh creates only; finished once; sets by modality; replays and failures count 0", async () => {
     const clientGeneratedId = uuidv7();
@@ -103,7 +102,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 13.0 telemetry against real Postg
     expect(await total(METRIC_NAMES.setsLogged)).toBe(1); // still the one fresh create
 
     // Complete it, then finish → finished += 1.
-    const setId = ((await (await fetch(`${base}/v1/workouts/${workout.id}`, { headers: BEARER })).json()) as {
+    const setId = ((await (await fetch(`${base}/v1/workouts/${workout.id}`, { headers: BEARER_JSON })).json()) as {
       exercises: { sets: { id: string }[] }[];
     }).exercises[0]!.sets[0]!.id;
     const fixed = await patch(`/v1/sets/${setId}`, { weight: 80, weightUnit: "kg", isComplete: true });
@@ -135,7 +134,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 13.0 telemetry against real Postg
 
   it("AC6 — Prisma query spans are descendants of the request's server span", async () => {
     h.spans.reset();
-    const res = await fetch(`${base}/v1/workouts/active`, { headers: BEARER });
+    const res = await fetch(`${base}/v1/workouts/active`, { headers: BEARER_JSON });
     expect([200, 404]).toContain(res.status);
     const spans = h.spans.getFinishedSpans();
     const server = spans.find((s) => s.name === "GET /v1/workouts/active");

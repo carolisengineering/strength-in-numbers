@@ -22,7 +22,7 @@ const shape = (rows: RecordRow[]) =>
 describe.skipIf(!shouldRunIntegration())("Spec 09.4 — moving an exercise between sections (real Postgres)", () => {
   const db = useIntegrationDb();
   afterEach(async () => {
-    if (!db) return;
+    if (!db.attached) return;
     await assertSectionsConsistent(db);
     await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
   });

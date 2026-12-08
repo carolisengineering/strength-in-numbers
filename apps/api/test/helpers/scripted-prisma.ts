@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import type { ExerciseRepository } from "../../src/repositories/exercise.js";
 import type { WorkoutRepository } from "../../src/repositories/workout.js";
 import { createWorkoutRepository } from "../../src/repositories/workout.prisma.js";
@@ -6,7 +6,9 @@ import { FakeExerciseRepository } from "./fakes.js";
 
 /**
  * Scripted stand-ins for the Prisma client in the repository unit tests: each records the tagged-template SQL it is
- * sent (the template's text joined with `?`) and answers from a script the test queued.
+ * sent (as `Prisma.sql` would send it: nested fragments flattened, minor 1025) and answers from a script the test
+ * queued. Like the real client, a call never throws: a missing or queued error comes back as a rejected promise
+ * (minor 924).
  *
  * `$queryRaw`, `$executeRaw` and `$transaction` are arrow-function properties, not methods: a repository may call
  * them unbound, as it could on the real client.
@@ -14,19 +16,26 @@ import { FakeExerciseRepository } from "./fakes.js";
 export abstract class ScriptedClient {
   protected abstract record(sql: string, values: unknown[]): void;
   $transaction = async <T>(fn: (tx: this) => Promise<T>): Promise<T> => fn(this);
+
+  /** Minor 1025: the statement's text and bound values as Prisma would send them, nested `Prisma.sql` flattened. */
+  protected statement(strings: TemplateStringsArray, values: unknown[]): { sql: string; values: unknown[] } {
+    const sql = Prisma.sql(strings, ...values);
+    return { sql: sql.sql, values: sql.values };
+  }
 }
 
-/** What `$executeRaw` resolves to: a fixed row count, or the number of `$executeRaw` calls so far. */
+/** What `$executeRaw` resolves to: a fixed row count, or (`"count"`) the number of `$executeRaw` calls so far. */
 export type ExecuteReturns = 0 | 1 | "count";
 
 /**
  * The rows-queue kind. Every call is recorded in `calls` as `{ sql, values }`. `$queryRaw` answers from the queue
- * (`queueRows`, or `queueError` to throw); `$executeRaw` never uses it and resolves to `executeReturns`.
+ * (`queueRows`, or `queueError` to reject); `$executeRaw` never uses it and resolves to `executeReturns`.
  */
 export class ScriptedPrisma extends ScriptedClient {
   calls: { sql: string; values: unknown[] }[] = [];
-  private readonly queue: Array<() => unknown[]> = [];
+  private readonly queue: Array<() => unknown[] | Promise<never>> = [];
   private readonly executeReturns: ExecuteReturns;
+  /** The `$executeRaw` calls so far, counted only in `"count"` mode, the one that reads it (minor 930). */
   private executeCount = 0;
 
   constructor(opts: { executeReturns?: ExecuteReturns } = {}) {
@@ -39,9 +48,7 @@ export class ScriptedPrisma extends ScriptedClient {
   }
 
   queueError(error: unknown): void {
-    this.queue.push(() => {
-      throw error;
-    });
+    this.queue.push(() => Promise.reject(error));
   }
 
   /** A subclass's answer to a statement without using the queue; `undefined` means "take the next queued one". */
@@ -54,20 +61,22 @@ export class ScriptedPrisma extends ScriptedClient {
     this.calls.push({ sql, values });
   }
 
-  $queryRaw = (strings: TemplateStringsArray, ...values: unknown[]): Promise<unknown[]> => {
-    const sql = strings.join("?");
+  $queryRaw = (strings: TemplateStringsArray, ...rawValues: unknown[]): Promise<unknown[]> => {
+    const { sql, values } = this.statement(strings, rawValues);
     this.record(sql, values);
     const answered = this.answer(sql);
     if (answered !== undefined) return Promise.resolve(answered);
     const next = this.queue.shift();
-    if (!next) throw new Error("ScriptedPrisma: no queued response");
+    if (!next) return Promise.reject(new Error(`ScriptedPrisma: no queued response for: ${sql}`));
     return Promise.resolve(next());
   };
 
-  $executeRaw = (strings: TemplateStringsArray, ...values: unknown[]): Promise<number> => {
-    this.record(strings.join("?"), values);
+  $executeRaw = (strings: TemplateStringsArray, ...rawValues: unknown[]): Promise<number> => {
+    const { sql, values } = this.statement(strings, rawValues);
+    this.record(sql, values);
+    if (this.executeReturns !== "count") return Promise.resolve(this.executeReturns);
     this.executeCount += 1;
-    return Promise.resolve(this.executeReturns === "count" ? this.executeCount : this.executeReturns);
+    return Promise.resolve(this.executeCount);
   };
 }
 
@@ -100,23 +109,31 @@ export class QueuedPrisma extends ScriptedClient {
     this.values.push(values);
   }
 
-  private next(strings: TemplateStringsArray, values: unknown[]): unknown {
-    const sql = strings.join("?");
+  private next(strings: TemplateStringsArray, rawValues: unknown[]): Promise<unknown> {
+    const { sql, values } = this.statement(strings, rawValues);
     this.record(sql, values);
-    if (this.queue.length === 0) throw new Error(`ScriptedPrisma: no queued response for: ${sql}`);
-    return this.queue.shift();
+    if (this.queue.length === 0) return Promise.reject(new Error(`ScriptedPrisma: no queued response for: ${sql}`));
+    return Promise.resolve(this.queue.shift());
   }
 
-  $queryRaw = (strings: TemplateStringsArray, ...values: unknown[]): Promise<unknown> =>
-    Promise.resolve(this.next(strings, values));
+  $queryRaw = (strings: TemplateStringsArray, ...values: unknown[]): Promise<unknown> => this.next(strings, values);
 
-  $executeRaw = (strings: TemplateStringsArray, ...values: unknown[]): Promise<unknown> =>
-    Promise.resolve(this.next(strings, values));
+  $executeRaw = (strings: TemplateStringsArray, ...values: unknown[]): Promise<unknown> => this.next(strings, values);
+}
+
+/**
+ * Minor 929: what `workoutRepoOver` accepts, the raw calls a repository makes. Named apart from `src/db/scoped.ts`'s
+ * `RawClient`. Property types, so parameters are checked strictly; a `ScriptedClient`'s `$transaction` fits.
+ */
+export interface RawStub {
+  $queryRaw: (strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown>;
+  $executeRaw?: (strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown>;
+  $transaction?: <T>(fn: (tx: unknown) => Promise<T>) => Promise<T>;
 }
 
 /** The workout repository over a scripted client, with a fake exercise repository unless the test passes its own. */
 export function workoutRepoOver(
-  stub: object,
+  stub: RawStub,
   exercises: ExerciseRepository = new FakeExerciseRepository(),
 ): WorkoutRepository {
   return createWorkoutRepository(stub as unknown as PrismaClient, exercises);

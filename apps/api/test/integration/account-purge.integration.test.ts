@@ -29,7 +29,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 11 — account:purge core (real P
   const db = useIntegrationDb();
   afterEach(async () => {
     vi.restoreAllMocks();
-    if (db) await db.prisma.$executeRawUnsafe(TRUNCATE_ACCOUNTS);
+    if (db.attached) await db.prisma.$executeRawUnsafe(TRUNCATE_ACCOUNTS);
   });
 
   const workouts = () => ownerWorkoutRepo(db);

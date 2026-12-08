@@ -1,6 +1,5 @@
 import type { WorkoutDetail } from "@sin/core";
-import type { FastifyBaseLogger, FastifyInstance } from "fastify";
-import { pino } from "pino";
+import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createHevyRepository } from "../../src/repositories/hevy.prisma.js";
 import { hevyFingerprint } from "../../src/hevy/fingerprint.js";
@@ -11,6 +10,7 @@ import { insertExercise, insertUser, shouldRunIntegration, startPrivateIntegrati
 import { makeIntegrationApp } from "./integration-app.js";
 import { logWorkout, TRUNCATE_ALL } from "./records-helpers.js";
 import { addTimedSection, recordRounds, setResult } from "./section-helpers.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
 const A_ID = "0192a1b2-0000-7000-8000-0000000000aa";
 const B_ID = "0192a1b2-0000-7000-8000-0000000000bb";
@@ -21,14 +21,13 @@ const FP = /^v1:[0-9a-f]{64}$/;
 describe.skipIf(!shouldRunIntegration())("Spec 19.0 Phase B — Hevy links (real Postgres)", () => {
   let db: AppIntegrationDb;
   let app: FastifyInstance;
-  const lines: Record<string, unknown>[] = [];
+  const { logger, lines } = capturingLogger({ level: "info" });
   let ex: string;
   let ex2: string;
 
   beforeAll(async () => {
     if (!shouldRunIntegration()) return;
     db = await startPrivateIntegrationDb();
-    const logger: FastifyBaseLogger = pino({ level: "info" }, { write: (s: string) => lines.push(JSON.parse(s)) });
     app = await makeIntegrationApp(db, {
       verifier: fakeVerifier((token) => authContext({ authSub: `auth0|${token === "a" ? A_ID : B_ID}` })),
       rateLimits: GENEROUS_LIMITS,

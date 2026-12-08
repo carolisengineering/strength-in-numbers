@@ -17,7 +17,7 @@ const LIGHT = [{ setType: "working" as const, repsLow: 15, repsHigh: 15, weight:
 describe.skipIf(!shouldRunIntegration())("Spec 09.1 — start copy and workout reads (real Postgres)", () => {
   const db = useIntegrationDb();
   afterEach(async () => {
-    if (!db) return;
+    if (!db.attached) return;
     await assertDerivedColumnsConsistent(db);
     await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
   });

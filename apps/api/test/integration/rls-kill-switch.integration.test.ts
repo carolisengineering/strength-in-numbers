@@ -73,12 +73,10 @@ describe.skipIf(!shouldRunIntegration())("Spec 21.1 AC39 — the kill switch (re
     }
   }
 
-
   afterEach(async () => {
     // Every test leaves RLS on, even a failed one.
     await run(["enable"]);
   });
-
 
   it("AC39 — disable, the API serves normally and the boot check passes; enable restores all 19", async () => {
     const sub = "auth0|kill-switch";

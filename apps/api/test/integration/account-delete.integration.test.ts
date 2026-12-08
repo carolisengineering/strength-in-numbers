@@ -13,7 +13,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 11 — DELETE /v1/account (real P
   afterEach(async () => {
     await app?.close();
     app = undefined;
-    if (db) await db.prisma.$executeRawUnsafe(TRUNCATE_ACCOUNTS);
+    if (db.attached) await db.prisma.$executeRawUnsafe(TRUNCATE_ACCOUNTS);
   });
 
   async function userIdOf(token: string): Promise<string> {

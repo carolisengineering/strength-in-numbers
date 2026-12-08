@@ -19,7 +19,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 11 — GET /v1/account/export (re
   afterEach(async () => {
     await app?.close();
     app = undefined;
-    if (db) await db.prisma.$executeRawUnsafe(TRUNCATE_ACCOUNTS);
+    if (db.attached) await db.prisma.$executeRawUnsafe(TRUNCATE_ACCOUNTS);
   });
 
   async function me(token: string): Promise<{ id: string } & Record<string, unknown>> {

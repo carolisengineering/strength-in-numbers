@@ -29,6 +29,20 @@ export function srcFiles(): string[] {
   return out;
 }
 
+/** Every `.ts` file under `apps/api/<dir>`, recursively: absolute paths, sorted. */
+export function tsFilesUnder(dir: string): string[] {
+  const out: string[] = [];
+  const walk = (d: string) => {
+    for (const name of readdirSync(d).sort()) {
+      const p = `${d}/${name}`;
+      if (statSync(p).isDirectory()) walk(p);
+      else if (p.endsWith(".ts")) out.push(p);
+    }
+  };
+  walk(`${API_ROOT}${dir}`);
+  return out;
+}
+
 let parsedConfigMemo: ts.ParsedCommandLine | undefined;
 const parsedConfig = (): ts.ParsedCommandLine =>
   (parsedConfigMemo ??= ts.getParsedCommandLineOfConfigFile(`${API_ROOT}tsconfig.json`, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => undefined })!);

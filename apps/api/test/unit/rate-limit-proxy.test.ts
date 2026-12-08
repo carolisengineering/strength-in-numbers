@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { FastifyRequest } from "fastify";
 import { clientAddress, isPrivateAddress, trustProxyTripwire } from "../../src/plugins/rate-limit.js";
 import { buildTestApp, limitsWith } from "../helpers/build-test-app.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
 describe("§6.6 — isPrivateAddress", () => {
   it.each([
@@ -80,9 +81,7 @@ describe("AC11 / D12 — clientAddress: CF-Connecting-IP behind a known proxy, e
 
 describe("§11 / runbook D4.d — every request logs its resolved client_ip, health checks included", () => {
   it("the 'request completed' line of a /healthz call carries client_ip from CF-Connecting-IP", async () => {
-    const lines: Record<string, unknown>[] = [];
-    const { pino } = await import("pino");
-    const logger = pino({ level: "info" }, { write: (s: string) => lines.push(JSON.parse(s)) });
+    const { logger, lines } = capturingLogger({ level: "info" });
     const { app } = await buildTestApp({ logger });
     await app.inject({
       method: "GET",

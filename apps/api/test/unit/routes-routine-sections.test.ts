@@ -1,7 +1,6 @@
 // apps/api/test/unit/routes-routine-sections.test.ts
 import type { FastifyBaseLogger } from "fastify";
 import { readFileSync } from "node:fs";
-import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import {
   PLANNED_SETS_PER_ITEM_MAX, ROUTINE_ITEM_NOTES_MAX, ROUTINE_ITEMS_MAX, ROUTINE_NOTES_MAX,
@@ -10,6 +9,7 @@ import {
 import { buildTestApp, GENEROUS_LIMITS, BEARER_JSON } from "../helpers/build-test-app.js";
 import { FakeExerciseRepository, FakeRoutineRepository, makeExerciseRecord } from "../helpers/fakes.js";
 import { strongEtag } from "../../src/routes/http-cache.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
 const EX = makeExerciseRecord({ name: "Bench" });
 
@@ -185,8 +185,7 @@ describe("AC27 — published schemas carry the new fields; 401 unchanged; no new
 
 describe("AC28 — counts only in routine log lines", () => {
   it("routine_created / routine_updated carry section_count; no section name or note, no routine note", async () => {
-    const lines: Record<string, unknown>[] = [];
-    const logger: FastifyBaseLogger = pino({ level: "debug" }, { write: (s: string) => lines.push(JSON.parse(s)) });
+    const { logger, lines } = capturingLogger();
     const app = await setup(logger);
     const body = {
       name: "distinctive-routine-qzx", notes: "distinctive-routine-note-wvu",

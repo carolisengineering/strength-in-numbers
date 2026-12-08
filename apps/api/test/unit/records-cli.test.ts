@@ -24,11 +24,15 @@ describe("AC22 — records:rebuild argument parsing", () => {
     expect(parseRebuildArgs(["--user=not-a-uuid"]).ok).toBe(false);
   });
 
-  it("rejects any unrecognised argument instead of rebuilding every user", () => {
+  it("rejects any unrecognized argument instead of rebuilding every user", () => {
     expect(parseRebuildArgs(["--users", ID]).ok).toBe(false);
     expect(parseRebuildArgs([ID]).ok).toBe(false);
     expect(parseRebuildArgs(["--user", ID, "--dry-run"]).ok).toBe(false);
     expect(parseRebuildArgs(["--user", ID, "--user", ID]).ok).toBe(false);
+  });
+
+  it('minor 817: the refusal says "unrecognized"', () => {
+    expect(parseRebuildArgs(["--users", ID])).toEqual({ ok: false, error: "unrecognized argument: --users (usage: [--user <id>])" });
   });
 });
 

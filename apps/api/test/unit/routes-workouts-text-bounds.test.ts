@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { WORKOUT_NOTES_MAX } from "@sin/core";
-import { buildTestApp, BEARER } from "../helpers/build-test-app.js";
+import { buildTestApp, BEARER, BEARER_JSON } from "../helpers/build-test-app.js";
 
 // `assertStartedAtInBounds` checks `startedAt` against the real wall clock
 // (±5min future / -7days past), so fixture timestamps must be relative to
@@ -20,7 +20,7 @@ describe("AC16 — free-text bound is 422, never 413, even near the body limit",
     const res = await app.inject({
       method: "POST",
       url: "/v1/workouts",
-      headers: { ...BEARER, "content-type": "application/json" },
+      headers: BEARER_JSON,
       payload: rawBody,
     });
     expect(res.statusCode).toBe(422);

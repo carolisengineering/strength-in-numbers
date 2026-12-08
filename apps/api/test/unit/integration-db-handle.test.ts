@@ -1,6 +1,9 @@
 // apps/api/test/unit/integration-db-handle.test.ts
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { PrismaClient } from "@prisma/client";
 import { afterAll, describe, expect, it, vi } from "vitest";
+import { API_ROOT, rel } from "./helpers/ts-program.js";
 import { IntegrationDbHandle, useIntegrationDb } from "../integration/db-lifecycle.js";
 import type { AppIntegrationDb } from "../integration/helpers.js";
 
@@ -65,5 +68,27 @@ describe("refactor 10b — useIntegrationDb without RUN_INTEGRATION", () => {
 
   it("a second test runs after the first one's truncate hook, which did nothing", () => {
     expect(db.attached).toBe(false);
+  });
+});
+
+/** Every `.ts` file under `dir`, recursively. */
+function tsFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const path = join(dir, e.name);
+    if (e.isDirectory()) return tsFiles(path);
+    return e.name.endsWith(".ts") ? [path] : [];
+  });
+}
+
+describe("minor 932 — the handle is always truthy", () => {
+  it("minor 932: no integration file tests its handle for truthiness", () => {
+    const flagged: string[] = [];
+    for (const file of tsFiles(join(API_ROOT, "test/integration"))) {
+      const text = readFileSync(file, "utf8");
+      for (const m of text.matchAll(/const (\w+) = use(?:Private)?IntegrationDb\(/g)) {
+        if (new RegExp(`\\bif \\(!?${m[1]}\\)`).test(text)) flagged.push(rel(file));
+      }
+    }
+    expect(flagged).toEqual([]);
   });
 });

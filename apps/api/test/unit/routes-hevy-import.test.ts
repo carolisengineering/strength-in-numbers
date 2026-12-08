@@ -1,4 +1,3 @@
-import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import type { HevyImportBatch, HevyImportWorkout } from "@sin/core";
 import type { HevyImportBatchRecord, HevyImportTally } from "../../src/repositories/hevy-import.js";
@@ -6,6 +5,7 @@ import { CORS_METHODS } from "../../src/plugins/cors-methods.js";
 import { limitsWith } from "../helpers/build-test-app.js";
 import { FakeHevyImportRepository } from "../helpers/fakes.js";
 import { AS_A, AS_B, buildHevyApp, USER_A } from "../helpers/hevy-users.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
 const BATCH_URL = "/v1/hevy/import/workouts";
 const FINISH_URL = "/v1/hevy/import/finish";
@@ -31,9 +31,7 @@ const batch = (workouts: HevyImportWorkout[] = [workout()], dryRun = false) => (
 
 async function setup(opts: Parameters<typeof buildHevyApp>[0] = {}) {
   const imports = new FakeHevyImportRepository();
-  const lines: Record<string, unknown>[] = [];
-  const raw: string[] = [];
-  const logger = pino({ level: "info" }, { write: (s: string) => (raw.push(s), lines.push(JSON.parse(s))) });
+  const { logger, lines, raw } = capturingLogger({ level: "info" });
   const { app } = await buildHevyApp({ hevyImportRepository: imports, logger, ...opts });
   return { app, imports, lines, raw };
 }

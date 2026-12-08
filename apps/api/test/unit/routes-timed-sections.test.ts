@@ -1,12 +1,11 @@
 // Spec 09.5 AC14–AC17, AC20, AC33 — the round-time and result routes over HTTP (fake repository).
-import type { FastifyBaseLogger } from "fastify";
-import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { WorkoutSectionSchema } from "@sin/core";
 import { CORS_METHODS } from "../../src/plugins/cors-methods.js";
-import { buildTestApp, GENEROUS_LIMITS, limitsWith, RATE_LIMITS, BEARER_JSON } from "../helpers/build-test-app.js";
+import { buildTestApp, GENEROUS_LIMITS, limitsWith, RATE_LIMITS, BEARER_JSON, BEARER } from "../helpers/build-test-app.js";
 import { FakeExerciseRepository, FakeWorkoutRepository } from "../helpers/fakes.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
 const STARTED_AT = new Date(Date.now() - 60 * 60 * 1000).toISOString();
 const BASE_KEYS = new Set(["level", "time", "pid", "hostname", "msg", "reqId", "client_ip"]);
@@ -25,15 +24,14 @@ const stableText = (lines: Record<string, unknown>[]): string =>
 const CORS_METHODS_BEFORE = ["DELETE", "GET", "OPTIONS", "PATCH", "POST", "PUT"];
 
 async function setup(timer: unknown = { format: "amrap", capSeconds: 720 }) {
-  const lines: Record<string, unknown>[] = [];
-  const logger: FastifyBaseLogger = pino({ level: "debug" }, { write: (s: string) => lines.push(JSON.parse(s)) });
+  const { logger, lines } = capturingLogger();
   const workoutRepo = new FakeWorkoutRepository(new FakeExerciseRepository());
   const { app } = await buildTestApp({ logger, workoutRepository: workoutRepo, rateLimits: GENEROUS_LIMITS });
   const call = (method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, payload?: unknown) =>
     app.inject({
       method,
       url,
-      headers: payload === undefined ? { authorization: BEARER_JSON.authorization } : BEARER_JSON,
+      headers: payload === undefined ? BEARER : BEARER_JSON,
       ...(payload === undefined ? {} : { payload: payload as object }),
     });
   const workoutId = (await call("POST", "/v1/workouts", { clientGeneratedId: uuidv7(), startedAt: STARTED_AT })).json().id as string;
@@ -166,7 +164,7 @@ describe("09.5 AC31 — route config", () => {
     const workoutRepo = new FakeWorkoutRepository(new FakeExerciseRepository());
     const { app } = await buildTestApp({ workoutRepository: workoutRepo, rateLimits: limitsWith({ groups }) });
     const call = (method: "POST" | "PUT" | "PATCH" | "DELETE", url: string, payload?: unknown) =>
-      app.inject({ method, url, headers: payload === undefined ? { authorization: BEARER_JSON.authorization } : BEARER_JSON, ...(payload === undefined ? {} : { payload: payload as object }) });
+      app.inject({ method, url, headers: payload === undefined ? BEARER : BEARER_JSON, ...(payload === undefined ? {} : { payload: payload as object }) });
     return { app, call };
   }
   const SECTION = "/v1/workout-sections/00000000-0000-4000-8000-000000000001";

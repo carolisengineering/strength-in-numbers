@@ -66,6 +66,9 @@ export async function main(
   }
   const url = owner.url;
 
+  // Its own client, not `prismaFor`: with no `log` levels Prisma prints none of its own error lines, so a connect or
+  // login message, which can name the host or user, reaches the operator only through this command's redacted
+  // report (minor 818).
   return withOwnedClient((u) => new PrismaClient({ datasourceUrl: u }), url, deps, async (prisma) => {
     try {
       const summary = await runPurge(prisma, log, args.options);

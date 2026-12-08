@@ -16,7 +16,7 @@ describe.skipIf(!shouldRunIntegration())(
     const db = useIntegrationDb();
 
     beforeEach(async () => {
-      if (!db) return;
+      if (!db.attached) return;
       // `user` cascades into `exercise`; clears both between tests.
       await db.prisma.$executeRawUnsafe('TRUNCATE "exercise", "user" CASCADE');
     });

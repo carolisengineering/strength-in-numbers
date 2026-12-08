@@ -108,6 +108,9 @@ export async function main(
 
   try {
     // A client that fails to build is still reported by the catch below, redacted.
+    // Its own client, not `prismaFor`: with no `log` levels Prisma prints none of its own error lines, so a connect or
+    // login message, which can name the host or user, reaches the operator only through this command's redacted
+    // report (minor 818).
     return await withOwnedClient((u) => new PrismaClient({ datasourceUrl: u }), url, deps, async (prisma) => {
       const report = await setAppRoleLogin(prisma, password);
       io.out(describeReport(report));

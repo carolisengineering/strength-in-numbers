@@ -1,11 +1,11 @@
-import type { FastifyBaseLogger, FastifyInstance } from "fastify";
-import { pino } from "pino";
+import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { GENEROUS_LIMITS, testConfig } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
 import { insertExercise, insertUser, shouldRunIntegration, startIntegrationDb, type AppIntegrationDb } from "./helpers.js";
 import { makeIntegrationApp } from "./integration-app.js";
 import { TRUNCATE_ALL } from "./records-helpers.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
 const A_ID = "0192a1b2-0000-7000-8000-0000000000aa";
 const B_ID = "0192a1b2-0000-7000-8000-0000000000bb";
@@ -36,7 +36,7 @@ const pair = (o: Partial<Pair> & { exerciseId: string | null }): Pair => ({
 describe.skipIf(!shouldRunIntegration())("Spec 19.0 Phase B — Hevy mapping (real Postgres)", () => {
   let db: AppIntegrationDb;
   let app: FastifyInstance;
-  const lines: Record<string, unknown>[] = [];
+  const { logger, lines } = capturingLogger({ level: "info" });
   let mine: string;
   let mine2: string;
   let theirs: string;
@@ -44,7 +44,6 @@ describe.skipIf(!shouldRunIntegration())("Spec 19.0 Phase B — Hevy mapping (re
   beforeAll(async () => {
     if (!shouldRunIntegration()) return;
     db = await startIntegrationDb();
-    const logger: FastifyBaseLogger = pino({ level: "info" }, { write: (s: string) => lines.push(JSON.parse(s)) });
     app = await makeIntegrationApp(db, {
       verifier: fakeVerifier((token) => authContext({ authSub: `auth0|${token === "a" ? A_ID : B_ID}` })),
       rateLimits: GENEROUS_LIMITS,

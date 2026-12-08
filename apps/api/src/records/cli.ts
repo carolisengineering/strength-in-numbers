@@ -30,7 +30,7 @@ export function parseRebuildArgs(argv: readonly string[]): RebuildArgs {
     const arg = argv[i]!;
     if (arg === "--") continue; // `pnpm run records:rebuild -- --user <id>` may forward it
     if (arg !== "--user" && !arg.startsWith("--user=")) {
-      return { ok: false, error: `unrecognised argument: ${arg} (usage: [--user <id>])` };
+      return { ok: false, error: `unrecognized argument: ${arg} (usage: [--user <id>])` };
     }
     const user = parseUserFlag(argv, i, userId !== undefined);
     if (!user.ok) return user;

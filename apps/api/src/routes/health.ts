@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { AppError } from "../errors/app-error.js";
+import { NotReadyError } from "../errors/app-error.js";
 import { problemResponse } from "../errors/problem.js";
 
 /**
@@ -12,11 +12,6 @@ import { problemResponse } from "../errors/problem.js";
  *              caller cannot amplify load onto Postgres. Deploy-gated by the CI
  *              post-deploy smoke, not the platform.
  */
-
-class NotReadyError extends AppError {
-  static override readonly problem = { status: 503, slug: "not-ready", title: "Not ready" } as const;
-  readonly publicDetail = "The service is not ready to accept requests.";
-}
 
 export interface HealthDeps {
   /** Spec 15 AC11: the commit this build reports (40 hex, or "dev"). */

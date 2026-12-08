@@ -19,7 +19,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 07.0 — personal records over HT
   afterEach(async () => {
     await app?.close();
     app = undefined;
-    if (db) await db.prisma.$executeRawUnsafe(TRUNCATE_ALL);
+    if (db.attached) await db.prisma.$executeRawUnsafe(TRUNCATE_ALL);
   });
 
   function makeApp(): Promise<FastifyInstance> {

@@ -22,7 +22,7 @@ const PR_FAULT = `CREATE TRIGGER one_off_test_fault BEFORE INSERT ON "personal_r
 describe.skipIf(!shouldRunIntegration())("Spec 09.3 — the finish removes or keeps the one-off (real Postgres)", () => {
   const db = useIntegrationDb();
   afterEach(async () => {
-    if (!db) return;
+    if (!db.attached) return;
     await db.prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS one_off_test_fault ON "routine"`);
     await db.prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS one_off_test_fault ON "personal_record"`);
     await assertSectionsConsistent(db);

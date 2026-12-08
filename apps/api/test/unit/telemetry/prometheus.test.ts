@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import type { FastifyInstance } from "fastify";
 import { context, diag, metrics, propagation, trace } from "@opentelemetry/api";
 import { parseTelemetryEnv } from "../../../src/telemetry/config.js";
+import { BEARER } from "../../helpers/bearer.js";
 import { startPrometheus, startTelemetry, type TelemetryHandle } from "../../../src/telemetry/sdk.js";
 
 const freePort = () =>
@@ -38,7 +39,7 @@ afterAll(async () => {
 
 describe("AC13 — Prometheus endpoint is local-only and off the API port", () => {
   it("serves the route-templated histogram on its own port", async () => {
-    await fetch(`${apiBase}/v1/me`, { headers: { authorization: "Bearer test-token" } });
+    await fetch(`${apiBase}/v1/me`, { headers: BEARER });
     const text = await (await fetch(`http://127.0.0.1:${promPort}/metrics`)).text();
     expect(text).toMatch(/http_server_request_duration_seconds_bucket\{[^}]*http_route="\/v1\/me"/);
   });
