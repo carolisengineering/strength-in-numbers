@@ -9,7 +9,6 @@ import { assertRouteHasResponseSchema } from "../../src/app.js";
 import { buildTestApp, BEARER, BEARER_JSON } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier, FakeUserRepository, makeUser } from "../helpers/fakes.js";
 
-
 /**
  * Registers the AC2 / AC7 probe routes on the root instance (never shipped —
  * Spec 03.0 §5). They exercise the type-provider wiring directly, independent of

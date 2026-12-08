@@ -3,7 +3,6 @@ import { buildTestApp, BEARER, BEARER_JSON } from "../helpers/build-test-app.js"
 import { FakeExerciseRepository, FakeUserRepository, fakeVerifier, makeUser } from "../helpers/fakes.js";
 import { InvalidTokenError } from "../../src/errors/app-error.js";
 
-
 const validCreateBody = {
   name: "Cable Fly",
   modality: "weight_reps",

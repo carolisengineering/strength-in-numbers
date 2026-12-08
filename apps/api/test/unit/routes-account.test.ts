@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AccountDeletedResponseSchema, ACCOUNT_PURGE_GRACE_DAYS } from "@sin/core";
-import { buildTestApp, GENEROUS_LIMITS, limitsWith, BEARER } from "../helpers/build-test-app.js";
+import { buildTestApp, GENEROUS_LIMITS, limitsWith, BEARER, BEARER_JSON } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
 import { capturingLogger } from "../helpers/capturing-logger.js";
 
@@ -61,9 +61,8 @@ describe("AC18 — delete logging", () => {
 describe("AC19 — DELETE shares the me write group", () => {
   it("two PATCH /v1/me exhaust a me budget of 2; the DELETE then 429s", async () => {
     const { app } = await buildTestApp({ rateLimits: limitsWith({ groups: { me: 2 } }) });
-    const json = { ...BEARER, "content-type": "application/json" };
-    expect((await app.inject({ method: "PATCH", url: "/v1/me", headers: json, payload: {} })).statusCode).toBe(200);
-    expect((await app.inject({ method: "PATCH", url: "/v1/me", headers: json, payload: {} })).statusCode).toBe(200);
+    expect((await app.inject({ method: "PATCH", url: "/v1/me", headers: BEARER_JSON, payload: {} })).statusCode).toBe(200);
+    expect((await app.inject({ method: "PATCH", url: "/v1/me", headers: BEARER_JSON, payload: {} })).statusCode).toBe(200);
     expect((await app.inject({ method: "DELETE", url: "/v1/account", headers: BEARER })).statusCode).toBe(429);
   });
 

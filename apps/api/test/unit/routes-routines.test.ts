@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
-import { buildTestApp, GENEROUS_LIMITS, limitsWith, BEARER } from "../helpers/build-test-app.js";
+import { buildTestApp, GENEROUS_LIMITS, limitsWith, BEARER, BEARER_JSON } from "../helpers/build-test-app.js";
 import { FakeExerciseRepository, FakeRoutineRepository, makeExerciseRecord } from "../helpers/fakes.js";
 import { strongEtag } from "../../src/routes/http-cache.js";
 
@@ -265,10 +265,9 @@ describe("09.3 AC8 – AC10 — POST /v1/routines/{id}/keep", () => {
   it("Review Focus 1 — JSON {} and an empty JSON body are 204; malformed JSON is the app's 422 problem, never a 500", async () => {
     const { app } = await appWithExercise();
     const id = (await app.inject({ method: "POST", url: "/v1/routines", headers: BEARER, payload: body({ oneOff: true }) })).json().id as string;
-    const json = { ...BEARER, "content-type": "application/json" };
-    expect((await keep(app, id, { headers: json, payload: "{}" })).statusCode).toBe(204);
-    expect((await keep(app, id, { headers: json, payload: "" })).statusCode).toBe(204);
-    const malformed = await keep(app, id, { headers: json, payload: "{" });
+    expect((await keep(app, id, { headers: BEARER_JSON, payload: "{}" })).statusCode).toBe(204);
+    expect((await keep(app, id, { headers: BEARER_JSON, payload: "" })).statusCode).toBe(204);
+    const malformed = await keep(app, id, { headers: BEARER_JSON, payload: "{" });
     expect(malformed.statusCode).toBe(422);
     expect(malformed.headers["content-type"]).toContain("application/problem+json");
   });

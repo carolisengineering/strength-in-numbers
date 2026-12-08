@@ -11,7 +11,6 @@ import {
   InvalidTokenError,
 } from "../../src/errors/app-error.js";
 
-
 describe("GET /v1/me — provisioning (Criterion 7)", () => {
   it("provisions on first sight of a sub; isNewUser true then false", async () => {
     const repo = new FakeUserRepository();
