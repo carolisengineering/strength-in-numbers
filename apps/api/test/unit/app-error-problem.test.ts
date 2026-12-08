@@ -1,7 +1,8 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import type { Modality } from "@sin/core";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { ConfigError } from "../../src/config.js";
 import {
   DatabaseLoginRejectedError,
@@ -24,6 +25,7 @@ const ARGS: Record<string, unknown[]> = {
   ValidationError: [[]],
   ExerciseTypeLockedError: ["weight_reps", "bodyweight_reps"],
   WorkoutWouldBeEmptyError: ["w-1"],
+  NotReadyError: ["readiness check failed"],
 };
 const subclasses = Object.entries(errors as Record<string, unknown>).filter(
   (e): e is [string, AnyClass] => typeof e[1] === "function" && e[1] !== AppError && (e[1] as AnyClass).prototype instanceof AppError,
@@ -43,6 +45,18 @@ describe("every AppError subclass", () => {
     expect(Object.keys(JSON.parse(JSON.stringify(instance)))).toEqual(expect.arrayContaining(["status", "slug", "title"]));
     // Today's own-key order: the base's fields, then the problem, then the subclass's own.
     expect(Object.keys(instance).slice(0, 6)).toEqual(["fieldErrors", "name", "status", "slug", "title", "publicDetail"]);
+  });
+});
+
+describe("minors 881 and 879", () => {
+  it("minor 881: NotReadyError is one of the subclasses checked", () => {
+    expect(subclasses.map(([n]) => n)).toContain("NotReadyError");
+  });
+
+  it("minor 879: ExerciseTypeLockedError's modalities are never null", () => {
+    const e = new errors.ExerciseTypeLockedError("weight_reps", "bodyweight_reps");
+    expectTypeOf(e.fromModality).toEqualTypeOf<Modality>();
+    expectTypeOf(e.toModality).toEqualTypeOf<Modality>();
   });
 });
 

@@ -83,6 +83,12 @@ export class AuthUnavailableError extends AppError {
   }
 }
 
+/** `/readyz` when the readiness check fails (Spec 01 §5). */
+export class NotReadyError extends AppError {
+  static override readonly problem = { status: 503, slug: "not-ready", title: "Not ready" } as const;
+  readonly publicDetail = "The service is not ready to accept requests.";
+}
+
 export class AccountDeletedError extends AppError {
   static override readonly problem = { status: 403, slug: "account-deleted", title: "Account deleted" } as const;
   readonly publicDetail = "This account has been deleted.";
@@ -168,8 +174,8 @@ export class ExerciseTypeLockedError extends AppError {
   readonly publicDetail =
     "This exercise already has logged sets, so its type can only change to one that logs the same measures. Create a new exercise instead.";
 
-  readonly fromModality: Modality | null;
-  readonly toModality: Modality | null;
+  readonly fromModality: Modality;
+  readonly toModality: Modality;
 
   constructor(fromModality: Modality, toModality: Modality) {
     super("type change refused: the exercise lineage has logged sets and the types log different measures");

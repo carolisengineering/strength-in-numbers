@@ -48,7 +48,9 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
       "catalog files validated",
     );
 
-    // #21: the one client factory. Resolving the already-resolved URL again changes nothing (each backfill is only-if-absent).
+    // #21: `prismaFor`, the client factory with the app's Prisma log levels (`records:rebuild` uses it too; `account:purge`,
+    // `db:rls` and `db:app-role` build their own so Prisma prints none of its own error lines, minor 818). Resolving the
+    // already-resolved URL again changes nothing (each backfill is only-if-absent).
     prisma = prismaFor(databaseUrl);
     const summary = await seedCatalog(prisma, catalog, log);
     log.info(summary, "catalog seed complete");

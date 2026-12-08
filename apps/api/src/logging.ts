@@ -69,7 +69,7 @@ function isZodError(err: unknown): err is ZodErrorLike {
 
 /** Issue fields that come from the schema, never from the parsed value:
  * which check failed and where, type / format names, the schema's own bounds,
- * and the *names* of unrecognised keys (what you need to debug an over-wide
+ * and the *names* of unrecognized keys (what you need to debug an over-wide
  * handler return). Everything else — `message`, `input`, `params`, `pattern`,
  * `values` — is dropped. A `path` keeps only identifier-shaped segments and
  * indexes (`maskSegment`). */

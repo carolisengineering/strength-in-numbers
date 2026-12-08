@@ -223,7 +223,7 @@ describe("createLogger — Zod issues in a logged error chain are scrubbed (#11)
     expect(out).toContain('"code":"too_big"');
   });
 
-  it("keeps what debugging needs: name, path, code, format, bounds, unrecognised key names — and no regex `pattern`", () => {
+  it("keeps what debugging needs: name, path, code, format, bounds, unrecognized key names — and no regex `pattern`", () => {
     const schema = z.strictObject({ email: z.email(), displayName: z.string().max(3) });
     const out = logged(
       responseViolation(
