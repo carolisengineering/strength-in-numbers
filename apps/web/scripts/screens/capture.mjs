@@ -183,7 +183,9 @@ function makeHandler(state) {
       return; // never fulfilled: the write stays in flight
     }
     // Spec 07.5 AC40: `unitPreference` serves the lb account (27h).
-    if (m === "GET" && p === "/v1/me") res = json({ ...D.me, ...(state.meName ? { displayName: state.meName } : {}), ...(state.unitPreference ? { unitPreference: state.unitPreference } : {}) });
+    // Minor 816: a problem for /v1/me (the retry and closed-account screens).
+    if (m === "GET" && p === "/v1/me" && state.meProblem) res = state.meProblem;
+    else if (m === "GET" && p === "/v1/me") res = json({ ...D.me, ...(state.meName ? { displayName: state.meName } : {}), ...(state.unitPreference ? { unitPreference: state.unitPreference } : {}) });
     else if (m === "GET" && p === "/v1/hevy/status") res = json(D.hevyStatus);
     else if (m === "GET" && p === "/v1/hevy/mapping") res = json(state.hevyMapping ?? D.hevyMapping);
     // Spec 20.2: a workout's Hevy link as `state.hevyLink` says (none when unset), and begin / complete / release.
@@ -2865,6 +2867,11 @@ try {
     await shoot(page, device, "06-routine-preview", "Routine preview: Push Day (sections, supersets, planned sets)");
     await go(`/app/workouts/routines/${D.ids.PULL_ID}`);
     await shoot(page, device, "07-routine-preview-simple", "Routine preview: Pull Day (no sections, one superset)");
+    // Minor 824: with a workout in progress the preview's three links are ButtonLinks, side by side with Delete.
+    state.active = true;
+    await go(`/app/workouts/routines/${D.ids.PUSH_ID}`);
+    await shoot(page, device, "06b-routine-preview-workout-open", "Routine preview with a workout in progress: Go to your workout, Edit and Duplicate as secondary buttons (minor 824)");
+    state.active = false;
 
     await go(`/app/workouts/routines/${D.ids.PUSH_ID}/edit`);
     await shoot(page, device, "08-routine-editor", "Routine editor, edit mode, Push Day");
@@ -4105,6 +4112,29 @@ try {
       await checkFrontDoor(ap, `${theme}/${device}/00e-auth-error-none`);
     }
     await anon.close();
+
+    // Minor 816: the retry and closed-account screens, on the front door. Signed in; /v1/me answers a problem. The
+    // shown id is the client's X-Request-Id, so randomUUID is pinned to keep the shot the same on every run.
+    {
+      const signedIn = await openContext(browser, { ...opts, colorScheme: theme, timezoneId: "America/Chicago", locale: "en-US" });
+      await signedIn.addInitScript(() => {
+        Object.defineProperty(crypto, "randomUUID", { value: () => "0f0f0f0f-0000-4000-8000-000000000816", configurable: true });
+      });
+      const meState = { active: false, meProblem: problem(503, "auth-unavailable", "Authentication temporarily unavailable") };
+      await signedIn.route(isSinApi, makeHandler(meState));
+      const sp = await signedIn.newPage();
+      sp.on("pageerror", (err) => consoleErrors.push(`${device} me-problem: PAGEERROR ${err.message.slice(0, 300)}`));
+      await sp.goto(BASE + "/app");
+      await sp.getByTestId("retry-screen").waitFor();
+      await shoot(sp, device, "00f-retry", "Couldn't reach the server, on the front door (minor 816)");
+      await checkFrontDoor(sp, `${theme}/${device}/00f-retry`);
+      meState.meProblem = problem(403, "account-deleted", "Account deleted");
+      await sp.goto(BASE + "/app");
+      await sp.getByTestId("account-deleted").waitFor();
+      // Review Focus 1: no control here, so checkFrontDoor (which measures one) isn't run; the report row is read.
+      await shoot(sp, device, "00g-account-deleted", "This account has been closed, on the front door (minor 816)");
+      await signedIn.close();
+    }
 
     // The smallest phone (Spec 17.3 AC19 / AC21): the landing, and the sign-in error with a long detail (BL-20).
     if (device === "mobile") {

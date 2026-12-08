@@ -32,7 +32,15 @@
   gap: var(--space-3);
 }
 
-/* Focus moves here after a load; the line is not a control, so it draws no focus ring. */
+/*
+ * Focus moves here after a load; the line is not a control, so a mouse or touch focus draws no ring, and a keyboard
+ * focus draws the ring below (minor 819).
+ */
 .status {
   outline: none;
+}
+
+.status:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-width);
 }

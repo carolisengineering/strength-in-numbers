@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "../../ui/Button";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
+import { InlineNotice } from "../../ui/InlineNotice";
 import { isAccountDeleted, isSessionEnded } from "./accountDeleted";
 import { deleteFailure, type FailureCopy } from "./failureCopy";
 import { ExportControl } from "./ExportControl";
@@ -113,10 +114,9 @@ export function DeleteAccountSection({ exporter, timeZone }: DeleteAccountSectio
           <div className={styles.dialogBody}>
             <p>{MESSAGES.step2Body}</p>
             {failure ? (
-              <p className={styles.error} role="alert">
-                <span>{failure.text}</span>
-                {failure.requestId ? <span> Request ID: {failure.requestId}</span> : null}
-              </p>
+              <InlineNotice tone="error" requestId={failure.requestId}>
+                {failure.text}
+              </InlineNotice>
             ) : null}
           </div>
         )}

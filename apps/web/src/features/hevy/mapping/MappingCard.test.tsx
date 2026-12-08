@@ -13,6 +13,7 @@ import { hevyKeyStore } from "../keyStore";
 import { CHANGE_MARKERS, CHOOSE_MARKERS, DOWNLOAD_FAILED, MAPPING_OFFLINE, NO_MARKERS, markersLine, pairedCount } from "../messages";
 import { PAIRINGS_PATH } from "../paths";
 import { auth } from "../../../test/authStub";
+import { cssRuleBody, readSource } from "../../../test/sourceScan";
 
 const MAPPING_URL = `${API_BASE_URL}/v1/hevy/mapping`;
 const pair = (id: string, role: string, exerciseId: string | null = null) => ({
@@ -99,5 +100,16 @@ describe("Minor 183 — with markers set, they can still be changed", () => {
     expect(await screen.findByText(markersLine(["Title W"]))).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: CHANGE_MARKERS }));
     expect(await screen.findByRole("dialog", { name: "Section markers" })).toBeInTheDocument();
+  });
+});
+
+describe("minor 819 — the mapping card's status line draws the same focus ring as the key card and the pairings screen", () => {
+  it("minor 819: one .status:focus-visible rule on all three", () => {
+    const [mapping, key, pairings] = ["./MappingCard.module.css", "../HevyKeyCard.module.css", "../pairings/PairingsScreen.module.css"].map((path) =>
+      cssRuleBody(readSource(import.meta.url, path), ".status:focus-visible"),
+    );
+    expect(mapping).toContain("outline: var(--focus-ring-width) solid var(--color-focus)");
+    expect(mapping).toBe(key);
+    expect(mapping).toBe(pairings);
   });
 });

@@ -1,4 +1,5 @@
 import { ROUTINES_PER_USER_MAX } from "@sin/core";
+import { onlineManager } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { Navigate } from "react-router";
 
@@ -43,7 +44,17 @@ function ImportEditor({ handoff }: { handoff: ImportHandoff }) {
       const { data: list } = await refetchRoutines();
       return prepareImportBody(
         { body, draft: sent, pending: handoff.pending, record: saveRecord, atLimit: (list?.length ?? 0) >= ROUTINES_PER_USER_MAX, signal },
-        { createCustom: store.createCustom, refresh: store.refresh, visibleRows: () => visibleRows(store.getState().rows) },
+        {
+          createCustom: store.createCustom,
+          // The store's refresh never rejects, so a failed one is read from its state, as in useSavePairingsDeps
+          // (minor 821).
+          refresh: async (force) => {
+            await store.refresh(force);
+            if (store.getState().status === "error") throw new Error("catalog refresh failed");
+          },
+          visibleRows: () => visibleRows(store.getState().rows),
+          isOnline: () => onlineManager.isOnline(),
+        },
       );
     },
     [handoff, saveRecord, store, refetchRoutines],

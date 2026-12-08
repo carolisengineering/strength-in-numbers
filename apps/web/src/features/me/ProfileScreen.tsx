@@ -11,6 +11,7 @@ import { ApiError } from "../../api/problem";
 import { useSession } from "../../auth/useSession";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";
+import { InlineNotice } from "../../ui/InlineNotice";
 import { Screen } from "../../ui/Screen";
 import { Segmented } from "../../ui/Segmented";
 import { Select } from "../../ui/Select";
@@ -86,7 +87,8 @@ function ProfileForm({ me }: { me: Me }) {
   const exporter = useExportAccount(); // ONE per Profile screen; the delete dialog shares it (Spec 12 D13)
   const [values, setValues] = useState<FormValues>(() => fromMe(me));
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldName, string>>>({});
-  const [formError, setFormError] = useState<string | undefined>();
+  // Minor 816: a validation message has no id; any other failure carries the request id to the one notice.
+  const [formError, setFormError] = useState<{ text: string; requestId?: string } | undefined>();
   const [saved, setSaved] = useState(false);
 
   const zones = useMemo(listTimeZones, []);
@@ -121,15 +123,11 @@ function ProfileForm({ me }: { me: Me }) {
         if (error instanceof ApiError && error.isValidation()) {
           const placed = placeFieldErrors(error.errors, (path) => (isFieldName(path) ? path : null));
           setFieldErrors(placed.fieldErrors);
-          if (placed.formError !== null) setFormError(placed.formError);
+          if (placed.formError !== null) setFormError({ text: placed.formError });
           return;
         }
         const requestId = error instanceof ApiError ? error.requestId : undefined;
-        setFormError(
-          requestId
-            ? `Couldn't save your profile. Reference: ${requestId}`
-            : "Couldn't save your profile.",
-        );
+        setFormError({ text: "Couldn't save your profile.", requestId });
       },
     });
   };
@@ -188,9 +186,9 @@ function ProfileForm({ me }: { me: Me }) {
         </Field>
 
         {formError ? (
-          <p className={styles.formError} role="alert" data-testid="profile-form-error">
-            {formError}
-          </p>
+          <InlineNotice tone="error" testId="profile-form-error" requestId={formError.requestId}>
+            {formError.text}
+          </InlineNotice>
         ) : null}
         {saved ? (
           <p className={styles.saved} role="status" data-testid="profile-saved">

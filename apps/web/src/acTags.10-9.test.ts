@@ -15,9 +15,9 @@ describe("10.9 AC13 — every behavioral criterion has a committed, tagged test"
     expect(Object.keys(tests).some((path) => path.endsWith("packages/core/test/workoutRoutine.test.ts"))).toBe(true);
   });
 
-  it("AC1–AC11 each appear in a describe title that names Spec 10.9", () => {
-    const tagged = taggedCriteria("10.9", describeTitles(Object.values(tests)), "anchored");
+  it("AC1–AC11 each appear in a describe title as '10.9 ACn'", () => {
+    const tagged = taggedCriteria("10.9", describeTitles(Object.values(tests)), "strict");
     const wanted = Array.from({ length: 11 }, (_, i) => i + 1);
-    expect(wanted.filter((n) => !tagged.has(n))).toEqual([]);
+    expect(wanted.filter((n) => !tagged.has(String(n)))).toEqual([]);
   });
 });

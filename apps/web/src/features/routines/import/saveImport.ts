@@ -6,7 +6,7 @@ import type { CreatedExerciseLedger } from "../../catalog/createdExerciseLedger"
 import { EXERCISE_LIMIT_MESSAGE } from "../../catalog/fieldErrors";
 import { catalogNameIndex } from "../../catalog/nameIndex";
 import { classifyExerciseError } from "../../exercises/exerciseErrors";
-import { LIMIT_MESSAGE, OFFLINE_SAVE, RATE_LIMITED } from "../messages";
+import { LIMIT_MESSAGE, OFFLINE_SAVE, RATE_LIMITED, SAVE_FAILED } from "../messages";
 import type { PreparedBody } from "../RoutineEditor";
 import type { Draft } from "../routineDraft";
 import type { RoutineWriteInput } from "../validateDraft";
@@ -18,14 +18,17 @@ import { createFailed } from "./messages";
  * references — one at a time, in first-appearance order, online-only (`createCustom` is a direct POST) —
  * then swaps the placeholder ids for the created ids in the request body only (the draft keeps its
  * placeholders). The session's `CreatedExerciseLedger`, keyed by placeholder, makes a retry reuse what an earlier
- * attempt created.
+ * attempt created. A retry first refreshes the exercise list, and stops with a message when it can't (minor 821).
  */
 
 export interface SaveImportDeps {
   readonly createCustom: (input: CreateExercise) => Promise<Exercise>;
+  /** Rejects when the list couldn't be refreshed (minor 821). */
   readonly refresh: (force: boolean) => Promise<void>;
   /** Read after the refresh, from the store. */
   readonly visibleRows: () => readonly Exercise[];
+  /** Picks the message when a retry's refresh fails: the offline line, or the save failure. */
+  readonly isOnline: () => boolean;
 }
 
 /** The placeholders the draft's items still reference, in item order, each once. */
@@ -70,7 +73,15 @@ export async function prepareImportBody(
   if (atLimit) return { ok: false, message: LIMIT_MESSAGE, requestId: null };
   const retry = record.startAttempt(deps.visibleRows());
   // An earlier attempt's response may have been lost: look at the list again before creating anything.
-  if (retry) await deps.refresh(true);
+  if (retry) {
+    try {
+      await deps.refresh(true);
+    } catch {
+      // Minor 821 / #418: without a fresh list a retry could make an exercise twice, so stop and say so, as the
+      // Hevy pairing's save does.
+      return { ok: false, message: deps.isOnline() ? SAVE_FAILED : OFFLINE_SAVE, requestId: null };
+    }
+  }
   // On a retry, what is in the list now: a recorded exercise deleted elsewhere is not reused, and a create
   // whose response was lost is found by its name.
   // A name with no letter or digit is found by its exact trimmed name only (#444), so "???" never matches "!!!".

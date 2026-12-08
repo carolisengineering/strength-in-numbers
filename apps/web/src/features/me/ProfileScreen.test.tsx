@@ -294,7 +294,9 @@ describe("AC7 — Profile validation errors (Spec 04.1 §2)", () => {
     await u.click(f.getByRole("button", { name: "Save" }));
 
     const formError = await screen.findByTestId("profile-form-error");
-    expect(formError).toHaveTextContent(/Reference: [0-9a-f-]{36}/);
+    // minor 816: the one failure notice, its id labeled Request ID.
+    expect(formError).toHaveTextContent("Couldn't save your profile.");
+    expect(formError).toHaveTextContent(/Request ID: [0-9a-f-]{36}/);
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(segmented("Units", f)).not.toHaveAttribute("aria-describedby");
     // The failed save leaves the form dirty so the user can retry.

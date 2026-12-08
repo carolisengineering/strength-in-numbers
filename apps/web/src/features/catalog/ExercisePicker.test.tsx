@@ -313,6 +313,10 @@ describe("AC26 — picker states", () => {
     const { user } = renderPicker({ storage: memoryStorageAdapter() });
 
     expect(await screen.findByText("Couldn't load exercises")).toBeInTheDocument();
+    // minor 816: the one failure notice, whose action is a secondary Button.
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't load exercises");
+    expect(within(alert).getByRole("button", { name: "Retry" })).toHaveAttribute("data-variant", "secondary");
     await user.click(screen.getByRole("button", { name: "Retry" }));
 
     expect(await screen.findByRole("button", { name: /Back Squat/ })).toBeInTheDocument();

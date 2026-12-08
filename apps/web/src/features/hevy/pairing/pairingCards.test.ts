@@ -126,3 +126,12 @@ describe("Minor 193 — validity scans the catalog once", () => {
     expect(core.normalizeCalls).toBeLessThanOrEqual(2 * cards.length + rows.length);
   });
 });
+
+describe("minor 820 — a new card's own problem comes before the same-name clash", () => {
+  it("minor 820: the same two cards: invalid, then same-new", () => {
+    const [a, b] = initialPairingCards([need(tpl("A", "Row")), need(tpl("B", "row"))], []);
+    const { problems } = validity([setNewValue(a!, { ...a!.newValue, modality: null }), b!], []);
+    expect(problems.get("A")).toEqual({ kind: "invalid" });
+    expect(problems.get("B")).toEqual({ kind: "same-new" });
+  });
+});

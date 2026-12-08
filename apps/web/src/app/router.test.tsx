@@ -563,7 +563,7 @@ describe("AC10 — bootstrap failure modes", () => {
     // The correlation id shown is the client-sent X-Request-Id (a UUID the API
     // echoes), not the problem body's `instance`.
     expect(screen.getByTestId("retry-request-id")).toHaveTextContent(
-      /Reference: [0-9a-f-]{36}/i,
+      /Request ID: [0-9a-f-]{36}/i, // minor 816
     );
     expect(auth.state.logout).not.toHaveBeenCalled();
   });

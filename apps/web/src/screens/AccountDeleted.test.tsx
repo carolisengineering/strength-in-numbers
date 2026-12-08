@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({ logout: vi.fn() }));
@@ -25,5 +25,15 @@ describe("AC20 — <AccountDeleted> clears user data when it logs out", () => {
     });
     expect(window.localStorage.getItem("sin:catalog:v1:user-a")).toBeNull();
     expect(window.localStorage.getItem("theme")).toBe("dark");
+  });
+});
+
+describe("minor 816 — the closed-account screen is on the front door", () => {
+  it("minor 816: its heading in the line and the decorative name; no button", () => {
+    const { container } = render(<AccountDeleted />);
+    expect(screen.getByTestId("account-deleted").tagName).toBe("MAIN");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("This account has been closed");
+    expect(container.querySelector('p[aria-hidden="true"]')).toHaveTextContent("Strength in Numbers");
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });

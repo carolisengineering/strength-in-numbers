@@ -53,20 +53,19 @@ describe("taggedCriteria — strict", () => {
   });
 });
 
-describe("taggedCriteria — mentions and anchored", () => {
-  it("mentions counts every ACn in a title that names the spec anywhere", () => {
-    expect(taggedCriteria("99.9", ["Spec 99.9 plan rows: AC4 / AC5 (10.2 AC7)", "10.2 AC8"], "mentions")).toEqual(new Set([4, 5, 7]));
-  });
-
-  it("anchored counts every ACn in a title that starts with '<spec> AC'", () => {
-    expect(taggedCriteria("99.9", ["99.9 AC3 and AC4 (10.2 AC7)", "see 99.9 AC9"], "anchored")).toEqual(new Set([3, 4, 7]));
-  });
-});
-
 describe("taggedCriteria — the spec number is matched literally and whole", () => {
-  it.each(["strict", "strictNumbers", "mentions", "anchored"] as const)("%s: 10.2 does not match 1022, and 10.1 does not match 10.10", (mode) => {
+  it.each(["strict", "strictNumbers"] as const)("%s: 10.2 does not match 1022, and 10.1 does not match 10.10", (mode) => {
     expect(taggedCriteria("10.2", ["1022 AC3"], mode as "strictNumbers").size).toBe(0);
     expect(taggedCriteria("10.1", ["10.10 AC3"], mode as "strictNumbers").size).toBe(0);
+  });
+
+  it("minor 825: strict never reads a spec from the end of another's number", () => {
+    for (const mode of ["strict", "strictNumbers"] as const) expect(taggedCriteria("12", ["17.12 AC3, AC4"], mode as "strictNumbers").size).toBe(0);
+    expect(taggedCriteria("12", ["12 AC3 (17.12 AC4)", "Spec 12 AC5"], "strict")).toEqual(new Set(["3", "5"]));
+  });
+
+  it("Review Focus 4: a range tags its first criterion only", () => {
+    expect(taggedCriteria("99.9", ["99.9 AC6–AC12 — x"], "strict")).toEqual(new Set(["6"]));
   });
 });
 
@@ -103,25 +102,9 @@ describe("taggedCriteria matches each generation's regex on a table of titles", 
       }
       return tagged;
     },
-    // acTags.06-5
-    mentions: () => {
-      const tagged = new Set<number>();
-      for (const title of source.matchAll(/describe\(\s*(["'`])((?:(?!\1)[\s\S])*99\.9(?:(?!\1)[\s\S])*)\1/g)) {
-        for (const ac of title[2]!.matchAll(/AC(\d+)/g)) tagged.add(Number(ac[1]));
-      }
-      return tagged;
-    },
-    // acTags.12
-    anchored: () => {
-      const tagged = new Set<number>();
-      for (const title of source.matchAll(/describe\(\s*(["'`])(99\.9 AC(?:(?!\1)[\s\S])*)\1/g)) {
-        for (const ac of title[2]!.matchAll(/AC(\d+)/g)) tagged.add(Number(ac[1]));
-      }
-      return tagged;
-    },
   };
 
-  it.each(["strict", "strictNumbers", "mentions", "anchored"] as const)("%s", (mode) => {
+  it.each(["strict", "strictNumbers"] as const)("%s", (mode) => {
     const expected = legacy[mode]();
     expect(expected.size).toBeGreaterThan(0);
     expect(taggedCriteria("99.9", describeTitles([source]), mode as "strictNumbers")).toEqual(expected);

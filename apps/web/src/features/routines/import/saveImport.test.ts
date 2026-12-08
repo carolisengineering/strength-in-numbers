@@ -8,7 +8,7 @@ import { HIRAYA_TEXT, importCatalog } from "../../../test/importFixtures";
 import { CreatedExerciseLedger } from "../../catalog/createdExerciseLedger";
 import { EXERCISE_LIMIT_MESSAGE } from "../../catalog/fieldErrors";
 import { lookupIn } from "../exerciseLookup";
-import { LIMIT_MESSAGE, OFFLINE_SAVE, RATE_LIMITED } from "../messages";
+import { LIMIT_MESSAGE, OFFLINE_SAVE, RATE_LIMITED, SAVE_FAILED } from "../messages";
 import { actions, initialDraft, reduce, type Draft } from "../routineDraft";
 import { toRoutineInput } from "../validateDraft";
 import { cardNames, initialCards } from "./cards";
@@ -39,6 +39,9 @@ function fakeDeps(options: { hold?: boolean; failOn?: string; error?: ApiError |
   const held: Array<() => void> = [];
   let failOn = options.failOn;
   let loseOn = options.loseOn;
+  // Minor 821: a refresh that rejects (the list couldn't be refreshed), and the device's online state.
+  let refreshFails = false;
+  let online = true;
   const createCustom = vi.fn(async (input: CreateExercise) => {
     calls.push(`create:${input.name}`);
     if (options.hold) await new Promise<void>((resolve) => held.push(resolve));
@@ -53,14 +56,20 @@ function fakeDeps(options: { hold?: boolean; failOn?: string; error?: ApiError |
   });
   const deps: SaveImportDeps = {
     createCustom,
-    refresh: async (force: boolean) => void calls.push(`refresh:${force}`),
+    refresh: async (force: boolean) => {
+      calls.push(`refresh:${force}`);
+      if (refreshFails) throw new Error("catalog refresh failed");
+    },
     visibleRows: () => visible,
+    isOnline: () => online,
   };
   return {
     deps,
     calls,
     createCustom,
     heal: () => (failOn = undefined),
+    failRefresh: () => (refreshFails = true),
+    goOffline: () => (online = false),
     releaseNext: () => held.shift()?.(),
   };
 }
@@ -230,5 +239,36 @@ describe("10.4 AC32 — failure and retry never create twice", () => {
     const f = fakeDeps();
     expect(await prepareImportBody({ body, draft, pending, record: newRecord(), atLimit: true }, f.deps)).toEqual({ ok: false, message: LIMIT_MESSAGE, requestId: null });
     expect(f.calls).toEqual([]);
+  });
+});
+
+describe("minor 821 — a retry whose list refresh fails stops (#418)", () => {
+  it("minor 821: the second Save creates nothing and says the routine wasn't saved", async () => {
+    const f = fakeDeps({ failOn: "Front Raise" });
+    const args = { body, draft, pending, record: newRecord(), atLimit: false };
+    expect((await prepareImportBody(args, f.deps)).ok).toBe(false);
+    f.heal();
+    f.failRefresh();
+    expect(await prepareImportBody(args, f.deps)).toEqual({ ok: false, message: SAVE_FAILED, requestId: null });
+    expect(f.calls.at(-1)).toBe("refresh:true");
+  });
+
+  it("minor 821: offline, it says the offline line", async () => {
+    const f = fakeDeps({ failOn: "Front Raise" });
+    const args = { body, draft, pending, record: newRecord(), atLimit: false };
+    expect((await prepareImportBody(args, f.deps)).ok).toBe(false);
+    f.heal();
+    f.failRefresh();
+    f.goOffline();
+    expect(await prepareImportBody(args, f.deps)).toEqual({ ok: false, message: OFFLINE_SAVE, requestId: null });
+    expect(f.calls.at(-1)).toBe("refresh:true");
+  });
+
+  it("Review Focus 3: a first Save never refreshes, so a broken refresh doesn't stop it", async () => {
+    const f = fakeDeps();
+    f.failRefresh();
+    const result = await prepareImportBody({ body, draft, pending, record: newRecord(), atLimit: false }, f.deps);
+    expect(result.ok).toBe(true);
+    expect(f.calls.some((call) => call.startsWith("refresh"))).toBe(false);
   });
 });

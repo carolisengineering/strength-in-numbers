@@ -38,7 +38,7 @@ describe("17.3 AC1 — the old lines are gone and the tab says the name", () => 
 });
 
 describe("17.3 AC4 — Landing uses the shared Button, never a raw button", () => {
-  it.each(["./Landing.tsx", "./AuthError.tsx"])("%s imports ui/Button and writes no <button", (file) => {
+  it.each(["./Landing.tsx", "./AuthError.tsx", "./RetryScreen.tsx"])("%s imports ui/Button and writes no <button", (file) => {
     const source = read(file);
     expect(source).toMatch(/from "\.\.\/ui\/Button"/);
     expect(source).not.toMatch(/<button/);
@@ -51,7 +51,8 @@ describe("17.3 AC5 — one front door", () => {
       .filter(([, text]) => text.includes("<span>in Numbers</span>"))
       .map(([file]) => file);
     expect(withName).toEqual(["./FrontDoor.tsx"]);
-    for (const screen of ["./Landing.tsx", "./ResumingSession.tsx", "./AuthError.tsx"]) {
+    // minor 816: the retry and closed-account screens are front-door users too.
+    for (const screen of ["./Landing.tsx", "./ResumingSession.tsx", "./AuthError.tsx", "./RetryScreen.tsx", "./AccountDeleted.tsx"]) {
       expect(read(screen)).toMatch(/from "\.\/FrontDoor"/);
     }
   });

@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Routine, RoutineItem } from "@sin/core";
 import { isNotFound } from "../../api";
 import { BackLink } from "../../ui/BackLink";
 import { TimerLine } from "../sectionTimer/TimerLine";
 import { Button } from "../../ui/Button";
+import { ButtonLink } from "../../ui/ButtonLink";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { InlineNotice } from "../../ui/InlineNotice";
 import { Screen } from "../../ui/Screen";
@@ -258,21 +259,19 @@ function PreviewBody({
         {active.data ? (
           <p className={styles.blocked}>
             {ACTIVE_BLOCKS_START}{" "}
-            <Link className={styles.secondary} to={WORKOUTS_PATH}>
-              Go to your workout
-            </Link>
+            <ButtonLink to={WORKOUTS_PATH}>Go to your workout</ButtonLink>
           </p>
         ) : (
           <Button block busy={busy} onClick={() => void onStart()}>
             Start this routine
           </Button>
         )}
-        <Link ref={editLink} className={styles.secondary} to={routineEditPath(routine.id)} state={EDITOR_FROM_BACK}>
+        <ButtonLink ref={editLink} to={routineEditPath(routine.id)} state={EDITOR_FROM_BACK}>
           Edit
-        </Link>
-        <Link className={styles.secondary} to={routineDuplicatePath(routine.id)} state={EDITOR_FROM_BACK}>
+        </ButtonLink>
+        <ButtonLink to={routineDuplicatePath(routine.id)} state={EDITOR_FROM_BACK}>
           Duplicate
-        </Link>
+        </ButtonLink>
         {markedOneOff ? (
           <Button variant="secondary" busy={keep.isPending} disabled={remove.isPending} onClick={() => void onKeep()}>
             {KEEP_AS_ROUTINE}

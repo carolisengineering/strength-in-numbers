@@ -52,3 +52,8 @@
   border-color: var(--color-border);
   cursor: not-allowed;
 }
+
+/* A `ButtonLink` (minor 824): the secondary Button's look on a router link, without the link's underline. */
+.link {
+  text-decoration: none;
+}

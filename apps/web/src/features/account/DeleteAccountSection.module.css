@@ -21,12 +21,3 @@
   flex-direction: column;
   gap: var(--space-3);
 }
-
-.error {
-  padding: var(--space-3);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--color-danger);
-  color: var(--color-danger);
-  font-size: var(--font-size-sm);
-  overflow-wrap: anywhere;
-}
