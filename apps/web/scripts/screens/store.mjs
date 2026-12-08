@@ -1,20 +1,25 @@
 // #459: kept screens runs. A passed run is stored under a key for exactly what it draws (the web and packages
 // trees, the lockfile, which pins Playwright and so Chromium, the root build settings, the run's selection and the
 // machine), in the main checkout's .git, so every worktree shares it and none tracks it. When in doubt, re-shoot:
-// a dirty tree never reads or writes the store, and an entry still being written is never found.
+// a dirty tree never reads or writes the store, and an entry still being written is never found. Each run's partial
+// is its own, and a prune removes only one over an hour old.
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-export const KEY_VERSION = 1;
+export const KEY_VERSION = 2;
 export const KEY_FILES = ["pnpm-lock.yaml", "tsconfig.base.json", ".npmrc"];
 export const KEY_PATHS = ["apps/web", "packages", ...KEY_FILES];
 /** Vite's dependency cache, inside .screens (vite.config.mjs `cacheDir`): served from during a run, not part of it. */
 export const VITE_CACHE = ".vite-cache";
 /** A `fs.cpSync` filter that copies a run without Vite's cache. */
 export const notViteCache = (src) => path.basename(src) !== VITE_CACHE;
+/** A keep's folder while it is written: `<key>.partial-<pid>-<random>`, or the older `<key>.partial`. */
+const isPartial = (name) => name.includes(".partial");
+/** A partial younger than this may be another worktree's keep still being written (minor 1036). */
+const PARTIAL_MAX_AGE_MS = 60 * 60 * 1000;
 
 function git(cwd, ...args) {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -45,7 +50,7 @@ export function keyInputs(repoRoot, ref = "HEAD", env = process.env) {
     packagesTree: oidAt(repoRoot, ref, "packages"),
     blobs,
     selection: selectionFrom(env),
-    platform: `${process.platform}-${process.arch}`,
+    platform: `${process.platform}-${process.arch}-${os.release()}`,
   };
 }
 
@@ -81,11 +86,10 @@ export function lookup(root, key) {
   return fs.existsSync(path.join(dir, "meta.json")) ? dir : null;
 }
 
-/** Copies `fromDir` in as `key`: to `<key>.partial` first, meta.json last, then renamed into place. */
+/** Copies `fromDir` in as `key`: to this run's own partial first, meta.json last, then renamed into place. */
 export function keep(root, key, fromDir, meta) {
-  const partial = path.join(root, `${key}.partial`);
+  const partial = path.join(root, `${key}.partial-${process.pid}-${randomBytes(4).toString("hex")}`);
   const final = path.join(root, key);
-  fs.rmSync(partial, { recursive: true, force: true });
   fs.mkdirSync(root, { recursive: true });
   fs.cpSync(fromDir, partial, { recursive: true, filter: notViteCache });
   fs.writeFileSync(path.join(partial, "meta.json"), JSON.stringify({ ...meta, key, createdAt: new Date().toISOString() }, null, 1));
@@ -96,15 +100,17 @@ export function keep(root, key, fromDir, meta) {
   return final;
 }
 
-/** Keeps the newest `keepN` entries; removes the rest and any `.partial` left behind. Returns the removed keys. */
+/** Keeps the newest `keepN` entries; removes the rest and any partial over an hour old. Returns the removed keys. */
 export function prune(root, keepN) {
   if (!Number.isInteger(keepN) || keepN < 1) throw new Error(`the store keeps a whole number of at least 1 runs, not ${keepN}`);
   if (!fs.existsSync(root)) return [];
   const entries = [];
   for (const name of fs.readdirSync(root)) {
     const dir = path.join(root, name);
-    if (name.endsWith(".partial")) {
-      fs.rmSync(dir, { recursive: true, force: true });
+    if (isPartial(name)) {
+      try {
+        if (Date.now() - fs.statSync(dir).mtimeMs > PARTIAL_MAX_AGE_MS) fs.rmSync(dir, { recursive: true, force: true });
+      } catch { /* removed by its own run meanwhile */ }
       continue;
     }
     try {
@@ -133,8 +139,8 @@ export function storeBytes(root) {
 /** Runs `fn(dir)` in a temporary detached worktree at `commit`, and always removes the worktree. */
 export async function withTempWorktree(repoRoot, commit, fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sin-screens-base-"));
-  git(repoRoot, "worktree", "add", "--detach", "--quiet", dir, commit);
   try {
+    git(repoRoot, "worktree", "add", "--detach", "--quiet", dir, commit);
     return await fn(dir);
   } finally {
     try {

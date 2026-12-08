@@ -33,11 +33,11 @@ Two runs of the same code produce the same files, byte for byte, so a comparison
 - **No silent hang.** A step still running after 5 minutes (`STEP_MAX_MS`, real time) is skipped with its name, its contexts closed, and the run fails. The zoom and desktop passes run outside steps and aren't covered.
 - **Every run builds `@sin/web`'s workspace packages first**, because the fake API imports `@sin/core` from its build.
 
-**The store.** A passed run can be kept, under a key for exactly what it draws: the git trees of `apps/web` and `packages`, `pnpm-lock.yaml` (which pins Playwright and so Chromium), `tsconfig.base.json`, `.npmrc`, the theme and device selection, and the machine's platform. Kept runs live in `<git common dir>/sin-screens/<key>/`, shared by every worktree and tracked by none.
+**The store.** A passed run can be kept, under a key for exactly what it draws: the git trees of `apps/web` and `packages`, `pnpm-lock.yaml` (which pins Playwright and so Chromium), `tsconfig.base.json`, `.npmrc`, the theme and device selection, and the machine's platform and OS release (a system update can change how fonts are drawn, so a run kept before it would differ in nearly every PNG; key version 2 shot every kept run again once). Kept runs live in `<git common dir>/sin-screens/<key>/`, shared by every worktree and tracked by none. A run being kept is written to its own `<key>.partial-<pid>-<random>` folder, so two worktrees keeping one key never share one.
 - `SCREENS_CACHE=1 pnpm --filter @sin/web run screens`: on a kept key, copy the kept run into `.screens/` and shoot nothing; otherwise shoot, and keep the run if it passed.
 - `SCREENS_CACHE=refresh`: shoot, then replace the kept run.
 - A tree with uncommitted changes under those paths never reads or writes the store (it says so), because its key can't name what it draws. A run is kept only if the tree still has the key it started with: an edit or a commit during the run means it isn't kept.
-- `pnpm --filter @sin/web run screens:compare --prune` keeps the newest 6 (`SCREENS_CACHE_KEEP` overrides, a whole number of at least 1); a comparison mentions the size once the store is over 3 GiB.
+- `pnpm --filter @sin/web run screens:compare --prune` keeps the newest 6 (`SCREENS_CACHE_KEEP` overrides, a whole number of at least 1); it removes a partial only once it is over an hour old, so a keep running elsewhere is left alone; a comparison mentions the size once the store is over 3 GiB.
 
 **Comparing two commits**
 
