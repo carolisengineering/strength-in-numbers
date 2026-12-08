@@ -104,8 +104,9 @@ export function cardProblems(cards: readonly CardState[], index: CatalogNameInde
     const key = newKeys[i]!;
     const existing = key === "" ? undefined : index.byNameKey.get(key);
     if (existing) return void problems.set(card.key, { kind: "exists", exercise: existing });
-    if (repeated.has(i)) return void problems.set(card.key, { kind: "same-new" });
-    if (!CreateExerciseSchema.safeParse(toCreateExerciseInput(card.newValue)).success) problems.set(card.key, { kind: "invalid" });
+    // The card's own problems first, the clash last, as the Hevy pairing orders them (minor 820).
+    if (!CreateExerciseSchema.safeParse(toCreateExerciseInput(card.newValue)).success) return void problems.set(card.key, { kind: "invalid" });
+    if (repeated.has(i)) problems.set(card.key, { kind: "same-new" });
   });
   return problems;
 }

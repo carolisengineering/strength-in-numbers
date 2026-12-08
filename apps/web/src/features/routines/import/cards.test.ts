@@ -9,6 +9,7 @@ import { NEW_NAME_INVALID, NEW_NAME_REQUIRED, NEW_NAME_TOO_LONG } from "./messag
 
 const read = readWorkoutText(HIRAYA_TEXT);
 const cards = initialCards(cardNames(read), importCatalog);
+const asNew = (c: CardState, name: string): CardState => ({ ...c, selected: "new", newValue: { ...c.newValue, name } });
 const nameOf = (id: string | undefined) => (id === undefined ? null : (importCatalog.find((e) => e.id === id)?.name ?? null));
 
 describe("10.4 AC24 — one card per name, pre-decided", () => {
@@ -43,7 +44,6 @@ describe("10.4 AC24 — one card per name, pre-decided", () => {
 });
 
 describe("10.4 AC27 — names that already exist", () => {
-  const asNew = (c: CardState, name: string): CardState => ({ ...c, selected: "new", newValue: { ...c.newValue, name } });
   it("matches a visible exercise ignoring case, punctuation, hyphens and plurals", () =>
     expect(cardProblems([asNew(cards[2]!, "overhead-presses")], catalogNameIndex(importCatalog)).get(cards[2]!.key)).toMatchObject({ kind: "exists", exercise: { name: "Overhead press" } }));
   it("two New cards with one name: both blocked", () => {
@@ -67,4 +67,12 @@ describe("10.4 AC27 — names that already exist", () => {
   });
   it("chooseExisting selects that exercise as exact", () =>
     expect(chooseExisting(cards[2]!, importCatalog[0]!)).toMatchObject({ selected: "match", match: { kind: "exact", exerciseId: importCatalog[0]!.id } }));
+});
+
+describe("minor 820 — a new card's own problem comes before the same-name clash", () => {
+  it("minor 820: two New cards with one name, the first with no type: invalid, then same-new", () => {
+    const first = { ...asNew(cards[5]!, "Raise Front"), newValue: { ...asNew(cards[5]!, "Raise Front").newValue, modality: null } };
+    const p = cardProblems([first, asNew(cards[6]!, "raise-fronts")], catalogNameIndex(importCatalog));
+    expect([p.get(cards[5]!.key), p.get(cards[6]!.key)]).toEqual([{ kind: "invalid" }, { kind: "same-new" }]);
+  });
 });
