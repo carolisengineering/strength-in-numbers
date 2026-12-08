@@ -1309,7 +1309,7 @@ async function layoutAt16(page, shot, needs) {
   for (const v of violations) console.error(`  LAYOUT ${shot}: ${v}`);
 }
 
-/** Spec 17.13 AC19: nine screens at 320 × 568 and at 200% text; fails on sideways scroll, an overlap, or a primary off screen. */
+/** Spec 17.13 AC19: the zoom screens at 320 × 568, and at 390 × 844 with 144% and 200% text; fails on sideways scroll, an overlap, or a primary off screen. */
 async function zoomPass(browser) {
   const CONFIGS = [
     { device: "mobile-320-reflow", viewport: { width: 320, height: 568 }, fontSize: null },

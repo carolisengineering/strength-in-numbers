@@ -172,7 +172,7 @@ describe("AC27 — 409 incomplete-working-sets", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(`/app/workouts/${id}`));
   });
 
-  it("#439 — the tap-time banner counts down, then says All fixed", async () => {
+  it("06.7 AC17 / #439 — the tap-time banner counts down, then says All fixed", async () => {
     const two: ExerciseSpec[] = [
       {
         modality: "weight_reps",
