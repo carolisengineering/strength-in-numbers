@@ -5,7 +5,6 @@ import { NotFoundError } from "../../src/errors/app-error.js";
 import { ExerciseRetiredError } from "../../src/errors/app-error.js";
 import { FakeExerciseRepository, makeExerciseRecord } from "../helpers/fakes.js";
 import { ScriptedPrisma, workoutRepoOver } from "../helpers/scripted-prisma.js";
-import { WORKOUT_EXERCISE_COLUMNS } from "../../src/repositories/workout-columns.js";
 
 const workoutRow = (overrides: Record<string, unknown> = {}) => ({
   id: uuidv7(),
@@ -257,12 +256,10 @@ describe("Minor 288 — a positioned add doesn't read the last section", () => {
     expect(stub.calls.filter((c) => c.sql.includes("count(*)"))).toHaveLength(1);
     expect(stub.calls.some((c) => c.sql.includes("SET position = position + 1"))).toBe(true); // placed at 1, not appended
     // Minor 291: the INSERT binds no section (section_id is the 8th bound value: id, workout, position,
-    // exercise, name, modality, notes, section). Refactor 16a: the stub also records the RETURNING's
-    // column-list fragment as a 9th template value; it binds nothing.
+    // exercise, name, modality, notes, section).
     const insert = stub.calls.find((c) => c.sql.includes('INSERT INTO "workout_exercise"'));
     expect(insert!.sql).toMatch(/notes, section_id, created_at/);
-    expect(insert!.values).toHaveLength(9);
+    expect(insert!.values).toHaveLength(8);
     expect(insert!.values[7]).toBeNull();
-    expect(insert!.values[8]).toBe(WORKOUT_EXERCISE_COLUMNS);
   });
 });

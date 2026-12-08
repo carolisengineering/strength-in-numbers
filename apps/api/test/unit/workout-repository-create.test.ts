@@ -48,14 +48,6 @@ function uniqueViolation(): Error & { code: string; meta: { code: string; messag
   return Object.assign(new Error(message), { code: "P2010", meta: { code: "23505", message } });
 }
 
-/*
- * `ScriptedPrisma` records every `$queryRaw`/`$executeRaw` call and answers from a queue of
- * scripted outcomes, in call order — this is what AC5 (§10) calls "unit on
- * `createWorkoutRepository(stubPrisma)`" since the 23505 mapping and the
- * retry live in this file, which `FakeWorkoutRepository` (Task 17) replaces
- * wholesale rather than exercising.
- */
-
 function fields(overrides: Partial<CreateWorkoutFields> = {}): CreateWorkoutFields {
   return {
     clientGeneratedId: uuidv7(),
@@ -67,6 +59,11 @@ function fields(overrides: Partial<CreateWorkoutFields> = {}): CreateWorkoutFiel
   };
 }
 
+/**
+ * These tests run `createWorkoutRepository` over `ScriptedPrisma`, which records each raw call and answers from a queue
+ * in call order. AC5 (§10) asks for a unit test on `createWorkoutRepository(stubPrisma)`: the 23505 mapping and the
+ * retry live in the repository, which `FakeWorkoutRepository` replaces wholesale.
+ */
 describe("AC3/AC5 — createWorkout (scripted Prisma, no real DB)", () => {
   it("a row returned from the insert is a fresh create (201-shaped)", async () => {
     const stub = new ScriptedPrisma();
