@@ -3,11 +3,13 @@ import { useEffect } from "react";
 
 import { logoutAndClear } from "../auth/logout";
 import { CONTACT_OWNER } from "../features/account/messages";
+import { FrontDoor, frontDoorStyles } from "./FrontDoor";
 
 /**
  * Terminal screen for a `403 account-deleted` from `GET /v1/me` (Spec 04.0 §5,
  * AC10). Logs the user out on mount — the account is soft-deleted (Spec 11), so
- * every call would 403.
+ * every call would 403. On the front door since minor 816, built like `AuthError`, with no control: it has
+ * already signed out.
  */
 export function AccountDeleted() {
   const { logout } = useAuth0();
@@ -17,9 +19,11 @@ export function AccountDeleted() {
   }, [logout]);
 
   return (
-    <main data-testid="account-deleted">
-      <h1>This account has been closed</h1>
-      <p>If you think this is a mistake, {CONTACT_OWNER}.</p>
-    </main>
+    <FrontDoor testId="account-deleted" decorativeName>
+      <div className={`${frontDoorStyles.line} ${frontDoorStyles.errorLine}`}>
+        <h1 className={frontDoorStyles.errorHeading}>This account has been closed</h1>
+        <p>If you think this is a mistake, {CONTACT_OWNER}.</p>
+      </div>
+    </FrontDoor>
   );
 }

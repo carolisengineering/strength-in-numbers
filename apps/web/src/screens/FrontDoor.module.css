@@ -94,3 +94,19 @@
     max-height: var(--landing-column-max-height);
   }
 }
+
+/*
+ * The error screens' line (BL-20, minor 816: AuthError, RetryScreen, AccountDeleted): the problem in ink as the
+ * screen's h1, then the reassurance and any detail in muted.
+ */
+.errorLine {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.errorHeading {
+  font-size: inherit;
+  font-weight: 600;
+  color: var(--color-text);
+}

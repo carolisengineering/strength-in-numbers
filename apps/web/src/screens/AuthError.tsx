@@ -22,8 +22,8 @@ export function AuthError({ description }: AuthErrorProps) {
 
   return (
     <FrontDoor testId="auth-error" decorativeName>
-      <div className={`${frontDoorStyles.line} ${styles.lines}`}>
-        <h1 className={styles.heading}>Couldn&apos;t sign you in.</h1>
+      <div className={`${frontDoorStyles.line} ${frontDoorStyles.errorLine}`}>
+        <h1 className={frontDoorStyles.errorHeading}>Couldn&apos;t sign you in.</h1>
         <span>Your workouts are safe.</span>
         {description ? (
           <p className={styles.detail} data-testid="auth-error-detail">
