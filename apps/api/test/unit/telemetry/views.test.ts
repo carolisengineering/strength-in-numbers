@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import ts from "typescript";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { metrics } from "@opentelemetry/api";
 import { MeterProvider } from "@opentelemetry/sdk-metrics";
@@ -10,6 +12,7 @@ import {
   registerProcessStartTime,
 } from "../../../src/telemetry/metrics.js";
 import { TestMetricReader, metricPoints, counterTotal } from "../../helpers/telemetry.js";
+import { API_ROOT, rel, srcFiles } from "../helpers/ts-program.js";
 
 let reader: TestMetricReader;
 let provider: MeterProvider;
@@ -134,5 +137,68 @@ describe("INSTRUMENTS — every sin.* instrument is kept", () => {
     const kept = new Map(buildViews().filter((v) => v.instrumentName !== "*").map((v) => [v.instrumentName, v.name]));
     for (const name of Object.values(INSTRUMENTS)) expect(kept.get(name), name).toMatch(/^sin_/);
     expect(Object.values(INSTRUMENTS)).toHaveLength(11);
+  });
+});
+
+/**
+ * Minor 880: the keep-View test above proves every `INSTRUMENTS` name is kept, but not that a create call reads it. A
+ * literal name (or a constant outside the table) would make an instrument with no `keep` View, which exports nothing.
+ * Syntax only: every `meter.create*` call in `src` must name its instrument as `INSTRUMENTS.<key>`.
+ */
+const CREATE_INSTRUMENT = /^create(Counter|UpDownCounter|Histogram|Gauge|ObservableGauge|ObservableCounter|ObservableUpDownCounter)$/;
+
+function instrumentNames(sf: ts.SourceFile): { issues: string[]; keys: string[] } {
+  const issues: string[] = [];
+  const keys: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && CREATE_INSTRUMENT.test(node.expression.name.text)) {
+      const name = node.arguments[0];
+      if (name !== undefined && ts.isPropertyAccessExpression(name) && ts.isIdentifier(name.expression) && name.expression.text === "INSTRUMENTS" && Object.hasOwn(INSTRUMENTS, name.name.text)) {
+        keys.push(name.name.text);
+      } else {
+        const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+        issues.push(`${rel(sf.fileName)}:${line} ${node.getText(sf).slice(0, 60)}`);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return { issues, keys };
+}
+
+const parse = (file: string, text: string) => ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+
+describe("minor 880 — every instrument is created from INSTRUMENTS", () => {
+  it("minor 880: a create call with a literal name, or a name outside INSTRUMENTS, is flagged", () => {
+    const found = instrumentNames(
+      parse(
+        `${API_ROOT}src/telemetry/fixture.ts`,
+        'const NAME = "sin.other";\nmeter.createCounter("sin.new.thing");\nmeter.createHistogram(NAME);\nmeter.createGauge(INSTRUMENTS.nope);\nmeter\n  .createCounter(INSTRUMENTS.setsLogged);\n',
+      ),
+    );
+    expect(found.issues).toEqual([
+      'src/telemetry/fixture.ts:2 meter.createCounter("sin.new.thing")',
+      "src/telemetry/fixture.ts:3 meter.createHistogram(NAME)",
+      "src/telemetry/fixture.ts:4 meter.createGauge(INSTRUMENTS.nope)",
+    ]);
+    expect(found.keys).toEqual(["setsLogged"]);
+  });
+
+  it("Review Focus 5: a sin.* string that isn't an instrument name is not flagged", () => {
+    const appRole = `${API_ROOT}src/db/app-role.ts`;
+    expect(instrumentNames(parse(appRole, readFileSync(appRole, "utf8")))).toEqual({ issues: [], keys: [] });
+    expect(instrumentNames(parse(`${API_ROOT}src/fixture.ts`, 'span.setAttribute("sin.request_id", id);\n'))).toEqual({ issues: [], keys: [] });
+  });
+
+  it("minor 880: every create call in src names an INSTRUMENTS key, and every key is created", () => {
+    const issues: string[] = [];
+    const keys = new Set<string>();
+    for (const file of srcFiles()) {
+      const found = instrumentNames(parse(file, readFileSync(file, "utf8")));
+      issues.push(...found.issues);
+      for (const k of found.keys) keys.add(k);
+    }
+    expect(issues).toEqual([]);
+    expect([...keys].sort()).toEqual(Object.keys(INSTRUMENTS).sort());
   });
 });
