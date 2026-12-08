@@ -37,7 +37,7 @@ export function useFlaggedRows({
   showFailed: () => void;
   flagAndScroll: (ids: readonly string[], from: WorkoutDetail | null) => void;
 } {
-  const { select: selectCurrent } = current;
+  const { select: selectCurrent, choiceNow } = current;
   const [flaggedIds, setFlaggedIds] = useState<ReadonlySet<string>>(EMPTY_IDS);
 
   // A flag lasts only while the set is still incomplete: fixing or deleting it clears the marker.
@@ -100,9 +100,17 @@ export function useFlaggedRows({
   // until the flags are drawn (minor 1079), so it goes to the true first row, not the first one the screen already
   // shows; a refused Finish's re-read can render one commit after its flags (Spec 06.4 AC3). Once drawn, nothing
   // flagged left ends it, so a later read that brings one back can't scroll (#437).
+  // Minor 1076: the lifter's choice count when the request was made. Once the lifter chooses another exercise the
+  // request ends (owner, 2026-12-07); the hook's own selects re-record the count, so they never read as a choice. A
+  // select that never lands, with no choice made, leaves the request armed (design §4).
   const scrollPending = useRef(false);
+  const choiceAt = useRef(0);
   useEffect(() => {
     if (!scrollPending.current) return;
+    if (choiceNow() !== choiceAt.current) {
+      scrollPending.current = false;
+      return;
+    }
     if (!flagsDrawn) return;
     if (firstFlagged === null) {
       scrollPending.current = false;
@@ -110,12 +118,13 @@ export function useFlaggedRows({
     }
     if (firstFlagged.exerciseId !== current.currentId) {
       selectCurrent(firstFlagged.exerciseId);
+      choiceAt.current = choiceNow(); // our own select, not the lifter's
       return;
     }
     if (firstFlaggedRef.current === null) return;
     scrollPending.current = false;
     firstFlaggedRef.current.scrollIntoView?.({ block: "center" });
-  }, [flaggedIds, firstFlagged, flagsDrawn, current.currentId, selectCurrent]);
+  }, [flaggedIds, firstFlagged, flagsDrawn, current.currentId, selectCurrent, choiceNow]);
 
   /**
    * Flag these rows and ask for the scroll to the first (none: clear the flags, no scroll). `from` is the workout the
@@ -124,9 +133,10 @@ export function useFlaggedRows({
    */
   const flagAndScroll = useCallback((ids: readonly string[], from: WorkoutDetail | null) => {
     scrollPending.current = ids.length > 0;
+    choiceAt.current = choiceNow();
     setFlaggedIds(new Set(ids));
     setFlaggedOn({ workout: committed.current, shown: committed.current === from }); // minor 1081: on screen at the flags
-  }, []);
+  }, [choiceNow]);
 
   // The undo offer is made after this hook is called, so `showFailed` ends the latest one through this ref. A layout
   // effect writes it, as the screen's `currentIdRef` is written, so the screen's passive effects are unchanged.

@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
-import { useCallback, useLayoutEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { WorkoutDetail } from "@sin/core";
 
@@ -52,30 +52,36 @@ interface Props {
 }
 
 /** #438: `selectLands: false` keeps `currentId` (the screen fell back, or nothing changed); `drawFailedRow: false`
- * leaves the failed row's element unset. A test flips them later through the returned object. */
+ * leaves the failed row's element unset; minor 1076: `drawFlagRow: false` leaves the flagged row's element unset. A
+ * test flips them later through the returned object. */
 interface Settings {
   selectLands: boolean;
   drawFailedRow: boolean;
+  drawFlagRow: boolean;
 }
 
 function setup(initial: Partial<Props & Settings> = {}) {
-  const { selectLands = true, drawFailedRow = true, ...props } = initial;
-  const settings: Settings = { selectLands, drawFailedRow };
+  const { selectLands = true, drawFailedRow = true, drawFlagRow = true, ...props } = initial;
+  const settings: Settings = { selectLands, drawFailedRow, drawFlagRow };
   const calls: string[] = [];
   const flagRow = { scrollIntoView: vi.fn(() => calls.push("scroll flagged")) } as unknown as HTMLButtonElement;
   const failedRow = { scrollIntoView: vi.fn(() => calls.push("scroll failed")) } as unknown as HTMLElement;
   const hook = renderHook(
     (props: Props) => {
       const [currentId, setCurrentId] = useState<string | null>("e1");
+      // Minor 1076: every select counts as a choice, as `useCurrentExercise` counts them.
+      const choices = useRef(0);
       const select = useCallback((id: string) => {
         calls.push(`select ${id}`);
+        choices.current += 1;
         if (settings.selectLands) setCurrentId(id);
       }, []);
-      const current: CurrentExercise = { currentId, select, selectWhenAdded: NOOP, advanceFrom: NOOP, choiceNow: () => 0 };
+      const choiceNow = useCallback(() => choices.current, []);
+      const current: CurrentExercise = { currentId, select, selectWhenAdded: NOOP, advanceFrom: NOOP, choiceNow };
       const exercises = [...props.workout.exercises].sort((a, b) => a.position - b.position);
       const rows = useFlaggedRows({ workout: props.workout, exercises, sync: props.sync, current, onShowFailed: props.onShowFailed });
       useLayoutEffect(() => {
-        rows.setFirstFlaggedRef(currentId === "e2" && rows.firstFlaggedId === "s2" ? flagRow : null);
+        rows.setFirstFlaggedRef(settings.drawFlagRow && currentId === "e2" && rows.firstFlaggedId === "s2" ? flagRow : null);
         rows.setFailedRowRef(settings.drawFailedRow && currentId === rows.firstFailed?.exerciseId ? failedRow : null);
       });
       return { ...rows, currentId, select };
@@ -316,5 +322,31 @@ describe("06.7 AC29, minors 1079, 1125 — flags are drawn once the screen shows
     expect(hook.result.current.firstFlaggedId).toBe("s1");
     expect(hook.result.current.currentId).toBe("e1");
     expect(calls).toEqual([]); // the harness draws no element for s1
+  });
+});
+
+describe("17.1 AC17, minor 1076 — a pending flagged scroll ends when the lifter picks another exercise", () => {
+  it("minor 1076: the row never drew; the lifter opens e1; nothing selects or scrolls back", () => {
+    const { hook, calls, flagRow, settings } = setup({ drawFlagRow: false });
+    act(() => hook.result.current.flagAndScroll(["s2"], INCOMPLETE));
+    expect(calls).toEqual(["select e2"]);
+
+    settings.drawFlagRow = true;
+    act(() => hook.result.current.select("e1"));
+    hook.rerender({ workout: workoutWith({ weight: null, reps: 5 }), sync: NO_SYNC, onShowFailed: NOOP }); // the flags' rows change
+
+    expect(calls).toEqual(["select e2", "select e1"]);
+    expect(hook.result.current.currentId).toBe("e1");
+    expect(flagRow.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("Review Focus 2: a select that lands a run late still scrolls", () => {
+    const { hook, calls, settings } = setup({ selectLands: false });
+    act(() => hook.result.current.flagAndScroll(["s2"], INCOMPLETE));
+    settings.selectLands = true;
+
+    hook.rerender({ workout: workoutWith({ weight: null, reps: 5 }), sync: NO_SYNC, onShowFailed: NOOP });
+
+    expect(calls).toEqual(["select e2", "select e2", "scroll flagged"]);
   });
 });
