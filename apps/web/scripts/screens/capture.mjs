@@ -2867,6 +2867,11 @@ try {
     await shoot(page, device, "06-routine-preview", "Routine preview: Push Day (sections, supersets, planned sets)");
     await go(`/app/workouts/routines/${D.ids.PULL_ID}`);
     await shoot(page, device, "07-routine-preview-simple", "Routine preview: Pull Day (no sections, one superset)");
+    // Minor 824: with a workout in progress the preview's three links are ButtonLinks, side by side with Delete.
+    state.active = true;
+    await go(`/app/workouts/routines/${D.ids.PUSH_ID}`);
+    await shoot(page, device, "06b-routine-preview-workout-open", "Routine preview with a workout in progress: Go to your workout, Edit and Duplicate as secondary buttons (minor 824)");
+    state.active = false;
 
     await go(`/app/workouts/routines/${D.ids.PUSH_ID}/edit`);
     await shoot(page, device, "08-routine-editor", "Routine editor, edit mode, Push Day");

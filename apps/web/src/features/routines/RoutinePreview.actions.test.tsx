@@ -7,6 +7,7 @@ import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { catalog, pushA } from "../../test/routineFixtures";
 import { auth } from "../../test/authStub";
+import { cssRuleBody, readSource } from "../../test/sourceScan";
 import { observability } from "../../test/observabilityStub";
 
 afterEach(() => {
@@ -181,5 +182,16 @@ describe("10.0 AC24 — delete", () => {
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(text);
     expect(router.state.location.pathname).toBe(PATH);
+  });
+});
+
+describe("minor 824 — the preview's links are ButtonLinks", () => {
+  it("minor 824: the preview's three links are ButtonLinks, and the preview copies no Button rule", async () => {
+    prepareApp({ auth, catalog, fake: createWorkoutFake({ catalog, routines: [pushA], active: makeWorkoutDetail() }) });
+    renderApp(PATH);
+    for (const name of ["Go to your workout", "Edit", "Duplicate"]) {
+      expect(await screen.findByRole("link", { name })).toHaveAttribute("data-variant", "secondary");
+    }
+    expect(cssRuleBody(readSource(import.meta.url, "./RoutinePreview.module.css"), ".secondary")).toBe("");
   });
 });
