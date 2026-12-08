@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { WorkoutDetail } from "@sin/core";
 
@@ -47,8 +47,11 @@ export function useRefusedFinish({
   // banner (no op) makes an earlier re-read stale, and it changes nothing when it lands.
   const refusedOpId = refusedOp?.id ?? null;
   const latestRefused = useRef<string | null>(null);
-  useEffect(() => {
+  // Written at commit, so a re-read resolving before this commit's passive effects still sees the new op (minor 1082).
+  useLayoutEffect(() => {
     latestRefused.current = refusedOpId;
+  });
+  useEffect(() => {
     if (refusedKind !== "incomplete" || refusedOpId === null) return;
     void refetchActive().then(() => {
       if (!mounted.current || latestRefused.current !== refusedOpId) return;
