@@ -157,9 +157,21 @@ export type LabelAnchor = "start" | "middle" | "end";
 const LABEL_CHAR_WIDTH = 8;
 // Minor 1129: the end pair's width per character, measured. "Dec 20, 2025" is 85.4 px in Chromium at the 14 px font
 // with tabular figures (Instrument Sans; "Jan 10, 2026" 81.7, ru-RU "10 янв. 2026 г." 91.4 over 15 characters), so 86.4
-// over 12 characters; with a gap between the two dates.
+// over 12 characters; with a gap between the two dates. A wide glyph (Hangul, CJK: U+1100 and up) comes from a fallback
+// font and is far wider: "2025年12月20日" is 110.0 (Korean "2025년 12월 20일" 109.1), so 18 each (final review).
 const END_LABEL_CHAR_WIDTH = 7.2;
+const END_LABEL_WIDE_CHAR_WIDTH = 18;
 const END_LABEL_GAP = 4;
+
+/** An end date's estimated width: 7.2 a character, 18 for a wide glyph (minor 1129). */
+function endLabelWidth(text: string): number {
+  let width = 0;
+  for (const char of text) width += char.codePointAt(0)! >= 0x1100 ? END_LABEL_WIDE_CHAR_WIDTH : END_LABEL_CHAR_WIDTH;
+  return width;
+}
+
+/** The month labels' generous estimate: 8 a character. */
+const monthLabelWidth = (text: string): number => text.length * LABEL_CHAR_WIDTH;
 
 /** A month label stays centered on its tick unless that would cross the viewBox's edge (Spec 17.13: years make it longer). */
 function monthAnchor(x: number, text: string, view: View): LabelAnchor {
@@ -169,9 +181,9 @@ function monthAnchor(x: number, text: string, view: View): LabelAnchor {
   return "middle";
 }
 
-/** A label's estimated left and right edges at `charWidth` units a character, placed by its anchor. */
-function labelBox({ x, text, anchor }: { x: number; text: string; anchor: LabelAnchor }, charWidth: number): { left: number; right: number } {
-  const width = text.length * charWidth;
+/** A label's estimated left and right edges, its width from `widthOf`, placed by its anchor. */
+function labelBox({ x, text, anchor }: { x: number; text: string; anchor: LabelAnchor }, widthOf: (text: string) => number): { left: number; right: number } {
+  const width = widthOf(text);
   const left = anchor === "start" ? x : anchor === "middle" ? x - width / 2 : x - width;
   return { left, right: left + width };
 }
@@ -183,20 +195,20 @@ function labelBox({ x, text, anchor }: { x: number; text: string; anchor: LabelA
  * the estimate is generous (`LABEL_CHAR_WIDTH`), so checking them too would drop en-US labels that fit (final review).
  * Minor 698, the start-edge mirror: a start-anchored label moves toward the one after it, so it is dropped when their
  * boxes meet. The earlier label goes, so the newest stays. Minor 792: the two end labels (no two month starts in the
- * span) go through it too, so a long date at each edge of a narrow chart can't overlap. `estimate` is the width per
- * character and the gap two kept labels need between them: the month labels' generous estimate with no gap by default,
- * the end pair's measured one with a gap (minor 1129).
+ * span) go through it too, so a long date at each edge of a narrow chart can't overlap. `estimate` is a label's width
+ * and the gap two kept labels need between them: the month labels' generous estimate with no gap by default, the end
+ * pair's measured one with a gap (minor 1129).
  */
 function dropMeeting<T extends { x: number; text: string; anchor: LabelAnchor }>(
   labels: T[],
-  estimate: { charWidth: number; gap: number } = { charWidth: LABEL_CHAR_WIDTH, gap: 0 },
+  estimate: { width: (text: string) => number; gap: number } = { width: monthLabelWidth, gap: 0 },
 ): T[] {
   const kept: T[] = [];
   for (let i = labels.length - 1; i >= 0; i -= 1) {
     const label = labels[i]!;
     const next = kept[0];
     const checked = next !== undefined && (next.anchor === "end" || label.anchor === "start");
-    if (!checked || labelBox(label, estimate.charWidth).right + estimate.gap <= labelBox(next, estimate.charWidth).left) {
+    if (!checked || labelBox(label, estimate.width).right + estimate.gap <= labelBox(next, estimate.width).left) {
       kept.unshift(label);
     }
   }
@@ -256,6 +268,6 @@ export function xLabels(layout: ChartLayout): { x: number; text: string; anchor:
           { x: first.x, text: dayMonth(first), anchor: "start" },
           { x: last.x, text: dayMonth(last), anchor: "end" },
         ],
-        { charWidth: END_LABEL_CHAR_WIDTH, gap: END_LABEL_GAP },
+        { width: endLabelWidth, gap: END_LABEL_GAP },
       );
 }

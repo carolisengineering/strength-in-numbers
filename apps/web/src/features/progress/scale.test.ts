@@ -265,6 +265,20 @@ describe("minor 533 — month labels never meet", () => {
     expect(xLabels(layoutChart(crossYear, { view: viewFor(FIT - 1) })).map((l) => l.text)).toEqual(["Jan 10, 2026"]);
   });
 
+  // Final review (code review): a full-width glyph is far wider than 7.2. In Chromium at 14 px "2025年12月20日" is 110.0
+  // and "2026年1月10日" 101.6 (Korean "2025년 12월 20일" 109.1), so the two need about 280 units together with the margins.
+  it("minor 1129, final review: ja-JP Dec 20 to Jan 10 at 260 keeps only the newest (wide glyphs are judged wide)", () => {
+    const labels = withLocale("ja-JP", () => xLabels(layoutChart(crossYear, { view: viewFor(260) })));
+    expect(labels.map((l) => l.text)).toEqual(["2026年1月10日"]);
+  });
+
+  // The wide estimate: 8 × 7.2 + 3 × 18 = 111.6 and 7 × 7.2 + 3 × 18 = 104.4, so 284 with the margins and gap; 285
+  // stays clear of float noise at the threshold.
+  it("minor 1129, final review: ja-JP keeps both once the wide estimate fits (285)", () => {
+    const labels = withLocale("ja-JP", () => xLabels(layoutChart(crossYear, { view: viewFor(285) })));
+    expect(labels.map((l) => l.text)).toEqual(["2025年12月20日", "2026年1月10日"]);
+  });
+
   it("Review Focus 5: en-US labels that don't touch are all kept", () => {
     expect(xLabels(layoutChart([pt("a", "2026-07-08", 1), pt("b", "2026-10-06", 1)])).map((l) => l.text)).toEqual(["Aug", "Sep", "Oct"]);
     const year = xLabels(layoutChart([pt("a", "2026-01-15", 1), pt("b", "2026-12-20", 1)]));
