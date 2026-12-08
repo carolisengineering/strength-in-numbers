@@ -32,6 +32,16 @@ const INCOMPLETE = workoutWith({ weight: null, reps: 5 });
 const COMPLETE = workoutWith({ weight: 60, reps: 5 });
 /** A copy that doesn't hold s2 at all: the screen before a re-read that brings it (Spec 06.4 AC3). */
 const WITHOUT_S2 = { ...INCOMPLETE, exercises: INCOMPLETE.exercises.map((e) => (e.id === "e2" ? { ...e, sets: [] } : e)) } as WorkoutDetail;
+/** Minor 1079: a re-read that also flags s3, a second set in e2. */
+const TWO = {
+  ...INCOMPLETE,
+  exercises: INCOMPLETE.exercises.map((e) => (e.id === "e2" ? { ...e, sets: [...e.sets, set("s3", null, 5)] } : e)),
+} as WorkoutDetail;
+/** Minor 1079: a re-read where s1, complete on screen, is incomplete. */
+const S1_OPEN = {
+  ...INCOMPLETE,
+  exercises: INCOMPLETE.exercises.map((e) => (e.id === "e1" ? { ...e, sets: [set("s1", null, 5)] } : e)),
+} as WorkoutDetail;
 const NO_SYNC: ReadonlyMap<string, RowSync> = new Map();
 const failed = (rowId: string): ReadonlyMap<string, RowSync> => new Map([[rowId, { state: "failed", opId: "op1", status: 422 }]]);
 
@@ -79,7 +89,7 @@ describe("useFlaggedRows — the live screen's flagged and failed rows", () => {
   it("flagAndScroll makes the first flagged row's exercise current, then scrolls to it once", () => {
     const { hook, calls, flagRow } = setup();
 
-    act(() => hook.result.current.flagAndScroll(["s2"]));
+    act(() => hook.result.current.flagAndScroll(["s2"], INCOMPLETE));
 
     expect(hook.result.current.flaggedIds).toEqual(new Set(["s2"]));
     expect(hook.result.current.flagged).toEqual(new Set(["s2"]));
@@ -95,10 +105,10 @@ describe("useFlaggedRows — the live screen's flagged and failed rows", () => {
 
   it("flagAndScroll with no ids clears the flags and asks for no scroll", () => {
     const { hook, calls } = setup();
-    act(() => hook.result.current.flagAndScroll(["s2"]));
+    act(() => hook.result.current.flagAndScroll(["s2"], INCOMPLETE));
     calls.length = 0;
 
-    act(() => hook.result.current.flagAndScroll([]));
+    act(() => hook.result.current.flagAndScroll([], INCOMPLETE));
 
     expect(hook.result.current.flaggedIds.size).toBe(0);
     expect(hook.result.current.firstFlaggedId).toBeNull();
@@ -107,7 +117,7 @@ describe("useFlaggedRows — the live screen's flagged and failed rows", () => {
 
   it("a flag lasts only while its set is incomplete", () => {
     const { hook } = setup();
-    act(() => hook.result.current.flagAndScroll(["s2"]));
+    act(() => hook.result.current.flagAndScroll(["s2"], INCOMPLETE));
 
     hook.rerender({ workout: COMPLETE, sync: NO_SYNC, onShowFailed: NOOP });
 
@@ -165,7 +175,7 @@ describe("#437 — a refused Finish's scroll ends once its flagged sets are fixe
     // The flags land and ask for e2, but the scroll hasn't happened yet (the selection didn't land). The lifter fixes
     // s2, then a stale read brings it back incomplete.
     const { hook, calls, settings } = setup({ selectLands: false });
-    act(() => hook.result.current.flagAndScroll(["s2"]));
+    act(() => hook.result.current.flagAndScroll(["s2"], INCOMPLETE));
     expect(calls).toEqual(["select e2"]);
 
     hook.rerender({ workout: COMPLETE, sync: NO_SYNC, onShowFailed: NOOP });
@@ -181,7 +191,7 @@ describe("#437 — a refused Finish's scroll ends once its flagged sets are fixe
     // Spec 06.4 AC3: the re-read's rows can render one commit after the flags (TanStack notifies on a later tick), so
     // nothing flagged on the flags' own render doesn't end the request.
     const { hook, calls } = setup({ workout: WITHOUT_S2 });
-    act(() => hook.result.current.flagAndScroll(["s2"]));
+    act(() => hook.result.current.flagAndScroll(["s2"], INCOMPLETE));
     expect(calls).toEqual([]);
 
     hook.rerender({ workout: INCOMPLETE, sync: NO_SYNC, onShowFailed: NOOP });
@@ -221,7 +231,7 @@ describe("#438 — Show tries its scroll once", () => {
 describe("#439 — flagsDrawn: the flags have been drawn", () => {
   it("false on the flags' own render when the workout doesn't hold them yet, true once it does, and still true when all are fixed", () => {
     const { hook } = setup({ workout: WITHOUT_S2 });
-    act(() => hook.result.current.flagAndScroll(["s2"]));
+    act(() => hook.result.current.flagAndScroll(["s2"], INCOMPLETE));
     expect(hook.result.current.flagsDrawn).toBe(false);
 
     hook.rerender({ workout: INCOMPLETE, sync: NO_SYNC, onShowFailed: NOOP });
@@ -233,11 +243,11 @@ describe("#439 — flagsDrawn: the flags have been drawn", () => {
 
   it("a new flagAndScroll starts it over", () => {
     const { hook } = setup();
-    act(() => hook.result.current.flagAndScroll(["s2"]));
+    act(() => hook.result.current.flagAndScroll(["s2"], INCOMPLETE));
     expect(hook.result.current.flagsDrawn).toBe(true);
     hook.rerender({ workout: WITHOUT_S2, sync: NO_SYNC, onShowFailed: NOOP });
 
-    act(() => hook.result.current.flagAndScroll(["s2"]));
+    act(() => hook.result.current.flagAndScroll(["s2"], INCOMPLETE));
 
     expect(hook.result.current.flagsDrawn).toBe(false);
   });
@@ -246,7 +256,7 @@ describe("#439 — flagsDrawn: the flags have been drawn", () => {
     // The re-read read the server's copy, but this device already fixed s2 (a queued edit in the projection): the
     // banner can say All fixed, and a later stale read that brings s2 back incomplete doesn't scroll.
     const { hook, calls } = setup({ workout: COMPLETE });
-    act(() => hook.result.current.flagAndScroll(["s2"]));
+    act(() => hook.result.current.flagAndScroll(["s2"], COMPLETE));
     expect(hook.result.current.flagsDrawn).toBe(true);
 
     hook.rerender({ workout: INCOMPLETE, sync: NO_SYNC, onShowFailed: NOOP });
@@ -259,7 +269,7 @@ describe("#439 — flagsDrawn: the flags have been drawn", () => {
 describe("minor 1081 — flags none of which a newer workout holds are drawn", () => {
   it("minor 1081: flags set on a workout without s2, then another workout object still without s2: drawn, and the scroll request ends", () => {
     const { hook, calls } = setup({ workout: WITHOUT_S2 });
-    act(() => hook.result.current.flagAndScroll(["s2"]));
+    act(() => hook.result.current.flagAndScroll(["s2"], INCOMPLETE));
     expect(hook.result.current.flagsDrawn).toBe(false);
 
     hook.rerender({ workout: { ...WITHOUT_S2 } as WorkoutDetail, sync: NO_SYNC, onShowFailed: NOOP });
@@ -272,11 +282,39 @@ describe("minor 1081 — flags none of which a newer workout holds are drawn", (
 
   it("Review Focus 1: a re-render with the same workout object keeps them undrawn (the re-read's rows a commit behind)", () => {
     const { hook, calls } = setup({ workout: WITHOUT_S2 });
-    act(() => hook.result.current.flagAndScroll(["s2"]));
+    act(() => hook.result.current.flagAndScroll(["s2"], INCOMPLETE));
     hook.rerender({ workout: WITHOUT_S2, sync: NO_SYNC, onShowFailed: NOOP });
     expect(hook.result.current.flagsDrawn).toBe(false);
 
     hook.rerender({ workout: INCOMPLETE, sync: NO_SYNC, onShowFailed: NOOP });
     expect(calls).toEqual(["select e2", "scroll flagged"]);
+  });
+});
+
+describe("06.7 AC29, minors 1079, 1125 — flags are drawn once the screen shows the workout they came from", () => {
+  it("minor 1079: flags {s2, s3} read from TWO while INCOMPLETE (holding s2) is on screen are not drawn, then are once TWO renders", () => {
+    const { hook, calls } = setup();
+    act(() => hook.result.current.flagAndScroll(["s2", "s3"], TWO));
+    expect(hook.result.current.flagsDrawn).toBe(false);
+    expect(hook.result.current.flagged.size).toBe(1);
+    expect(calls).toEqual([]);
+
+    hook.rerender({ workout: TWO, sync: NO_SYNC, onShowFailed: NOOP });
+
+    expect(hook.result.current.flagsDrawn).toBe(true);
+    expect(hook.result.current.flagged.size).toBe(2);
+    expect(calls).toEqual(["select e2", "scroll flagged"]);
+  });
+
+  it("minor 1079: the scroll waits for the source, so it goes to the true first row", () => {
+    const { hook, calls } = setup();
+    act(() => hook.result.current.flagAndScroll(["s1", "s2"], S1_OPEN));
+    expect(calls).toEqual([]);
+
+    hook.rerender({ workout: S1_OPEN, sync: NO_SYNC, onShowFailed: NOOP });
+
+    expect(hook.result.current.firstFlaggedId).toBe("s1");
+    expect(hook.result.current.currentId).toBe("e1");
+    expect(calls).toEqual([]); // the harness draws no element for s1
   });
 });

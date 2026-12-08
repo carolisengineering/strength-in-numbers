@@ -26,7 +26,7 @@ export function useRefusedFinish({
 }: {
   workout: WorkoutDetail;
   failedCount: number;
-  flagAndScroll: (ids: readonly string[]) => void;
+  flagAndScroll: (ids: readonly string[], from: WorkoutDetail | null) => void;
   refetchActive: () => Promise<void>;
   mounted: MutableRefObject<boolean>;
 }): {
@@ -55,7 +55,7 @@ export function useRefusedFinish({
       const fresh = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
       const ids = fresh ? findIncompleteWorkingSets(fresh) : [];
       track("finish_blocked", { incompleteCount: ids.length });
-      flagAndScroll(ids);
+      flagAndScroll(ids, fresh ?? null); // minors 1079, 1125: the flags' source
       setRereadFor(refusedOpId);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per refused op

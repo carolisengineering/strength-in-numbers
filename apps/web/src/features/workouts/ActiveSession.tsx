@@ -424,7 +424,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   /** The incomplete working sets (05.1 AC13's rule, D5): flag the rows, say how many, scroll to the first. */
   function showIncomplete(ids: readonly string[]) {
     track("finish_blocked", { incompleteCount: ids.length });
-    flagAndScroll(ids);
+    flagAndScroll(ids, workout); // minor 1079: the ids come from the workout on screen
     setBanner({ tone: "warning", text: incompleteAtTap(ids.length), incompleteSets: true });
   }
 

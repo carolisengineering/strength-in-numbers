@@ -59,6 +59,10 @@ describe("#439 — the incomplete detail follows the live flags", () => {
     expect(refusedDetailFor({ ...landed, flagsSet: 3, flagged: 0, flagsDrawn: false })).toBeNull();
   });
 
+  it("minor 1079: flags not yet drawn count nothing — the lead alone", () => {
+    expect(refusedDetailFor({ ...landed, flagsSet: 2, flagged: 1, flagsDrawn: false })).toBeNull();
+  });
+
   it("a re-read that flagged nothing still says to check and tap Finish again", () => {
     expect(refusedDetailFor({ ...landed, flagsSet: 0, flagged: 0, flagsDrawn: false })).toBe(REFUSED_OTHER);
   });

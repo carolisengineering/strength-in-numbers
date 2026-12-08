@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { WorkoutDetail } from "@sin/core";
 
@@ -10,6 +10,8 @@ import { createOutbox, type TestableOutbox } from "./outbox/outbox";
 import { OutboxContext } from "./outbox/OutboxContext";
 import type { FinishOp } from "./outbox/ops";
 import { WORKOUT_KEYS } from "./queries";
+import type { CurrentExercise } from "./useCurrentExercise";
+import { useFlaggedRows } from "./useFlaggedRows";
 import { useRefusedFinish } from "./useRefusedFinish";
 
 // #440: each refused finish starts a re-read of `/active`; only the latest refusal's re-read may flag rows. The
@@ -85,12 +87,12 @@ describe("#440 — an older refusal's re-read changes nothing", () => {
 
     const newer = withIncomplete();
     await land(1, newer.workout);
-    expect(flagAndScroll.mock.calls).toEqual([[[newer.setId]]]);
+    expect(flagAndScroll.mock.calls).toEqual([[[newer.setId], newer.workout]]);
     expect(hook.result.current.rereadDone).toBe(true);
 
     await land(0, withIncomplete().workout); // the older read lands last
 
-    expect(flagAndScroll.mock.calls).toEqual([[[newer.setId]]]);
+    expect(flagAndScroll.mock.calls).toEqual([[[newer.setId], newer.workout]]);
     expect(hook.result.current.rereadDone).toBe(true);
   });
 
@@ -103,5 +105,85 @@ describe("#440 — an older refusal's re-read changes nothing", () => {
     await land(0, withIncomplete().workout);
 
     expect(flagAndScroll).not.toHaveBeenCalled();
+  });
+});
+
+const NOOP = () => {};
+
+/**
+ * Minor 1125: the screen's shape. The workout comes from the cache through `useQuery`, so the re-read's `fresh` and the
+ * drawn object share identity as they do on the screen, and the real `useFlaggedRows` decides `flagsDrawn`. `drawnSeen`
+ * records `flagsDrawn` on each commit that shows flags (a layout effect: a render React discards never paints).
+ */
+function screenSetup(initial: WorkoutDetail = WORKOUT) {
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(WORKOUT_KEYS.active, initial);
+  const outbox: TestableOutbox = createOutbox({ storage: memoryStorageAdapter(), rest: {} as never, userId: "u1", isOnline: () => true });
+  const reads: ReturnType<typeof deferred>[] = [];
+  const refetchActive = vi.fn(() => {
+    const read = deferred();
+    reads.push(read);
+    return read.promise;
+  });
+  const drawnSeen: boolean[] = [];
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={queryClient}>
+      <OutboxContext.Provider value={outbox}>{children}</OutboxContext.Provider>
+    </QueryClientProvider>
+  );
+  const hook = renderHook(
+    () => {
+      const workout = useQuery({ queryKey: WORKOUT_KEYS.active, queryFn: () => new Promise<WorkoutDetail>(() => {}), enabled: false })
+        .data as WorkoutDetail;
+      const [currentId, setCurrentId] = useState<string | null>(workout.exercises[0]!.id);
+      const current: CurrentExercise = { currentId, select: setCurrentId, selectWhenAdded: NOOP, advanceFrom: NOOP, choiceNow: () => 0 };
+      const exercises = [...workout.exercises].sort((a, b) => a.position - b.position);
+      const rows = useFlaggedRows({ workout, exercises, sync: new Map(), current, onShowFailed: NOOP });
+      useRefusedFinish({ workout, failedCount: 0, flagAndScroll: rows.flagAndScroll, refetchActive, mounted: { current: true } });
+      useLayoutEffect(() => {
+        if (rows.flaggedIds.size > 0) drawnSeen.push(rows.flagsDrawn);
+      });
+      return rows;
+    },
+    { wrapper },
+  );
+  const resolveRead = async (index: number) => {
+    await act(async () => {
+      reads[index]!.resolve();
+      await reads[index]!.promise;
+    });
+  };
+  return { hook, outbox, queryClient, drawnSeen, resolveRead };
+}
+
+describe("06.7 AC29, minor 1125 — a newer workout committed before the re-read's flags", () => {
+  it("minor 1125: N commits after the re-read's write and before its .then; the flags are drawn on their own render", async () => {
+    const { hook, outbox, queryClient, drawnSeen, resolveRead } = screenSetup();
+    act(() => outbox.__setForTests([refused("finish-a")]));
+    const { workout: f } = withIncomplete();
+    const exercise = f.exercises[0]!;
+    const n: WorkoutDetail = {
+      ...f,
+      exercises: [{ ...exercise, sets: [...exercise.sets, makeSet({ setNumber: 3, workoutExerciseId: exercise.id, weight: 60, reps: 8 })] }],
+    };
+    queryClient.setQueryData(WORKOUT_KEYS.active, f); // the re-read's write
+    queryClient.setQueryData(WORKOUT_KEYS.active, n); // a newer object that still holds the flagged set
+    await act(() => new Promise((r) => setTimeout(r, 0))); // N commits
+
+    await resolveRead(0);
+
+    expect(drawnSeen).toEqual([true]);
+    expect(hook.result.current.flagged.size).toBe(1);
+  });
+
+  it("Review Focus 1: a re-read that changed nothing keeps the shown object and is drawn at once", async () => {
+    const { workout } = withIncomplete();
+    const { outbox, queryClient, drawnSeen, resolveRead } = screenSetup(workout);
+    act(() => outbox.__setForTests([refused("finish-a")]));
+    queryClient.setQueryData(WORKOUT_KEYS.active, structuredClone(workout)); // structural sharing keeps the shown object
+
+    await resolveRead(0);
+
+    expect(drawnSeen).toEqual([true]);
   });
 });
