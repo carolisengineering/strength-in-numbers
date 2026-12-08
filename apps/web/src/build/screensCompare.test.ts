@@ -1,11 +1,12 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
 // @ts-expect-error — a plain .mjs build script with no types
-import { compareRuns, listFiles, normalizeReport, parseCompareArgs, supportsFixedClock, writeCompareReport } from "../../scripts/screens/compareRuns.mjs";
+import { compareRuns, failureText, listFiles, normalizeReport, parseCompareArgs, runReason, supportsFixedClock, writeCompareReport } from "../../scripts/screens/compareRuns.mjs";
 
 // #459: screens:compare byte-compares two runs and lists only the files that differ.
 const runDir = (files: Record<string, string>) => {
@@ -64,11 +65,6 @@ describe("#459 — comparing two runs", () => {
 });
 
 describe("#459 — the command's inputs", () => {
-  it("supportsFixedClock", () => {
-    expect(supportsFixedClock("export const FIXED_NOW = 1;")).toBe(true);
-    expect(supportsFixedClock("const NOW = Date.now();")).toBe(false);
-  });
-
   it("parseCompareArgs", () => {
     expect(parseCompareArgs(["main"])).toEqual({ base: "main", head: null, noCache: false, prune: false });
     expect(parseCompareArgs(["main", "--head", "abc", "--no-cache"])).toEqual({ base: "main", head: "abc", noCache: true, prune: false });
@@ -77,5 +73,70 @@ describe("#459 — the command's inputs", () => {
     expect(() => parseCompareArgs([])).toThrow(usage);
     expect(() => parseCompareArgs(["main", "--bogus"])).toThrow(usage);
     expect(() => parseCompareArgs(["main", "--head"])).toThrow(usage);
+  });
+});
+
+const PAUSE = "await ctx.clock.pauseAt(D.FIXED_NOW);";
+const SCREENS_DIR = join(dirname(fileURLToPath(import.meta.url)), "../../scripts/screens");
+
+describe("minors 1039, 1044 — a comparable harness", () => {
+  it("minor 1044: the fixed clock needs the paused page clock too", () => {
+    expect(supportsFixedClock({ data: "export const FIXED_NOW = 1;", capture: "" })).toBe(false);
+    expect(supportsFixedClock({ data: "export const FIXED_NOW = 1;", capture: PAUSE })).toBe(true);
+    expect(supportsFixedClock({ data: "const NOW = Date.now();", capture: PAUSE })).toBe(false);
+  });
+
+  it("minor 1044: today's data.mjs and capture.mjs are comparable", () => {
+    const data = readFileSync(join(SCREENS_DIR, "data.mjs"), "utf8");
+    const capture = readFileSync(join(SCREENS_DIR, "capture.mjs"), "utf8");
+    expect(supportsFixedClock({ data, capture })).toBe(true);
+  });
+});
+
+describe("minor 1040 — why a run failed", () => {
+  it("minor 1040: runReason maps a run's exit status", () => {
+    expect(runReason(0)).toBeNull();
+    expect(runReason(3)).toBe("setup");
+    expect(runReason(1)).toBe("checks");
+    expect(runReason(null)).toBe("checks");
+  });
+
+  it("Review Focus 3: a commit whose run.mjs predates the setup exit says it can't tell", () => {
+    expect(runReason(1, false)).toBe("unknown");
+    expect(runReason(0, false)).toBeNull();
+  });
+
+  it("minor 1040: each reason has its own text", () => {
+    const texts = (["install", "build", "setup", "checks", "unknown"] as const).map((r) => failureText("base", r) as string);
+    expect(new Set(texts).size).toBe(5);
+    for (const t of texts) expect(t.startsWith("base run ")).toBe(true);
+    expect(failureText("head", "install")).toContain("install");
+  });
+});
+
+describe("minor 1042 — prune alone", () => {
+  it("minor 1042 / Review Focus 4: --prune with anything else is a usage error", () => {
+    const usage = "usage: screens:compare <base-ref> [--head <ref>] [--no-cache] | --prune";
+    for (const argv of [["main", "--prune"], ["--prune", "--no-cache"], ["--prune", "--head", "x"]]) expect(() => parseCompareArgs(argv)).toThrow(usage);
+    expect(parseCompareArgs(["--prune"])).toEqual({ base: null, head: null, noCache: false, prune: true });
+  });
+});
+
+describe("minor 1046 — checkout roots", () => {
+  it("minor 1046: normalizeReport masks each checkout root", () => {
+    expect(normalizeReport('"http://localhost:61234/@fs/tmp/sin-a/packages/core/src/x.ts"', ["/tmp/sin-a"])).toBe(
+      '"http://localhost:PORT/@fs<checkout>/packages/core/src/x.ts"',
+    );
+  });
+
+  it("Review Focus 2: a root that is a prefix of another masks whole", () => {
+    expect(normalizeReport("/tmp/x-2/a /tmp/x/b", ["/tmp/x", "/tmp/x-2"])).toBe("<checkout>/a <checkout>/b");
+  });
+
+  it("Review Focus 1: two reports differing only by their checkout roots compare equal, and only with the roots given", () => {
+    const base = runDir({ "_report.json": '{"file":"/tmp/base-root/apps/web/src/a.ts"}' });
+    const head = runDir({ "_report.json": '{"file":"/srv/repo/apps/web/src/a.ts"}' });
+    expect(compareRuns(base, head, ["/tmp/base-root", "/srv/repo"]).same).toBe(1);
+    expect(compareRuns(base, head).differ).toEqual(["_report.json"]);
   });
 });

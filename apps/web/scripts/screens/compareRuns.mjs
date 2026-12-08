@@ -1,11 +1,41 @@
 // #459: the pure half of screens:compare. Two run folders are compared file by file, byte for byte; _report.json is
-// compared after normalizeReport, because a run in a temporary checkout serves on another port.
+// compared after normalizeReport masks the server's port and each run's checkout root, because a run in a temporary
+// checkout serves on another port from another folder.
 import fs from "node:fs";
 import path from "node:path";
 
 import { VITE_CACHE } from "./store.mjs";
 
 const USAGE = "usage: screens:compare <base-ref> [--head <ref>] [--no-cache] | --prune";
+
+/** run.mjs's exit when it couldn't start shooting (its package build, the port, Chromium or Vite); 1 is a failed check. */
+export const RUN_SETUP_FAILED = 3;
+
+/** @typedef {"install" | "build" | "setup" | "checks" | "unknown"} Reason */
+
+/**
+ * Why a run at a commit failed, from run.mjs's exit status: null when it passed. `knowsSetup` is false for a commit
+ * whose run.mjs predates RUN_SETUP_FAILED, which exits 1 for both a failed check and a failed start (minor 1040).
+ * @returns {Reason | null}
+ */
+export function runReason(status, knowsSetup = true) {
+  if (status === 0) return null;
+  if (!knowsSetup) return "unknown";
+  return status === RUN_SETUP_FAILED ? "setup" : "checks";
+}
+
+const FAILURE_PHRASES = {
+  install: "could not install its dependencies in the temporary checkout",
+  build: "could not build web's workspace packages",
+  setup: "could not start shooting (its package build, the port, Chromium or Vite; its output is above)",
+  checks: "failed its checks",
+  unknown: "failed: a check, or it could not start (this commit's harness doesn't say which; its output is above)",
+};
+
+/** The sentence for a failed run, naming the step (minors 1040, 1043). */
+export function failureText(side, reason) {
+  return `${side} run ${FAILURE_PHRASES[reason]}`;
+}
 
 /** Every file under `dir` as a relative POSIX path, sorted; the store's meta.json and Vite's cache are not run files. */
 export function listFiles(dir) {
@@ -23,25 +53,30 @@ export function listFiles(dir) {
   return out.sort();
 }
 
-/** The run-only parts of _report.json: the server's port (its `base` field and the console-error URLs). */
-export function normalizeReport(text) {
-  return text.replace(/localhost:\d+/g, "localhost:PORT");
+/**
+ * The run-only parts of _report.json: the server's port (its `base` field and the console-error URLs) and each run's
+ * checkout root (Vite's `/@fs/` paths), longest root first so one that is a prefix of another never masks part of it.
+ */
+export function normalizeReport(text, roots = []) {
+  let out = text.replace(/localhost:\d+/g, "localhost:PORT");
+  for (const root of [...roots].filter(Boolean).sort((a, b) => b.length - a.length)) out = out.split(root).join("<checkout>");
+  return out;
 }
 
-function sameFile(rel, a, b) {
+function sameFile(rel, a, b, roots) {
   const x = fs.readFileSync(a);
   const y = fs.readFileSync(b);
-  if (path.posix.basename(rel) === "_report.json") return normalizeReport(x.toString("utf8")) === normalizeReport(y.toString("utf8"));
+  if (path.posix.basename(rel) === "_report.json") return normalizeReport(x.toString("utf8"), roots) === normalizeReport(y.toString("utf8"), roots);
   return x.equals(y);
 }
 
-export function compareRuns(baseDir, headDir) {
+export function compareRuns(baseDir, headDir, roots = []) {
   const base = new Set(listFiles(baseDir));
   const head = new Set(listFiles(headDir));
   const result = { same: 0, differ: [], onlyBase: [], onlyHead: [] };
   for (const rel of base) {
     if (!head.has(rel)) result.onlyBase.push(rel);
-    else if (sameFile(rel, path.join(baseDir, rel), path.join(headDir, rel))) result.same += 1;
+    else if (sameFile(rel, path.join(baseDir, rel), path.join(headDir, rel), roots)) result.same += 1;
     else result.differ.push(rel);
   }
   for (const rel of head) if (!base.has(rel)) result.onlyHead.push(rel);
@@ -73,9 +108,13 @@ export function writeCompareReport(outDir, result, baseDir, headDir, header = []
   }
 }
 
-/** A commit whose harness draws from the fixed instant; an older one can't produce a repeatable run. */
-export function supportsFixedClock(dataMjsSource) {
-  return dataMjsSource.includes("export const FIXED_NOW");
+/**
+ * A commit whose harness draws from the fixed instant and pauses the page clock there (f079c46 had only the first,
+ * minor 1044); an older one can't produce a repeatable run. `data` and `capture` are that commit's data.mjs and
+ * capture.mjs.
+ */
+export function supportsFixedClock({ data, capture }) {
+  return data.includes("export const FIXED_NOW") && /clock\.pauseAt\(D\.FIXED_NOW\)/.test(capture);
 }
 
 export function parseCompareArgs(argv) {
@@ -93,5 +132,6 @@ export function parseCompareArgs(argv) {
     else args.base = a;
   }
   if (args.base === null && !args.prune) throw new Error(USAGE);
+  if (args.prune && argv.length !== 1) throw new Error(USAGE);
   return args;
 }
