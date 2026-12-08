@@ -63,6 +63,10 @@ function emptyOut() {
   if (fs.existsSync(OUT)) for (const name of fs.readdirSync(OUT)) if (name !== VITE_CACHE) fs.rmSync(path.join(OUT, name), { recursive: true, force: true });
 }
 
+// Minors 1043, 1049: emptied before anything can fail, so a run that can't start leaves nothing to be mistaken for
+// its output.
+emptyOut();
+
 // #459: the store (store.mjs, README). A tree with uncommitted changes under the keyed paths never reads or writes
 // it, because its key can't name what it draws.
 const CACHE = process.env.SCREENS_CACHE ?? "";
@@ -71,28 +75,29 @@ if (!["", "1", "refresh"].includes(CACHE)) {
   process.exit(RUN_SETUP_FAILED);
 }
 let store = null;
-if (CACHE) {
-  const repo = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: webRoot, encoding: "utf8" }).trim();
-  if (isDirty(repo)) console.log("screens: uncommitted changes, the store is not used");
-  else {
-    const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repo, encoding: "utf8" }).trim();
-    store = { repo, root: storeRoot(repo), key: cacheKey(keyInputs(repo, commit)), commit };
-    // Minor 1041: a kept run starts no server, so with SCREENS_KEEP_SERVER=1 it isn't reused; a passed run is still kept.
-    const hit = CACHE === "1" && process.env.SCREENS_KEEP_SERVER !== "1" ? lookup(store.root, store.key) : null;
-    if (CACHE === "1" && process.env.SCREENS_KEEP_SERVER === "1") console.log("screens: SCREENS_KEEP_SERVER=1, so a kept run isn't reused (the server must start)");
-    if (hit) {
-      emptyOut();
-      fs.cpSync(hit, OUT, { recursive: true, filter: (src) => src !== path.join(hit, "meta.json") });
-      console.log(`screens: kept run ${store.key.slice(0, 12)}, nothing shot`);
-      console.log(`\nscreenshots: ${OUT}`);
-      process.exit(0);
+// Final review: a git or store step that throws is a run that couldn't start, not one that failed its checks.
+try {
+  if (CACHE) {
+    const repo = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: webRoot, encoding: "utf8" }).trim();
+    if (isDirty(repo)) console.log("screens: uncommitted changes, the store is not used");
+    else {
+      const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repo, encoding: "utf8" }).trim();
+      store = { repo, root: storeRoot(repo), key: cacheKey(keyInputs(repo, commit)), commit };
+      // Minor 1041: a kept run starts no server, so with SCREENS_KEEP_SERVER=1 it isn't reused; a passed run is still kept.
+      const hit = CACHE === "1" && process.env.SCREENS_KEEP_SERVER !== "1" ? lookup(store.root, store.key) : null;
+      if (CACHE === "1" && process.env.SCREENS_KEEP_SERVER === "1") console.log("screens: SCREENS_KEEP_SERVER=1, so a kept run isn't reused (the server must start)");
+      if (hit) {
+        fs.cpSync(hit, OUT, { recursive: true, filter: (src) => src !== path.join(hit, "meta.json") });
+        console.log(`screens: kept run ${store.key.slice(0, 12)}, nothing shot`);
+        console.log(`\nscreenshots: ${OUT}`);
+        process.exit(0);
+      }
     }
   }
+} catch (error) {
+  console.error("screens: reading the store failed; nothing shot:", error?.message ?? error);
+  process.exit(RUN_SETUP_FAILED);
 }
-
-// Minors 1043, 1049: emptied before anything can fail, so a run that can't start leaves nothing to be mistaken for
-// its output.
-emptyOut();
 
 // #459: capture.mjs and data.mjs import @sin/core from packages/core/dist, which neither the store's key nor Vite's
 // source alias covers, so every shoot builds web's workspace packages from the tree first.
@@ -160,7 +165,8 @@ if (started) try {
   console.error(viteLog);
   status = 1;
 }
-if (process.env.SCREENS_KEEP_SERVER === "1") {
+// Final review: a server that never started isn't left running; the run exits with its status.
+if (started && process.env.SCREENS_KEEP_SERVER === "1") {
   console.log(`server left running at ${BASE} (pid ${vite.pid}); stop it with Ctrl-C`);
   vite.stdout.pipe(process.stdout);
   vite.stderr.pipe(process.stderr);

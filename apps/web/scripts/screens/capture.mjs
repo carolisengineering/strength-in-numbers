@@ -1168,14 +1168,14 @@ const layout = [];
  * layout exactly when its content box is below its threshold. With `base16` (a 16 px root), a container below its
  * threshold is itself a finding (AC6: nothing changes at a 16 px base from 320 to 1440 px). Final review: a container
  * drawn with no width (`container-type: inline-size` drops an element's content width) is a finding, not skipped, and
- * `needs` names the kinds the shot must hold ("stepper", "panel", "card"), so a lost hook can't pass by checking
+ * `needs` names the kinds the shot must hold ("stepper", "sheet-stepper" for one inside the open sheet, "panel", "card"), so a lost hook can't pass by checking
  * nothing. Returns findings.
  */
 async function layoutChecks(page, { base16, needs = [] }) {
   return page.evaluate(
     ({ T, base16, needs }) => {
       const out = [];
-      const counts = { stepper: 0, panel: 0, card: 0, section: 0 };
+      const counts = { stepper: 0, "sheet-stepper": 0, panel: 0, card: 0, section: 0 };
       const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize);
       const box = (el) => el.getBoundingClientRect();
       // Drawn: it has a height (a closed sheet or a hidden block has none). Its width is judged, so a collapsed
@@ -1209,6 +1209,7 @@ async function layoutChecks(page, { base16, needs = [] }) {
           continue;
         }
         counts.stepper += 1;
+        if (row.closest("dialog[open]")) counts["sheet-stepper"] += 1;
         const labeledBy = group.getAttribute("aria-labelledby");
         const name = group.getAttribute("aria-label") || (labeledBy && document.getElementById(labeledBy)?.textContent) || center.querySelector?.("input")?.labels?.[0]?.textContent || center.labels?.[0]?.textContent || "?";
         const where = row.closest("dialog[open]") ? "sheet " : "";
@@ -1415,7 +1416,8 @@ async function zoomPass(browser) {
         await p.getByRole("dialog", { name: "Log result" }).waitFor({ timeout: 4000 });
       },
       primary: (p) => sheetButton(p, "Save"),
-      needs: ["stepper"],
+      // Final review: the live panel behind the sheet has steppers too, so only one inside the sheet counts.
+      needs: ["sheet-stepper"],
     },
   ];
   THEME = "light";

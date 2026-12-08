@@ -133,6 +133,27 @@ describe("#459 — waits and shots are repeatable", () => {
     expect(block).not.toContain("matchAll(/\\S+/g)");
   });
 
+  it("final review: z16 needs a stepper inside the open sheet, not one behind it", () => {
+    expect(capture).toMatch(/if \(row\.closest\("dialog\[open\]"\)\) counts\["sheet-stepper"\] \+= 1;/);
+    const at = capture.indexOf('name: "z16-result-amrap"');
+    expect(at).toBeGreaterThan(-1);
+    expect(capture.slice(at, at + 700)).toContain('needs: ["sheet-stepper"]');
+  });
+
+  it("final review: run.mjs empties .screens before anything can exit, and a failed setup step exits RUN_SETUP_FAILED", () => {
+    const run = readFileSync(join(HARNESS, "run.mjs"), "utf8");
+    const emptied = run.search(/^emptyOut\(\);$/m);
+    expect(emptied).toBeGreaterThan(-1);
+    expect(emptied).toBeLessThan(run.indexOf("SCREENS_CACHE is 1 or refresh"));
+    const storeBlock = run.slice(run.indexOf("let store = null;"), run.indexOf('spawnSync("pnpm", ["--filter", "@sin/web^...", "run", "build"]'));
+    expect(storeBlock).toMatch(/\} catch \(error\) \{[^}]*process\.exit\(RUN_SETUP_FAILED\);/);
+  });
+
+  it("final review: with SCREENS_KEEP_SERVER=1, a server that never started still exits with run.mjs's status", () => {
+    const run = readFileSync(join(HARNESS, "run.mjs"), "utf8");
+    expect(run).toContain('if (started && process.env.SCREENS_KEEP_SERVER === "1") {');
+  });
+
   it("minor 1039: compare.mjs checks --head's harness as well as the base's", () => {
     const compare = readFileSync(join(HARNESS, "compare.mjs"), "utf8");
     expect(compare).toContain('const refs = [[args.base, "base"], ...(args.head ? [[args.head, "head"]] : [])];');
