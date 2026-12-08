@@ -36,10 +36,16 @@ describe("refactor 8b — RemoveExerciseDialog", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
-  it("marks Remove busy while busy, as ConfirmDialog does", () => {
-    const { rerender } = render(<RemoveExerciseDialog exercise={benchWithSets(2)} busy onConfirm={vi.fn()} onCancel={vi.fn()} />);
-    expect(screen.getByRole("button", { name: "Remove" })).toHaveAttribute("aria-busy", "true");
-    rerender(<RemoveExerciseDialog exercise={benchWithSets(2)} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+  it("minor 919: takes no busy prop, so Remove is never marked busy", () => {
+    render(
+      <RemoveExerciseDialog
+        exercise={benchWithSets(2)}
+        // @ts-expect-error minor 919: the dialog has no busy state; the edit screen closes it before the DELETE
+        busy
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
     expect(screen.getByRole("button", { name: "Remove" })).not.toHaveAttribute("aria-busy");
   });
 });

@@ -547,7 +547,7 @@ function EditBody({
           />
         ) : null}
         <ExercisePicker open={pickerOpen} onPick={(exercise) => void addExercise(exercise)} onClose={() => setPickerOpen(false)} />
-        <RemoveExerciseDialog exercise={removing} busy={remove.isPending} onConfirm={(exercise) => void removeExercise(exercise)} onCancel={() => setRemoving(null)} />
+        <RemoveExerciseDialog exercise={removing} onConfirm={(exercise) => void removeExercise(exercise)} onCancel={() => setRemoving(null)} />
         <SectionDialogs actions={sectionActions} sections={workout.sections} structureBusy={structureBusy} />
         <SectionResultSheet actions={resultActions} />
         <LastSetDialog open={lastSetOpen} busy={deleteWorkout.isPending} workoutId={workoutId} onKeep={keepIt} onDelete={() => void deleteWholeWorkout(true)} />
