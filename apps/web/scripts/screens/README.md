@@ -10,6 +10,7 @@ This renders every logged-in screen with a fake Auth0 module and fake API data, 
 - `SCREENS_THEMES=light` captures one theme; `SCREENS_DEVICES=mobile` captures one viewport.
 - `SCREENS_KEEP_SERVER=1` leaves the server running afterward, so you can browse the fake app at http://localhost:5287.
 - `SCREENS_PORT` changes the port.
+- `SCREENS_CACHE=1` reuses a kept run of exactly this code, or keeps this one if it passes; `SCREENS_CACHE=refresh` shoots, then replaces the kept run; `SCREENS_CACHE_KEEP` is how many runs `screens:compare --prune` keeps (default 6). See "Repeatable runs, kept runs and comparing (#459)" below.
 
 **Checks that fail the run (Spec 17.13 Phase C)**
 - **Tap targets.** Every enabled, visible control on every screen is at least 44 × 44 px. A radio or checkbox counts its label's box. An input whose value is wider than its field is reported separately as `clippedInputs`, and fails the run only on the session screens, because the 80-character name fixture is meant to overflow its field.

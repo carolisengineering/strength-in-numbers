@@ -44,7 +44,7 @@ pnpm --filter @sin/api run bench:progress       # Spec 07.2 AC19 progress-series
 pnpm --filter @sin/api run bench:exercise-usage # Spec 03.4 AC32 usage-read latency benchmark (Docker; dev tool, not CI)
 pnpm --filter @sin/api run bench:hevy-import    # Spec 19.1 AC33 import batch + finish latency benchmark (Docker; dev tool, not CI)
 pnpm --filter @sin/web run screens              # Spec 17.0 design-review screenshots (fake auth + fake API, light+dark, 390/1280 px) -> apps/web/.screens/ (gitignored); dev tool, not CI
-pnpm --filter @sin/web run screens:compare <base-ref> [--head <ref>] [--no-cache] | --prune   # #459: byte-compare two commits' screens runs; kept runs under .git/sin-screens; exit 1 when files differ
+pnpm --filter @sin/web run screens:compare <base-ref> [--head <ref>] [--no-cache] | --prune   # #459: byte-compare two commits' screens runs; kept runs under the git common dir's `sin-screens/`; exit 1 when files differ
 pnpm --filter @sin/web run test:coverage        # web unit tests + the src/api / src/auth >=90% gates
 pnpm --filter @sin/web run e2e                  # Spec 06.3 browser smoke vs staging; needs E2E_BASE_URL + E2E_AUTH0_* (docs/runbooks/m1-browser-smoke.md)
 pnpm --filter @sin/web run assert:css-tokens    # AC1 tripwire: only tokens.css may hard-code colours / px
