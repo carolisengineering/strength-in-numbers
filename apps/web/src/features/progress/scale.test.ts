@@ -241,11 +241,28 @@ describe("minor 533 — month labels never meet", () => {
     expect(labels.at(-1)!.text).toMatch(/^янв/);
   });
 
-  it("minor 792: two end labels that meet keep only the newest (ru-RU, Dec 20 to Jan 10, 288 wide)", () => {
-    const labels = withLocale("ru-RU", () => xLabels(layoutChart([pt("a", "2025-12-20", 1), pt("b", "2026-01-10", 1)], { view: viewFor(288) })));
+  // minor 1129: the end pair is judged at 7.2 units a character plus a 4-unit gap, so two 15-character dates need 284.
+  it("minor 792: two end labels that meet keep only the newest (ru-RU, Dec 20 to Jan 10, 280 wide)", () => {
+    const labels = withLocale("ru-RU", () => xLabels(layoutChart([pt("a", "2025-12-20", 1), pt("b", "2026-01-10", 1)], { view: viewFor(280) })));
     expect(labels).toHaveLength(1);
     expect(labels[0]).toMatchObject({ anchor: "end" });
     expect(labels[0]!.text).toMatch(/^10 янв/);
+  });
+
+  // Minor 1129: the narrowest chart that keeps both en-US end dates. The margins (48 + 16 = 64), two 12-character
+  // dates at the measured 7.2 units a character (24 × 7.2 = 172.8; "Dec 20, 2025" is 85.4 px in Chromium at 14 px),
+  // and the 4-unit gap: 240.8, so 241.
+  const FIT = 241;
+  const crossYear = [pt("a", "2025-12-20", 1), pt("b", "2026-01-10", 1)];
+
+  it("minor 1129: en-US Dec 20, 2025 to Jan 10, 2026 at the narrowest width that fits keeps both", () => {
+    const labels = xLabels(layoutChart(crossYear, { view: viewFor(FIT) }));
+    expect(labels.map((l) => l.text)).toEqual(["Dec 20, 2025", "Jan 10, 2026"]);
+    expect(labels.map((l) => l.anchor)).toEqual(["start", "end"]);
+  });
+
+  it("Review Focus 5: one unit narrower, the older one drops", () => {
+    expect(xLabels(layoutChart(crossYear, { view: viewFor(FIT - 1) })).map((l) => l.text)).toEqual(["Jan 10, 2026"]);
   });
 
   it("Review Focus 5: en-US labels that don't touch are all kept", () => {
