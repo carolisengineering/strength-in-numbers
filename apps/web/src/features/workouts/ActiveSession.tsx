@@ -169,6 +169,14 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     setEndEarlyOpen(true);
   };
   const [banner, setBanner] = useState<Banner | null>(null);
+  // Minor 1131: a banner belongs to the workout it was raised on. `WorkoutsScreen` renders this screen with no key (a
+  // key would reset the whole screen; owner, 2026-12-07), so when the workout shown changes, its banner goes, by
+  // React's "adjust state when a prop changes". Keyed on the id: a new read of the same workout keeps it.
+  const [bannerFor, setBannerFor] = useState(workout.id);
+  if (bannerFor !== workout.id) {
+    setBannerFor(workout.id);
+    setBanner(null);
+  }
   // Synchronous guards: React state would not have updated before a second tap lands.
   const structureLock = useStructureLock(regroup.isSaving);
   const finishLock = useRef(false);

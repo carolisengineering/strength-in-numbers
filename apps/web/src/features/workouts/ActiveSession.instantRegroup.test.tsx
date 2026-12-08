@@ -11,6 +11,7 @@ import { cleanupApp, deferred, renderApp, startLiveSession } from "../../test/wo
 import { card as cardByName, changeTimeButton, finishButton, linkToggle, logButton, makeCurrent, optionsButton, showLinks } from "../../test/sessionHelpers";
 import { auth } from "../../test/authStub";
 import { observability } from "../../test/observabilityStub";
+import { EDIT_COPY } from "./edit/editCopy";
 import { WORKOUT_KEYS } from "./queries";
 import { REGROUP_SAVE_LIMIT_MS, regroupQueueFor } from "./regroupQueue";
 
@@ -520,6 +521,41 @@ describe("minor 1060 — a parked failure across screens (#413, #399)", () => {
     await act(() => new Promise((r) => setTimeout(r, 50)));
     expect(screen.queryByRole("alert")).toBeNull();
     expect(regroupQueueFor(queryClient, WORKOUT_KEYS.active).parked()).toBeNull(); // claimed and dropped
+  });
+
+  it("minor 1131: a Move parked on A, claimed on cached A, then the read lands B: no move banner and no Try again", async () => {
+    const { fake, user, queryClient } = await setup([ex("A"), ex("B"), ex("C")]);
+    const hold = holdPatches();
+    fake.failNext({ method: "PATCH", path: /workout-exercises/ }, () => problemResponse(500, "about:blank"));
+    await openOptions(user, "B");
+    await user.click(moveButton("B", "down"));
+    await waitFor(() => expect(names()).toEqual(["A", "C", "B"]));
+    await toHistory(user);
+
+    hold.open();
+    await waitFor(() => expect(regroupQueueFor(queryClient, WORKOUT_KEYS.active).parked()).not.toBeNull());
+    // The stop's re-read left A cached; the server now has another workout, which the screen's own read brings.
+    fake.state.active = makeWorkoutDetail({ exercises: [ex("D"), ex("E")] });
+
+    await toWorkouts(user);
+    await waitFor(() => expect(names()).toEqual(["D", "E"]));
+
+    expect(screen.queryByText(EDIT_COPY.retry["move-exercise"])).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("Review Focus 4: a banner survives its workout's next read", async () => {
+    const { fake, user, queryClient } = await setup([ex("A"), ex("B"), ex("C")]);
+    fake.failNext({ method: "PATCH", path: /workout-exercises/ }, () => problemResponse(500, "about:blank"));
+    await openOptions(user, "B");
+    await user.click(moveButton("B", "down"));
+    expect(await screen.findByText(EDIT_COPY.retry["move-exercise"])).toBeInTheDocument();
+
+    fake.state.active = { ...fake.state.active!, notes: "Felt strong" }; // a changed copy, so the read lands a new object
+    await act(() => queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active, type: "all" })); // same id
+
+    expect(screen.getByText(EDIT_COPY.retry["move-exercise"])).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
   it("minors 1060, 1073: leave during a held PATCH, come back after the limit: the parked timeout shows, with no Request ID", async () => {
