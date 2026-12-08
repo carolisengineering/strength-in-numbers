@@ -322,3 +322,55 @@ describe("minor 1089 — a refused write in a subscriber's callback keeps its ho
     pref.resetForTests();
   });
 });
+
+describe("minor 1136 — subscribers share one watcher", () => {
+  it("minor 1136: two subscribers, the first makes a refused write in its listener during another tab's write; the hold stays", () => {
+    const { adapter, fail } = throwingAdapter();
+    fail.set = true;
+    const pref = new DevicePreference(KEY, onOff, adapter, watchExternalWrites);
+    let armed = false;
+    const first = pref.subscribe(() => {
+      if (armed) {
+        armed = false;
+        pref.write(true);
+      }
+    });
+    const second = vi.fn();
+    const stopSecond = pref.subscribe(second);
+    pref.write(true);
+    second.mockClear();
+    armed = true;
+
+    externalWrite(KEY);
+
+    expect(pref.read()).toBe(true);
+    expect(second).toHaveBeenCalledTimes(2); // the first listener's write, then the event itself
+    first();
+    stopSecond();
+    pref.resetForTests();
+  });
+
+  it("minor 1136: two subscribers add one storage listener, and it stops with the last", () => {
+    const pref = new DevicePreference(KEY, onOff, memoryStorageAdapter(), watchExternalWrites);
+    const a = pref.subscribe(() => {});
+    const b = pref.subscribe(() => {});
+    expect(listeners.added()).toBe(1);
+    a();
+    expect(listeners.live()).toBe(1);
+    b();
+    expect(listeners.live()).toBe(0);
+  });
+
+  it("Review Focus 3: a listener the first one unsubscribes in the event isn't called", () => {
+    const pref = new DevicePreference(KEY, onOff, memoryStorageAdapter(), watchExternalWrites);
+    let stopSecond = () => {};
+    const first = pref.subscribe(() => stopSecond());
+    const second = vi.fn();
+    stopSecond = pref.subscribe(second);
+
+    externalWrite(KEY);
+
+    expect(second).not.toHaveBeenCalled();
+    first();
+  });
+});
