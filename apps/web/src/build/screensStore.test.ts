@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { release, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -92,14 +92,65 @@ describe("#459 — the store's key", () => {
   });
 });
 
-describe("#459 — keeping runs", () => {
-  const run = (text: string) => {
-    const dir = mkdtempSync(join(tmpdir(), "sin-store-run-"));
-    mkdirSync(join(dir, "light", "mobile"), { recursive: true });
-    writeFileSync(join(dir, "light", "mobile", "01.png"), text);
-    return dir;
-  };
+const TWO_HOURS = 2 * 60 * 60 * 1000;
+const ageBy = (dir: string, ms: number) => {
+  const at = new Date(Date.now() - ms);
+  utimesSync(dir, at, at);
+};
+const run = (text: string) => {
+  const dir = mkdtempSync(join(tmpdir(), "sin-store-run-"));
+  mkdirSync(join(dir, "light", "mobile"), { recursive: true });
+  writeFileSync(join(dir, "light", "mobile", "01.png"), text);
+  return dir;
+};
 
+describe("minor 1036 — partials", () => {
+  it("minor 1036: keep never touches another run's partial for the same key", () => {
+    for (const name of ["k1.partial", "k1.partial-1-abcd"]) {
+      mkdirSync(join(root, name), { recursive: true });
+      writeFileSync(join(root, name, "foreign.txt"), "theirs");
+    }
+    const kept = keep(root, "k1", run("one"), { commit: "c1" });
+    expect(existsSync(join(root, "k1.partial", "foreign.txt"))).toBe(true);
+    expect(existsSync(join(root, "k1.partial-1-abcd", "foreign.txt"))).toBe(true);
+    expect(lookup(root, "k1")).toBe(kept);
+  });
+
+  it("Review Focus 5: prune leaves a partial younger than an hour and removes an older one", () => {
+    for (const name of ["k1.partial-11-aa", "k2.partial-12-bb", "k3.partial"]) mkdirSync(join(root, name), { recursive: true });
+    ageBy(join(root, "k2.partial-12-bb"), TWO_HOURS);
+    ageBy(join(root, "k3.partial"), TWO_HOURS);
+    expect(prune(root, 6)).toEqual([]);
+    expect(existsSync(join(root, "k1.partial-11-aa"))).toBe(true);
+    expect(existsSync(join(root, "k2.partial-12-bb"))).toBe(false);
+    expect(existsSync(join(root, "k3.partial"))).toBe(false);
+  });
+});
+
+describe("minor 1038 — the OS version is in the key", () => {
+  it("minor 1038: keyInputs' platform names the OS release, under key version 2", () => {
+    const inputs = keyInputs(repo, "HEAD", {});
+    expect(inputs.platform).toBe(`${process.platform}-${process.arch}-${release()}`);
+    expect(inputs.version).toBe(2);
+  });
+});
+
+describe("minor 1047 — a failed worktree add", () => {
+  it("minor 1047: withTempWorktree leaks no temp folder when git worktree add fails", async () => {
+    const temps = () => readdirSync(tmpdir()).filter((n) => n.startsWith("sin-screens-base-")).sort();
+    const before = temps();
+    let called = false;
+    await expect(
+      withTempWorktree(repo, "no-such-commit", () => {
+        called = true;
+      }),
+    ).rejects.toThrow();
+    expect(called).toBe(false);
+    expect(temps()).toEqual(before);
+  });
+});
+
+describe("#459 — keeping runs", () => {
   it("keep then lookup returns the kept run; a .partial entry is never found", () => {
     const kept = keep(root, "k1", run("one"), { commit: "c1" });
     expect(lookup(root, "k1")).toBe(kept);
@@ -130,6 +181,7 @@ describe("#459 — keeping runs", () => {
       writeFileSync(join(root, k, "meta.json"), JSON.stringify({ key: k, createdAt: `${at}T00:00:00.000Z` }));
     }
     mkdirSync(join(root, "left.partial"), { recursive: true });
+    ageBy(join(root, "left.partial"), TWO_HOURS);
     expect(prune(root, 2)).toEqual(["old"]);
     expect(existsSync(join(root, "old"))).toBe(false);
     expect(existsSync(join(root, "left.partial"))).toBe(false);

@@ -95,12 +95,69 @@ describe("#459 — waits and shots are repeatable", () => {
     expect(capture).toMatch(/clock\.pauseAt\(D\.FIXED_NOW\)/);
   });
 
-  it("run.mjs starts each shoot from an empty .screens, keeping only Vite's cache", () => {
+  it("minors 1043, 1049: run.mjs empties .screens before the build, keeping store.mjs's VITE_CACHE", () => {
     const run = readFileSync(join(HARNESS, "run.mjs"), "utf8");
-    const empties = run.search(/for \(const name of fs\.readdirSync\(OUT\)\) if \(name !== VITE_CACHE\) fs\.rmSync\(path\.join\(OUT, name\), \{ recursive: true, force: true \}\)/);
-    expect(empties).toBeGreaterThan(-1);
-    expect(run).toMatch(/const VITE_CACHE = "\.vite-cache";/);
-    expect(empties).toBeLessThan(run.indexOf('path.join(here, "capture.mjs")'));
+    expect(run).toMatch(/import \{[^}]*\bVITE_CACHE\b[^}]*\} from "\.\/store\.mjs"/);
+    expect(run).not.toMatch(/const VITE_CACHE =/);
+    expect(run.search(/for \(const name of fs\.readdirSync\(OUT\)\) if \(name !== VITE_CACHE\) fs\.rmSync\(path\.join\(OUT, name\), \{ recursive: true, force: true \}\)/)).toBeGreaterThan(-1);
+    const emptied = run.search(/^emptyOut\(\);$/m);
+    expect(emptied).toBeGreaterThan(-1);
+    expect(emptied).toBeLessThan(run.indexOf('spawnSync("pnpm", ["--filter", "@sin/web^...", "run", "build"]'));
+  });
+
+  it("minor 1040: run.mjs exits RUN_SETUP_FAILED on every exit before capture starts", () => {
+    const run = readFileSync(join(HARNESS, "run.mjs"), "utf8");
+    const before = run.slice(0, run.indexOf('path.join(here, "capture.mjs")'));
+    expect(before).not.toContain("process.exit(1)");
+    expect(before.match(/process\.exit\(RUN_SETUP_FAILED\)/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
+    expect(run).toMatch(/import \{[^}]*\bRUN_SETUP_FAILED\b[^}]*\} from "\.\/compareRuns\.mjs"/);
+  });
+
+  it("minor 1041: run.mjs skips the kept run, not the keep, when the server is to stay up", () => {
+    const run = readFileSync(join(HARNESS, "run.mjs"), "utf8");
+    const lines = run.split("\n");
+    expect(lines.find((l) => l.includes("lookup(store.root"))).toContain("SCREENS_KEEP_SERVER");
+    expect(lines.filter((l) => l.includes("keep(store.root")).some((l) => l.includes("SCREENS_KEEP_SERVER"))).toBe(false);
+  });
+
+  it("minor 1046: run.mjs records its checkout root in a kept run", () => {
+    const run = readFileSync(join(HARNESS, "run.mjs"), "utf8");
+    expect(run).toMatch(/keep\(store\.root, store\.key, OUT, \{ commit: store\.commit, root: /);
+  });
+
+  it("minor 1119: the section-name check splits words where a browser may break", () => {
+    const from = capture.indexOf("// #452: a section name breaks");
+    const block = capture.slice(from, capture.indexOf("runs past its row", from));
+    expect(from).toBeGreaterThan(-1);
+    expect(block).toContain("matchAll(/[^\\s\\-\\u2010/]+/g)");
+    expect(block).not.toContain("matchAll(/\\S+/g)");
+  });
+
+  it("final review: z16 needs a stepper inside the open sheet, not one behind it", () => {
+    expect(capture).toMatch(/if \(row\.closest\("dialog\[open\]"\)\) counts\["sheet-stepper"\] \+= 1;/);
+    const at = capture.indexOf('name: "z16-result-amrap"');
+    expect(at).toBeGreaterThan(-1);
+    expect(capture.slice(at, at + 700)).toContain('needs: ["sheet-stepper"]');
+  });
+
+  it("final review: run.mjs empties .screens before anything can exit, and a failed setup step exits RUN_SETUP_FAILED", () => {
+    const run = readFileSync(join(HARNESS, "run.mjs"), "utf8");
+    const emptied = run.search(/^emptyOut\(\);$/m);
+    expect(emptied).toBeGreaterThan(-1);
+    expect(emptied).toBeLessThan(run.indexOf("SCREENS_CACHE is 1 or refresh"));
+    const storeBlock = run.slice(run.indexOf("let store = null;"), run.indexOf('spawnSync("pnpm", ["--filter", "@sin/web^...", "run", "build"]'));
+    expect(storeBlock).toMatch(/\} catch \(error\) \{[^}]*process\.exit\(RUN_SETUP_FAILED\);/);
+  });
+
+  it("final review: with SCREENS_KEEP_SERVER=1, a server that never started still exits with run.mjs's status", () => {
+    const run = readFileSync(join(HARNESS, "run.mjs"), "utf8");
+    expect(run).toContain('if (started && process.env.SCREENS_KEEP_SERVER === "1") {');
+  });
+
+  it("minor 1039: compare.mjs checks --head's harness as well as the base's", () => {
+    const compare = readFileSync(join(HARNESS, "compare.mjs"), "utf8");
+    expect(compare).toContain('const refs = [[args.base, "base"], ...(args.head ? [[args.head, "head"]] : [])];');
+    expect(compare.match(/supportsFixedClock\(/g)).toHaveLength(1);
   });
 
   it("run.mjs reads and writes the store only behind SCREENS_CACHE, and never for a dirty tree", () => {
