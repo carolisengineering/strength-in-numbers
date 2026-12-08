@@ -22,10 +22,16 @@ import { apiProgram, overlayPath, rel, srcFiles, srcProgram } from "./helpers/ts
  * Limits: a call through a closure defined outside the loop is not seen (the scan reads where the call is written), and
  * helpers are followed one level only: a helper that hands its client, outside any loop, to a second helper that loops
  * is not seen. A looping method called through an interface-typed repository object is not resolved to its
- * implementation (minor 745). The known instance of the closure limit (minor 772) is `importBatch`
- * (`src/repositories/hevy-import.prisma.ts`): its loop calls `run.importOne(w)` (`HevyImportRun`, refactor 16b), which
- * calls `writeImportedWorkout(userId, …)`, which opens one scoped transaction per workout through the repository's own
- * handle, bounded at 25 workouts per batch by the route.
+ * implementation (minor 745). The opener rule (minor 775) sees a round only where the opener's own body runs it on the
+ * handle, directly or through one `const`: an opener that hands `d.as(id)` to a helper (`await writeRow(d.as(id), r)`),
+ * or reaches the handle through a second binding, is not seen (minor 798). The import (`importBatch`,
+ * `src/repositories/hevy-import.prisma.ts`): its batch loop calls `run.importOne(w)`, a method of `HevyImportRun`
+ * (refactor 16b) that the scan doesn't follow, so nothing behind that call is seen from the batch loop. The duplicate
+ * read is seen only through `#matchDuplicate`'s own two-attempt retry loop (the `##matchDuplicate: findCandidates`
+ * entry, whose bound covers the batch: ≤ 25 workouts × ≤ 2 attempts); without that retry loop the entry goes stale and
+ * the read is unseen (minor 1030). The two write transactions, `writeImportedWorkout` (one per workout, ≤ 25 per batch
+ * by the route) and `insertMatchedLink`, are reached through the repository's closures: the closure limit (minors 772,
+ * 1032). A new per-workout round inside `HevyImportRun` is not flagged either; its class doc says so (minor 1031).
  */
 
 const ARRAY_CALLBACKS = new Set(["map", "forEach", "flatMap", "filter", "reduce", "some", "every"]);

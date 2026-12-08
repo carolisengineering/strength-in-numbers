@@ -342,7 +342,10 @@ type TranslatedWorkout = Extract<ReturnType<typeof translateHevyWorkout>, { outc
 /**
  * Refactor 16b: one `importBatch` request's state, one instance per call. `importOne` answers one workout through the
  * five phases in order; each phase answers and returns `true`, or hands on. Only `#matchDuplicate` and `#write` read
- * `batch.dryRun`, and both the dry-run path and the write path record a decision through `#decide`.
+ * `batch.dryRun`, and both the dry-run path and the write path record a decision through `#decide`. The loop scan
+ * (`test/unit/scoped-db-loop-scan.test.ts`) can't see into this class: `importBatch` reaches it through
+ * `run.importOne(w)`. A new per-workout round here (a `$transaction`, or a scoped call outside `#matchDuplicate`'s retry
+ * loop) multiplies a batch's cost unseen, so name it with its bound in the scan's Limits paragraph (minor 1031).
  */
 class HevyImportRun {
   readonly #deps: HevyImportRunDeps;
