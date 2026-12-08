@@ -215,19 +215,20 @@ describe("#399 — a Move whose PATCH never answers unlocks the workout after th
     }
   });
 
+  // minor 1072: offline at the limit, back online before the banner is read: the banner still says offline.
   it("1058 — a Move that times out while the phone is offline keeps the offline text", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
     let hold: ReturnType<typeof holdPatches> | undefined;
-    let offline: { mockRestore(): void } | undefined;
     try {
       const { user } = await setup([withSet("A"), ex("B"), ex("C")]);
       hold = holdPatches();
       await openOptions(user, "B");
       await user.click(moveButton("B", "down"));
       await waitFor(() => expect(names()).toEqual(["A", "C", "B"]));
-      offline = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false); // the signal drops while the PATCH hangs
+      onlineManager.setOnline(false); // the signal drops while the PATCH hangs
 
       await act(() => vi.advanceTimersByTimeAsync(REGROUP_SAVE_LIMIT_MS));
+      act(() => onlineManager.setOnline(true)); // minor 1072: back before the banner is read
 
       const alert = await screen.findByRole("alert");
       expect(alert).toHaveTextContent("You're offline — try again when you have signal");
@@ -235,7 +236,7 @@ describe("#399 — a Move whose PATCH never answers unlocks the workout after th
       await drained();
     } finally {
       hold?.open();
-      offline?.mockRestore(); // only this spy: restoring every mock would reset the shared stubs mid-request
+      onlineManager.setOnline(true);
       vi.useRealTimers();
     }
   });

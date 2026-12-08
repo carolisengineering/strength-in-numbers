@@ -384,7 +384,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
         return;
       default: {
         const text = isNetworkFailure(error)
-          ? networkFailureText(error, retry !== undefined) // 1058: a regroup timeout while online took too long; 1071: no Try again
+          ? networkFailureText(error, retry !== undefined) // 1058: a regroup timeout took too long (1072: not if offline); 1071: no Try again
           : action.type === "retry"
             ? action.text
             : "Something went wrong — try again";

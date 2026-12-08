@@ -1,4 +1,4 @@
-import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import { onlineManager, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import type { SessionOp, SessionPatch } from "@sin/core";
 
 import { ApiError } from "../../api";
@@ -18,8 +18,9 @@ const reportStop = (error: unknown): void => reportError(error, { source: "worko
  * mid-queue (History and back) joins the queue that is still running: the lock holds, and no read can land a
  * half-saved order (AC11). Nothing here is stored; a reload reads the server's state.
  *
- * #399: each PATCH has `REGROUP_SAVE_LIMIT_MS`. One that hasn't answered by then is aborted and fails as `ApiError.timedOut`,
- * so a hung request (or a hung token step before it) can't hold the lock until a reload. The stop step (its re-read)
+ * #399: each PATCH has `REGROUP_SAVE_LIMIT_MS`. One that hasn't answered by then is aborted and fails as `ApiError.timedOut`
+ * (or, offline at that moment, as a plain network error: minor 1072), so a hung request (or a hung token step before
+ * it) can't hold the lock until a reload. The stop step (its re-read)
  * has the same limit: past it the lock is let go and the changes settle, while the step may still finish later.
  */
 export const REGROUP_SAVE_LIMIT_MS = 20_000;
@@ -100,14 +101,20 @@ async function upToLimit(work: Promise<void>): Promise<void> {
   }
 }
 
-/** #399: the PATCH, or `ApiError.timedOut` once it has run `REGROUP_SAVE_LIMIT_MS` (its request aborted; 1059). */
+/**
+ * #399: the PATCH, or a failure once it has run `REGROUP_SAVE_LIMIT_MS` (its request aborted): `ApiError.timedOut` while
+ * the phone is online, else `ApiError.network` (both with no request id; 1059). Minor 1072: the phone's state at the
+ * limit is what the lifter lived through, so a banner shown late (the stop step can take up to the limit again, or a
+ * parked failure is claimed later) still tells it.
+ */
 async function sendWithLimit(hooks: QueueHooks, patch: SessionPatch): Promise<unknown> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       controller.abort();
-      reject(ApiError.timedOut(new Error("regroup save timed out")));
+      const cause = new Error("regroup save timed out");
+      reject(onlineManager.isOnline() ? ApiError.timedOut(cause) : ApiError.network("", cause));
     }, REGROUP_SAVE_LIMIT_MS);
   });
   try {
