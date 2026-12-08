@@ -1,9 +1,9 @@
 import type { FastifyBaseLogger } from "fastify";
-import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { buildTestApp, limitsWith, BEARER } from "../helpers/build-test-app.js";
 import { FakeExerciseRepository, FakeWorkoutRepository } from "../helpers/fakes.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
 const ID = "018fcb3e-3b8a-7d6e-9c1a-000000000001";
 const VALID_CURSOR = `v1.${Buffer.from(JSON.stringify({ s: "2026-09-01T10:00:00.000000Z", i: ID })).toString("base64url")}`;
@@ -108,8 +108,7 @@ describe("AC16 — caching and write limits", () => {
 
 describe("AC19 — logging", () => {
   it("the cursor token appears only in the generic request line's req.url; no title or volume anywhere", async () => {
-    const lines: string[] = [];
-    const logger = pino({ level: "debug" }, { write: (s: string) => lines.push(s) });
+    const { logger, raw: lines } = capturingLogger();
     const { app, seed } = await setup({ logger });
     seed(3, "distinctive-title-xyz");
     const first = (await get(app, "?limit=1")).json();

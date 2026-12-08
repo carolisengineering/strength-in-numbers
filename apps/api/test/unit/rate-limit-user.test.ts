@@ -1,9 +1,9 @@
-import Fastify, { type FastifyBaseLogger, type FastifyInstance } from "fastify";
-import { pino } from "pino";
+import Fastify, { type FastifyInstance } from "fastify";
 import { describe, expect, it } from "vitest";
 import { registerRateLimits, WRITE_GROUPS, type WriteGroup } from "../../src/plugins/rate-limit.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
 import { buildTestApp, GENEROUS_LIMITS, limitsWith } from "../helpers/build-test-app.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
 const A = { authorization: "Bearer token-a" };
 const B = { authorization: "Bearer token-b" };
@@ -124,8 +124,7 @@ describe("AC12 — an L2 429 exposes Retry-After to the browser", () => {
 
 describe("AC16 — L2 rejection log names the user and group", () => {
   it("warn rate_limited layer user-rate, group, userId; no ip", async () => {
-    const lines: Record<string, unknown>[] = [];
-    const logger: FastifyBaseLogger = pino({ level: "debug" }, { write: (s: string) => lines.push(JSON.parse(s)) });
+    const { logger, lines } = capturingLogger();
     const { app } = await buildTestApp({ logger, tokenVerifier: verifier, rateLimits: limitsWith({ groups: { me: 0 } }) });
     await app.inject(call("PATCH", "/v1/me"));
     const hit = lines.find((l) => l.msg === "rate_limited");

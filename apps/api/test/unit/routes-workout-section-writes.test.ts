@@ -1,6 +1,4 @@
 // Spec 09.4 AC3–AC8, AC20, AC21 — POST /v1/workouts/{id}/sections, PATCH / DELETE /v1/workout-sections/{id}.
-import type { FastifyBaseLogger } from "fastify";
-import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { WorkoutSectionSchema } from "@sin/core";
@@ -13,14 +11,14 @@ import { METRIC_NAMES } from "../../src/telemetry/views.js";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
 const STARTED_AT = new Date(Date.now() - 60 * 60 * 1000).toISOString();
 const SECRET_NAME = "ZebraSectionQx";
 const SECRET_NOTE = "NoteSecretQx";
 
 async function setup() {
-  const lines: Record<string, unknown>[] = [];
-  const logger: FastifyBaseLogger = pino({ level: "debug" }, { write: (s: string) => lines.push(JSON.parse(s)) });
+  const { logger, lines } = capturingLogger();
   const workoutRepo = new FakeWorkoutRepository(new FakeExerciseRepository());
   const { app } = await buildTestApp({ logger, workoutRepository: workoutRepo, rateLimits: GENEROUS_LIMITS });
   const call = (method: "GET" | "POST" | "PATCH" | "DELETE", url: string, payload?: unknown) =>
@@ -115,8 +113,7 @@ describe("09.4 AC21 — workout_exercise_sectioned", () => {
     const exerciseRepo = new FakeExerciseRepository();
     const ex = makeExerciseRecord({ name: "SecretExerciseQx", modality: "weight_reps", isActive: true });
     exerciseRepo.byId.set(ex.id, ex);
-    const lines: Record<string, unknown>[] = [];
-    const logger: FastifyBaseLogger = pino({ level: "debug" }, { write: (s: string) => lines.push(JSON.parse(s)) });
+    const { logger, lines } = capturingLogger();
     const { app } = await buildTestApp({ logger, exerciseRepository: exerciseRepo, workoutRepository: new FakeWorkoutRepository(exerciseRepo), rateLimits: GENEROUS_LIMITS });
     const call = (method: "POST" | "PATCH", url: string, payload: object) => app.inject({ method, url, headers: BEARER_JSON, payload });
     const workoutId = (await call("POST", "/v1/workouts", { clientGeneratedId: uuidv7(), startedAt: STARTED_AT })).json().id as string;

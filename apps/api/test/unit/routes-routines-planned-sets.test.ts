@@ -1,9 +1,9 @@
 import type { FastifyBaseLogger } from "fastify";
-import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { PLANNED_SETS_PER_ITEM_MAX, ROUTINE_ITEM_NOTES_MAX, ROUTINE_ITEMS_MAX, ROUTINE_NOTES_MAX, RoutineSchema, SET_WEIGHT_MAX } from "@sin/core";
 import { buildTestApp, GENEROUS_LIMITS, BEARER_JSON } from "../helpers/build-test-app.js";
 import { FakeExerciseRepository, FakeRoutineRepository, makeExerciseRecord } from "../helpers/fakes.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
 const EX = makeExerciseRecord({ name: "Bench" });
 
@@ -61,8 +61,7 @@ describe("AC2 — the ETag covers the rows", () => {
 
 describe("AC26 — counts only in routine log lines", () => {
   it("routine_created / routine_updated carry planned_set_count; no weight, rep value or note text", async () => {
-    const lines: Record<string, unknown>[] = [];
-    const logger: FastifyBaseLogger = pino({ level: "debug" }, { write: (s: string) => lines.push(JSON.parse(s)) });
+    const { logger, lines } = capturingLogger();
     const app = await setup(logger);
     const body = { name: "distinctive-name-qzx", items: [{ exerciseId: EX.id, notes: "distinctive-note-wvu", sets: [{ repsLow: 77, repsHigh: 77, weight: 4321.5, weightUnit: "kg" }, {}] }] };
     const id = (await app.inject({ method: "POST", url: "/v1/routines", headers: BEARER_JSON, payload: body })).json().id;
@@ -97,8 +96,7 @@ describe("AC7 / AC25 — the two-forms conflict is a 422 validation-error at ite
 
 describe("AC26 — workout_started_from_routine carries planned_set_count only", () => {
   it("counts the copied rows; no weights in any line", async () => {
-    const lines: Record<string, unknown>[] = [];
-    const logger: FastifyBaseLogger = pino({ level: "debug" }, { write: (s: string) => lines.push(JSON.parse(s)) });
+    const { logger, lines } = capturingLogger();
     const app = await setup(logger);
     const r = (await app.inject({ method: "POST", url: "/v1/routines", headers: BEARER_JSON, payload: { name: "R", items: [{ exerciseId: EX.id, sets: [{ weight: 4321.5, weightUnit: "kg" }, {}, {}] }] } })).json();
     const started = await app.inject({ method: "POST", url: "/v1/workouts", headers: BEARER_JSON, payload: { clientGeneratedId: crypto.randomUUID(), startedAt: new Date().toISOString(), routineId: r.id } });

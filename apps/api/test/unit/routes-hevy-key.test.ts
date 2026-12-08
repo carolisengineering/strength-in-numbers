@@ -1,7 +1,6 @@
-import type { FastifyBaseLogger } from "fastify";
-import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { AS_A, buildHevyApp } from "../helpers/hevy-users.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
 describe("19.0 AC34 — the Hevy key never reaches the server", () => {
   it("a mapping body carrying apiKey is 422 (strict)", async () => {
@@ -21,8 +20,7 @@ describe("19.0 AC34 — the Hevy key never reaches the server", () => {
   });
 
   it("an api-key header's value is never logged", async () => {
-    const lines: string[] = [];
-    const logger: FastifyBaseLogger = pino({ level: "debug" }, { write: (s: string) => lines.push(s) });
+    const { logger, raw: lines } = capturingLogger();
     const { app } = await buildHevyApp({ logger });
     await app.inject({ method: "GET", url: "/v1/hevy/status", headers: { ...AS_A, "api-key": "SECRET123" } });
     expect(lines.length).toBeGreaterThan(0);

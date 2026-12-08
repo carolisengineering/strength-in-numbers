@@ -3,6 +3,7 @@ import type { FastifyRequest } from "fastify";
 import { loadConfig, ConfigError } from "../../src/config.js";
 import { CLOUD_RUN_XFF_HOPS, clientAddress, trustProxyTripwire } from "../../src/plugins/rate-limit.js";
 import { TEST_ENV, buildTestApp, limitsWith } from "../helpers/build-test-app.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
 /** A request as `clientAddress` / the tripwire see it. */
 function req(socket: string, headers: Record<string, string> = {}, warn = vi.fn()): FastifyRequest {
@@ -85,9 +86,7 @@ describe("15 AC26 — end to end in cloud-run mode", () => {
     expect((await call("7.7.7.7, 203.0.113.5")).statusCode).toBe(429);
   });
   it("request completed logs the resolved client_ip, never the forged entries", async () => {
-    const lines: Record<string, unknown>[] = [];
-    const { pino } = await import("pino");
-    const logger = pino({ level: "info" }, { write: (s: string) => lines.push(JSON.parse(s)) });
+    const { logger, lines } = capturingLogger({ level: "info" });
     const { app } = await buildTestApp({ config: cloudRun(), logger });
     await app.inject({
       method: "GET",

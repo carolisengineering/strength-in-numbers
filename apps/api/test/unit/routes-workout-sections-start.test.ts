@@ -1,16 +1,14 @@
-import type { FastifyBaseLogger } from "fastify";
-import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { buildTestApp, GENEROUS_LIMITS, BEARER_JSON } from "../helpers/build-test-app.js";
 import { FakeExerciseRepository, FakeRoutineRepository, FakeWorkoutRepository, makeExerciseRecord } from "../helpers/fakes.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
 const EX = makeExerciseRecord({ name: "Bench" });
 
 describe("AC28 — workout_started_from_routine carries section_count and no text", () => {
   it("logs the count only", async () => {
-    const lines: Record<string, unknown>[] = [];
-    const logger: FastifyBaseLogger = pino({ level: "debug" }, { write: (s: string) => lines.push(JSON.parse(s)) });
+    const { logger, lines } = capturingLogger();
     const exerciseRepo = new FakeExerciseRepository();
     exerciseRepo.byId.set(EX.id, EX);
     const routineRepo = new FakeRoutineRepository(exerciseRepo);

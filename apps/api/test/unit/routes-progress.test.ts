@@ -1,10 +1,11 @@
-import { pino } from "pino";
+import type { FastifyBaseLogger } from "fastify";
 import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { ProgressSeriesSchema } from "@sin/core";
 import { toProgressPointDto } from "../../src/routes/progress.js";
 import { buildTestApp, BEARER } from "../helpers/build-test-app.js";
 import { FakePersonalRecordRepository } from "../helpers/fakes.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
 const EX = "018fcb3e-3b8a-7d6e-9c1a-000000000001";
 const point = (day: number) => ({
@@ -20,7 +21,7 @@ const point = (day: number) => ({
   maxDurationMilli: null,
 });
 
-async function setup(logger?: ReturnType<typeof pino>) {
+async function setup(logger?: FastifyBaseLogger) {
   const prRepo = new FakePersonalRecordRepository();
   const { app } = await buildTestApp({ personalRecordRepository: prRepo, ...(logger ? { logger } : {}) });
   const userId = (await app.inject({ method: "GET", url: "/v1/me", headers: BEARER })).json().id as string;
@@ -109,8 +110,8 @@ describe("AC16 — caching", () => {
 
 describe("AC20 — logging", () => {
   it("no weight, e1RM or volume in any log line", async () => {
-    const lines: string[] = [];
-    const { app, prRepo, userId } = await setup(pino({ level: "debug" }, { write: (s: string) => lines.push(s) }));
+    const { logger, raw: lines } = capturingLogger();
+    const { app, prRepo, userId } = await setup(logger);
     prRepo.progress.set(`${userId}:${EX}`, [point(1)]);
     await get(app, `/v1/progress/exercises/${EX}?from=2026-09-01`);
     const all = lines.join("\n");

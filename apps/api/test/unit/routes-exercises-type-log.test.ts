@@ -1,8 +1,8 @@
-import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import type { ExerciseRecord } from "../../src/repositories/exercise.js";
 import { buildTestApp } from "../helpers/build-test-app.js";
 import { FakeExerciseRepository, FakeUserRepository, makeUser } from "../helpers/fakes.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
 const JSON_HEADERS = { authorization: "Bearer test-token", "content-type": "application/json" };
 const OWN = "018f9c8e-0000-7000-8000-000000000011";
@@ -25,7 +25,7 @@ const row = (o: Partial<ExerciseRecord>): ExerciseRecord => ({
 });
 
 async function setup(locked: boolean) {
-  const lines: string[] = [];
+  const { logger, raw: lines } = capturingLogger({ level: "info" });
   const exerciseRepo = new FakeExerciseRepository();
   const userRepo = new FakeUserRepository();
   const user = makeUser({ authSub: "auth0|user-123" });
@@ -36,7 +36,7 @@ async function setup(locked: boolean) {
   const { app } = await buildTestApp({
     exerciseRepository: exerciseRepo,
     userRepository: userRepo,
-    logger: pino({ level: "info" }, { write: (s: string) => lines.push(s) }),
+    logger,
   });
   const logged = (msg: string) => lines.map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => l.msg === msg);
   return { app, user, lines, logged };

@@ -1,5 +1,4 @@
 import { describe, it, expect } from "vitest";
-import pino from "pino";
 import { buildTestApp, BEARER } from "../helpers/build-test-app.js";
 import {
   FakeExerciseRepository,
@@ -11,6 +10,7 @@ import {
   SyncTokenExpiredError,
 } from "../../src/errors/app-error.js";
 import { strongEtag } from "../../src/routes/http-cache.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
 const DTO_KEYS = [
   "id",
@@ -424,15 +424,7 @@ describe("GET /v1/exercises — 410 sync-token-expired (AC8)", () => {
   );
 
   it("is logged at warn with slug sync-token-expired, not at error", async () => {
-    const lines: Record<string, unknown>[] = [];
-    const logger = pino(
-      { level: "debug" },
-      {
-        write: (s: string) => {
-          lines.push(JSON.parse(s) as Record<string, unknown>);
-        },
-      },
-    );
+    const { logger, lines } = capturingLogger();
     const exerciseRepo = new FakeExerciseRepository();
     exerciseRepo.nextFindError = new SyncTokenExpiredError();
     const { app } = await buildTestApp({ exerciseRepository: exerciseRepo, logger });

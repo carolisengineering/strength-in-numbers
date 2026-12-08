@@ -1,9 +1,9 @@
 // apps/api/test/unit/error-contract-rls.test.ts
 import { Prisma } from "@prisma/client";
-import Fastify, { type FastifyBaseLogger } from "fastify";
-import { pino } from "pino";
+import Fastify from "fastify";
 import { describe, expect, it } from "vitest";
 import { registerErrorContract } from "../../src/errors/contract.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
 /**
  * Spec 21.1 §9 — a `42501` from the database (a missing grant, or a policy refusing a row) gets its own log line, so a
@@ -12,19 +12,19 @@ import { registerErrorContract } from "../../src/errors/contract.js";
 
 const raw = (code: string, message: string) => new Prisma.PrismaClientKnownRequestError("x", { code: "P2010", clientVersion: "test", meta: { code, message } });
 
-function appThrowing(err: Error, lines: Record<string, unknown>[]) {
-  const logger: FastifyBaseLogger = pino({ level: "debug" }, { write: (s: string) => lines.push(JSON.parse(s)) });
+function appThrowing(err: Error) {
+  const { logger, lines } = capturingLogger();
   const app = Fastify({ loggerInstance: logger });
   registerErrorContract(app);
   app.get("/v1/things/:id", { schema: { hide: true } }, async () => {
     throw err;
   });
-  return app;
+  return { app, lines };
 }
 
 async function run(err: Error) {
-  const lines: Record<string, unknown>[] = [];
-  const res = await appThrowing(err, lines).inject({ method: "GET", url: "/v1/things/abc" });
+  const { app, lines } = appThrowing(err);
+  const res = await app.inject({ method: "GET", url: "/v1/things/abc" });
   return { res, lines };
 }
 
