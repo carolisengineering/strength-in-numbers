@@ -66,6 +66,10 @@ export function useGonePath({
   const bump = (counts: { current: Map<string, number> }): void => {
     counts.current.set(workoutId, countOf(counts) + 1);
   };
+  // Minor 1132: a count says a call handed on; one whose `onGone` threw didn't, so it takes its count back.
+  const unbump = (counts: { current: Map<string, number> }): void => {
+    counts.current.set(workoutId, countOf(counts) - 1);
+  };
   /** This workout's mark, unless a read has settled since it was set and still shows the workout (#447). */
   const markFor = (): LeftMark | null => {
     const mark = leftWorkout.current;
@@ -110,7 +114,12 @@ export function useGonePath({
         if (countOf(doubts) !== beforeDoubts) return;
         bump(doubts);
         guarded(() => track("workout_conflict", { kind: "unchecked" }));
-        onGone({ unconfirmed: true });
+        try {
+          onGone({ unconfirmed: true });
+        } catch (error) {
+          unbump(doubts); // minor 1132: not handed on, so another call's doubt still goes
+          throw error;
+        }
         return;
       }
       if (queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active)?.id === workoutId) {
@@ -133,8 +142,10 @@ export function useGonePath({
     try {
       onGone(refetched ? { refetched: true } : options);
     } catch (error) {
-      // The screen didn't hand back: the next failure must not be stopped by this mark.
+      // The screen didn't hand back: the next failure must not be stopped by this mark, nor a call re-reading
+      // meanwhile by its count (minor 1132).
       if (leftWorkout.current === mark) leftWorkout.current = null;
+      unbump(handBacks);
       throw error;
     }
   };

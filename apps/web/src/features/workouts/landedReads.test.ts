@@ -34,9 +34,9 @@ const failed404: OutboxOp = {
 let queryClient: QueryClient;
 afterEach(() => queryClient.clear());
 
-function setup() {
+function setup(initial: OutboxOp[] = [failed404]) {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  let ops: OutboxOp[] = [failed404];
+  let ops: OutboxOp[] = initial;
   const discard = vi.fn((id: string) => {
     ops = ops.filter((o) => o.id !== id);
   });
@@ -44,7 +44,7 @@ function setup() {
   const stop = watchLandedReads(queryClient, outbox);
   const serve = (data: WorkoutDetail | null, queryKey: readonly unknown[] = WORKOUT_KEYS.active) =>
     queryClient.fetchQuery({ queryKey, queryFn: () => data, staleTime: 0 });
-  return { discard, stop, serve };
+  return { discard, stop, serve, outbox };
 }
 
 describe("#411 — watchLandedReads", () => {
@@ -100,6 +100,21 @@ describe("minor 1053 — a throw while letting ops go is reported, and the read 
     });
     await expect(serve(readWithout)).resolves.toEqual(readWithout);
     expect(queryClient.getQueryState(WORKOUT_KEYS.active)?.status).toBe("success");
+    expect(observability.reportError.mock.calls).toEqual([[error, { source: "workouts", op: "landed-reads" }]]);
+  });
+
+  it("minor 1134: two ops gone; the first discard throws; the second is still discarded, and one report", async () => {
+    const second: OutboxOp = { ...failed404, id: "op-2", target: { setId: "s2" } };
+    const { discard, serve, outbox } = setup([failed404, second]);
+    const error = new Error("discard");
+    discard.mockImplementationOnce(() => {
+      throw error;
+    });
+
+    await serve(readWithout);
+
+    expect(discard.mock.calls).toEqual([["op-1"], ["op-2"]]);
+    expect(outbox.getState().ops.map((o) => o.id)).toEqual(["op-1"]);
     expect(observability.reportError.mock.calls).toEqual([[error, { source: "workouts", op: "landed-reads" }]]);
   });
 });

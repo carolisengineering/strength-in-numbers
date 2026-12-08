@@ -88,7 +88,7 @@ import {
 } from "./useWorkoutMutations";
 import styles from "./ActiveSession.module.css";
 import { plural } from "../../ui/text";
-import type { Banner } from "./messages";
+import { OFFLINE_TEXT, type Banner } from "./messages";
 
 export interface ActiveSessionProps {
   workout: WorkoutDetail;
@@ -105,7 +105,6 @@ export interface ActiveSessionProps {
 }
 
 /** A structure write, finish or discard that failed at the network (Spec 06.2 AC15). */
-const OFFLINE_MESSAGE = EDIT_COPY.offline;
 const SECTION_LIMIT_ID = "session-section-limit";
 /** Spec 10.7 AC39: a timed section's heading tag. */
 const SYNC_TAG = { pending: RESULT_COPY.notSaved, failed: RESULT_COPY.notSavedFailed } as const;
@@ -170,6 +169,14 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     setEndEarlyOpen(true);
   };
   const [banner, setBanner] = useState<Banner | null>(null);
+  // Minor 1131: a banner belongs to the workout it was raised on. `WorkoutsScreen` renders this screen with no key (a
+  // key would reset the whole screen; owner, 2026-12-07), so when the workout shown changes, its banner goes, by
+  // React's "adjust state when a prop changes". Keyed on the id: a new read of the same workout keeps it.
+  const [bannerFor, setBannerFor] = useState(workout.id);
+  if (bannerFor !== workout.id) {
+    setBannerFor(workout.id);
+    setBanner(null);
+  }
   // Synchronous guards: React state would not have updated before a second tap lands.
   const structureLock = useStructureLock(regroup.isSaving);
   const finishLock = useRef(false);
@@ -312,7 +319,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
       return queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
     },
     onGone: () => gone("gone"),
-    offlineText: OFFLINE_MESSAGE,
+    offlineText: OFFLINE_TEXT,
     onMoved: revealMoved,
     couple: timedGrouping.couple,
   });
@@ -385,7 +392,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
         return;
       default: {
         const text = isNetworkFailure(error)
-          ? networkFailureText(error, retry !== undefined) // 1058: a regroup timeout while online took too long; 1071: no Try again
+          ? networkFailureText(error, retry !== undefined) // 1058: a regroup timeout took too long (1072: not if offline); 1071: no Try again
           : action.type === "retry"
             ? action.text
             : "Something went wrong — try again";
@@ -403,7 +410,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     structureLock,
     moveFocus,
     readDetail: () => queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active),
-    offlineText: OFFLINE_MESSAGE,
+    offlineText: OFFLINE_TEXT,
     setBanner,
     handleFailure,
     add: (exercise) => add.mutateAsync({ workoutId: workout.id, exerciseId: exercise.id, modality: exercise.modality }),
@@ -424,8 +431,8 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   /** The incomplete working sets (05.1 AC13's rule, D5): flag the rows, say how many, scroll to the first. */
   function showIncomplete(ids: readonly string[]) {
     track("finish_blocked", { incompleteCount: ids.length });
-    flagAndScroll(ids);
-    setBanner({ tone: "warning", text: incompleteAtTap(ids.length), incompleteSets: true });
+    flagAndScroll(ids, workout); // minor 1079: the ids come from the workout on screen
+    setBanner({ tone: "warning", text: incompleteAtTap(ids.length), incompleteSets: ids });
   }
 
   /**
@@ -514,7 +521,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
       setBanner({
         tone: "error",
         text: isNetworkFailure(error)
-          ? OFFLINE_MESSAGE
+          ? OFFLINE_TEXT
           : action.type === "retry"
             ? action.text
             : "Couldn't discard the workout — try again",
@@ -620,6 +627,13 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   const refused = failedRowCount(outboxState.ops, workout.id, outboxState.idMap);
   // Refactor PR 12c: the refused finish op, its re-read and the banner's scroll. Called after every other hook and
   // effect: the banner's scroll must follow the open-panel reveal (Spec 06.7 AC29, 17.1 AC9).
+  // Minor 1080: the tap-time banner counts the sets flagged at its own tap that are still incomplete, so a refused
+  // Finish's re-read landing later (which sets other flags) doesn't change its count.
+  const tapLeft = useMemo(() => {
+    if (!banner?.incompleteSets) return 0;
+    const open = new Set(findIncompleteWorkingSets(workout));
+    return banner.incompleteSets.filter((id) => open.has(id)).length;
+  }, [banner, workout]);
   const { refusedOp, refusedKind, rereadDone, bannerRef } = useRefusedFinish({ workout, failedCount, flagAndScroll, refetchActive, mounted });
   // Rows, not ops: a create and its edit are one row (minor 642), and the banner says what the line says (minor 697).
   const refusedDetail =
@@ -730,7 +744,8 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
             : {})}
           {...(dismiss ? { onDismiss: dismiss } : {})}
         >
-          {shown.incompleteSets ? (flagged.size > 0 ? incompleteAtTap(flagged.size) : ALL_FIXED) : shown.text}
+          {/* minor 1080: the tap's own count; the row markers still follow `flagged` */}
+          {shown.incompleteSets ? (tapLeft > 0 ? incompleteAtTap(tapLeft) : ALL_FIXED) : shown.text}
         </InlineNotice>
       ) : null}
       <RetryingLine retrying={timedGrouping.retrying} />

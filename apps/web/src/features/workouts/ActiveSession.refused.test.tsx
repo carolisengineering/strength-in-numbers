@@ -1,13 +1,15 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import { http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { localStorageAdapter } from "../../storage/storage";
-import { USER_ID } from "../../test/catalogHarness";
+import { API_BASE_URL, USER_ID } from "../../test/catalogHarness";
+import { server } from "../../test/msw/server";
 import { deleteSetIn, finishButton, logButton } from "../../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
-import { cleanupApp, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
-import { ALL_FIXED, REFUSED_LEAD, REFUSED_OTHER, refusedBlocked, refusedIncomplete } from "./messages";
+import { cleanupApp, deferred, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
+import { ALL_FIXED, REFUSED_LEAD, REFUSED_OTHER, incompleteAtTap, refusedBlocked, refusedIncomplete } from "./messages";
 import { outboxKey } from "./outbox/outbox";
 import { START_CLOCK_MESSAGE } from "./useBeginWorkout";
 import { stubOnline } from "../../test/onlineStub";
@@ -223,5 +225,57 @@ describe("06.7 AC29 — final review: the blocked banner counts sets, not ops", 
     const alert = await banner();
     expect(alert).toHaveTextContent(`${REFUSED_LEAD} ${REFUSED_OTHER}`);
     expect(alert).not.toHaveTextContent(/sets? couldn't be saved/);
+  });
+});
+
+describe("06.7 AC17, minor 1080 — the tap-time banner counts the sets flagged at the tap", () => {
+  it("minor 1080: a blocked tap with 2 sets, then a held refused re-read lands flagging 3; the tap's banner still says 2", async () => {
+    const open = (setNumber: number) => makeSet({ setNumber, weight: null, weightUnit: null, reps: 8, isComplete: false });
+    const active = makeWorkoutDetail({
+      exercises: [{ modality: "weight_reps", name: "X", sets: [makeSet({ setNumber: 1, weight: 60, reps: 8 }), open(2), open(3)] }],
+    });
+    const fake = createWorkoutFake({ active });
+    prepareApp({ auth, fake });
+    const refusedOp = {
+      id: "f-1080",
+      workoutId: active.id,
+      userId: USER_ID,
+      status: "failed",
+      attempted: true,
+      attempts: 1,
+      nextAttemptAt: 0,
+      enqueuedAt: 0,
+      kind: "finish",
+      failure: { status: 409, type: "incomplete-working-sets", requestId: "r" },
+      body: { endedAt: "2026-10-02T11:00:00.000Z" },
+      meta: { startedAt: "2026-10-02T10:00:00.000Z", exerciseCount: 1, setCount: 3, endedEarly: false, unloggedPlannedSets: 0, hadPlannedDuration: false },
+    };
+    localStorageAdapter().set(outboxKey(USER_ID), JSON.stringify({ v: 1, userId: USER_ID, idMap: {}, ops: [refusedOp] }));
+    const gate = deferred<void>();
+    let reads = 0;
+    // The first read (the screen's own) goes through; later ones wait for the gate, then fall through to the fake.
+    server.use(
+      http.get(`${API_BASE_URL}/v1/workouts/active`, async () => {
+        reads += 1;
+        if (reads > 1) await gate.promise;
+        return undefined;
+      }),
+    );
+    const { user } = renderApp("/app/workouts");
+    await waitFor(() => expect(reads).toBeGreaterThan(1));
+    // The held refused re-read sees a third set with no weight that this screen doesn't have yet.
+    const exercise = active.exercises[0]!;
+    const third = makeSet({ setNumber: 4, workoutExerciseId: exercise.id, weight: null, weightUnit: null, reps: 8, isComplete: false });
+    fake.state.active = { ...active, exercises: [{ ...exercise, sets: [...exercise.sets, third] }] };
+
+    await tapFinish(user);
+    await screen.findByText(incompleteAtTap(2));
+
+    gate.resolve();
+    await waitFor(() => expect(screen.getByText(new RegExp(REFUSED_LEAD))).toHaveTextContent(`${REFUSED_LEAD} ${refusedIncomplete(3)}`));
+
+    expect(screen.getByText(incompleteAtTap(2))).toBeInTheDocument();
+    expect(screen.queryByText(incompleteAtTap(3))).toBeNull();
+    expect(within(screen.getByRole("article", { name: "X" })).getAllByText("Needs data")).toHaveLength(3);
   });
 });

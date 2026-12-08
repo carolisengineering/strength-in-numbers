@@ -1,11 +1,12 @@
 import { ApiError } from "../../../api";
+import { OFFLINE_TEXT } from "../messages";
 
 /**
  * Every pinned string of the edit screen (Spec 18.0 §5.4, §5.7 and the ACs), verbatim. Copy never
  * echoes a response body or a server message.
  */
 export const EDIT_COPY = Object.freeze({
-  offline: "You're offline — try again when you have signal",
+  offline: OFFLINE_TEXT, // minor 870: one sentence for both screens
   /** Minor 1058: a regroup save past its time limit (#399) while the phone is online. */
   tookTooLong: "That took too long. Try again.",
   /** Minor 1071: the same timeout where the banner offers no Try again (a Superset, or a move with others queued). */
@@ -86,11 +87,12 @@ export const EDIT_COPY = Object.freeze({
 
 /**
  * Minor 1058: the words for a network failure on either session screen. A request given up on at its own time limit
- * (`ApiError.timedOut`, the regroup queue's #399 limit) took too long while the phone is online; offline, and for any
- * other network failure, the phone is offline as far as the lifter can tell. Minor 1071: where the banner offers no
- * Try again (`retry` false), the timeout says to check the order and tap again instead. `online` is for tests.
+ * (`ApiError.timedOut`, the regroup queue's #399 limit, which it raises only while the phone is online, minor 1072)
+ * took too long; any other network failure means the phone is offline as far as the lifter can tell. Minor 1071: where
+ * the banner offers no Try again (`retry` false), the timeout says to check the order and tap again instead. Minor
+ * 1074: nothing here reads the phone's state; the queue decided it at the limit.
  */
-export function networkFailureText(error: unknown, retry: boolean, online: boolean = typeof navigator === "undefined" || navigator.onLine): string {
-  if (!(error instanceof ApiError && error.isTimedOut() && online)) return EDIT_COPY.offline;
+export function networkFailureText(error: unknown, retry: boolean): string {
+  if (!(error instanceof ApiError && error.isTimedOut())) return EDIT_COPY.offline;
   return retry ? EDIT_COPY.tookTooLong : EDIT_COPY.tookTooLongNoRetry;
 }

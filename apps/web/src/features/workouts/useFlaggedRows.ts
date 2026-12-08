@@ -35,9 +35,9 @@ export function useFlaggedRows({
   setFailedRowRef: (node: HTMLElement | null) => void;
   firstFailed: { rowId: string; exerciseId: string } | null;
   showFailed: () => void;
-  flagAndScroll: (ids: readonly string[]) => void;
+  flagAndScroll: (ids: readonly string[], from: WorkoutDetail | null) => void;
 } {
-  const { select: selectCurrent } = current;
+  const { select: selectCurrent, choiceNow } = current;
   const [flaggedIds, setFlaggedIds] = useState<ReadonlySet<string>>(EMPTY_IDS);
 
   // A flag lasts only while the set is still incomplete: fixing or deleting it clears the marker.
@@ -46,27 +46,26 @@ export function useFlaggedRows({
     return new Set(findIncompleteWorkingSets(workout).filter((id) => flaggedIds.has(id)));
   }, [flaggedIds, workout]);
 
-  // #439: the flags have been drawn once the workout on screen has held any flagged set since the last `flagAndScroll`
-  // (each call is a new set), incomplete or not. A refused Finish's re-read can render one commit after its flags (Spec
-  // 06.4 AC3): a screen that doesn't hold them yet means "not drawn yet", never "all fixed". A screen that holds them
-  // already fixed (a queued edit) is drawn, so the banner says All fixed and the scroll ends. State adjusted while
-  // rendering, so the banner reads it in the same render; the scroll below reads it too. Minor 1081: another workout
-  // object rendered after the flags is at least as new as the re-read they came from (a later cache write builds on
-  // it), so flags it doesn't hold were deleted or fixed here, and are drawn. The same object is the re-read's rows a
-  // commit behind, which keeps them undrawn.
-  const held = useMemo(
-    () => flaggedIds.size > 0 && workout.exercises.some((exercise) => exercise.sets.some((s) => flaggedIds.has(s.id))),
-    [flaggedIds, workout],
-  );
+  // #439: the flags have been drawn once, since the last `flagAndScroll` (each call is a new set), the screen shows the
+  // workout they were read from (`from`) or a later object. A refused Finish's re-read can render one commit after its
+  // flags (Spec 06.4 AC3). Until then even a set already on screen counts as undrawn, so the banner never shows a
+  // partial count (minor 1079) and never says All fixed early. A screen that already shows the source drawn is drawn at
+  // once, so flags for sets it shows fixed (a queued edit) say All fixed and end the scroll. Minor 1081: another workout
+  // object rendered after the flags is at least as new as their source (a later cache write builds on it), so flags it
+  // doesn't hold were deleted or fixed here, and are drawn; the same object is the re-read's rows a commit behind. Minor
+  // 1125: `from` is read in the same tick as the ids, so a workout committed in between is the source itself. State
+  // adjusted while rendering, so the banner reads it in the same render; the scroll below reads it too.
   const committed = useRef(workout);
   useLayoutEffect(() => {
     committed.current = workout;
   });
-  const [flaggedOn, setFlaggedOn] = useState<WorkoutDetail | null>(null);
-  const moved = flaggedOn !== null && workout !== flaggedOn;
+  // The workout on screen when the flags were set (minor 1081), and whether it was their source; set with the ids.
+  const [flaggedOn, setFlaggedOn] = useState<{ workout: WorkoutDetail; shown: boolean } | null>(null);
+  const moved = flaggedOn !== null && workout !== flaggedOn.workout;
+  const shownAtFlag = flaggedOn !== null && flaggedOn.shown;
   const [drawnFor, setDrawnFor] = useState<ReadonlySet<string> | null>(null);
-  if ((held || moved) && flaggedIds.size > 0 && drawnFor !== flaggedIds) setDrawnFor(flaggedIds);
-  const flagsDrawn = flaggedIds.size > 0 && (drawnFor === flaggedIds || held || moved);
+  if ((shownAtFlag || moved) && flaggedIds.size > 0 && drawnFor !== flaggedIds) setDrawnFor(flaggedIds);
+  const flagsDrawn = flaggedIds.size > 0 && (drawnFor === flaggedIds || shownAtFlag || moved);
 
   // The first flagged row in display order (exercise position, then set order) gets the ref.
   const firstFlagged = useMemo(() => {
@@ -97,32 +96,47 @@ export function useFlaggedRows({
   }, []);
 
   // Bring the first offending row into view when Finish is blocked. Spec 17.1 AC17: its card may be collapsed, so make
-  // that exercise current first; the row then renders and the effect runs again once its ref is set. The request ends
-  // once its flagged sets have been drawn and then all fixed (`flagsDrawn`), so a later read that brings one back can't
-  // scroll (#437). Nothing flagged before that doesn't end it: a refused Finish's re-read can render one commit after its
-  // flags (Spec 06.4 AC3), and the scroll must still happen then.
+  // that exercise current first; the row then renders and the effect runs again once its ref is set. The request waits
+  // until the flags are drawn (minor 1079), so it goes to the true first row, not the first one the screen already
+  // shows; a refused Finish's re-read can render one commit after its flags (Spec 06.4 AC3). Once drawn, nothing
+  // flagged left ends it, so a later read that brings one back can't scroll (#437).
+  // Minor 1076: the lifter's choice count when the request was made. Once the lifter chooses another exercise the
+  // request ends (owner, 2026-12-07); the hook's own selects re-record the count, so they never read as a choice. A
+  // select that never lands, with no choice made, leaves the request armed (design §4).
   const scrollPending = useRef(false);
+  const choiceAt = useRef(0);
   useEffect(() => {
     if (!scrollPending.current) return;
+    if (choiceNow() !== choiceAt.current) {
+      scrollPending.current = false;
+      return;
+    }
+    if (!flagsDrawn) return;
     if (firstFlagged === null) {
-      if (flagsDrawn) scrollPending.current = false;
+      scrollPending.current = false;
       return;
     }
     if (firstFlagged.exerciseId !== current.currentId) {
       selectCurrent(firstFlagged.exerciseId);
+      choiceAt.current = choiceNow(); // our own select, not the lifter's
       return;
     }
     if (firstFlaggedRef.current === null) return;
     scrollPending.current = false;
     firstFlaggedRef.current.scrollIntoView?.({ block: "center" });
-  }, [flaggedIds, firstFlagged, flagsDrawn, current.currentId, selectCurrent]);
+  }, [flaggedIds, firstFlagged, flagsDrawn, current.currentId, selectCurrent, choiceNow]);
 
-  /** Flag these rows and ask for the scroll to the first (none: clear the flags, no scroll). */
-  const flagAndScroll = useCallback((ids: readonly string[]) => {
+  /**
+   * Flag these rows and ask for the scroll to the first (none: clear the flags, no scroll). `from` is the workout the
+   * ids were read from (a refused Finish's re-read, or the screen's own workout at a tap): the flags count as drawn once
+   * the screen shows it or a later object (minors 1079, 1125).
+   */
+  const flagAndScroll = useCallback((ids: readonly string[], from: WorkoutDetail | null) => {
     scrollPending.current = ids.length > 0;
+    choiceAt.current = choiceNow();
     setFlaggedIds(new Set(ids));
-    setFlaggedOn(committed.current); // minor 1081: the workout on screen when the flags were set
-  }, []);
+    setFlaggedOn({ workout: committed.current, shown: committed.current === from }); // minor 1081: on screen at the flags
+  }, [choiceNow]);
 
   // The undo offer is made after this hook is called, so `showFailed` ends the latest one through this ref. A layout
   // effect writes it, as the screen's `currentIdRef` is written, so the screen's passive effects are unchanged.

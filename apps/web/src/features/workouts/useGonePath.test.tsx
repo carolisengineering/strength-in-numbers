@@ -391,3 +391,43 @@ describe("minor 1069 — the counter is per workout", () => {
     ]);
   });
 });
+
+// Minor 1132: the counts say a call handed on; one whose onGone threw didn't, so it never silences another call.
+describe("minor 1132 — a call whose onGone threw doesn't silence another", () => {
+  it("minor 1132: a hand-back that threw; a call re-reading meanwhile still hands back", async () => {
+    const hold = deferred<WorkoutDetail | null>();
+    let holding = false;
+    const s = setup(() => (holding ? hold.promise : Promise.resolve(live(W))));
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    holding = true;
+    s.onGone.mockImplementationOnce(() => {
+      throw new Error("hand-back threw");
+    });
+    s.gone("gone"); // its re-read is held
+    await settle(10);
+    s.gone("finished"); // its onGone throws
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(1));
+
+    hold.resolve(live(B)); // the held read lands, without W
+
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(2));
+    expect(s.onGone.mock.calls).toEqual([[undefined], [{ refetched: true }]]);
+  });
+
+  it("minor 1132: a doubt whose onGone threw; another call whose read failed still hands it on", async () => {
+    const s = setup(async () => live(W));
+    await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
+    const error = new Error("doubt threw");
+    s.onGone.mockImplementationOnce(() => {
+      throw error;
+    });
+    onlineManager.setOnline(false); // both re-reads fail to land
+    s.gone("gone");
+    s.gone("gone");
+
+    await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(2));
+    await settle(20);
+    expect(s.onGone.mock.calls).toEqual([[{ unconfirmed: true }], [{ unconfirmed: true }]]);
+    expect(observability.reportError.mock.calls).toEqual([[error, { source: "workouts", op: "gone-path" }]]);
+  });
+});

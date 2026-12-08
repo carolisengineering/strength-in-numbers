@@ -19,7 +19,8 @@ export interface LandedReadsOutbox {
  * stored before a reload is let go by the first read after it. Returns the unsubscribe.
  *
  * Minor 1053: the listener runs inside the query's `setData`, so a throw while letting ops go (from `opsGoneFrom`,
- * `discard` or its `onDiscarded`) would fail a good read; it is reported instead, and the read stays good.
+ * `discard` or its `onDiscarded`) would fail a good read; it is reported instead, and the read stays good. Each discard
+ * is guarded on its own (minor 1134), so one that throws never keeps the rest from going.
  */
 export function watchLandedReads(queryClient: QueryClient, outbox: LandedReadsOutbox): () => void {
   return queryClient.getQueryCache().subscribe((event) => {
@@ -27,10 +28,20 @@ export function watchLandedReads(queryClient: QueryClient, outbox: LandedReadsOu
     if (!matchQuery({ queryKey: WORKOUT_KEYS.active, exact: true }, event.query)) return;
     const read = event.query.state.data as WorkoutDetail | null | undefined;
     if (!read) return;
+    const report = (error: unknown): void => reportError(error, { source: "workouts", op: "landed-reads" });
+    let gone: readonly string[];
     try {
-      for (const id of opsGoneFrom(read, outbox.getState())) outbox.discard(id);
+      gone = opsGoneFrom(read, outbox.getState());
     } catch (error) {
-      reportError(error, { source: "workouts", op: "landed-reads" });
+      report(error);
+      return;
+    }
+    for (const id of gone) {
+      try {
+        outbox.discard(id);
+      } catch (error) {
+        report(error); // minor 1134: the next op is still let go
+      }
     }
   });
 }

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { MESSAGES, unsavedMessage } from "./messages";
+import { importsOf, readSource, stripTsComments } from "../../test/sourceScan";
+import { EDIT_COPY } from "./edit/editCopy";
+import { MESSAGES, OFFLINE_TEXT, unsavedMessage } from "./messages";
 
 describe("06.5 AC22 — copy is static", () => {
   it("every message is a plain string constant", () => {
@@ -35,5 +37,19 @@ describe("06.5 AC24 — wording for sets, notes and both", () => {
     [{ sets: 1, notes: 2 }, "1 set and 2 notes haven't saved. If you sign out now they'll be lost."],
   ])("%j", (unsaved, expected) => {
     expect(unsavedMessage(unsaved)).toBe(expected);
+  });
+});
+
+describe("minor 870 — one offline sentence for the live and edit screens", () => {
+  it("minor 870: it lives in workouts/messages, and both screens read it there", () => {
+    expect(OFFLINE_TEXT).toBe("You're offline — try again when you have signal");
+    expect(EDIT_COPY.offline).toBe(OFFLINE_TEXT);
+
+    expect(stripTsComments(readSource(import.meta.url, "./edit/editCopy.ts"))).toMatch(/offline: OFFLINE_TEXT\b/);
+
+    const live = stripTsComments(readSource(import.meta.url, "./ActiveSession.tsx"));
+    expect(live).not.toContain("EDIT_COPY.offline");
+    expect(live).not.toContain("OFFLINE_MESSAGE");
+    expect(importsOf(live).some((i) => i.spec === "./messages" && !i.typeOnly && i.names.includes("OFFLINE_TEXT"))).toBe(true);
   });
 });

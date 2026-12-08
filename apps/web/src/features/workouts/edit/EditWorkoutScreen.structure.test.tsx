@@ -118,6 +118,28 @@ describe("18.0 AC10 — remove an exercise", () => {
     await waitFor(() => expect(cardNames()).toEqual(["Row"]));
   });
 
+  it("minor 919: Remove closes the dialog at once, with the DELETE still out", async () => {
+    const { user } = await open([lift("Bench Press", 2), lift("Row")]);
+    const gate = deferred<void>();
+    let sent = 0;
+    server.use(
+      http.delete(`${API_BASE_URL}/v1/workout-exercises/:id`, async () => {
+        sent += 1;
+        await gate.promise;
+        return undefined;
+      }),
+    );
+    await user.click(optionsButton("Bench Press"));
+    await user.click(within(card("Bench Press")).getByRole("button", { name: "Remove exercise" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Remove Bench Press?" })).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(sent).toBe(1));
+
+    expect(screen.queryByRole("dialog", { name: "Remove Bench Press?" })).toBeNull();
+
+    gate.resolve();
+    await waitFor(() => expect(cardNames()).toEqual(["Row"]));
+  });
+
   it("a 404 is done; a 500 shows the banner with Try again, which re-sends", async () => {
     const { fake, user } = await open([lift("Bench Press"), lift("Row", 0), lift("Dips", 0)]);
     fake.failNext({ method: "DELETE", path: /\/workout-exercises\// }, () => problemResponse(404, "not-found"));

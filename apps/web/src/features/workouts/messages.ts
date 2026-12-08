@@ -36,6 +36,9 @@ export function unsavedMessage({ sets, notes, timerEntries = 0, workouts = 0 }: 
     : `${subject} haven't saved. If you sign out now they'll be lost.`;
 }
 
+/** Spec 06.2 AC15, Spec 18.0: both workout screens' offline sentence (the live screen and the edit screen; minor 870). */
+export const OFFLINE_TEXT = "You're offline — try again when you have signal";
+
 /** Spec 10.5 AC11 / AC20: the one-off line and checkbox in both Finish dialogs (straight single quotes). */
 export const KEEP_IN_ROUTINES = "Keep it in my routines";
 export const oneOffFinishLine = (name: string): string => `'${name}' is a one-off: it leaves your routines when you finish.`;
@@ -46,6 +49,6 @@ export interface Banner {
   readonly text: string;
   readonly requestId?: string | null;
   readonly retry?: () => void;
-  /** #439: the tap-time missing-data banner, whose text is built at render from the sets still flagged. */
-  readonly incompleteSets?: true;
+  /** #439, minor 1080: the tap-time missing-data banner's own ids; its text counts those still incomplete. */
+  readonly incompleteSets?: readonly string[];
 }
