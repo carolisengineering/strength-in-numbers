@@ -560,13 +560,62 @@ describe("minor 399 — an alias's callers list under its target", () => {
     expect(rows.find((r) => r.key === OWNED_A_KEY)!.callers).toEqual(["src/repositories/b.ts#read#1"]);
   });
 
-  it("minor 778: barrels that export * from each other terminate", { timeout: 5_000 }, () => {
+  it("minor 796: a relative namespace import fails loudly", () => {
+    expect(() => extractStatements([src("src/repositories/ownership.ts", OWNED_A), readVia('import * as own from "./ownership.js";', "own.ownedA")])).toThrow(
+      /b\.ts: can't follow .*import \* as own from "\.\/ownership\.js"/,
+    );
+  });
+
+  it("minor 796: a relative default import and an export * as fail loudly too", () => {
+    expect(() => extractStatements([src("src/repositories/ownership.ts", OWNED_A), readVia('import own from "./ownership.js";', "own")])).toThrow(/b\.ts: can't follow/);
+    expect(() =>
+      extractStatements([src("src/repositories/ownership.ts", OWNED_A), src("src/repositories/index.ts", 'export * as own from "./ownership.js";')]),
+    ).toThrow(/index\.ts: can't follow .*export \* as own/);
+  });
+
+  it("Review Focus 3: a type-only or package namespace import passes", () => {
+    expect(() => extractStatements([src("src/repositories/ownership.ts", OWNED_A), readVia('import type * as T from "./ownership.js";', "ownedA")])).not.toThrow();
+    expect(() => extractStatements([src("src/repositories/ownership.ts", OWNED_A), readVia('import * as path from "node:path";', "ownedA")])).not.toThrow();
+  });
+
+  it("minor 799: a barrel gets only what its source exports", () => {
     const rows = extractStatements([
-      src("src/repositories/ownership.ts", OWNED_A),
-      src("src/repositories/x.ts", 'export * from "./y.js";'),
-      src("src/repositories/y.ts", 'export * from "./x.js";'),
+      src("src/repositories/ownership.ts", `const scope = Prisma.sql\`a.user_id = x\`;\n${OWNED_A}`),
+      src("src/repositories/index.ts", 'export * from "./ownership.js";'),
     ]);
-    expect(rows.find((r) => r.key === OWNED_A_KEY)!.callers).toEqual([]);
+    expect(rows.find((r) => r.kind === "fragment" && r.key.includes("#scope#"))!.knownAs).toEqual(["src/repositories/ownership.ts#scope"]);
+  });
+
+  it("Review Focus 4: a name exported by a local export list reaches the barrel", () => {
+    const rows = extractStatements([
+      src("src/repositories/ownership.ts", `${OWNED_A.replace(/^export /, "")}\nexport { ownedA as byOwner };`),
+      src("src/repositories/index.ts", 'export * from "./ownership.js";'),
+      readVia('import { byOwner } from "./index.js";', "byOwner"),
+    ]);
+    expect(rows.find((r) => r.key === OWNED_A_KEY)!.callers).toEqual(["src/repositories/b.ts#read#1"]);
+  });
+
+  it("minor 797: a real export * cycle resolves a name declared inside it", { timeout: 5_000 }, () => {
+    const rows = extractStatements([
+      src("src/repositories/x.ts", `${OWNED_A}\nexport * from "./y.js";`),
+      src("src/repositories/y.ts", 'export * from "./x.js";'),
+      readVia('import { ownedA } from "./y.js";', "ownedA"),
+    ]);
+    expect(rows.find((r) => r.key === "src/repositories/x.ts#ownedA#1")!.callers).toEqual(["src/repositories/b.ts#read#1"]);
+  });
+
+  it("minor 797: two export * sources declaring one name credit the first", { timeout: 5_000 }, () => {
+    const rows = extractStatements([
+      src("src/repositories/a.ts", 'export const scope = (u: string) => Prisma.sql`"a".user_id = ${u}::uuid`;'),
+      src("src/repositories/z.ts", 'export const scope = (u: string) => Prisma.sql`"z".user_id = ${u}::uuid`;'),
+      src("src/repositories/index.ts", 'export * from "./a.js";\nexport * from "./z.js";'),
+      src(
+        "src/repositories/c.ts",
+        'import { scope } from "./index.js";\nexport async function read(db: unknown, u: string) { return db.$queryRaw`SELECT 1 FROM "c" WHERE ${scope(u)}`; }',
+      ),
+    ]);
+    expect(rows.find((r) => r.key === "src/repositories/a.ts#scope#1")!.callers).toEqual(["src/repositories/c.ts#read#1"]);
+    expect(rows.find((r) => r.key === "src/repositories/z.ts#scope#1")!.callers).toEqual([]);
   });
 
   it("an alias of something that isn't a fragment adds no caller", () => {
