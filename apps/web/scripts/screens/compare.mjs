@@ -2,7 +2,9 @@
 // screens at two commits and list only the files that really differ. The base is shot in a temporary detached
 // worktree (or taken from the store, when a passed run of exactly that code is kept); the head is the working tree,
 // or another ref with --head. Exit 0 when every file matches, 1 when any differs or is on one side only, 2 when the
-// comparison couldn't be made. The report and both copies of each differing file go to apps/web/.screens-compare/.
+// comparison couldn't be made (the message names the step: a ref from before the paused page clock, an install, a
+// build, a run that couldn't start, or failed checks). _report.json is compared with each run's checkout root masked.
+// The report and both copies of each differing file go to apps/web/.screens-compare/.
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
@@ -11,7 +13,7 @@ import path from "node:path";
 import { setImmediate } from "node:timers";
 import { fileURLToPath } from "node:url";
 
-import { compareRuns, parseCompareArgs, supportsFixedClock, writeCompareReport } from "./compareRuns.mjs";
+import { compareRuns, failureText, parseCompareArgs, runReason, supportsFixedClock, writeCompareReport } from "./compareRuns.mjs";
 import { cacheKey, isDirty, keyInputs, lookup, notViteCache, prune, storeBytes, storeRoot, withTempWorktree } from "./store.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -77,14 +79,32 @@ function resolveCommit(ref) {
   }
 }
 
-/** The kept run for `commit`, when caching is on and one exists. */
-function kept(commit) {
-  if (args.noCache) return null;
-  return lookup(root, cacheKey(keyInputs(repo, commit)));
+/** A commit's harness files, each "" when missing: what decides whether its runs compare, and how it exits. */
+function harnessAt(commit) {
+  const show = (file) => {
+    try {
+      return git(repo, "show", `${commit}:apps/web/scripts/screens/${file}`);
+    } catch {
+      return "";
+    }
+  };
+  return { data: show("data.mjs"), capture: show("capture.mjs"), run: show("run.mjs") };
 }
 
-/** Runs the harness in `checkoutRoot` and copies its output into a new temporary folder. */
-async function shoot(checkoutRoot, useStore) {
+/** The kept run for `commit` and the checkout it was shot in (minor 1046), when caching is on and one exists. */
+function kept(commit) {
+  if (args.noCache) return null;
+  const dir = lookup(root, cacheKey(keyInputs(repo, commit)));
+  if (!dir) return null;
+  let keptRoot = null;
+  try {
+    keptRoot = JSON.parse(fs.readFileSync(path.join(dir, "meta.json"), "utf8")).root ?? null;
+  } catch { /* no root recorded */ }
+  return { dir, root: keptRoot };
+}
+
+/** Runs the harness in `checkoutRoot`, copies its output into a new temporary folder and says why it failed. */
+async function shoot(checkoutRoot, useStore, knowsSetup) {
   const port = await freePort();
   const env = { ...process.env, SCREENS_PORT: String(port) };
   delete env.SCREENS_CACHE;
@@ -95,7 +115,7 @@ async function shoot(checkoutRoot, useStore) {
   temps.push(dir);
   const shots = path.join(checkoutRoot, "apps/web/.screens");
   if (fs.existsSync(shots)) fs.cpSync(shots, dir, { recursive: true, filter: notViteCache });
-  return { dir, ok: run.status === 0 };
+  return { dir, reason: runReason(run.status, knowsSetup) };
 }
 
 /** A commit's run: kept, or shot in a temporary detached worktree. */
@@ -104,19 +124,24 @@ async function runAt(ref, label) {
   const hit = kept(commit);
   if (hit) {
     console.log(`screens:compare: ${label} ${ref} (${commit.slice(0, 12)}): kept run, nothing shot`);
-    return { dir: hit, ok: true, commit };
+    return { dir: hit.dir, reason: null, commit, roots: hit.root ? [hit.root] : [] };
   }
   console.log(`screens:compare: ${label} ${ref} (${commit.slice(0, 12)}): shooting in a temporary checkout`);
+  const knowsSetup = harnessAt(commit).run.includes("RUN_SETUP_FAILED");
   return withTempWorktree(repo, commit, async (dir) => {
     const pnpm = (...a) => spawnSync("pnpm", a, { cwd: dir, stdio: "inherit" }).status === 0;
-    const failed = { dir: null, ok: false, commit };
+    // Both spellings of the folder: os.tmpdir() as given, and Vite's /@fs/ real path (/private/var/… on macOS).
+    const roots = [dir, fs.realpathSync(dir)];
+    const failed = (reason) => ({ dir: null, reason, commit, roots });
     const installed = pnpm("install", "--frozen-lockfile", "--prefer-offline");
     await signalsHeard();
-    if (interrupted || !installed) return failed;
+    if (interrupted) return failed("install");
+    if (!installed) return failed("install");
     const built = pnpm("--filter", "@sin/web^...", "run", "build");
     await signalsHeard();
-    if (interrupted || !built) return failed;
-    return { ...(await shoot(dir, !args.noCache)), commit };
+    if (interrupted) return failed("build");
+    if (!built) return failed("build");
+    return { ...(await shoot(dir, !args.noCache, knowsSetup)), commit, roots };
   });
 }
 
@@ -128,44 +153,44 @@ async function runHere() {
     const hit = kept(commit);
     if (hit) {
       console.log(`screens:compare: head (working tree, ${commit.slice(0, 12)}): kept run, nothing shot`);
-      return { dir: hit, ok: true, label: `working tree at ${commit.slice(0, 12)}` };
+      return { dir: hit.dir, reason: null, commit, roots: hit.root ? [hit.root] : [], label: `working tree at ${commit.slice(0, 12)}` };
     }
   }
   console.log(`screens:compare: head (working tree${dirty ? ", uncommitted changes" : ""}): shooting`);
-  return { ...(await shoot(repo, !dirty && !args.noCache)), label: `working tree at ${commit.slice(0, 12)}${dirty ? " with uncommitted changes" : ""}` };
+  const shot = await shoot(repo, !dirty && !args.noCache, true);
+  return { ...shot, commit, roots: [repo, fs.realpathSync(repo)], label: `working tree at ${commit.slice(0, 12)}${dirty ? " with uncommitted changes" : ""}` };
 }
 
 /** The comparison; returns the exit code, so the temporary folders are always removed. */
 async function main() {
-  const baseCommit = resolveCommit(args.base);
-  let dataSource = "";
-  try {
-    dataSource = git(repo, "show", `${baseCommit}:apps/web/scripts/screens/data.mjs`);
-  } catch { /* no harness at that commit */ }
-  if (!supportsFixedClock(dataSource)) {
-    console.error(`${args.base} predates the fixed clock (#459); its runs can't be compared byte for byte`);
-    return 2;
+  // Minors 1039, 1044: both sides need the fixed instant and the paused page clock, checked before anything is shot.
+  const refs = [[args.base, "base"], ...(args.head ? [[args.head, "head"]] : [])];
+  for (const [ref] of refs) {
+    if (!supportsFixedClock(harnessAt(resolveCommit(ref)))) {
+      console.error(`${ref} predates the paused page clock (#459); its runs can't be compared byte for byte`);
+      return 2;
+    }
   }
 
   const base = await runAt(args.base, "base");
   await signalsHeard();
   if (interrupted) return 130;
-  if (!base.ok) {
-    console.error("base run failed its checks; nothing compared");
+  if (base.reason !== null) {
+    console.error(`${failureText("base", base.reason)}; nothing compared`);
     return 2;
   }
   const head = args.head ? { ...(await runAt(args.head, "head")), label: args.head } : await runHere();
   await signalsHeard();
   if (interrupted) return 130;
-  if (!head.dir) {
-    console.error("head run could not start; nothing compared");
+  if (head.reason === "install" || head.reason === "build" || head.reason === "setup") {
+    console.error(`${failureText("head", head.reason)}; nothing compared`);
     return 2;
   }
 
-  const result = compareRuns(base.dir, head.dir);
+  const result = compareRuns(base.dir, head.dir, [...base.roots, ...head.roots]);
   writeCompareReport(OUT, result, base.dir, head.dir, [
     `base: ${args.base} (${base.commit})`,
-    `head: ${head.label}${head.ok ? "" : " (its run failed its checks)"}`,
+    `head: ${head.label}${head.reason === null ? "" : ` (its run failed: ${head.reason})`}`,
   ]);
   console.log(`\nsame ${result.same} · differ ${result.differ.length} · only in base ${result.onlyBase.length} · only in head ${result.onlyHead.length}`);
   for (const rel of result.differ) console.log(`  differ: ${rel}`);
@@ -173,8 +198,8 @@ async function main() {
   for (const rel of result.onlyHead) console.log(`  only in head: ${rel}`);
   console.log(`report: ${path.join(OUT, "report.txt")}`);
   sizeLine();
-  if (!head.ok) {
-    console.error("head run failed its checks");
+  if (head.reason !== null) {
+    console.error(failureText("head", head.reason));
     return 2;
   }
   return result.differ.length || result.onlyBase.length || result.onlyHead.length ? 1 : 0;
