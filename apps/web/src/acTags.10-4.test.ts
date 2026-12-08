@@ -9,9 +9,9 @@ const tests = import.meta.glob(["./**/*.test.ts", "./**/*.test.tsx", "!./acTags.
 describe("10.4 AC41 — every web criterion has a committed, tagged test", () => {
   // AC1–AC18 are core's (packages/core/test/acTags.10-4.test.ts); AC38 is the CI gate and the diff-scope check,
   // AC39 the screenshot harness, AC40 the owner's phone check in the PR, AC41 this scan plus review.
-  it("AC19–AC37 each appear in a describe title that names Spec 10.4", () => {
-    const tagged = taggedCriteria("10.4", describeTitles(Object.values(tests)), "mentions");
+  it("AC19–AC37 each appear in a describe title as '10.4 ACn'", () => {
+    const tagged = taggedCriteria("10.4", describeTitles(Object.values(tests)), "strict");
     const wanted = Array.from({ length: 19 }, (_, i) => i + 19);
-    expect(wanted.filter((n) => !tagged.has(n))).toEqual([]);
+    expect(wanted.filter((n) => !tagged.has(String(n)))).toEqual([]);
   });
 });

@@ -19,9 +19,9 @@ const CRITERIA = [...Array.from({ length: 62 }, (_, i) => i + 1), 66];
 describe("10.7 AC65 — every behavioral criterion has a committed, tagged test", () => {
   // AC63 is the screenshot harness, AC64 the owner's phone check in the PR description, AC65 this scan plus review.
   // This checks tags, not how well a tagged test covers its AC.
-  it("each listed AC appears in a describe title that names Spec 10.7", () => {
+  it("each listed AC appears in a describe title as '10.7 ACn'", () => {
     expect(Object.keys(core).length).toBeGreaterThan(0);
-    const tagged = taggedCriteria("10.7", describeTitles([...Object.values(web), ...Object.values(core)]), "mentions");
-    expect(CRITERIA.filter((n) => !tagged.has(n))).toEqual([]);
+    const tagged = taggedCriteria("10.7", describeTitles([...Object.values(web), ...Object.values(core)]), "strict");
+    expect(CRITERIA.filter((n) => !tagged.has(String(n)))).toEqual([]);
   });
 });

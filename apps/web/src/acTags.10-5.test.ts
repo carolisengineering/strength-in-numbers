@@ -7,9 +7,9 @@ const tests = import.meta.glob(["./**/*.test.ts", "./**/*.test.tsx", "!./acTags.
 describe("10.5 AC28 — every behavioral criterion has a committed, tagged test", () => {
   // AC26 is the screenshot harness, AC27 the owner's phone check in the PR description, AC28 this scan plus review —
   // none is a unit test, so the scan covers AC1-AC25. This checks tags, not how well a tagged test covers its AC.
-  it("AC1–AC25 each appear in a describe title that names Spec 10.5", () => {
-    const tagged = taggedCriteria("10.5", describeTitles(Object.values(tests)), "mentions");
-    const missing = Array.from({ length: 25 }, (_, i) => i + 1).filter((n) => !tagged.has(n));
+  it("AC1–AC25 each appear in a describe title as '10.5 ACn'", () => {
+    const tagged = taggedCriteria("10.5", describeTitles(Object.values(tests)), "strict");
+    const missing = Array.from({ length: 25 }, (_, i) => i + 1).filter((n) => !tagged.has(String(n)));
     expect(missing).toEqual([]);
   });
 });

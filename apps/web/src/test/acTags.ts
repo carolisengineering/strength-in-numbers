@@ -23,34 +23,24 @@ export function describeTitles(sources: Iterable<string>): string[] {
  * How a scan decides which of a title's criteria are its spec's:
  * - `strict`: only a group written right after the spec ("17.14 AC3, AC4 and AC5"), letter suffixes kept ("AC3a");
  * - `strictNumbers`: the same as numbers, the group ending at a letter ("17.1 AC3a, AC4" tags only 3);
- * - `mentions`: every `ACn` in a title that names the spec anywhere;
- * - `anchored`: every `ACn` in a title that starts with "<spec> AC".
+ * in both, the spec's number never starts inside another's (`17.12 AC3` is not Spec 12's, minor 825).
  */
-export type TagMode = "strict" | "strictNumbers" | "mentions" | "anchored";
+export type TagMode = "strict" | "strictNumbers";
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export function taggedCriteria(spec: string, titles: readonly string[], mode: "strict"): Set<string>;
-export function taggedCriteria(spec: string, titles: readonly string[], mode: "strictNumbers" | "mentions" | "anchored"): Set<number>;
+export function taggedCriteria(spec: string, titles: readonly string[], mode: "strictNumbers"): Set<number>;
 export function taggedCriteria(spec: string, titles: readonly string[], mode: TagMode): Set<string> | Set<number> {
   const name = escape(spec);
-  if (mode === "strict" || mode === "strictNumbers") {
-    const letter = mode === "strict" ? "[a-z]?" : "";
-    const group = new RegExp(`${name} ((?:AC\\d+${letter}(?:\\s*(?:,|\\/|and)\\s*)?)+)`, "g");
-    const criterion = new RegExp(`AC(\\d+${letter})`, "g");
-    const tagged = new Set<string>();
-    for (const title of titles) {
-      for (const match of title.matchAll(group)) {
-        for (const ac of match[1]!.matchAll(criterion)) tagged.add(ac[1]!);
-      }
-    }
-    return mode === "strict" ? tagged : new Set([...tagged].map(Number));
-  }
-  const names = mode === "mentions" ? new RegExp(`${name}(?!\\d)`) : new RegExp(`^${name} AC`);
-  const tagged = new Set<number>();
+  const letter = mode === "strict" ? "[a-z]?" : "";
+  const group = new RegExp(`(?<![\\d.])${name} ((?:AC\\d+${letter}(?:\\s*(?:,|\\/|and)\\s*)?)+)`, "g");
+  const criterion = new RegExp(`AC(\\d+${letter})`, "g");
+  const tagged = new Set<string>();
   for (const title of titles) {
-    if (!names.test(title)) continue;
-    for (const ac of title.matchAll(/AC(\d+)/g)) tagged.add(Number(ac[1]));
+    for (const match of title.matchAll(group)) {
+      for (const ac of match[1]!.matchAll(criterion)) tagged.add(ac[1]!);
+    }
   }
-  return tagged;
+  return mode === "strict" ? tagged : new Set([...tagged].map(Number));
 }

@@ -7,9 +7,9 @@ const tests = import.meta.glob(["./**/*.test.ts", "./**/*.test.tsx", "!./acTags.
 describe("20.2 AC21 / AC30 — every criterion has a committed, tagged test", () => {
   // AC21 is the harness and CI (with its structural a11y test); AC22 is the live check against Hevy (gym checklist).
   // Phase B: AC23–AC29 are tested here too; AC30 is the harness and the phone check.
-  it("AC1–AC20 and AC23–AC29 each appear in a describe title that names Spec 20.2", () => {
-    const tagged = taggedCriteria("20.2", describeTitles(Object.values(tests)), "anchored");
+  it("AC1–AC20 and AC23–AC29 each appear in a describe title as '20.2 ACn'", () => {
+    const tagged = taggedCriteria("20.2", describeTitles(Object.values(tests)), "strict");
     const wanted = [...Array.from({ length: 20 }, (_, i) => i + 1), 23, 24, 25, 26, 27, 28, 29];
-    expect(wanted.filter((n) => !tagged.has(n))).toEqual([]);
+    expect(wanted.filter((n) => !tagged.has(String(n)))).toEqual([]);
   });
 });

@@ -695,7 +695,7 @@ describe("10.4 AC70 / minor 371 — a movement line loses every leading bullet",
   });
 });
 
-describe("10.7 AC49–AC50 — section timers from the fixtures", () => {
+describe("10.7 AC49, AC50 — section timers from the fixtures", () => {
   const fixture = (name: string) => readWorkoutText(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8"));
   it.each<[string, (SectionTimer | null)[]]>([
     ["hiraya-2026-10-19.txt", [null, null, { format: "time_cap", capSeconds: 1200 }, null]],
