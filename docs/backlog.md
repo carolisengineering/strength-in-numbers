@@ -773,8 +773,6 @@ live workout screen and went back to Workouts.
 - **Fixed:** a removed exercise's queued sets were sent after the remove, failed as "couldn't be saved" and locked Finish. Remove now drops them.
 - **Still unexplained:** the owner saw no message on screen (asked 2026-11-28). Both fixed paths showed one, and so does the Start screen after a real gone ("That workout was already finished or removed."). A Start screen with no message needs `/active` to answer no workout without a write failing first. Reading the code doesn't show how a remove could do that. If it happens again, note the time and whether the workout is still in History.
 
-**2026-12-05 (#400):** the two gaps the BL-35 reviews deferred (minors 807, 808; issues #412, #411) are fixed: a set logged on a just-removed card is done, not failed, and any read that lands from the server lets go a removed exercise's failed sets, not only the one re-read a landing set could cancel. The report itself is still unexplained.
-
 **What can close the screen:** the remove itself can't. `remove-exercise` treats a `404` as
 success (`sessionErrors.ts`). But `create-set`, `update-set` and `update-note` map a `404` to
 `{ type: "gone" }`, and `EntryRow` / `SetEditSheet` / `ActiveSession` then call `gone("gone")`,
@@ -787,12 +785,14 @@ and the `unavailable` path's refetch briefly seeing no active workout.
 **Probably no data was lost:** the gone path refetches `/active`, and if the workout is still
 active `WorkoutsScreen` shows "Your workout was out of date, so it has been reloaded." and the
 lifter can go back in. Still worth checking which notice showed, and that the other exercises'
-sets were intact.
+sets were intact. *(2026-12-06, minor 1087: that notice was retired in #467, issue #442; since the 2026-11-28 fix the gone path re-reads first and stays on the live screen while the workout is active.)*
 
 **Done looks like:** a test that removes an exercise while a set write on it is pending, and
 the screen stays put. A `404` from a set or note write on an exercise that is no longer in the
 cached workout refetches and drops the stale write; it never takes the gone path. The gone
 path runs only when a refetch confirms the workout is no longer the active one.
+
+**2026-12-05 (#400):** the two gaps the BL-35 reviews deferred (minors 807, 808; issues #412, #411) are fixed: a set logged on a just-removed card is done, not failed, and any read that lands from the server lets go a removed exercise's failed sets, not only the one re-read a landing set could cancel. The report itself is still unexplained.
 
 ## BL-36
 
