@@ -797,7 +797,8 @@ function chartViolations({ chartText, chartHeight }) {
 }
 // Spec 17.11 AC11, AC17, AC24 and Review Focus 1, 3: the item sheet's plan rows. Every summary button is a full tap
 // target, the sheet doesn't scroll sideways (390 × 844, 1280, and 320 × 568 with a long typed value), Move keeps focus
-// on the pressed button in a real browser, and Enter in an open row's Reps submits once. Violations go to
+// on the pressed button in a real browser and, after a Move into the last place, on the row's summary (minor 518), and
+// Enter in an open row's Reps submits once. Violations go to
 // `_report.json` under `planRows` and fail the run.
 const planRows = [];
 async function checkPlanRows(page, label, found = {}) {
@@ -823,6 +824,7 @@ async function checkPlanRows(page, label, found = {}) {
   if (m.shortSummaries.length) violations.push(`summary buttons under 44 px: ${m.shortSummaries.join(", ")}`);
   if (m.bodyOverflow > 0 || m.pageOverflow > 0) violations.push(`horizontal overflow (sheet body ${m.bodyOverflow}px, page ${m.pageOverflow}px)`);
   if (found.moveFocus !== undefined && !found.moveFocus.startsWith("Move down")) violations.push(`after Move down, focus is on "${found.moveFocus}", not Move down`);
+  if (found.edgeMoveFocus !== undefined && !/^5 · /.test(found.edgeMoveFocus)) violations.push(`after Move down into the last place, focus is on "${found.edgeMoveFocus}", not the row's summary`);
   if (found.enterSubmits !== undefined && found.enterSubmits !== 1) violations.push(`Enter in an open row's Reps submitted ${found.enterSubmits} times (want 1)`);
   if (found.enterOpen !== undefined && found.enterOpen !== 0) violations.push("the item sheet stayed open after Enter in a row's Reps");
   planRows.push({ shot: label, ...m, ...found, violations });
@@ -1141,8 +1143,12 @@ const doubledTitles = [];
 const keyboardFrame = [];
 // Spec 17.13 AC19: the zoom pass (320 × 568 reflow, and 390 × 844 with 144% and 200% text). A finding that isn't fixed
 // is logged in docs/backlog.md and listed here as { shot, item, bl }, matched exactly; anything else fails the run.
-// Spec 17.14 AC10: empty since BL-37 and BL-38 were fixed; the mechanism and minor 546's stale-row check stay.
-const ZOOM_KNOWN = [];
+// Spec 17.14 AC10: empty from BL-37 and BL-38's fix until BL-42 (a sectioned live workout's panel at 320 px, found
+// behind z16's sheet); the mechanism and minor 546's stale-row check stay.
+const ZOOM_KNOWN = [
+  { shot: "light/mobile-320-reflow/z16-result-amrap", item: 'layout: stepper "Weight · kg" 13.25rem is below its 13.5rem threshold at a 16 px base', bl: "BL-42" },
+  { shot: "light/mobile-320-reflow/z16-result-amrap", item: 'layout: stepper "Reps" 13.25rem is below its 13.5rem threshold at a 16 px base', bl: "BL-42" },
+];
 const zoom = [];
 /** Minor 546: matches per ZOOM_KNOWN row (by index), and the zoom shots that actually ran. */
 const zoomKnownHits = new Map();
@@ -1235,14 +1241,17 @@ async function layoutChecks(page, { base16, needs = [] }) {
         judge(`editor card "${name}"`, card, T["editor-card"], box(options).top >= box(summary).bottom - 1, sameTop(summary, options));
       }
       // #452: a section name breaks inside a word only when that word alone is wider than its row; its button moves
-      // under it first. Each word's range must sit on one line unless its drawn width is more than the row's.
+      // under it first. Each word's range must sit on one line unless its drawn width is more than the row's. Words
+      // split at spaces, hyphens and slashes, where a browser may break between them (minor 1119). It walks one text
+      // node at a time, which holds while each name renders `{name}` as one text node; a word split across nodes would
+      // hide a break (minor 1120).
       for (const nameEl of document.querySelectorAll("[data-section-name]")) {
         if (!shown(nameEl)) continue;
         counts.section += 1;
         const row = nameEl.closest("h2")?.parentElement;
         const walker = document.createTreeWalker(nameEl, window.NodeFilter.SHOW_TEXT);
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          for (const match of node.data.matchAll(/\S+/g)) {
+          for (const match of node.data.matchAll(/[^\s\-\u2010/]+/g)) {
             const range = document.createRange();
             range.setStart(node, match.index);
             range.setEnd(node, match.index + match[0].length);
@@ -1396,11 +1405,25 @@ async function zoomPass(browser) {
       primary: (p) => p.locator("[data-action-bar]").getByRole("button", { name: "Save", exact: true }),
       needs: ["section"],
     },
+    // Minor 813: the AMRAP result sheet's steppers at large text.
+    {
+      name: "z16-result-amrap",
+      path: "/app/workouts",
+      state: { sectioned: D.activeTimed },
+      open: async (p) => {
+        await p.getByRole("button", { name: "Log result for Finisher" }).click({ timeout: 4000 });
+        await p.getByRole("dialog", { name: "Log result" }).waitFor({ timeout: 4000 });
+      },
+      primary: (p) => sheetButton(p, "Save"),
+      needs: ["stepper"],
+    },
   ];
   THEME = "light";
   for (const { device, viewport, fontSize } of CONFIGS) {
     const ctx = await openContext(browser, { ...DEVICES.mobile, viewport, colorScheme: "light", timezoneId: "America/Chicago", locale: "en-US" });
-    await ctx.route(isSinApi, makeHandler({ active: true }));
+    // A zoom screen may carry its own fake-API state, merged in for that screen only (minor 813).
+    const zoomState = { active: true };
+    await ctx.route(isSinApi, makeHandler(zoomState));
     const page = await ctx.newPage();
     page.setDefaultTimeout(8000);
     page.on("pageerror", (err) => consoleErrors.push(`${device} ${page.url()}: PAGEERROR ${err.message.slice(0, 300)}`));
@@ -1408,63 +1431,69 @@ async function zoomPass(browser) {
     await ctx.route((u) => isSinApi(u) && /^\/v1\/workouts\/[^/]+$/.test(u.pathname), (route) => (route.request().method() === "PATCH" ? undefined : route.fallback()));
     for (const s of SCREENS) {
       await tryStep(`zoom ${device} ${s.name}`, async () => {
-        await page.goto(BASE + "/app/profile");
-        await page.evaluate(({ k, v }) => { if (v === null) window.localStorage.removeItem(k); else window.localStorage.setItem(k, v); }, {
-          k: `sin:workout:outbox:${D.me.id}`,
-          v: s.outbox
-            ? JSON.stringify({ v: 1, userId: D.me.id, idMap: {}, ops: [{ id: "finish-zoom", kind: "finish", workoutId: D.active.id, userId: D.me.id, status: s.outbox, attempted: s.outbox === "failed", attempts: s.outbox === "failed" ? 1 : 0, nextAttemptAt: 0, enqueuedAt: 0, ...(s.outbox === "failed" ? { failure: { status: 400, type: "bad-request", requestId: "req-zoom" } } : {}), body: { endedAt: new Date(Date.parse(D.active.startedAt) + 50 * 60_000).toISOString() }, meta: { startedAt: D.active.startedAt, exerciseCount: 2, setCount: 6, endedEarly: false, unloggedPlannedSets: 0, hadPlannedDuration: false } }] })
-            : null,
-        });
-        await page.goto(BASE + s.path);
-        // Text resize: the root's font size through the CSSOM (CSP allows it), after each navigation.
-        if (fontSize) await page.evaluate((f) => { document.documentElement.style.fontSize = f; }, fontSize);
-        await settle(page);
-        if (s.open) await s.open(page);
-        const dump = await shoot(page, device, s.name, `Spec 17.13 AC19: ${s.name.slice(3)} at ${fontSize ? `${viewport.width} × ${viewport.height}, ${fontSize} text` : `${viewport.width} × ${viewport.height}`}`);
-        // Spec 07.6 AC15: History's badge with large text — on one line, inside its row, the day left whole.
-        const shot = `light/${device}/${s.name}`;
-        const found = await page.evaluate(() => {
-          const out = [];
-          const wide = (el, what) => {
-            if (el && el.scrollWidth > el.clientWidth + 1) out.push(`${what} scrolls sideways (${el.scrollWidth} > ${el.clientWidth})`);
-          };
-          wide(document.documentElement, "the page");
-          wide(document.querySelector("main"), "<main>");
-          wide(document.querySelector("dialog[open] [data-sheet-body]"), "the sheet body");
-          return out;
-        });
-        for (const o of dump.overlaps) found.push(`overlap: ${o.a} / ${o.b}`);
-        for (const it of dump.items.filter((x) => x.smallTarget && !x.disabled)) found.push(`small target: ${it.tag} "${it.text}"`);
-        for (const it of dump.items.filter((x) => x.clipped && !x.disabled)) found.push(`clipped input: ${it.tag} "${it.text}"`);
-        for (const r of sheetRows.filter((x) => x.shot === shot)) for (const v of r.violations) found.push(`sheet row: ${v}`);
-        // Spec 17.14 AC5, AC6, AC8, AC9: the containers stack exactly below their thresholds (and, at 16 px, never).
-        for (const v of await layoutChecks(page, { base16: !fontSize, needs: s.needs })) found.push(`layout: ${v}`);
-        if (s.primary) {
-          const action = s.primary(page);
-          await action.scrollIntoViewIfNeeded({ timeout: 3000 });
-          const box = await action.boundingBox();
-          const vp = page.viewportSize();
-          if (!box || box.x < -0.5 || box.y < -0.5 || box.x + box.width > vp.width + 0.5 || box.y + box.height > vp.height + 0.5) {
-            found.push(`the primary action is outside the viewport (${box ? `${Math.round(box.x)},${Math.round(box.y)} ${Math.round(box.width)}×${Math.round(box.height)}` : "no box"})`);
+        const added = Object.keys(s.state ?? {});
+        Object.assign(zoomState, structuredClone(s.state ?? {}));
+        try {
+          await page.goto(BASE + "/app/profile");
+          await page.evaluate(({ k, v }) => { if (v === null) window.localStorage.removeItem(k); else window.localStorage.setItem(k, v); }, {
+            k: `sin:workout:outbox:${D.me.id}`,
+            v: s.outbox
+              ? JSON.stringify({ v: 1, userId: D.me.id, idMap: {}, ops: [{ id: "finish-zoom", kind: "finish", workoutId: D.active.id, userId: D.me.id, status: s.outbox, attempted: s.outbox === "failed", attempts: s.outbox === "failed" ? 1 : 0, nextAttemptAt: 0, enqueuedAt: 0, ...(s.outbox === "failed" ? { failure: { status: 400, type: "bad-request", requestId: "req-zoom" } } : {}), body: { endedAt: new Date(Date.parse(D.active.startedAt) + 50 * 60_000).toISOString() }, meta: { startedAt: D.active.startedAt, exerciseCount: 2, setCount: 6, endedEarly: false, unloggedPlannedSets: 0, hadPlannedDuration: false } }] })
+              : null,
+          });
+          await page.goto(BASE + s.path);
+          // Text resize: the root's font size through the CSSOM (CSP allows it), after each navigation.
+          if (fontSize) await page.evaluate((f) => { document.documentElement.style.fontSize = f; }, fontSize);
+          await settle(page);
+          if (s.open) await s.open(page);
+          const dump = await shoot(page, device, s.name, `Spec 17.13 AC19: ${s.name.slice(3)} at ${fontSize ? `${viewport.width} × ${viewport.height}, ${fontSize} text` : `${viewport.width} × ${viewport.height}`}`);
+          // Spec 07.6 AC15: History's badge with large text — on one line, inside its row, the day left whole.
+          const shot = `light/${device}/${s.name}`;
+          const found = await page.evaluate(() => {
+            const out = [];
+            const wide = (el, what) => {
+              if (el && el.scrollWidth > el.clientWidth + 1) out.push(`${what} scrolls sideways (${el.scrollWidth} > ${el.clientWidth})`);
+            };
+            wide(document.documentElement, "the page");
+            wide(document.querySelector("main"), "<main>");
+            wide(document.querySelector("dialog[open] [data-sheet-body]"), "the sheet body");
+            return out;
+          });
+          for (const o of dump.overlaps) found.push(`overlap: ${o.a} / ${o.b}`);
+          for (const it of dump.items.filter((x) => x.smallTarget && !x.disabled)) found.push(`small target: ${it.tag} "${it.text}"`);
+          for (const it of dump.items.filter((x) => x.clipped && !x.disabled)) found.push(`clipped input: ${it.tag} "${it.text}"`);
+          for (const r of sheetRows.filter((x) => x.shot === shot)) for (const v of r.violations) found.push(`sheet row: ${v}`);
+          // Spec 17.14 AC5, AC6, AC8, AC9: the containers stack exactly below their thresholds (and, at 16 px, never).
+          for (const v of await layoutChecks(page, { base16: !fontSize, needs: s.needs })) found.push(`layout: ${v}`);
+          if (s.primary) {
+            const action = s.primary(page);
+            await action.scrollIntoViewIfNeeded({ timeout: 3000 });
+            const box = await action.boundingBox();
+            const vp = page.viewportSize();
+            if (!box || box.x < -0.5 || box.y < -0.5 || box.x + box.width > vp.width + 0.5 || box.y + box.height > vp.height + 0.5) {
+              found.push(`the primary action is outside the viewport (${box ? `${Math.round(box.x)},${Math.round(box.y)} ${Math.round(box.width)}×${Math.round(box.height)}` : "no box"})`);
+            }
           }
+          // Spec 17.14 AC7: the panel at large text, last, since it reloads the page with a rest running.
+          if (s.name === "z1-workout" && fontSize) for (const v of await panelChecks(page, fontSize)) found.push(`panel: ${v}`);
+          const known = ZOOM_KNOWN.filter((k) => k.shot === shot);
+          const violations = found.filter((item) => !known.some((k) => k.item === item));
+          // Minor 546: a known row allows one control; a second identical one is a new finding. Hits are tallied, so a row
+          // that no longer matches anything on a shot that ran is reported at the end of the run.
+          zoomShotsRun.add(shot);
+          for (const k of known) {
+            const n = found.filter((item) => item === k.item).length;
+            if (n > 1) violations.push(`known row ${k.bl} matched ${n} items`);
+            const at = ZOOM_KNOWN.indexOf(k);
+            zoomKnownHits.set(at, (zoomKnownHits.get(at) ?? 0) + n);
+          }
+          zoom.push({ shot, found, known, violations });
+          // Spec 07.6 AC15: History's badge with large text, after the screen's own checks so a throw here skips none.
+          if (s.name === "z5-history") await checkHistoryBadges(page, `${THEME}/${device}/${s.name}`);
+          for (const v of violations) console.error(`  ZOOM ${shot}: ${v}`);
+        } finally {
+          for (const k of added) delete zoomState[k];
         }
-        // Spec 17.14 AC7: the panel at large text, last, since it reloads the page with a rest running.
-        if (s.name === "z1-workout" && fontSize) for (const v of await panelChecks(page, fontSize)) found.push(`panel: ${v}`);
-        const known = ZOOM_KNOWN.filter((k) => k.shot === shot);
-        const violations = found.filter((item) => !known.some((k) => k.item === item));
-        // Minor 546: a known row allows one control; a second identical one is a new finding. Hits are tallied, so a row
-        // that no longer matches anything on a shot that ran is reported at the end of the run.
-        zoomShotsRun.add(shot);
-        for (const k of known) {
-          const n = found.filter((item) => item === k.item).length;
-          if (n > 1) violations.push(`known row ${k.bl} matched ${n} items`);
-          const at = ZOOM_KNOWN.indexOf(k);
-          zoomKnownHits.set(at, (zoomKnownHits.get(at) ?? 0) + n);
-        }
-        zoom.push({ shot, found, known, violations });
-        // Spec 07.6 AC15: History's badge with large text, after the screen's own checks so a throw here skips none.
-        if (s.name === "z5-history") await checkHistoryBadges(page, `${THEME}/${device}/${s.name}`);
-        for (const v of violations) console.error(`  ZOOM ${shot}: ${v}`);
       });
     }
     await ctx.close();
@@ -2864,6 +2893,12 @@ try {
       await sheet.getByRole("button", { name: "Move down, set 3" }).click();
       await page.waitForTimeout(100); // browser: focus after the row moves
       const moveFocus = await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? "");
+      // Minor 518: a Move into the last place disables Move down, so focus goes to the row's summary. Then Move up puts
+      // the row back, so 09b below shows the same rows.
+      await sheet.getByRole("button", { name: "Move down, set 4" }).click();
+      await page.waitForTimeout(100); // browser: focus after the row moves
+      const edgeMoveFocus = await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? "");
+      await sheet.getByRole("button", { name: "Move up, set 5" }).click();
       const reps = sheet.getByLabel("Set 4 reps", { exact: true });
       await reps.fill("abc");
       await sheet.locator("[data-sheet-actions]").getByRole("button", { name: "Done" }).click();
@@ -2881,7 +2916,7 @@ try {
       const enterSubmits = await page.evaluate(() => window.__planSubmits);
       const enterOpen = await page.locator("dialog[open]").count();
       sheet = await openBench(page);
-      await checkPlanRows(page, `${at}/09-plan-row-focus-and-enter`, { moveFocus, enterSubmits, enterOpen });
+      await checkPlanRows(page, `${at}/09-plan-row-focus-and-enter`, { moveFocus, edgeMoveFocus, enterSubmits, enterOpen });
       await page.keyboard.press("Escape");
       await go(`/app/workouts/routines/${D.ids.PUSH_ID}/edit`);
       await routineEditorSheets(page, device);
@@ -4286,7 +4321,7 @@ if (DEVICE_FILTER.includes("mobile") && (!exercisePage.some((e) => e.shot.endsWi
 }
 if (frontDoor.some((f) => f.violations.length)) process.exitCode = 1;
 if (planRows.some((r) => r.violations.length)) process.exitCode = 1;
-if (!planRows.some((r) => r.moveFocus !== undefined) || report.some((r) => r.note?.startsWith("SKIPPED routine item sheet") || r.note?.startsWith("SKIPPED plan rows 320"))) {
+if (!planRows.some((r) => r.moveFocus !== undefined) || !planRows.some((r) => r.edgeMoveFocus !== undefined) || report.some((r) => r.note?.startsWith("SKIPPED routine item sheet") || r.note?.startsWith("SKIPPED plan rows 320"))) {
   console.error("  PLAN ROWS: a plan-row step did not run");
   process.exitCode = 1;
 }

@@ -910,3 +910,22 @@ that noise from a real change by hand (refactor PR 7b: 265; PR 8a: 258).
 3. **Optional, only if 1 and 2 aren't enough:** run the four combinations and the zoom and desktop passes in parallel
    contexts or processes. A layout check that measures timing could flake under CPU contention, so this needs a few
    trial runs first.
+
+## BL-42
+
+**A live workout with sections draws its set panel's steppers stacked on a 320 px phone at normal text size.**
+
+**Status: Open.** Found on 2026-12-08 by minors PR AG's new zoom shot `z16-result-amrap` (minor 813), which opens the
+AMRAP result sheet over the timed live workout (`D.activeTimed`). Carol chose to log it here with two `ZOOM_KNOWN` rows
+and fix it in its own PR.
+
+**What is wrong:** at 320 × 568 with a 16 px root (`mobile-320-reflow/`), the panel's Weight and Reps steppers behind
+the sheet measure 13.25rem, under the `stepper` container's 13.5rem threshold, so they take the stacked layout. Spec
+17.14 says no container stacks at a 16 px base. The unsectioned live workout (`z1-workout`) passes at the same size, so
+the sectioned list leaves the panel about 4 px less width. No zoom shot showed a sectioned live workout before
+`z16-result-amrap`, so the run never caught it.
+
+**Why deferred:** AG changes only the screenshot harness; this is app CSS and needs its own check on a phone.
+
+**Done looks like:** at 320 × 568 and 16 px, a sectioned live workout's panel draws its steppers in one row, the two
+`ZOOM_KNOWN` rows for `light/mobile-320-reflow/z16-result-amrap` are removed, and the run stays green.

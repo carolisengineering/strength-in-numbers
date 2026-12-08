@@ -125,6 +125,14 @@ describe("#459 — waits and shots are repeatable", () => {
     expect(run).toMatch(/keep\(store\.root, store\.key, OUT, \{ commit: store\.commit, root: /);
   });
 
+  it("minor 1119: the section-name check splits words where a browser may break", () => {
+    const from = capture.indexOf("// #452: a section name breaks");
+    const block = capture.slice(from, capture.indexOf("runs past its row", from));
+    expect(from).toBeGreaterThan(-1);
+    expect(block).toContain("matchAll(/[^\\s\\-\\u2010/]+/g)");
+    expect(block).not.toContain("matchAll(/\\S+/g)");
+  });
+
   it("minor 1039: compare.mjs checks --head's harness as well as the base's", () => {
     const compare = readFileSync(join(HARNESS, "compare.mjs"), "utf8");
     expect(compare).toContain('const refs = [[args.base, "base"], ...(args.head ? [[args.head, "head"]] : [])];');
