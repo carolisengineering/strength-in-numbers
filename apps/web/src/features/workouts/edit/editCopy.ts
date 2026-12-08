@@ -1,11 +1,12 @@
 import { ApiError } from "../../../api";
+import { OFFLINE_TEXT } from "../messages";
 
 /**
  * Every pinned string of the edit screen (Spec 18.0 §5.4, §5.7 and the ACs), verbatim. Copy never
  * echoes a response body or a server message.
  */
 export const EDIT_COPY = Object.freeze({
-  offline: "You're offline — try again when you have signal",
+  offline: OFFLINE_TEXT, // minor 870: one sentence for both screens
   /** Minor 1058: a regroup save past its time limit (#399) while the phone is online. */
   tookTooLong: "That took too long. Try again.",
   /** Minor 1071: the same timeout where the banner offers no Try again (a Superset, or a move with others queued). */

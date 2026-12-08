@@ -88,7 +88,7 @@ import {
 } from "./useWorkoutMutations";
 import styles from "./ActiveSession.module.css";
 import { plural } from "../../ui/text";
-import type { Banner } from "./messages";
+import { OFFLINE_TEXT, type Banner } from "./messages";
 
 export interface ActiveSessionProps {
   workout: WorkoutDetail;
@@ -105,7 +105,6 @@ export interface ActiveSessionProps {
 }
 
 /** A structure write, finish or discard that failed at the network (Spec 06.2 AC15). */
-const OFFLINE_MESSAGE = EDIT_COPY.offline;
 const SECTION_LIMIT_ID = "session-section-limit";
 /** Spec 10.7 AC39: a timed section's heading tag. */
 const SYNC_TAG = { pending: RESULT_COPY.notSaved, failed: RESULT_COPY.notSavedFailed } as const;
@@ -312,7 +311,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
       return queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
     },
     onGone: () => gone("gone"),
-    offlineText: OFFLINE_MESSAGE,
+    offlineText: OFFLINE_TEXT,
     onMoved: revealMoved,
     couple: timedGrouping.couple,
   });
@@ -403,7 +402,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     structureLock,
     moveFocus,
     readDetail: () => queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active),
-    offlineText: OFFLINE_MESSAGE,
+    offlineText: OFFLINE_TEXT,
     setBanner,
     handleFailure,
     add: (exercise) => add.mutateAsync({ workoutId: workout.id, exerciseId: exercise.id, modality: exercise.modality }),
@@ -514,7 +513,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
       setBanner({
         tone: "error",
         text: isNetworkFailure(error)
-          ? OFFLINE_MESSAGE
+          ? OFFLINE_TEXT
           : action.type === "retry"
             ? action.text
             : "Couldn't discard the workout — try again",
