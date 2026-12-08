@@ -13,8 +13,6 @@ describe.skipIf(!shouldRunIntegration())(
   () => {
     const db = usePrivateIntegrationDb();
 
-
-
     /** Reads consume no xid, so nothing else moves `xmax` between this and the request. */
     const xmax = async (): Promise<bigint> =>
       BigInt(

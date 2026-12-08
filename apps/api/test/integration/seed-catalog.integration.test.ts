@@ -76,10 +76,8 @@ describe.skipIf(!shouldRunIntegration())("Catalog seed — integration (AC4)", (
     warn: (obj, msg) => warnings.push({ obj, msg }),
   };
 
-
-
   beforeEach(async () => {
-    if (!db) return;
+    if (!db.attached) return;
     warnings = [];
     await db.prisma.$executeRawUnsafe(
       'TRUNCATE "exercise", "muscle_group", "equipment", "user" CASCADE',

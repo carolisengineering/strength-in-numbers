@@ -14,7 +14,6 @@ import { testConfig, BEARER, BEARER_JSON } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
 import { shouldRunIntegration, startIntegrationDb, appRepositories, type AppIntegrationDb } from "./helpers.js";
 
-
 describe.skipIf(!shouldRunIntegration())(
   "Foundation & Auth — integration (real Postgres)",
   () => {

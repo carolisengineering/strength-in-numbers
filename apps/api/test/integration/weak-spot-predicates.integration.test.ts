@@ -6,6 +6,7 @@ import { loadExercises, loadSectionSnapshot, toDetailWith } from "../../src/repo
 import { createRoutineRepository } from "../../src/repositories/routine.prisma.js";
 import { createHevyRepository } from "../../src/repositories/hevy.prisma.js";
 import { loadWorkingSetRows } from "../../src/repositories/workout-history.prisma.js";
+import { WORKOUT_DB_COLUMNS } from "../../src/repositories/workout-columns.js";
 import { shouldRunIntegration, startIntegrationDb, type AppIntegrationDb } from "./helpers.js";
 import { ownerWorkoutRepo } from "./owner-repos.js";
 import { buildWorld, type World } from "./cross-user/world.js";
@@ -106,8 +107,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 21.0 Phase B — weak-spot predic
     it("§6.7 #5: the detail assembly filters its loaders on the acting user, not on the row's owner", async () => {
       // B's workout header row, as a first statement whose own filter had failed would hand it over.
       const [bRow] = await db.prisma.$queryRawUnsafe<Parameters<typeof toDetailWith>[2][]>(
-        `SELECT id, user_id, title, notes, started_at, ended_at, local_date, tz_offset_minutes, client_generated_id, source,
-                created_at, updated_at, routine_name_snapshot, planned_duration_s FROM "workout" WHERE id = $1::uuid`,
+        `SELECT ${WORKOUT_DB_COLUMNS.join(", ")} FROM "workout" WHERE id = $1::uuid`,
         w.b.finishedWorkout,
       );
       const asA = await toDetailWith(db.prisma, w.a.userId, bRow!);

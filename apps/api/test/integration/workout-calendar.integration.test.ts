@@ -16,7 +16,6 @@ import { useIntegrationDb } from "./db-lifecycle.js";
 describe.skipIf(!shouldRunIntegration())("AC6 — calendar fields (real Postgres)", () => {
   const db = useIntegrationDb({ truncate: 'TRUNCATE "workout", "workout_exercise", "user" CASCADE' });
 
-
   it("an explicit east-of-UTC tzOffsetMinutes moves local_date forward across midnight", async () => {
     const userId = await insertUser(db);
     const repo = ownerWorkoutRepo(db);

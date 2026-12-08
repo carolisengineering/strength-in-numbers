@@ -20,7 +20,7 @@ const PLAN = [
 describe.skipIf(!shouldRunIntegration())("Spec 09.5 — the start copies timers (real Postgres)", () => {
   const db = useIntegrationDb();
   afterEach(async () => {
-    if (!db) return;
+    if (!db.attached) return;
     await assertSectionsConsistent(db);
     await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
   });

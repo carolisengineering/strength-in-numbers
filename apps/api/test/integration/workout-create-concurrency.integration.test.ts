@@ -27,9 +27,6 @@ describe.skipIf(!shouldRunIntegration())(
   () => {
     const db = useIntegrationDb({ truncate: 'TRUNCATE "workout", "workout_exercise", "user" CASCADE' });
 
-
-
-
     it("AC3 — ~10 concurrent creates with one identical clientGeneratedId: exactly one 201, the rest 200, never a 409", async () => {
       const userId = await insertUser(db);
       const repo = ownerWorkoutRepo(db);

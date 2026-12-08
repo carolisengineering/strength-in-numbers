@@ -38,8 +38,6 @@ describe.skipIf(!shouldRunIntegration())("Spec 21.1 AC29 — db:app-role (real P
     return { code, out, err };
   }
 
-
-
   it("AC30 — startPrivateIntegrationDb exposes db.app, a client on sin_app", async () => {
     expect((await db.app.$queryRaw<{ u: string }[]>`SELECT current_user AS u`)[0]!.u).toBe("sin_app");
     expect(new URL(db.appUrl).username).toBe("sin_app");

@@ -17,7 +17,7 @@ const DETAIL_STATEMENTS = 4;
 describe.skipIf(!shouldRunIntegration())("Spec 09.5 — timed reads (real Postgres)", () => {
   const db = useIntegrationDb();
   afterEach(async () => {
-    if (!db) return;
+    if (!db.attached) return;
     await assertSectionsConsistent(db);
     await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
   });

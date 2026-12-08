@@ -15,7 +15,7 @@ const RAMP = [
 describe.skipIf(!shouldRunIntegration())("Spec 09.1 — routine rows (real Postgres)", () => {
   const db = useIntegrationDb();
   afterEach(async () => {
-    if (!db) return;
+    if (!db.attached) return;
     await assertDerivedColumnsConsistent(db); // AC8: after every write-path test
     await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
   });

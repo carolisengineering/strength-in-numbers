@@ -15,7 +15,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 19.1 — Hevy import reads (real 
   let bench: string;
 
   beforeEach(async () => {
-    if (!db) return;
+    if (!db.attached) return;
     await db.prisma.$executeRawUnsafe(TRUNCATE_ALL);
     a = await insertUser(db);
     b = await insertUser(db);

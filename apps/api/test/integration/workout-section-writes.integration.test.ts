@@ -15,7 +15,7 @@ import { assertSectionsConsistent, insertWorkoutSection, workoutWithSections } f
 describe.skipIf(!shouldRunIntegration())("Spec 09.4 — workout section writes (real Postgres)", () => {
   const db = useIntegrationDb();
   afterEach(async () => {
-    if (!db) return;
+    if (!db.attached) return;
     await assertSectionsConsistent(db);
     await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
   });

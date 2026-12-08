@@ -18,7 +18,7 @@ const FOR_TIME: SectionTimer = { format: "time_cap", capSeconds: null };
 describe.skipIf(!shouldRunIntegration())("Spec 09.5 — round-time writes (real Postgres)", () => {
   const db = useIntegrationDb();
   afterEach(async () => {
-    if (!db) return;
+    if (!db.attached) return;
     await assertSectionsConsistent(db);
     await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
   });

@@ -31,7 +31,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 19.1 — Hevy import batch (real 
   let benchId: string;
 
   beforeEach(async () => {
-    if (!db) return;
+    if (!db.attached) return;
     await db.prisma.$executeRawUnsafe(TRUNCATE_ALL);
     u = await insertUser(db);
     benchId = await insertExercise(db, { name: "Bench Press", modality: "weight_reps" });

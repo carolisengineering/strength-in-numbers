@@ -20,7 +20,7 @@ const SET_TIMER: SectionTimer = { format: "set_timer", roundSeconds: 300, rounds
 describe.skipIf(!shouldRunIntegration())("Spec 09.5 — timed-section guarantees (real Postgres)", () => {
   const db = useIntegrationDb();
   afterEach(async () => {
-    if (!db) return;
+    if (!db.attached) return;
     await assertSectionsConsistent(db);
     await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
   });

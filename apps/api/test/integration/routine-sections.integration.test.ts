@@ -16,7 +16,7 @@ import { assertSectionsConsistent } from "./section-helpers.js";
 describe.skipIf(!shouldRunIntegration())("Spec 09.2 — routine sections (real Postgres)", () => {
   const db = useIntegrationDb();
   afterEach(async () => {
-    if (!db) return;
+    if (!db.attached) return;
     await assertSectionsConsistent(db);
     await assertDerivedColumnsConsistent(db);
     await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);

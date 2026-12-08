@@ -28,7 +28,7 @@ describe.skipIf(!shouldRunIntegration())("Minor 155 — the dry run re-checks th
   const db = useIntegrationDb();
 
   beforeEach(async () => {
-    if (!db) return;
+    if (!db.attached) return;
     broken.on = false;
     await db.prisma.$executeRawUnsafe(TRUNCATE_ALL);
     await insertUser(db, { id: U });

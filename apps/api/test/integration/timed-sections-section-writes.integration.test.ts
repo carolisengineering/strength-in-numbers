@@ -17,7 +17,7 @@ const TIME_CAP: SectionTimer = { format: "time_cap", capSeconds: 900 };
 describe.skipIf(!shouldRunIntegration())("Spec 09.5 — section create / PATCH with a timer (real Postgres)", () => {
   const db = useIntegrationDb();
   afterEach(async () => {
-    if (!db) return;
+    if (!db.attached) return;
     await assertSectionsConsistent(db);
     await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
   });

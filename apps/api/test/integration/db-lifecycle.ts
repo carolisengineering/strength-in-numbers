@@ -14,6 +14,8 @@ import {
 /**
  * The database a file's `beforeAll` started, read through getters so the file can hold it in a `const` from the start.
  * A getter read before `beforeAll` has attached a database throws, rather than handing back `undefined`.
+ * Never spread it (`{ ...db }`): its fields are getters and `stop` is a method, so a spread copies none of them while
+ * TypeScript still types the copy as having them (minor 933).
  */
 export class IntegrationDbHandle implements AppIntegrationDb {
   #db: AppIntegrationDb | undefined;

@@ -17,7 +17,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 09.3 — one-off routines (real P
   afterEach(async () => {
     await app?.close();
     app = undefined;
-    if (!db) return;
+    if (!db.attached) return;
     await db.prisma.$executeRawUnsafe(TRUNCATE_ROUTINES);
   });
   const routines = () => createRoutineRepository(db.prisma);
