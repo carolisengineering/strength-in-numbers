@@ -1,6 +1,8 @@
+import type { HevyImportResult, HevyImportWorkout } from "@sin/core";
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
+import { makeImportWorkout } from "../../../test/hevyImportFakes";
 import { HEVY_KEYS } from "../keys";
 import { ImportIo } from "./importIo";
 
@@ -90,13 +92,25 @@ describe("ImportIo (refactor PR 14a): the Hevy import's run state", () => {
 
   it("a run starts with its batches and no results; results add up as reported", () => {
     const { io } = setup();
-    const batch = [{ id: "w1" }] as never[];
-    io.addResults([{ outcome: "create" }] as never[]);
+    // Minor 997: the batch and results are typed fixtures.
+    const batch: HevyImportWorkout[] = [makeImportWorkout("w1")];
+    const result = (outcome: HevyImportResult["outcome"]): HevyImportResult => ({
+      hevyWorkoutId: "w1",
+      outcome,
+      workoutId: null,
+      matchedWorkoutId: null,
+      unpaired: [],
+      drops: [],
+      notices: [],
+      exerciseCount: 0,
+      setCount: 0,
+    });
+    io.addResults([result("create")]);
     io.startRun([batch]);
     expect(io.batches).toEqual([batch]);
     expect(io.results).toEqual([]);
-    io.addResults([{ outcome: "create" }] as never[]);
-    io.addResults([{ outcome: "duplicate" }] as never[]);
+    io.addResults([result("create")]);
+    io.addResults([result("duplicate")]);
     expect(io.results.map((r) => r.outcome)).toEqual(["create", "duplicate"]);
   });
 

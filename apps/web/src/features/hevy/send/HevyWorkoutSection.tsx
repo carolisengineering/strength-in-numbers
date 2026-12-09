@@ -3,6 +3,8 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } fro
 
 import { Button } from "../../../ui/Button";
 import { useHevyAutoPushOn } from "../../../ui/hevyAutoPush";
+import { TextLink } from "../../../ui/TextLink";
+import { useMounted } from "../../../ui/useMounted";
 import { useCatalogStore } from "../../catalog/CatalogProvider";
 import { useHevyMapping } from "../mapping/useHevyMapping";
 import { HEVY_PATH } from "../paths";
@@ -10,15 +12,12 @@ import { useHevyKey } from "../useHevyKey";
 import { useHevyEnabled } from "../useHevyStatus";
 import { MatchForHevySheet } from "./MatchForHevySheet";
 import { HEVY_SEND_COPY, hevyFailureSentence, needsMatching, noticeSentence, withDay, type SendNotice } from "./messages";
-
 import { rootOfRows } from "./rootOf";
 import { carriesOn, problemSentence, type SendIntent } from "./runSend";
 import { sectionView, type OverlayOutcome, type SectionView } from "./sectionState";
 import { sentDay } from "./sentDay";
-import { TextLink } from "../../../ui/TextLink";
 import { useHevyLink } from "./useHevyLink";
 import { useSendToHevy } from "./useSendToHevy";
-import { useMounted } from "../../../ui/useMounted";
 import styles from "./HevyWorkoutSection.module.css";
 
 const C = HEVY_SEND_COPY;

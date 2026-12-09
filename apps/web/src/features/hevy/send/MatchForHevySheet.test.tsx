@@ -11,7 +11,9 @@ import { hevyFailureSentence } from "./messages";
 import { renderApp } from "../../../test/workoutHarness";
 import { auth } from "../../../test/authStub";
 import { observability } from "../../../test/observabilityStub";
+import { ApiError } from "../../../api";
 import { HevyError } from "../client/hevyErrors";
+import { HEVY_KEYS } from "../keys";
 import searchStyles from "../../../ui/SearchInput.module.css";
 
 afterEach(() => {
@@ -536,9 +538,158 @@ describe("20.2 AC14 (#446) — a card with a choice shows no error", () => {
     expect(within(card).queryByText(NOT_SURE)).toBeNull();
     await user.click(within(card).getByRole("button", { name: "Change" }));
     expect(within(card).getByText(NOT_SURE)).toBeInTheDocument();
-    // Opening Create clears the card's error, as it always has; the unclear create is still offered for checking.
+    // minor 1104 (owner call 6): opening Create keeps the unsure reason above Check Hevy.
     await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
     expect(within(card).getByRole("button", { name: "Check Hevy" })).toBeInTheDocument();
+    expect(within(card).getByText(NOT_SURE)).toBeInTheDocument();
+  });
+});
+
+describe("20.2 AC14, minor 1104 — after Change, Create keeps the unsure reason", () => {
+  it("minor 1104: an unclear create, Back, a pick, Change and Create in Hevy still show 'Not sure…' above Check Hevy", async () => {
+    const s = setup({ calories: true });
+    s.hevy.fail("template", "network");
+    const { sheet, user } = await openSheet();
+    const card = within(sheet).getByRole("group", { name: "Echo Bike" });
+    await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    expect(await within(card).findByText(NOT_SURE)).toBeInTheDocument();
+    await user.click(within(card).getByRole("button", { name: "Back" }));
+    await user.click(within(card).getByRole("button", { name: "Pick a Hevy exercise" }));
+    await user.click(await within(card).findByRole("button", { name: /^Burpee/ }));
+    await user.click(within(card).getByRole("button", { name: "Change" }));
+    await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    expect(within(card).getByText(NOT_SURE)).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Check Hevy" })).toBeInTheDocument();
+  });
+});
+
+describe("20.2 AC14, minor 1126 — Create and Check Hevy say why", () => {
+  it("minor 1126: a title already in the cached list describes the disabled Create at mount", async () => {
+    setup({ calories: true });
+    server.use(templatesHandler([...TEMPLATES, { id: "t9", title: "Echo Bike (calories)", type: "reps_only", is_custom: true }]));
+    const { sheet, user, queryClient } = await openSheet();
+    await waitFor(() => expect(queryClient.getQueryState(HEVY_KEYS.templates)?.status).toBe("success"));
+    const card = within(sheet).getByRole("group", { name: "Echo Bike" });
+    await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    const create = within(card).getByRole("button", { name: "Create in Hevy" });
+    expect(create).toBeDisabled();
+    expect(create).toHaveAccessibleDescription(ALREADY);
+  });
+
+  it("minor 1126: Check Hevy is described by the unsure sentence", async () => {
+    const s = setup({ calories: true });
+    s.hevy.fail("template", "network");
+    const { sheet, user } = await openSheet();
+    const card = within(sheet).getByRole("group", { name: "Echo Bike" });
+    await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    expect(await within(card).findByText(NOT_SURE)).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Check Hevy" })).toHaveAccessibleDescription(NOT_SURE);
+  });
+
+  it("Review Focus 2: Create has no description while the title is free, and gains the line when the fresh read finds it", async () => {
+    setup({ calories: true });
+    const { sheet, user } = await openSheet();
+    const card = within(sheet).getByRole("group", { name: "Echo Bike" });
+    await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    const create = within(card).getByRole("button", { name: "Create in Hevy" });
+    expect(create).not.toHaveAttribute("aria-describedby");
+    server.use(templatesHandler([...TEMPLATES, { id: "t9", title: "Echo Bike (calories)", type: "reps_only", is_custom: true }]));
+    await user.click(create);
+    await waitFor(() => expect(within(card).getByRole("button", { name: "Create in Hevy" })).toHaveAccessibleDescription(ALREADY));
+  });
+});
+
+describe("20.2 AC14, minor 1148 — a template read canceled elsewhere is not a failure", () => {
+  it("minor 1148: Create's fresh read canceled: no report, no sentence, the step stays and unlocks", async () => {
+    const s = setup({ calories: true });
+    const { sheet, user, queryClient } = await openSheet();
+    await waitFor(() => expect(queryClient.getQueryState(HEVY_KEYS.templates)?.status).toBe("success"));
+    const card = within(sheet).getByRole("group", { name: "Echo Bike" });
+    await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    const list = heldCalls();
+    server.use(templatesHandler(TEMPLATES, { wait: list.wait }));
+    const confirm = within(card).getByRole("button", { name: "Create in Hevy" });
+    await user.click(confirm);
+    await waitFor(() => expect(list.count()).toBe(1));
+    act(() => queryClient.removeQueries({ queryKey: HEVY_KEYS.templates }));
+    await waitFor(() => expect(confirm).not.toHaveAttribute("aria-busy"));
+    act(() => {
+      for (let i = 0; i < list.count(); i += 1) list.release(i);
+    });
+    expect(observability.reportError).not.toHaveBeenCalled();
+    expect(within(card).queryByRole("alert")).toBeNull();
+    expect(within(card).getByRole("button", { name: "Create in Hevy" })).toBeEnabled();
+    expect(within(card).getByRole("textbox", { name: "Title" })).toBeEnabled();
+    expect(s.hevy.calls.filter((c) => c.op === "template")).toEqual([]);
+  });
+
+  it("Review Focus 1: Check Hevy's read canceled: the reason stays, Check Hevy is back, nothing is reported", async () => {
+    const s = setup({ calories: true });
+    s.hevy.fail("template", "network");
+    const { sheet, user, queryClient } = await openSheet();
+    const card = within(sheet).getByRole("group", { name: "Echo Bike" });
+    await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    expect(await within(card).findByText(NOT_SURE)).toBeInTheDocument();
+    await waitFor(() => expect(queryClient.getQueryState(HEVY_KEYS.templates)?.status).toBe("success"));
+    const list = heldCalls();
+    server.use(templatesHandler(TEMPLATES, { wait: list.wait }));
+    const check = within(card).getByRole("button", { name: "Check Hevy" });
+    await user.click(check);
+    await waitFor(() => expect(list.count()).toBe(1));
+    act(() => queryClient.removeQueries({ queryKey: HEVY_KEYS.templates }));
+    await waitFor(() => expect(check).not.toHaveAttribute("aria-busy"));
+    act(() => {
+      for (let i = 0; i < list.count(); i += 1) list.release(i);
+    });
+    expect(check).toBeEnabled();
+    expect(within(card).getByText(NOT_SURE)).toBeInTheDocument();
+    expect(within(card).getAllByRole("alert")).toHaveLength(1);
+    expect(within(card).queryByText(hevyFailureSentence("unexpected_reply"))).toBeNull();
+    expect(observability.reportError).not.toHaveBeenCalled();
+  });
+});
+
+describe("20.2 AC20, minor 1149 — the sheet's own pair saves report a failed PATCH", () => {
+  it("minor 1149: Continue's PATCH gets a 500: the sentence shows and one report goes out, as the ApiError", async () => {
+    const s = setup();
+    s.failPatch(500);
+    const { sheet, user } = await openSheet();
+    const card = within(sheet).getByRole("group", { name: "Row" });
+    await user.click(within(card).getByRole("button", { name: "Pick a Hevy exercise" }));
+    await user.click(await within(card).findByRole("button", { name: "Bent Over Row (Barbell) · Weight & reps" }));
+    await user.click(within(sheet).getByRole("button", { name: "Continue" }));
+    expect(await findSheetError()).toHaveTextContent(/\S/);
+    expect(observability.reportError.mock.calls).toEqual([[expect.any(ApiError), { source: "hevy-send", op: "mapping-patch" }]]);
+    expect((observability.reportError.mock.calls[0]![0] as ApiError).status).toBe(500);
+  });
+
+  async function failedTook() {
+    const s = setup({ calories: true });
+    s.failPatch(500);
+    const view = await openSheet();
+    const card = within(view.sheet).getByRole("group", { name: "Echo Bike" });
+    await view.user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    await view.user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    await within(card).findByText("Created in Hevy.");
+    await waitFor(() => expect(observability.reportError).toHaveBeenCalledTimes(1));
+    return { ...view, s, card };
+  }
+
+  it("minor 1149: the created exercise's save gets a 500: one report, and the card shows nothing new", async () => {
+    const { card } = await failedTook();
+    expect(observability.reportError.mock.calls[0]).toEqual([expect.any(ApiError), { source: "hevy-send", op: "mapping-patch" }]);
+    expect(within(card).queryByRole("alert")).toBeNull();
+    expect(within(card).getByText("Created in Hevy.")).toBeInTheDocument();
+  });
+
+  it("Review Focus 5: after that failed save, Continue saves the pair again", async () => {
+    const { s, sheet, user } = await failedTook();
+    await user.click(within(sheet).getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(s.patches).toHaveLength(2));
+    expect(s.patches[1]).toEqual({ upsert: [expect.objectContaining({ exerciseId: EXERCISE_B, hevyTemplateId: "t1" })] });
   });
 });
 

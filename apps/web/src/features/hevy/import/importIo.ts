@@ -6,8 +6,9 @@ import type { TemplatesRead } from "../mapping/useHevyTemplates";
 
 /**
  * The Hevy import's run state (refactor PR 14a): what `useImportSession` used to keep in eight refs. One instance per
- * screen mount; React-free, and it keeps no `dispose`, so StrictMode's unmount and remount leave it working (the hook's
- * `alive` controller is what an unmount aborts).
+ * screen mount; React-free, and it keeps no `dispose`, so StrictMode's unmount and remount leave it working. An unmount
+ * aborts the hook's `alive` controller (the runner) and, through `stopIo`, the open I/O and an owned template read; the
+ * class only skips a `dispose` (minor 995).
  */
 export class ImportIo {
   readonly #queryClient: QueryClient;

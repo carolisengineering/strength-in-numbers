@@ -1,6 +1,6 @@
 import { sinEquipmentToHevy, sinMuscleToHevy, type HevyTemplate, type HevyType, type UnmappedExercise } from "@sin/core";
-import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { isCancelledError, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useId, useMemo, useReducer, useRef, useState } from "react";
 
 import { Button } from "../../../ui/Button";
 import { SearchInput } from "../../../ui/SearchInput";
@@ -13,7 +13,7 @@ import { HevyError, hevyKindOf, reportHevyFailure } from "../client/hevyErrors";
 import { HEVY_TYPE_LABELS } from "../labels";
 import { SEARCH_HEVY_EXERCISES } from "../messages";
 import { useHevyMapping } from "../mapping/useHevyMapping";
-import { mappingErrorMessage, useMappingMutations } from "../mapping/useMappingMutations";
+import { reportMappingFailure, useMappingMutations } from "../mapping/useMappingMutations";
 import { hevyTemplatesQuery, useHevyTemplates } from "../mapping/useHevyTemplates";
 import { useHevyClient } from "../useHevyClient";
 import {
@@ -80,6 +80,7 @@ export function MatchForHevySheet({
   const catalog = useCatalog();
   const client = useHevyClient();
   const queryClient = useQueryClient();
+  const ids = useId();
   const rows = catalog.state.rows;
   // Minor 265: the send's own lookup, so the sheet and the send agree on which pair an exercise has.
   const rootOf = useMemo(() => rootOfRows(rows), [rows]);
@@ -125,11 +126,13 @@ export function MatchForHevySheet({
   };
 
   /**
-   * What Create and Check Hevy share: one at a time per card (AC14) and Hevy's list read fresh for `fn`. Each caller
-   * clears what it shows and catches its own failures (minor 1106: a check keeps the unsure reason).
+   * What Create and Check Hevy share: one at a time per card (AC14) and Hevy's list read fresh for `fn`. `onStart` clears
+   * what the caller shows, after the busy check (minor 1128), and each caller catches its own failures (minor 1106: a
+   * check keeps the unsure reason).
    */
-  const withCardCreate = async (id: string, fn: (templates: HevyTemplate[]) => Promise<void>) => {
+  const withCardCreate = async (id: string, onStart: () => void, fn: (templates: HevyTemplate[]) => Promise<void>) => {
     if (client === null || creating.current.has(id)) return;
+    onStart();
     creating.current.add(id);
     setLocked((ids) => new Set(ids).add(id));
     try {
@@ -151,17 +154,18 @@ export function MatchForHevySheet({
     if (!draft || client === null) return;
     // Minor 1004: only a failure after the create was sent may have made one; a failed fresh read made nothing.
     let sent = false;
-    dispatchMatch({ type: "setError", id, error: "" });
     try {
       // Hevy can't delete a custom exercise: read its list fresh, and never make a second one with this title (a lost
       // reply may have made the first; code review 1/2).
-      await withCardCreate(id, async (fresh) => {
+      await withCardCreate(id, () => dispatchMatch({ type: "setError", id, error: "" }), async (fresh) => {
         if (hasCustomTitled(fresh, draft.title)) return;
         sent = true;
         const reply = await client.createTemplate(hevyExerciseCreateBody(draft));
         took(exercise, draft, reply.id);
       });
     } catch (err) {
+      // A key saved or removed in another tab cancels the fresh read; nothing was sent, so the card keeps its step (minor 1148).
+      if (isCancelledError(err)) return;
       if (err instanceof HevyError && err.kind === "limit") {
         dispatchMatch({ type: "createLimited", id, error: C.templateLimit });
         setChoice(id, null);
@@ -182,8 +186,9 @@ export function MatchForHevySheet({
     setChoice(exercise.exerciseId, choice);
     dispatchMatch({ type: "setUnsure", id: exercise.exerciseId, unsure: undefined });
     dispatchMatch({ type: "setError", id: exercise.exerciseId, error: "" });
-    // Saved at once, so a Cancel can't leave Hevy holding an exercise nothing pairs (Continue saves it again).
-    patch.mutateAsync({ upsert: upsertsFor([{ exercise, choice }]) }).catch(() => {});
+    // Saved at once, so a Cancel can't leave Hevy holding an exercise nothing pairs. A failed save is reported and shows
+    // nothing: Continue saves it again (minor 1149).
+    patch.mutateAsync({ upsert: upsertsFor([{ exercise, choice }]) }).catch((err: unknown) => void reportMappingFailure(err, "mapping-patch", { source: "hevy-send" }));
   };
 
   /**
@@ -194,9 +199,8 @@ export function MatchForHevySheet({
     const id = exercise.exerciseId;
     const draft = cardOf(match, id).unsure;
     if (!draft || client === null) return;
-    dispatchMatch({ type: "setCheckFailure", id, failure: undefined });
     try {
-      await withCardCreate(id, async (fresh) => {
+      await withCardCreate(id, () => dispatchMatch({ type: "setCheckFailure", id, failure: undefined }), async (fresh) => {
         const found = customTitled(fresh, draft.title);
         if (found) took(exercise, draft, found.id);
         else {
@@ -205,6 +209,8 @@ export function MatchForHevySheet({
         }
       });
     } catch (err) {
+      // A key saved or removed in another tab cancels the fresh read; nothing was sent, so the card keeps its step (minor 1148).
+      if (isCancelledError(err)) return;
       reportHevyFailure(err, "check-template", "hevy-send");
       dispatchMatch({ type: "setCheckFailure", id, failure: hevyFailureSentence(hevyKindOf(err)) });
     }
@@ -220,7 +226,7 @@ export function MatchForHevySheet({
     try {
       if (upsert.length > 0) await patch.mutateAsync({ upsert });
     } catch (err) {
-      setSaveError(sheetError(mappingErrorMessage(err)));
+      setSaveError(sheetError(reportMappingFailure(err, "mapping-patch", { source: "hevy-send" })));
       setSaving(false);
       return;
     }
@@ -238,13 +244,17 @@ export function MatchForHevySheet({
           const busy = locked.has(id);
           const query = card.search.trim().toLowerCase();
           const options = acceptableTemplates(templates.data ?? [], exercise.modality).filter((t) => t.title.toLowerCase().includes(query));
+          // Minor 1126: Create says why it is off, and Check Hevy why it is there.
+          const errorId = `${ids}-${id}-error`;
+          const alreadyId = `${ids}-${id}-already`;
+          const already = draft !== undefined && card.unsure === undefined && hasCustomTitled(templates.data, draft.title);
           return (
             <fieldset key={id} className={styles.card}>
               <legend className={styles.name}>{exercise.name}</legend>
               <p className={styles.meta}>{`${MODALITY_LABELS[exercise.modality]} · ${C.usedHere}`}</p>
               {/* #446: drawn only while the card has no choice; the error stays in the card's state, so Change shows it again. */}
               {card.error && choice === null ? (
-                <p className={styles.error} role="alert">
+                <p id={errorId} className={styles.error} role="alert">
                   {card.error}
                 </p>
               ) : null}
@@ -321,20 +331,25 @@ export function MatchForHevySheet({
                   {/* Minor 1101: a polite region mounted with the create step, so "already has" is heard when it appears. */}
                   <div className={styles.createNotes} role="status" aria-atomic="false">
                     <p className={styles.text}>{C.createWarning}</p>
-                    {card.unsure === undefined && hasCustomTitled(templates.data, draft.title) ? <p className={styles.error}>{ALREADY_IN_HEVY}</p> : null}
+                    {already ? (
+                      <p id={alreadyId} className={styles.error}>
+                        {ALREADY_IN_HEVY}
+                      </p>
+                    ) : null}
                   </div>
                   <div className={styles.actions}>
                     <Button variant="secondary" disabled={busy} onClick={() => setMode(id, "choose")}>
                       {BACK}
                     </Button>
                     {card.unsure !== undefined ? (
-                      <Button variant="secondary" busy={busy} onClick={() => void checkCreate(exercise)}>
+                      <Button variant="secondary" busy={busy} aria-describedby={card.error ? errorId : undefined} onClick={() => void checkCreate(exercise)}>
                         {C.checkHevy}
                       </Button>
                     ) : (
                       <Button
                         variant="secondary"
-                        disabled={draft.title.trim() === "" || hasCustomTitled(templates.data, draft.title)}
+                        disabled={draft.title.trim() === "" || already}
+                        aria-describedby={already ? alreadyId : undefined}
                         busy={busy}
                         onClick={() => void confirmCreate(exercise)}
                       >

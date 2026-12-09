@@ -73,7 +73,7 @@ export function useImportSession() {
 
   useEffect(() => stopIo, [stopIo]);
 
-  const nextGeneration = () => io.nextGeneration(stateRef.current.generation);
+  const nextGeneration = useCallback(() => io.nextGeneration(stateRef.current.generation), [io]);
 
   const runRead = useCallback(
     (gen: number, from?: ReadStage, previous?: ReadFailure) => {
@@ -119,7 +119,7 @@ export function useImportSession() {
     const gen = nextGeneration();
     dispatch({ type: "start", generation: gen });
     runRead(gen);
-  }, [runRead]);
+  }, [runRead, nextGeneration]);
 
   /** AC5 **Try again**: restarts the failed stage with what was read before it. */
   const retryRead = useCallback(() => {
@@ -127,13 +127,13 @@ export function useImportSession() {
     const gen = nextGeneration();
     dispatch({ type: "retryRead", generation: gen });
     runRead(gen, failure?.kind === "stage" ? failure.stage : undefined, failure ?? undefined);
-  }, [runRead]);
+  }, [runRead, nextGeneration]);
 
   const cancel = useCallback(() => {
     stopIo();
     nextGeneration();
     dispatch({ type: "cancel" });
-  }, [stopIo]);
+  }, [stopIo, nextGeneration]);
 
   /** Leaves the routines step (or a skipped markers step) for markers, names or checking. */
   const flowContext = useMemo(
@@ -217,8 +217,8 @@ export function useImportSession() {
     });
     dispatch({ type: "checkStart", generation: gen, mapping: mapping.data, unreadable });
     // Minor 273: these handlers clear `checking` before testing `aborted`; harmless while no control leaves the
-    // checking step mid-check (minor 246). If one is added, hold the run's AbortController in the ref and clear it
-    // only for its own run.
+    // checking step mid-check (minor 246). If one is added, keep the run's controller on `ImportIo` and clear
+    // `checking` only for its own run.
     runDryRun(importClient, workouts, { signal: check.signal, onProgress: (done, total) => dispatch({ type: "checkProgress", generation: gen, done, total }) }).then(
       (results) => {
         io.checking = false;
@@ -233,7 +233,7 @@ export function useImportSession() {
         dispatch({ type: "checkFailed", generation: gen, failure });
       },
     );
-  }, [mapping.data, importClient, io]);
+  }, [mapping.data, importClient, io, nextGeneration]);
 
   useEffect(() => {
     if (state.step !== "checking" || state.results !== null || state.summaryError !== null || io.checking) return;
@@ -409,7 +409,7 @@ export function useImportSession() {
     const gen = nextGeneration();
     dispatch({ type: "runStart", generation: gen, total, batchDate: io.batches[0]?.[0]?.startTime ?? null });
     void runSafely((signal) => drive(gen, 0, signal));
-  }, [drive, runSafely, io]);
+  }, [drive, runSafely, io, nextGeneration]);
 
   /** AC19 / AC20 **Resume**: re-sends from the first batch not done (the failed one); the server skips what landed. */
   const resume = useCallback(() => {
@@ -420,7 +420,7 @@ export function useImportSession() {
     const from = current.run.batchesDone;
     dispatch({ type: "resume", generation: gen });
     void runSafely((signal) => drive(gen, from, signal));
-  }, [drive, runSafely, io]);
+  }, [drive, runSafely, io, nextGeneration]);
 
   /** AC20 **Stop**: the batch in flight finishes, then the run stops; a pending wait ends at once. */
   const stop = useCallback(() => {
