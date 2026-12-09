@@ -416,6 +416,14 @@ describe("06.7 AC12 — finish ops never count as set failures", () => {
     expect(t.onFinishFailed).toHaveBeenCalledWith(expect.objectContaining({ kind: "finish" }), expect.any(ApiError));
   });
 
+  it("minor 624: onFailed takes no finish op (a refused finish is onFinishFailed's)", () => {
+    const onFailed: NonNullable<OutboxDeps["onFailed"]> = () => {};
+    const op = { kind: "finish" } as FinishOp;
+    // @ts-expect-error minor 624: a refused finish goes to onFinishFailed, never onFailed
+    onFailed(op, null);
+    expect(op.kind).toBe("finish");
+  });
+
   it("a slow landing never fires set_sync_delayed", async () => {
     const t = setup();
     t.outbox.start();

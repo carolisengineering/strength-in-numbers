@@ -98,8 +98,11 @@ export interface OutboxDeps {
    * `gone: false` for a `204` clear, `null` with `gone: true` for the `404` "done" path. It never calls `onSynced`.
    */
   onSectionSynced?: (op: SectionOp, section: WorkoutSection | null, gone: boolean) => void;
-  /** An op became `failed` (called once, for the op the server answered; dependents fail with it). Never for a finish. */
-  onFailed?: (op: OutboxOp, error: unknown) => void;
+  /**
+   * An op became `failed` (called once, for the op the server answered; dependents fail with it). Never for a finish:
+   * a refused finish is `onFinishFailed`'s, and the type says so (minor 624).
+   */
+  onFailed?: (op: Exclude<OutboxOp, FinishOp>, error: unknown) => void;
   /** Spec 06.7 AC3, AC14: a finish left the queue by success; called before any `whenFinishSettles` waiter resolves. */
   onFinishSynced?: (op: FinishOp, result: FinishSyncResult) => void;
   /**
