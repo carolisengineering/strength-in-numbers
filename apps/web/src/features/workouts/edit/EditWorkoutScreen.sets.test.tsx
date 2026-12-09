@@ -342,6 +342,40 @@ describe("18.0 AC15 / AC16 — failures stay where the lifter acted", () => {
   });
 });
 
+describe("#414 — editing one field clears only that field's server message", () => {
+  it("#414: after a two-field 422, editing Weight hides only Weight's message, and a second 422 shows both", async () => {
+    const { fake, user } = open();
+    await ready();
+    fake.failNext(
+      { method: "PATCH", path: /\/v1\/sets\// },
+      () =>
+        problemResponse(422, "validation-error", {
+          errors: [
+            { path: "weight", message: "Weight refused" },
+            { path: "reps", message: "Reps refused" },
+          ],
+        }),
+      2,
+    );
+    await openSet(user, /80 kg × 5/);
+    const s = sheet(/^Set 2/);
+    await user.clear(s.getByLabelText("Reps"));
+    await user.type(s.getByLabelText("Reps"), "7");
+    await user.click(s.getByRole("button", { name: "Save" }));
+    await s.findByText("Weight refused");
+    expect(s.getByText("Reps refused")).toBeInTheDocument();
+    await user.clear(s.getByLabelText("Weight"));
+    await user.type(s.getByLabelText("Weight"), "81");
+    expect(s.queryByText("Weight refused")).toBeNull();
+    expect(s.getByText("Reps refused")).toBeInTheDocument();
+    await user.click(s.getByRole("button", { name: "Save" }));
+    await s.findByText("Weight refused");
+    expect(s.getByText("Reps refused")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: /^Set 2/ })).toBeInTheDocument();
+    expect(s.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+});
+
 describe("18.0 AC20 — a missing set or exercise", () => {
   it("PATCH 404: the sheet closes, the banner says the set is gone, the detail is re-read", async () => {
     const { fake, workout, user } = open();

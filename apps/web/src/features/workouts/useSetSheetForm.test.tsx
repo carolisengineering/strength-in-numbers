@@ -98,3 +98,71 @@ describe("refactor 8a — useSetSheetForm, the set sheets' shared form state", (
     expect(result.current.draft.weight).toBe("70");
   });
 });
+
+const TWO = [
+  { path: "weight", message: "Too heavy" },
+  { path: "reps", message: "Too many" },
+];
+
+describe("#414 — editing one field clears only that field's server message", () => {
+  it("#414: an edit of Weight hides Weight's message and keeps Reps'", () => {
+    const { result } = renderForm();
+    act(() => result.current.applyServerErrors(TWO, LIVE_FALLBACK));
+    act(() => result.current.onChange("weight", "70"));
+    expect(result.current.errors).toEqual({ reps: "Too many" });
+    expect(result.current.formError).toBeNull();
+  });
+
+  it("#414: a unit change hides its value's message", () => {
+    const { result } = renderForm();
+    act(() =>
+      result.current.applyServerErrors(
+        [
+          { path: "weightUnit", message: "Pick a unit" },
+          { path: "reps", message: "Too many" },
+        ],
+        LIVE_FALLBACK,
+      ),
+    );
+    expect(result.current.errors.weight).toBe("Pick a unit");
+    act(() => result.current.onChange("weightUnit", "lb"));
+    expect(result.current.errors).toEqual({ reps: "Too many" });
+    act(() => result.current.applyServerErrors([{ path: "distanceUnit", message: "Pick a unit" }], LIVE_FALLBACK));
+    act(() => result.current.onChange("distanceUnit", "mi"));
+    expect(result.current.errors).toEqual({});
+  });
+
+  it("#414: a second 422 shows every message again", () => {
+    const { result } = renderForm();
+    act(() => result.current.applyServerErrors(TWO, LIVE_FALLBACK));
+    act(() => result.current.onChange("weight", "70"));
+    act(() => result.current.applyServerErrors(TWO, LIVE_FALLBACK));
+    expect(result.current.errors).toEqual({ weight: "Too heavy", reps: "Too many" });
+  });
+
+  it("Review Focus 1: a hidden server message gives way to the parse message", () => {
+    const { result } = renderForm();
+    act(() => result.current.applyServerErrors([{ path: "weight", message: "Too heavy" }], LIVE_FALLBACK));
+    act(() => result.current.onChange("weight", ""));
+    expect(result.current.errors.weight).toBe("Required");
+  });
+
+  it("Review Focus 2: a Time step hides Time's message; a set type change hides none", () => {
+    const { result } = renderForm();
+    act(() =>
+      result.current.applyServerErrors(
+        [
+          { path: "durationS", message: "Too long" },
+          { path: "reps", message: "Too many" },
+        ],
+        LIVE_FALLBACK,
+      ),
+    );
+    expect(result.current.errors.minutes).toBe("Too long");
+    act(() => result.current.onChange("seconds", "5"));
+    expect(result.current.errors).toEqual({ reps: "Too many" });
+    act(() => result.current.applyServerErrors(TWO, LIVE_FALLBACK));
+    act(() => result.current.onChange("setType", "warmup"));
+    expect(result.current.errors).toEqual({ weight: "Too heavy", reps: "Too many" });
+  });
+});
