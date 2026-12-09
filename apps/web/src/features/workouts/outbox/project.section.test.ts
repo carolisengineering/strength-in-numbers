@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { makeSet, makeWorkoutDetail } from "../../../test/workoutFixtures";
 import type { NoteOp, OutboxOp, ResultOp, RoundOp } from "./ops";
-import { project, resultFromBody } from "./project";
+import { asResult } from "../result/sectionResult";
+import { project } from "./project";
 
 const detail = () =>
   makeWorkoutDetail({
@@ -70,8 +71,8 @@ describe("10.7 AC38 — projection overlays round and result ops", () => {
     expect(run(w, [noteOp]).workout.sections).toBe(w.sections);
   });
 
-  it("resultFromBody fills the full object", () => {
-    expect(resultFromBody({ capped: true, reps: 7 })).toEqual({ rounds: null, reps: 7, finishSeconds: null, capped: true });
-    expect(resultFromBody({ finishSeconds: 860 })).toEqual({ rounds: null, reps: null, finishSeconds: 860, capped: false });
+  it("asResult fills the full object", () => {
+    expect(asResult({ capped: true, reps: 7 })).toEqual({ rounds: null, reps: 7, finishSeconds: null, capped: true });
+    expect(asResult({ finishSeconds: 860 })).toEqual({ rounds: null, reps: null, finishSeconds: 860, capped: false });
   });
 });

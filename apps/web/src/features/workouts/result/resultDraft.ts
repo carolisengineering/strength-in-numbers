@@ -7,7 +7,6 @@ import {
   roundTimeIssues,
   sectionScore,
   type RoundTime,
-  type SectionResult,
   type SectionTimer,
   type SetSectionResult,
   type TimerFormat,
@@ -18,6 +17,7 @@ import { CAP_MAX_ERROR, SECONDS_MAX_ERROR } from "../../sectionTimer/timerCopy";
 import { timerIssueCopy } from "../../sectionTimer/timerIssueCopy";
 import { orderRoundWrites } from "./orderRoundWrites";
 import { RESULT_COPY } from "./resultCopy";
+import { asResult, sameResult } from "./sectionResult";
 
 /**
  * Spec 10.7 §6.5 — the Log result sheet's draft: digits as typed for each round row (Set Timer: one per planned
@@ -165,17 +165,6 @@ export function validateDraft(timer: SectionTimer, draft: ResultDraft): DraftErr
   }
   return errors;
 }
-
-/** A result body as the server stores it — every key present, `capped` false by default (Spec 10.7 AC38). */
-export const asResult = (body: SetSectionResult): SectionResult => ({
-  rounds: body.rounds ?? null,
-  reps: body.reps ?? null,
-  finishSeconds: body.finishSeconds ?? null,
-  capped: body.capped ?? false,
-});
-/** Two results equal by value; `null` equals only `null`. */
-export const sameResult = (a: SectionResult | null, b: SectionResult | null) =>
-  a === null || b === null ? a === b : a.rounds === b.rounds && a.reps === b.reps && a.finishSeconds === b.finishSeconds && a.capped === b.capped;
 
 /**
  * Spec 10.7 AC31–AC33 — what Save sends: the round writes in `orderRoundWrites` order, then at most one result write
