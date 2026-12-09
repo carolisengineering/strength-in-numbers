@@ -4,7 +4,7 @@ import { planSessionChange, type SessionOp, type SessionPatch, type SessionSlot,
 
 import { reportError } from "../../observability/reportError";
 import { track } from "../../observability/track";
-import { layoutOf, withLayout, withRegroupApplied, type LayoutRow } from "./cache";
+import { layoutOf, withLayout, withRegroupApplied } from "./cache";
 import { WORKOUT_KEYS, useWorkoutClient } from "./queries";
 import { rereadUntilLanded } from "./readGuard";
 import { regroupQueueFor, type ParkedFailure, type QueueHooks } from "./regroupQueue";
@@ -137,14 +137,12 @@ export function useRegroup({ refresh = WORKOUT_KEYS.active, client, onDone }: Re
     async (patches: readonly SessionPatch[], op: SessionOp): Promise<RegroupOutcome> => {
       // Minor 837: one `{ position }` PATCH of a Move — the move copy, even when taps queued behind it rule out Try again.
       const plainMove = op.type === "move" && patches.length === 1 && "position" in patches[0]!;
-      let before: readonly LayoutRow[] | undefined;
-      let workoutId: string | null = null;
-      queryClient.setQueryData<WorkoutDetail | null>(options.current.refresh, (d) => {
-        if (!d) return d;
-        workoutId = d.id;
-        before = layoutOf(d);
-        return withRegroupApplied(d, patches);
-      });
+      // Read once before the redraw: a write inside the updater is invisible to TypeScript's narrowing (minor 1061).
+      // Both calls are synchronous, so it is the same data.
+      const cached = queryClient.getQueryData<WorkoutDetail | null>(options.current.refresh);
+      const workoutId = cached ? cached.id : null;
+      const before = cached ? layoutOf(cached) : undefined;
+      queryClient.setQueryData<WorkoutDetail | null>(options.current.refresh, (d) => (d ? withRegroupApplied(d, patches) : d));
       const result = await queue.enqueue({ patches, op, ...(before ? { before } : {}) }, hooks);
       if (result.status === "failed" && !alive.current) {
         // AC11: nobody here to raise the banner. The screen that joined the queue claims it.

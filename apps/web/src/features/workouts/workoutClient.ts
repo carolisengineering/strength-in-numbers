@@ -74,8 +74,10 @@ export interface WorkoutClient {
   finishOrQueue(id: string, body: { endedAt: string; keepRoutine?: true }, meta: FinishMeta): Promise<FinishOutcome>;
   deleteWorkout(id: string): Promise<void>;
   addExercise(workoutId: string, body: { exerciseId: string }): Promise<WorkoutExercise>;
-  /** Spec 10.1 AC11: exactly the keys given go on the wire. No `notes` — a regroup must never overwrite a note copied from the routine (Spec 09 D22). */
-  /** `signal`: the regroup queue aborts a save that runs past its limit (#399). */
+  /**
+   * Spec 10.1 AC11: exactly the keys given go on the wire. No `notes` — a regroup must never overwrite a note copied
+   * from the routine (Spec 09 D22). `signal`: the regroup queue aborts a save that runs past its limit (#399).
+   */
   updateWorkoutExercise(id: string, body: WorkoutExercisePatch, options?: { signal?: AbortSignal }): Promise<WorkoutExercise>;
   removeExercise(id: string): Promise<void>;
   createSet(workoutExerciseId: string, body: CreateSet, options?: SendOptions): Promise<SetEntry>;
