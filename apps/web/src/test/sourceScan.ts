@@ -62,8 +62,10 @@ export function cssRuleBody(css: string, selector: string): string {
   throw new Error(`no rule "${selector}"`);
 }
 
-/** A `/` after one of these code characters starts a regex literal; after anything else it divides. */
+/** A `/` after one of these code characters, an arrow's `=>` or one of `REGEX_AFTER_WORD` starts a regex literal. */
 const REGEX_AFTER = new Set(["(", ",", "=", ":", "[", "!", "&", "|", "?", "{", "}", ";"]);
+/** Keywords a regex literal may follow (after any other word, a `/` divides). */
+const REGEX_AFTER_WORD = new Set(["return", "typeof", "case", "in", "of", "void", "delete", "throw", "new", "instanceof", "yield", "await", "else", "do"]);
 
 type ScanFrame = { kind: "template" } | { kind: "expr"; depth: number };
 
@@ -77,6 +79,7 @@ export function stripTsComments(source: string): string {
   const frames: ScanFrame[] = []; // the open templates and `${…}` expressions, innermost last
   let out = "";
   let last = ""; // the last code character, whitespace and comments skipped
+  let before = ""; // the code character before `last`, so `=>` can be told from a plain `>`
   let word = ""; // the identifier that ends at `last`, if it is one
   let spaced = false;
   const code = (c: string) => {
@@ -85,6 +88,7 @@ export function stripTsComments(source: string): string {
       return;
     }
     word = /[\w$]/.test(c) ? (!spaced && /[\w$]/.test(last) ? word + c : c) : "";
+    before = last;
     last = c;
     spaced = false;
   };
@@ -115,7 +119,13 @@ export function stripTsComments(source: string): string {
     }
     if (c === "/" && next === "*") {
       const close = source.indexOf("*/", i + 2);
-      i = close === -1 ? n : close + 2;
+      if (close === -1) {
+        // never closed: keep the rest, so a misread `/*` can't hide code from a scan (final review)
+        out += source.slice(i);
+        i = n;
+      } else {
+        i = close + 2;
+      }
       continue;
     }
     if (c === "/" && next === "/") {
@@ -144,7 +154,8 @@ export function stripTsComments(source: string): string {
       frames.push({ kind: "template" });
       continue;
     }
-    if (c === "/" && (last === "" || REGEX_AFTER.has(last) || word === "return")) {
+    const arrow = last === ">" && before === "=";
+    if (c === "/" && (last === "" || REGEX_AFTER.has(last) || arrow || REGEX_AFTER_WORD.has(word))) {
       let j = i + 1;
       let inClass = false;
       while (j < n && source[j] !== "\n") {
@@ -182,7 +193,10 @@ export function stripTsComments(source: string): string {
 
 export interface ImportStatement {
   spec: string;
-  /** `import type …` or `export type … from`, or braces whose names all carry `type`, with no default (minor 943). */
+  /**
+   * `import type …` or `export type … from`. Braces whose names all carry `type` are not: under
+   * `verbatimModuleSyntax` such an import is emitted with empty braces, so the module still loads.
+   */
   typeOnly: boolean;
   /**
    * The default binding, then the names inside the braces (a `type ` prefix dropped); or the namespace binding, or
@@ -199,10 +213,9 @@ export function importsOf(source: string): ImportStatement[] {
     const brace = clause.indexOf("{");
     const head = (brace === -1 ? clause : clause.slice(0, brace)).trim().replace(/,$/, "").trim();
     const braced = brace === -1 ? [] : (/\{([^}]*)\}/.exec(clause)?.[1] ?? "").split(",").map((n) => n.trim()).filter((n) => n !== "");
-    const allType = braced.length > 0 && braced.every((n) => /^type\s+/.test(n));
     return {
       spec: m[5]!,
-      typeOnly: m[1] !== undefined || m[3] !== undefined || (head === "" && allType),
+      typeOnly: m[1] !== undefined || m[3] !== undefined,
       names: [...(head === "" ? [] : [head]), ...braced.map((n) => n.replace(/^type\s+/, ""))],
     };
   });

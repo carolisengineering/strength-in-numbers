@@ -49,6 +49,16 @@ describe("stripTsComments", () => {
 });
 
 describe("minor 945 — stripTsComments keeps strings, templates and regex literals whole", () => {
+  it("minor 945: a regex after an arrow or a keyword is read whole, so a backtick in it opens no template", () => {
+    const source = ["const f = (s) => /`/.test(s); // note", 'const g = typeof /`/; // two', 'const h = "x";'].join("\n");
+    expect(stripTsComments(source)).toBe(["const f = (s) => /`/.test(s); ", "const g = typeof /`/; ", 'const h = "x";'].join("\n"));
+  });
+
+  it("minor 945: an unclosed block comment keeps the rest of the file, as the old reader did", () => {
+    const source = "const f = 1; /* never closed\nconst kept = localStorage;";
+    expect(stripTsComments(source)).toBe(source);
+  });
+
   it("minor 945: a glob in a string is kept", () => {
     const source = 'const glob = "./**/*.ts"; const after = 1;';
     expect(stripTsComments(source)).toBe(source);
@@ -100,7 +110,9 @@ describe("importsOf", () => {
 });
 
 describe("minor 943 — importsOf reads a default binding beside braces, and inline type-only imports", () => {
-  it("minor 943: a default before braces is a name, and all-type braces are type-only", () => {
+  // Under verbatimModuleSyntax `import { type E, type F } from "./seven"` is emitted as `import {} from "./seven"`, so
+  // the module still loads: only `import type` / `export type` are type-only (final review).
+  it("minor 943: a default before braces is a name, and all-type braces still load the module", () => {
     const source = [
       'import D, { a } from "./six";',
       'import { type E, type F } from "./seven";',
@@ -109,7 +121,7 @@ describe("minor 943 — importsOf reads a default binding beside braces, and inl
     ].join("\n");
     expect(importsOf(source)).toEqual([
       { spec: "./six", typeOnly: false, names: ["D", "a"] },
-      { spec: "./seven", typeOnly: true, names: ["E", "F"] },
+      { spec: "./seven", typeOnly: false, names: ["E", "F"] },
       { spec: "./eight", typeOnly: false, names: ["G", "H"] },
       { spec: "./nine", typeOnly: false, names: ["I", "j"] },
     ]);
