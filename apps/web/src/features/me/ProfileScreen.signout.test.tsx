@@ -1,8 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../../observability/track", () => ({ track: vi.fn() }));
-
 import { localStorageAdapter } from "../../storage/storage";
 import { createWorkoutFake } from "../../test/workoutFake";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";

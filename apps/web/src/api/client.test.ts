@@ -1,13 +1,10 @@
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const observability = vi.hoisted(() => ({ reportError: vi.fn() }));
-vi.mock("../observability/reportError", () => ({
-  reportError: observability.reportError,
-}));
 import { z } from "zod";
 
 import { server } from "../test/msw/server";
+import { observability } from "../test/observabilityStub";
 import { createApiClient, routeTemplate, type AppEnv } from "./client";
 import { ApiError } from "./problem";
 
@@ -17,7 +14,6 @@ let getToken: ReturnType<typeof vi.fn>;
 let onAuthLost: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
-  observability.reportError.mockReset();
   getToken = vi.fn().mockResolvedValue("tok-abc");
   onAuthLost = vi.fn();
 });

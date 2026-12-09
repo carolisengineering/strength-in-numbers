@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../observability/track", () => ({ track: vi.fn() }));
-vi.mock("../observability/reportError", () => ({ reportError: vi.fn() }));
-
 import type { UpdatedWorkout, WorkoutDetail } from "@sin/core";
 import { ApiError } from "../api";
 import { createOutbox, LEGACY_OUTBOX_KEY, outboxKey } from "../features/workouts/outbox/outbox";

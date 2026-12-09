@@ -1,16 +1,11 @@
 import { ExerciseSchema, type Exercise } from "@sin/core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const observability = vi.hoisted(() => ({ reportError: vi.fn(), track: vi.fn() }));
-vi.mock("../../observability/reportError", () => ({
-  reportError: observability.reportError,
-}));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
+import { describe, expect, it, vi } from "vitest";
 
 import type { ApiClient } from "../../api/client";
 import { ApiError } from "../../api/problem";
 import { memoryStorageAdapter, type StorageAdapter } from "../../storage/storage";
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
+import { observability } from "../../test/observabilityStub";
 import { createCatalogStore } from "./catalogStore";
 import { CATALOG_REFRESH_STALE_MS, catalogKey, recentsKey } from "./constants";
 
@@ -67,11 +62,6 @@ function setup(options: { storage?: StorageAdapter; userId?: string } = {}) {
     },
   };
 }
-
-beforeEach(() => {
-  observability.reportError.mockReset();
-  observability.track.mockReset();
-});
 
 describe("AC9 — storage keys are versioned and per-user", () => {
   it("persists under sin:catalog:v1:<userId> and sin:recents:v1:<userId>", () => {

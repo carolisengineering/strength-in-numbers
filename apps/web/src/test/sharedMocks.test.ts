@@ -1,3 +1,7 @@
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { useAuth0 } from "@auth0/auth0-react";
 import { describe, expect, it } from "vitest";
 
@@ -5,6 +9,7 @@ import { reportError } from "../observability/reportError";
 import { track } from "../observability/track";
 import { auth } from "./authStub";
 import { observability } from "./observabilityStub";
+import { importsOf, stripTsComments } from "./sourceScan";
 
 // Refactor PR 11c: the setup file mocks these modules for every file. Each test below first checks it starts from the
 // defaults, then changes them (state, calls and the spies' implementations), so whichever test runs after another,
@@ -53,5 +58,42 @@ describe("the shared auth and observability mocks", () => {
     reportError(undefined);
     track("profile_saved");
     leaveThrowers();
+  });
+});
+
+describe("minor 959 — setup never loads a module it mocks", () => {
+  it("minor 959: no import reached from setup.ts is track, reportError or @auth0/auth0-react", () => {
+    const src = join(dirname(fileURLToPath(import.meta.url)), "..");
+    const refused = new Set([join(src, "observability/track.ts"), join(src, "observability/reportError.ts")]);
+    const hits: string[] = [];
+    const walked = new Set<string>();
+    const queue = [join(src, "test/setup.ts")];
+    while (queue.length > 0) {
+      const file = queue.pop()!;
+      if (walked.has(file)) continue;
+      walked.add(file);
+      const source = stripTsComments(readFileSync(file, "utf8"));
+      // Type-only imports too: under verbatimModuleSyntax `import { type A } from "x"` still loads x.
+      const specs = [
+        ...importsOf(source).map((i) => i.spec),
+        ...[...source.matchAll(/\bimport\s*["']([^"']+)["']/g)].map((m) => m[1]!),
+        ...[...source.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)].map((m) => m[1]!),
+      ];
+      const from = relative(src, file);
+      for (const spec of specs) {
+        if (spec === "@auth0/auth0-react") hits.push(`${from} → ${spec}`);
+        if (!spec.startsWith(".")) continue;
+        const base = resolve(dirname(file), spec.replace(/\?.*$/, ""));
+        const target = [`${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx"), base].find(
+          (path) => existsSync(path) && statSync(path).isFile(),
+        );
+        if (target === undefined) hits.push(`${from} → ${spec} (resolves to nothing)`);
+        else if (refused.has(target)) hits.push(`${from} → ${spec}`);
+        else if (/\.tsx?$/.test(target)) queue.push(target);
+      }
+    }
+    expect(hits).toEqual([]);
+    expect([...walked]).toContain(join(src, "storage/storage.ts"));
+    expect([...walked]).toContain(join(src, "test/msw/server.ts"));
   });
 });

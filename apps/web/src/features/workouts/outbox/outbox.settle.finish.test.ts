@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../../../observability/track", () => ({ track: vi.fn() }));
-vi.mock("../../../observability/reportError", () => ({ reportError: vi.fn() }));
-
 import { memoryStorageAdapter } from "../../../storage/storage";
 import type { FinishOp, OpFailure, OutboxOp } from "./ops";
 import { createOutbox, outboxKey } from "./outbox";
