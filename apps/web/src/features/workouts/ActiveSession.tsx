@@ -204,7 +204,8 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   const { select: selectCurrent } = current;
   const unitPreference = useUnitPreference();
   const totalSets = exercises.reduce((n, e) => n + e.sets.length, 0);
-  // Refactor PR 12b: the heading, moved-card, open-panel and after-log reveals, their effects in today's order.
+  // Refactor PR 12b: the heading, moved-card, open-panel and after-log reveals, their effects in the order they had in
+  // the screen.
   const { headingRefs, revealNext, makeCurrent, revealPanel, revealMoved } = useSessionReveal({
     workout,
     segments,
@@ -283,7 +284,8 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   // Spec 10.7 AC39: a timed section's round / result entries, counted apart from sets and notes.
   const { pending: timerPending, failed: timerFailed } = unsavedTimerEntries(outboxState.ops, workout.id);
   const timerUnsaved = timerPending + timerFailed;
-  // Refactor PR 12c: the flagged and failed rows, their refs and their two scroll effects, in today's place.
+  // Refactor PR 12c: the flagged and failed rows, their refs and their two scroll effects, where the outbox block's
+  // effects were.
   const { flaggedIds, flagged, flagsDrawn, firstFlaggedId, setFirstFlaggedRef, firstFailedId, setFailedRowRef, firstFailed, showFailed, flagAndScroll } =
     useFlaggedRows({ workout, exercises, sync, current, onShowFailed: () => undo.end() });
 
@@ -532,8 +534,8 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     }
   }
 
-  // Refactor PR 12d: what every card on this screen shares, provided once around the list. Memoized so that
-  // `onOverlayChange` keeps its identity for the card's `useReportOpen` layout effect.
+  // Refactor PR 12d: what every card on this screen shares, provided once around the list. Memoized; `useGonePath`
+  // returns one function for the screen's life, so the value changes only when an input does.
   const liveCard = useMemo<LiveCard>(
     () => ({
       sync,
@@ -624,8 +626,9 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   // after them (AC2). A write the server refused does: finishing past it would leave it behind (§6.7, D13).
   // Minor 642: refused rows, not ops, so a set whose create and edit both failed is one, as the banner says.
   const refused = failedRowCount(outboxState.ops, workout.id, outboxState.idMap);
-  // Refactor PR 12c: the refused finish op, its re-read and the banner's scroll. Called after every other hook and
-  // effect: the banner's scroll must follow the open-panel reveal (Spec 06.7 AC29, 17.1 AC9).
+  // Refactor PR 12c: the refused finish op, its re-read and the banner's scroll. No effect is declared after it, so its
+  // passive effects, the banner's scroll among them, are the screen's last: that scroll follows the open-panel reveal
+  // (Spec 06.7 AC29, 17.1 AC9).
   // Minor 1080: the tap-time banner counts the sets flagged at its own tap that are still incomplete, so a refused
   // Finish's re-read landing later (which sets other flags) doesn't change its count.
   const tapLeft = useMemo(() => {

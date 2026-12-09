@@ -239,7 +239,7 @@ function EditBody({
   const segments = useMemo(() => sectionSegments(supersetRows(workout.exercises), workout.sections), [workout.exercises, workout.sections]);
   const mode = useMemo<EditScreenMode>(() => ({ kind: "edit", workoutId, report }), [workoutId, report]);
 
-  // ---- exercise structure (AC9–AC11): the live screen's orchestration on the edit hooks (the accepted duplication of D3)
+  // ---- exercise structure (AC9–AC11): the shared `useExerciseStructure`, `ExerciseList`, `RemoveExerciseDialog` and `SectionResultSheet` on the edit hooks
   const catalog = useCatalog();
   const editClient = useEditWorkoutClient();
   const add = useEditAddExercise();
