@@ -291,8 +291,10 @@ async function rendersAcrossASend(s: ReturnType<typeof setup>) {
   act(() => {
     p = result.current.send.run({ kind: "send" });
   });
-  s.release();
-  await act(async () => void (await p));
+  await act(async () => {
+    s.release();
+    await p;
+  });
   await waitFor(() => expect(result.current.send.pending).toBe(false));
   const start = renders.findIndex((r) => r.pending);
   return { renders, start };
@@ -313,7 +315,7 @@ describe("minor 1116 — the outcome is recorded before busy ends", () => {
     const { renders, start } = await rendersAcrossASend(s);
     expect(start).toBeGreaterThanOrEqual(0);
     expect(renders.slice(start).filter((r) => !r.pending && r.landed === null)).toEqual([]);
-    expect(renders.at(-1)!.landed).not.toBeNull();
+    expect(renders.at(-1)!.landed).toMatchObject({ outcome: { kind: "failed" } });
   });
 });
 

@@ -24,9 +24,9 @@ export type { Landed } from "./sendRegistry";
 
 /**
  * Spec 20.2 AC5: the one send per workout — a TanStack mutation keyed `["hevy","send",id]` plus the query client's
- * `SendRegistry` (refactor PR 14c), so a double tap, a second mounted section (or Phase B's auto-push) attaches to the run already going
- * instead of starting another. The run lives here, not in a component: leaving the screen mid-send still reaches
- * `complete`, and `onSettled` (a mutation option, so it runs after an unmount) refreshes the link.
+ * `SendRegistry` (refactor PR 14c), so a double tap, a second mounted section (or Phase B's auto-push) attaches to the
+ * run already going instead of starting another. The run lives here, not in a component: leaving the screen mid-send
+ * still reaches `complete`, and `onSettled` (a mutation option, so it runs after an unmount) refreshes the link.
  */
 
 /**
