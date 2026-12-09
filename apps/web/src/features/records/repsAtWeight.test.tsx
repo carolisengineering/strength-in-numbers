@@ -27,8 +27,8 @@ describe("07.5 AC31 — the web labels and orders it", () => {
     expect(recordRowLabel(makePersonalRecord({ recordType: "heaviest_weight" }), "kg")).toBe("Heaviest weight");
   });
 
-  it("recordParts reads 14 reps, was 12 reps, under the weight's label", () => {
-    expect(recordParts(reps(12.5, 14, 12), "kg")).toEqual({ label: "Most reps at 12.5\u00a0kg", value: "14 reps", was: "12 reps", first: false });
+  it("recordParts reads 14 reps, was 12 reps, under the weight's label (minor 559)", () => {
+    expect(recordParts(reps(12.5, 14, 12), "kg")).toEqual({ label: "Most reps at 12.5\u00a0kg", value: "14 reps", note: "was 12 reps" });
   });
 
   it("sortRecords keeps the type order, then the heavier weight first", () => {

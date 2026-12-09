@@ -8,6 +8,7 @@ import { server } from "../../test/msw/server";
 import { card, logButton, makeCurrent, optionsButton } from "../../test/sessionHelpers";
 import { makeSet, type ExerciseSpec, type WorkoutDetailOptions } from "../../test/workoutFixtures";
 import { cleanupApp, deferred, startLiveSession } from "../../test/workoutHarness";
+import { problemResponse } from "../../test/workoutFake";
 import { stubOnline } from "../../test/onlineStub";
 import { auth } from "../../test/authStub";
 
@@ -310,5 +311,19 @@ describe("minor 827 — the live screen speaks a repeated sentence again", () =>
     await user.click(sheet("Remove Warm-up?").getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(announcement().firstElementChild).not.toBe(first));
     expect(announcement()).toHaveTextContent("Section removed");
+  });
+});
+
+describe("minor 811 — the section gone path reads the workout once", () => {
+  it("minor 811: a section save whose workout is gone reads /active once, then leaves", async () => {
+    const { fake, user } = await setup({ sections: [{ name: "Warm-up" }], exercises: [ex("a", 0)] });
+    await user.click(screen.getByRole("button", { name: "Edit section Warm-up" }));
+    await user.type(sheet("Edit section").getByLabelText("Name"), "!");
+    fake.failNext({ method: "PATCH", path: /^\/v1\/workout-sections\// }, () => problemResponse(404, "not-found"));
+    fake.state.active = null;
+    const before = fake.countOf("GET", "/v1/workouts/active");
+    await user.click(sheet("Edit section").getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("heading", { name: "Start a workout" })).toBeInTheDocument();
+    expect(fake.countOf("GET", "/v1/workouts/active")).toBe(before + 1);
   });
 });
