@@ -77,9 +77,9 @@ describe("10.6 AC13 — classifyWorkoutError knows the section cap", () => {
 });
 
 describe("10.7 AC18 — classifyWorkoutError knows section-result-exists", () => {
-  it("409 section-result-exists → section-result-exists; section-timer-mismatch stays unknown (AC25)", () => {
+  it("409 section-result-exists → section-result-exists; section-timer-mismatch → section-timer-mismatch (minor 540)", () => {
     expect(classifyWorkoutError(problem(409, "section-result-exists")).kind).toBe("section-result-exists");
-    expect(classifyWorkoutError(problem(409, "section-timer-mismatch")).kind).toBe("unknown");
+    expect(classifyWorkoutError(problem(409, "section-timer-mismatch")).kind).toBe("section-timer-mismatch");
   });
 });
 

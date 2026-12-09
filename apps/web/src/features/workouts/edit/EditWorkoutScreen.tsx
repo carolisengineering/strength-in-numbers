@@ -57,7 +57,6 @@ import { editSucceeded, useEditAddExercise, useEditRemoveExercise, useIsEditWrit
 import { useEditSectionMutations } from "./useEditSectionMutations";
 import { useEditResultMutations } from "./useEditResultMutations";
 import { RESULT_COPY } from "../result/resultCopy";
-import { isTimerMismatch } from "../result/timerMismatch";
 import { useResultActions } from "../result/useResultActions";
 import { resolveSectionFailure } from "../sections/resolveSectionFailure";
 import { useRevealMoved } from "../useRevealMoved";
@@ -301,7 +300,7 @@ function EditBody({
       if (failedAt > 0) return RESULT_COPY.partial;
       // Minor 329: another device changed the timer. Re-read so the sheet (or its close, minor 333) sees the new one;
       // without it every retry meets the same 409.
-      if (isTimerMismatch(error)) {
+      if (classifyWorkoutError(error).kind === "section-timer-mismatch") {
         void refetchDetail();
         return RESULT_COPY.timerChanged;
       }
