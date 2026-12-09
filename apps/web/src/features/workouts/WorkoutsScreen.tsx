@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from "react-router";
 import type { WorkoutDetail } from "@sin/core";
 
 import { InlineNotice } from "../../ui/InlineNotice";
+import { usePane } from "../../ui/paneContext";
 import { Screen } from "../../ui/Screen";
 import { Spinner } from "../../ui/Spinner";
 import { ActiveSession } from "./ActiveSession";
@@ -63,7 +64,11 @@ function noticeFromLocation(state: unknown): string | null {
  * one-line notice that survives a change of screen (the "gone" and "resumed" messages).
  */
 export function WorkoutsScreen() {
-  const active = useActiveWorkout();
+  // Minor 669: in the list pane the routines layout has just read it, so a mount there doesn't read it again. On a phone
+  // the one observer stays mounted across a finish, as here. `RoutinePreview`'s observer mounts with the layout's and
+  // shares its request, so it stays.
+  const { slot } = usePane();
+  const active = useActiveWorkout({ refetchOnMount: slot === "list" ? false : "always" });
   const landed = useLandedStore();
   // Spec 06.7 AC26, AC30: a finish op in the outbox decides first, from storage, before (and without) the active read.
   const finishing = useWaitingFinish();
