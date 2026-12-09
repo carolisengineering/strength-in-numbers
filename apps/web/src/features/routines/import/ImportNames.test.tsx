@@ -2,17 +2,22 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { localStorageAdapter } from "../../../storage/storage";
 import { API_BASE_URL } from "../../../test/catalogHarness";
+import { USER_ID } from "../../../test/env";
 import { cardGroups, importCatalog, readHiraya } from "../../../test/importFixtures";
 import { server } from "../../../test/msw/server";
 import { createWorkoutFake } from "../../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../../test/workoutHarness";
+import { catalogKey } from "../../catalog/constants";
 import { IMPORT_PATH } from "../paths";
 import { CATALOG_FAILED, CATALOG_LOADING, IN_YOUR_LIST, NAMES_TITLE, NOTHING_SIMILAR, SIMILAR, newOption, usedIn } from "./messages";
 import { auth } from "../../../test/authStub";
 
 const EXERCISES_URL = `${API_BASE_URL}/v1/exercises`;
 const syncBody = (rows: readonly unknown[]) => ({ exercises: rows, syncToken: "1.200" });
+/** The sync token in the stored catalog (prepareApp writes "1.100"; a landed sync, syncBody's "1.200"). */
+const storedSyncToken = () => (JSON.parse(localStorageAdapter().get(catalogKey(USER_ID)) ?? "{}") as { syncToken?: string }).syncToken;
 
 afterEach(() => cleanupApp());
 
@@ -58,6 +63,9 @@ describe("10.4 AC23 — names are classified only against a synced catalog", () 
     await waitFor(() => expect(cardGroups()).toHaveLength(8));
     expect(screen.queryByText(CATALOG_LOADING)).toBeNull();
     held.resolve();
+    // Minor 955: the released sync still writes the stored catalog after this test's cleanup, so a later test that
+    // starts from no sync would find it synced; wait for it to land here.
+    await waitFor(() => expect(storedSyncToken()).toBe("1.200"));
   });
 });
 
