@@ -32,12 +32,34 @@ export function readSource(metaUrl: string, relativePath: string): string {
 }
 
 /**
- * The declarations of the first rule whose selector text is exactly `selector`, comments stripped, or `""`. Exact:
- * `.row` never finds `.rowName`, and `.a` never finds `.a, .b`. The matcher is flat: the first rule inside an
- * at-rule's block is read as part of the at-rule, so ask for top-level rules only.
+ * The declarations of the first **top-level** rule whose selector text is exactly `selector`, comments stripped. A
+ * rule inside an at-rule (`@media`, `@supports`) is never read (minor 944). Throws `no rule "<selector>"` when there
+ * is none, so a check that a rule is gone is a `toThrow` (minor 948). Exact: `.row` never finds `.rowName`, and `.a`
+ * never finds `.a, .b`.
  */
 export function cssRuleBody(css: string, selector: string): string {
-  return [...stripCssComments(css).matchAll(/([^{}]+)\{([^}]*)\}/g)].find((m) => m[1]!.trim() === selector)?.[2] ?? "";
+  const text = stripCssComments(css);
+  let i = 0;
+  while (i < text.length) {
+    let end = i;
+    while (end < text.length && text[end] !== "{" && text[end] !== ";") end++;
+    if (end >= text.length) break;
+    const prelude = text.slice(i, end).trim();
+    if (text[end] === ";") {
+      i = end + 1; // a block-less at-rule (`@import …;`)
+      continue;
+    }
+    let depth = 1;
+    let close = end + 1;
+    while (close < text.length && depth > 0) {
+      if (text[close] === "{") depth++;
+      else if (text[close] === "}") depth--;
+      close++;
+    }
+    if (!prelude.startsWith("@") && prelude === selector) return text.slice(end + 1, close - 1);
+    i = close;
+  }
+  throw new Error(`no rule "${selector}"`);
 }
 
 /** Block comments and `//` line comments; a `//` after a colon is a URL's, not a comment. */

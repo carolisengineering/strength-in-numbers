@@ -192,6 +192,6 @@ describe("minor 824 — the preview's links are ButtonLinks", () => {
     for (const name of ["Go to your workout", "Edit", "Duplicate"]) {
       expect(await screen.findByRole("link", { name })).toHaveAttribute("data-variant", "secondary");
     }
-    expect(cssRuleBody(readSource(import.meta.url, "./RoutinePreview.module.css"), ".secondary")).toBe("");
+    expect(() => cssRuleBody(readSource(import.meta.url, "./RoutinePreview.module.css"), ".secondary")).toThrow('no rule ".secondary"'); // minor 948
   });
 });

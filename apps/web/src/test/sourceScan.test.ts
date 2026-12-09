@@ -16,12 +16,28 @@ describe("cssRuleBody", () => {
   });
 
   it("skips a commented-out rule", () => {
-    expect(cssRuleBody("/* .row { color: red; } */", ".row")).toBe("");
+    expect(() => cssRuleBody("/* .row { color: red; } */", ".row")).toThrow('no rule ".row"'); // minor 948
   });
 
   it("does not match one member of a selector list", () => {
-    expect(cssRuleBody(css, ".a")).toBe("");
+    expect(() => cssRuleBody(css, ".a")).toThrow('no rule ".a"'); // minor 948
     expect(cssRuleBody(css, ".a, .b")).toBe(" margin: 0; ");
+  });
+});
+
+describe("minor 944 — cssRuleBody reads top-level rules only", () => {
+  it("minor 944: a rule inside an at-rule never wins over the top-level one", () => {
+    expect(cssRuleBody("@media (min-width: 1px) { .x { color: red; } .row { gap: 0 } } .row { gap: 4px }", ".row")).toBe(" gap: 4px ");
+  });
+
+  it("minor 944: a block-less at-rule is skipped", () => {
+    expect(cssRuleBody('@import url("a.css");\n.row { gap: 4px; }', ".row")).toBe(" gap: 4px; ");
+  });
+});
+
+describe("minor 948 — cssRuleBody throws on a missing rule", () => {
+  it("minor 948: a misspelled selector throws instead of reading as an empty rule", () => {
+    expect(() => cssRuleBody(".row { gap: 4px; }", ".rwo")).toThrow('no rule ".rwo"');
   });
 });
 
