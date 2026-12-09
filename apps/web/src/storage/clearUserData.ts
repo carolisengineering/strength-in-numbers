@@ -23,6 +23,9 @@ export const isOutboxFile = (key: string): boolean => key.startsWith(OUTBOX_FILE
 /** The single outbox file of releases before Spec 06.7: adopted into the per-account file on the outbox's first load. */
 export const LEGACY_OUTBOX_FILE = "sin:workout:outbox";
 
+/** Spec 06.7 AC8: one outbox file per account, so a forced sign-out can keep it and another person never reads it. */
+export const outboxKey = (userId: string): string => `${OUTBOX_FILE_PREFIX}${userId}`;
+
 /**
  * Remove every user-scoped key — for every user, not only the current one — except those `keep` keeps (Spec 06.7
  * AC9: a forced sign-out keeps unsent workout data). Never throws: it runs on the logout path, which must always complete.

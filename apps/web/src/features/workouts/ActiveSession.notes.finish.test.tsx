@@ -3,13 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { USER_ID } from "../../test/catalogHarness";
 
 import { onlineManager } from "@tanstack/react-query";
-import { clearUserData } from "../../storage/clearUserData";
+import { clearUserData, LEGACY_OUTBOX_FILE } from "../../storage/clearUserData";
 import { localStorageAdapter } from "../../storage/storage";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { finishButton, logButton, showOptions } from "../../test/sessionHelpers";
-import { LEGACY_OUTBOX_KEY, outboxKey } from "./outbox/outbox";
+import { outboxKey } from "./outbox/outbox";
 import { stubOnline } from "../../test/onlineStub";
 import { auth } from "../../test/authStub";
 import { observability } from "../../test/observabilityStub";
@@ -132,7 +132,7 @@ describe("10.3 AC30 — offline, reload, other user", () => {
     // Spec 06.7 AC8: where another person's file really lives (their own key), the old single file, and a stray copy
     // under this lifter's key whose userId is theirs.
     localStorageAdapter().set(outboxKey("someone-else"), theirs);
-    localStorageAdapter().set(LEGACY_OUTBOX_KEY, theirs);
+    localStorageAdapter().set(LEGACY_OUTBOX_FILE, theirs);
     localStorageAdapter().set(outboxKey(USER_ID), theirs);
     renderApp("/app/workouts");
     await screen.findByRole("heading", { name: "Workout" });
@@ -140,7 +140,7 @@ describe("10.3 AC30 — offline, reload, other user", () => {
     expect(screen.queryByText("THEIRS")).toBeNull();
     expect(fake.requests.filter((r) => r.method === "PATCH")).toEqual([]);
     expect(localStorageAdapter().get(outboxKey("someone-else"))).toBe(theirs);
-    expect(localStorageAdapter().get(LEGACY_OUTBOX_KEY)).toBe(theirs);
+    expect(localStorageAdapter().get(LEGACY_OUTBOX_FILE)).toBe(theirs);
   });
 
   it("logout clears a queued note (the sin:workout: prefix)", async () => {

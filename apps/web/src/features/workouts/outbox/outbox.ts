@@ -11,7 +11,7 @@ import type {
 import { ApiError, newRequestId } from "../../../api";
 import { reportError } from "../../../observability/reportError";
 import { track } from "../../../observability/track";
-import { LEGACY_OUTBOX_FILE, OUTBOX_FILE_PREFIX } from "../../../storage/clearUserData";
+import { LEGACY_OUTBOX_FILE, outboxKey } from "../../../storage/clearUserData";
 import { watchExternalWrites, type StorageAdapter } from "../../../storage/storage";
 import { StoredFile } from "../../../storage/storedFile";
 import type { SendOptions, WorkoutClient } from "../workoutClient";
@@ -36,10 +36,8 @@ import {
   type SectionOp,
 } from "./ops";
 
-/** Spec 06.7 AC8: one outbox file per account, so a forced sign-out can keep it and another person never reads it. */
-export const outboxKey = (userId: string): string => `${OUTBOX_FILE_PREFIX}${userId}`;
-/** The single file of releases before 06.7: read once, for adoption into the per-user key, and never written again. */
-export const LEGACY_OUTBOX_KEY = LEGACY_OUTBOX_FILE;
+// Minor 625: the key is spelled once, beside the prefix logout reads; re-exported for the outbox's tests.
+export { outboxKey } from "../../../storage/clearUserData";
 type ParsedOutbox = NonNullable<ReturnType<typeof parseOutboxFile>>;
 /** What `persist` writes: the parse's `skipped` count never reaches the file. */
 type OutboxFileBody = { v: 1; userId: string; ops: readonly OutboxOp[]; idMap: IdMap };
@@ -227,7 +225,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
 
   const key = outboxKey(userId);
   const ownFile = new StoredFile<ParsedOutbox, OutboxFileBody>(storage, key, parseOutboxFile);
-  const legacyFile = new StoredFile<ParsedOutbox, OutboxFileBody>(storage, LEGACY_OUTBOX_KEY, parseOutboxFile);
+  const legacyFile = new StoredFile<ParsedOutbox, OutboxFileBody>(storage, LEGACY_OUTBOX_FILE, parseOutboxFile);
 
   /** Read and parse one file: `"absent"`, or `"bad"` when unreadable (reported, and the unreadable value removed: nobody can use it). */
   function readFile(file: StoredFile<ParsedOutbox, OutboxFileBody>): ParsedOutbox | "absent" | "bad" {
@@ -271,7 +269,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
       if (legacy.ops.length > 0 || Object.keys(legacy.idMap).length > 0) {
         storage.set(key, JSON.stringify({ v: 1, userId, ops: legacy.ops, idMap: legacy.idMap }));
       }
-      storage.remove(LEGACY_OUTBOX_KEY);
+      storage.remove(LEGACY_OUTBOX_FILE);
     } catch (error) {
       reportStorage(error);
     }
