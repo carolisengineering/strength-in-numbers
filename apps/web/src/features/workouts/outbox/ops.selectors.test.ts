@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 
-import { isOrphanedOp, opsGoneFrom, opsOfWorkout, type FinishOp, type OutboxOp } from "./ops";
+import { isExerciseOp, isOrphanedOp, opsGoneFrom, opsOfWorkout, type FinishOp, type OutboxOp } from "./ops";
 
 let n = 0;
 const common = (workoutId = "w") => ({
@@ -121,5 +121,25 @@ describe("#411 — opsGoneFrom, the failed 404 ops a landed read lets go", () =>
 
   it("never names a section op", () => {
     expect(opsGoneFrom(read, { ops: [failed404(roundOp())] })).toEqual([]);
+  });
+});
+
+describe("minor 907 — isExerciseOp guards, isOrphanedOp only answers", () => {
+  it("minor 907: isExerciseOp is true for the set kinds and a note, false for a timer entry and a finish", () => {
+    const deleteOp: OutboxOp = { ...common(), workoutExerciseId: "we", kind: "delete", target: { setId: "s1" }, body: null };
+    const resultOp: OutboxOp = { ...common(), sectionId: "s1", kind: "result", body: null };
+    expect(isExerciseOp(setOp())).toBe(true);
+    expect(isExerciseOp(noteOp())).toBe(true);
+    expect(isExerciseOp(deleteOp)).toBe(true);
+    expect(isExerciseOp(roundOp())).toBe(false);
+    expect(isExerciseOp(finishOp())).toBe(false);
+    expect(isExerciseOp(resultOp)).toBe(false);
+  });
+
+  it("minor 907: a false answer leaves the op's type whole", () => {
+    const op = setOp();
+    if (isOrphanedOp(op, { ops: [op, finishOp("w")] })) throw new Error("a waiting finish keeps the op");
+    expectTypeOf(op).toEqualTypeOf<OutboxOp>();
+    expect(op.kind).toBe("update");
   });
 });
