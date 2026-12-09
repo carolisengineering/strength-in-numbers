@@ -10,7 +10,7 @@ import { sheetBody, sheetRow } from "../../test/sheetHelpers";
 import { makeProgressPoint } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse, type WorkoutFakeOptions, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
-import { MODALITY_LABELS } from "../catalog/labels";
+import { MODALITY_LABELS, TYPE_LABEL } from "../catalog/labels";
 import { EXERCISE_KEYS } from "./keys";
 import { EXERCISES_COPY } from "./messages";
 import { exercisePath } from "./paths";
@@ -106,6 +106,8 @@ describe("18.2 AC35 — the sheet", () => {
     const sheet = await openEdit(user);
     expect(within(sheet).getByLabelText("Name")).toHaveValue("Echo Bike");
     expect(typeRadio(sheet, "weight_reps")).toBeChecked();
+    // Minor 542 (Note 7): the sheet no longer passes its own legend; the default names the group.
+    expect(within(sheet).getByRole("group", { name: TYPE_LABEL })).toBeInTheDocument();
     expect(sheet.querySelector("details")).toHaveAttribute("open");
     const save = within(sheet).getByRole("button", { name: "Save" });
     expect(save).toBeDisabled();

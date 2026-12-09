@@ -15,7 +15,6 @@ import {
   SAME_NEW,
   NEW_DETAILS_INVALID,
   SIMILAR,
-  TYPE_LABEL,
   USE_IT_INSTEAD,
   alreadyInList,
   newOption,
@@ -135,7 +134,6 @@ export function NameCard({ card, problem, exerciseName, muscleGroups, equipment,
             onChange={(newValue) => onChange((c) => ({ ...c, newValue }))}
             errors={problem?.kind === "name" ? { name: problem.message } : {}}
             idPrefix={`import-card-${card.index}-new`}
-            modalityLabel={TYPE_LABEL}
             muscleGroups={muscleGroups}
             equipment={equipment}
             detailsOpen={card.detailsOpen}

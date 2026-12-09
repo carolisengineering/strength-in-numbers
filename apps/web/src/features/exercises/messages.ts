@@ -58,7 +58,6 @@ export const EXERCISES_COPY = {
   builtInNote:
     "Built-in exercises can't be edited. Make your own copy to change the name, type, muscles or equipment. Your history and records come with it.",
   editTitle: "Edit exercise",
-  typeLabel: "Type",
   cancel: "Cancel",
   save: "Save",
   /** Spec 17.13 AC13: why the Edit sheet's Save is off. */

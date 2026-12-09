@@ -1,4 +1,4 @@
-/* Spec 17.13 AC16: a radio as a 44 px chip; the checked option is a selection, so it may use --color-selected. */
+/* Spec 17.13 AC16: a radio as a 44 px chip (`RadioChip`), and a checkbox on the same chip (`CheckboxChip`, minor 552); the checked option is a selection, so it may use --color-selected. */
 .chip {
   display: inline-flex;
   align-items: center;

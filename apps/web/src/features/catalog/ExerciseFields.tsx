@@ -2,10 +2,11 @@ import { EXERCISE_NAME_MAX, MODALITY_VALUES, type Equipment, type Modality, type
 import type { ReactNode } from "react";
 
 import { Field } from "../../ui/Field";
+import { CheckboxChip } from "../../ui/CheckboxChip";
 import { RadioChip } from "../../ui/RadioChip";
 import { Select } from "../../ui/Select";
 import styles from "./ExerciseFields.module.css";
-import { MODALITY_HINTS, MODALITY_LABELS } from "./labels";
+import { MODALITY_HINTS, MODALITY_LABELS, TYPE_LABEL } from "./labels";
 
 export interface ExerciseFieldValues {
   readonly name: string;
@@ -77,8 +78,8 @@ export function ExerciseFields({
   onChange,
   errors = {},
   idPrefix = "exercise",
-  // Spec 17.13 AC8: the plain word, as the Edit sheet and the import card already said.
-  modalityLabel = "Type",
+  // Spec 17.13 AC8: the plain word, `TYPE_LABEL`, on every sheet (minor 542: written once).
+  modalityLabel = TYPE_LABEL,
   muscleGroups,
   equipment,
   detailsOpen,
@@ -180,16 +181,15 @@ export function ExerciseFields({
                   .map((muscle) => {
                     const checked = values.secondaryMuscleIds.includes(muscle.id);
                     return (
-                      <label key={muscle.id} className={styles.choice}>
-                        <input
-                          type="checkbox"
-                          name={`${idPrefix}-secondary`}
-                          checked={checked}
-                          disabled={!checked && values.secondaryMuscleIds.length >= MAX_SECONDARY_MUSCLES}
-                          onChange={() => toggleSecondary(muscle.id)}
-                        />
+                      <CheckboxChip
+                        key={muscle.id}
+                        name={`${idPrefix}-secondary`}
+                        checked={checked}
+                        disabled={!checked && values.secondaryMuscleIds.length >= MAX_SECONDARY_MUSCLES}
+                        onChange={() => toggleSecondary(muscle.id)}
+                      >
                         {muscle.name}
-                      </label>
+                      </CheckboxChip>
                     );
                   })}
               </div>
