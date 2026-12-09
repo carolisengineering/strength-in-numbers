@@ -2,11 +2,13 @@ import type { CreateExercise, Exercise, HevyMapping, HevyTemplate } from "@sin/c
 import { describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../../../api";
+import { observability } from "../../../test/observabilityStub";
 import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
 import { CreatedExerciseLedger } from "../../catalog/createdExerciseLedger";
 import { EXERCISE_LIMIT_MESSAGE } from "../../catalog/fieldErrors";
 import type { PairInput } from "../mapping/useMappingMutations";
-import { HEVY_COPY, MAPPING_SAVE_FAILED, mappingRateLimited } from "../messages";
+import { HevyAppFault } from "../client/hevyErrors";
+import { HEVY_COPY, MAPPING_SAVE_FAILED, createFailed, mappingRateLimited } from "../messages";
 import type { PairingDecision } from "./pairingCards";
 import { CREATE_GAP_MS, PAIR_BATCH_MAX, savePairings, type SavePairingsDeps } from "./savePairings";
 
@@ -216,5 +218,36 @@ describe("Minor 187 — a failed refresh is a result, not a throw", () => {
     expect(out).toEqual({ ok: false, message: MAPPING_SAVE_FAILED, stage: "refresh" });
     expect(deps.createCustom).not.toHaveBeenCalled();
     expect(patches).toEqual([]);
+  });
+});
+
+describe("minor 1144 — a failed create is reported by the rule (20.0 §9)", () => {
+  const failing = (error: unknown) => fakes({ onCreate: () => void (() => { throw error; })() });
+
+  it("minor 1144: a 500 on create is reported as the ApiError, tagged create-exercise", async () => {
+    const error = problem(500, "internal");
+    const { deps } = failing(error);
+    const out = await savePairings({ decisions: [create("A")], record: new CreatedExerciseLedger() }, deps);
+    expect(out).toEqual({ ok: false, message: createFailed("New A"), stage: "create" });
+    expect(observability.reportError.mock.calls).toEqual([[error, { source: "hevy", op: "create-exercise" }]]);
+    expect(observability.reportError.mock.calls[0]![0]).toBe(error);
+  });
+
+  it("minor 1144: a planted key thrown as an Error message never reaches the report", async () => {
+    const { deps } = failing(new Error("api-key 5ec7e7a1-0b5e-4c3d-9a8f-1234deadbeef"));
+    await savePairings({ decisions: [create("A")], record: new CreatedExerciseLedger() }, deps);
+    expect(observability.reportError).toHaveBeenCalledTimes(1);
+    const [err, tags] = observability.reportError.mock.calls[0] as [Error, Record<string, unknown>];
+    expect(err).toBeInstanceOf(HevyAppFault);
+    expect(tags).toEqual({ source: "hevy-app", screen: "hevy", op: "create-exercise", thrown: "Error" });
+    expect(JSON.stringify([err.message, err.stack ?? "", tags])).not.toContain("5ec7e7a1");
+  });
+
+  it("minor 1144: an expected failure is not reported", async () => {
+    for (const error of [problem(422, "validation"), ApiError.network("r", new Error("down"))]) {
+      const { deps } = failing(error);
+      await savePairings({ decisions: [create("A")], record: new CreatedExerciseLedger() }, deps);
+    }
+    expect(observability.reportError).not.toHaveBeenCalled();
   });
 });

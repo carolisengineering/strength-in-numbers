@@ -3,8 +3,7 @@ import { useMutation, useQueryClient, type UseMutationResult } from "@tanstack/r
 
 import { ApiError } from "../../../api";
 import { useApi } from "../../../auth/useApi";
-import { reportError } from "../../../observability/reportError";
-import { HevyError } from "../client/hevyErrors";
+import { reportHevyError, type HevyReportSource } from "../client/hevyErrors";
 import { HEVY_KEYS } from "../keys";
 import { MAPPING_OFFLINE, MAPPING_REJECTED, MAPPING_SAVE_FAILED, mappingRateLimited } from "../messages";
 
@@ -77,12 +76,10 @@ export function mappingErrorMessage(error: unknown, generic: string = MAPPING_SA
 
 /**
  * A failed mapping write: report it when the failure is unexpected (`classifyMappingError` "other"), with static
- * tags, and return the sentence the screen shows (`mappingErrorMessage`). Anything that isn't an `ApiError` is
- * reported as a static-message `HevyError` (minor 873).
+ * tags, and return the sentence the screen shows (`mappingErrorMessage`). It reports through `reportHevyError`:
+ * anything that isn't an `ApiError` or a `HevyError` is reported as a static `HevyAppFault` (minors 873, 1142, 1143).
  */
-export function reportMappingFailure(err: unknown, op: string, options: { generic?: string } = {}): string {
-  if (classifyMappingError(err) === "other") {
-    reportError(err instanceof ApiError ? err : new HevyError("unexpected_reply"), { source: "hevy", op });
-  }
+export function reportMappingFailure(err: unknown, op: string, options: { generic?: string; source?: HevyReportSource } = {}): string {
+  if (classifyMappingError(err) === "other") reportHevyError(err, { source: options.source ?? "hevy", op });
   return mappingErrorMessage(err, options.generic);
 }

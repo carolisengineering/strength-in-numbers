@@ -1,4 +1,4 @@
-import { useIsMutating, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { isCancelledError, useIsMutating, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useSyncExternalStore } from "react";
 import type { HevyLinkState, HevyMapping } from "@sin/core";
 
@@ -10,6 +10,7 @@ import type { CatalogStore } from "../../catalog/catalogStore";
 import { useWorkoutClient } from "../../workouts/queries";
 import type { WorkoutClient } from "../../workouts/workoutClient";
 import type { HevyClient } from "../client/hevyClient";
+import { reportHevyError } from "../client/hevyErrors";
 import { HEVY_KEYS, HEVY_SEND_KEYS } from "../keys";
 import { hevyMappingQuery } from "../mapping/useHevyMapping";
 import { sleep } from "../sharedClient";
@@ -84,12 +85,16 @@ export function sendMutationOptions(queryClient: QueryClient, ctx: SendContext, 
     },
     onSettled: async (outcome: SendOutcome | undefined, _error: unknown, variables: SendVariables) => {
       // Minor 1014 (#454): a refresh that rejects must not lose the run; `settle` then reads the cached link. Both refreshes
-      // are waited for, so one that rejects early can't let `settle` read the link before its own refresh lands.
-      await Promise.allSettled([
+      // are waited for, so one that rejects early can't let `settle` read the link before its own refresh lands. A
+      // rejection is reported, a cancel is not (minor 1152).
+      const refreshed = await Promise.allSettled([
         queryClient.invalidateQueries({ queryKey: HEVY_SEND_KEYS.link(workoutId) }),
         // The status carries `linkCount`.
         queryClient.invalidateQueries({ queryKey: HEVY_KEYS.statusAll }),
       ]);
+      for (const result of refreshed) {
+        if (result.status === "rejected" && !isCancelledError(result.reason)) reportHevyError(result.reason, { source: "hevy-send", op: "send-refresh" });
+      }
       const base = queryClient.getQueryData<HevyLinkState>(HEVY_SEND_KEYS.link(workoutId))?.state;
       sendRegistryFor(queryClient).settle(
         workoutId,

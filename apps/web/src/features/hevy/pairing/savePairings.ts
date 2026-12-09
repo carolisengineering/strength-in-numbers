@@ -1,11 +1,11 @@
 import type { CreateExercise, Exercise, HevyMapping } from "@sin/core";
 
 import { ApiError } from "../../../api";
-import { reportError } from "../../../observability/reportError";
 import type { CreatedExerciseLedger } from "../../catalog/createdExerciseLedger";
 import { EXERCISE_LIMIT_MESSAGE } from "../../catalog/fieldErrors";
 import { catalogNameIndex } from "../../catalog/nameIndex";
 import { classifyExerciseError } from "../../exercises/exerciseErrors";
+import { reportHevyError } from "../client/hevyErrors";
 import type { PairInput } from "../mapping/useMappingMutations";
 import { classifyMappingError, reportMappingFailure } from "../mapping/useMappingMutations";
 import { HEVY_COPY, MAPPING_OFFLINE, MAPPING_SAVE_FAILED, createFailed, mappingRateLimited } from "../messages";
@@ -38,7 +38,8 @@ function createFailure(error: unknown, name: string): SavePairingsResult {
   if (kind === "network") return { ok: false, message: MAPPING_OFFLINE, stage: "create" };
   if (kind === "limit") return { ok: false, message: EXERCISE_LIMIT_MESSAGE, stage: "create" };
   if (kind === "rate-limited") return { ok: false, message: mappingRateLimited(error instanceof ApiError ? error.retryAfterMs : null), stage: "create" };
-  if (!(error instanceof ApiError)) reportError(error, { source: "hevy", op: "create-exercise" });
+  // 873's rule, so a 5xx is reported too, as 20.0 §9 says, and the app's own throw goes out static (minor 1144).
+  if (kind === "server" || kind === "unknown") reportHevyError(error, { source: "hevy", op: "create-exercise" });
   return { ok: false, message: createFailed(name), stage: "create" };
 }
 

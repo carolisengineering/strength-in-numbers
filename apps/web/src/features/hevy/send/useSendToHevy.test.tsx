@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { CancelledError, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
@@ -22,6 +22,8 @@ import { sendRegistryFor } from "./sendRegistry";
 import { useHevyLink } from "./useHevyLink";
 import { setSendSleepForTests, useSendRunner, useSendToHevy } from "./useSendToHevy";
 import { auth } from "../../../test/authStub";
+import { observability } from "../../../test/observabilityStub";
+import { HevyAppFault } from "../client/hevyErrors";
 
 const STATUS_OK = http.get(`${API_BASE_URL}/v1/hevy/status`, () => HttpResponse.json({ enabled: true, pairCount: 2, linkCount: 0, recordsStale: false }));
 
@@ -182,14 +184,18 @@ describe("#451 — busy from the moment a send starts", () => {
  * Minor 1014: the refresh of `queryKey` rejects once (no MSW reply can: `invalidateQueries` swallows a failed refetch).
  * Returns whether it has fired, so a test can't pass with the spy never matching.
  */
-function rejectRefreshOnce(queryClient: ReturnType<typeof setup>["queryClient"], queryKey: readonly unknown[]): () => boolean {
+function rejectRefreshOnce(
+  queryClient: ReturnType<typeof setup>["queryClient"],
+  queryKey: readonly unknown[],
+  reason: unknown = new Error("refresh failed"),
+): () => boolean {
   const original = queryClient.invalidateQueries.bind(queryClient);
   const key = JSON.stringify(queryKey);
   let rejected = false;
   vi.spyOn(queryClient, "invalidateQueries").mockImplementation(((filters?: { queryKey?: unknown }, options?: unknown) => {
     if (!rejected && JSON.stringify(filters?.queryKey) === key) {
       rejected = true;
-      return Promise.reject(new Error("refresh failed"));
+      return Promise.reject(reason);
     }
     return original(filters as Parameters<typeof original>[0], options as Parameters<typeof original>[1]);
   }) as typeof queryClient.invalidateQueries);
@@ -234,6 +240,36 @@ describe("minor 1014 — a link refresh that rejects still records the outcome (
     expect(outcome).toMatchObject({ kind: "done" });
     expect(result.current.send.landed).toMatchObject({ outcome: { kind: "done" }, base: "sent" });
     expect(result.current.send.pending).toBe(false);
+  });
+});
+
+describe("minor 1152 — a refresh that rejects after a send is reported", () => {
+  it("minor 1152: one report, a HevyAppFault under hevy-app with screen hevy-send and op send-refresh; the outcome still lands", async () => {
+    const s = setup();
+    const { result } = renderHook(() => ({ link: useHevyLink(WORKOUT_ID), send: useSendToHevy(WORKOUT_ID) }), { wrapper: s.wrapper });
+    await waitFor(() => expect(result.current.link.data?.state).toBe("none"));
+    const fired = rejectRefreshOnce(s.queryClient, HEVY_SEND_KEYS.link(WORKOUT_ID));
+    let outcome: unknown;
+    await act(async () => void (outcome = await result.current.send.run({ kind: "send" })));
+    expect(fired()).toBe(true);
+    expect(outcome).toMatchObject({ kind: "done" });
+    expect(result.current.send.landed).toMatchObject({ outcome: { kind: "done" }, base: "none" });
+    expect(result.current.send.pending).toBe(false);
+    expect(observability.reportError.mock.calls).toEqual([
+      [expect.any(HevyAppFault), { source: "hevy-app", screen: "hevy-send", op: "send-refresh", thrown: "Error" }],
+    ]);
+  });
+
+  it("Review Focus 3: a canceled refresh is not reported, and the run still lands", async () => {
+    const s = setup();
+    const { result } = renderHook(() => ({ link: useHevyLink(WORKOUT_ID), send: useSendToHevy(WORKOUT_ID) }), { wrapper: s.wrapper });
+    await waitFor(() => expect(result.current.link.data?.state).toBe("none"));
+    const fired = rejectRefreshOnce(s.queryClient, HEVY_SEND_KEYS.link(WORKOUT_ID), new CancelledError());
+    let outcome: unknown;
+    await act(async () => void (outcome = await result.current.send.run({ kind: "send" })));
+    expect(fired()).toBe(true);
+    expect(outcome).toMatchObject({ kind: "done" });
+    expect(observability.reportError).not.toHaveBeenCalled();
   });
 });
 
