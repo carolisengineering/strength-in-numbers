@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 
 import type { RowSync } from "./outbox/project";
+import { useScreenMode } from "./screenMode";
 
 /**
  * The card's screen-wide values (refactor PR 12d): the same for every card on the live screen, so `ActiveSession`
@@ -27,8 +28,10 @@ export interface LiveCard {
 export const LiveCardContext = createContext<LiveCard | null>(null);
 
 /**
- * A card with no provider, on the edit screen: what that screen passed before, no flags and a gone path that does
- * nothing. Every other value is absent, so the card's own defaults apply (no sync state, no flagged or failed row).
+ * A card on the edit screen, which provides no context: what that screen passed before, no flags and a gone path that
+ * does nothing. Every other value is absent, so the card's own defaults apply (no sync state, no flagged or failed
+ * row). In live mode a card with no provider throws instead (minor 981): before refactor PR 12d, `onGone` was a
+ * required prop.
  */
 export const NO_LIVE_CARD: LiveCard = Object.freeze({
   flaggedIds: new Set<string>() as ReadonlySet<string>,
@@ -36,5 +39,9 @@ export const NO_LIVE_CARD: LiveCard = Object.freeze({
 });
 
 export function useLiveCard(): LiveCard {
-  return useContext(LiveCardContext) ?? NO_LIVE_CARD;
+  const value = useContext(LiveCardContext);
+  const mode = useScreenMode();
+  if (value) return value;
+  if (mode.kind === "edit") return NO_LIVE_CARD;
+  throw new Error("A live card needs LiveCardContext");
 }
