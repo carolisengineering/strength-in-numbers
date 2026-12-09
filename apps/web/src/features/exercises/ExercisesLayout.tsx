@@ -26,7 +26,7 @@ export function ExercisesLayout() {
   const match = useMatch(`${EXERCISES_PATH}/:id`);
   const routeId = onRecords ? null : (match?.params.id ?? null);
   const { rows, usage } = useExerciseList({ enabled: wide });
-  const recent = usage.data === undefined ? null : mostRecentLoggedId(rows, usage.data);
+  const recent = usage.data === undefined ? null : mostRecentLoggedId(rows);
   const derived = useSelectedId(routeId, recent === null ? NONE : [recent]);
   // Minor 659: a page deleting the exercise that opened by default holds it until the delete's navigation, or the row
   // leaving the catalog would move the derived selection first and unmount the page and its dialog.
