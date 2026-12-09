@@ -151,6 +151,35 @@ describe("17.2 AC32 / 07.6 AC17 — the web never re-derives recordCount", () =>
   });
 });
 
+describe("minor 787 — countUse reads names as names and arithmetic through casts and aliases", () => {
+  it("minor 787: a key, a nested function's own parameter and a JSX attribute are not uses", () => {
+    expect(countUse("function f(n: number) { return { n: 1 }; }", "f")?.used).toBe(false);
+    const nested = countUse("function f(n: number) { return [1].map((n) => n * 2); }", "f");
+    expect(nested?.used).toBe(false);
+    expect(nested?.arithmetic).toEqual([]);
+    expect(countUse('function f(n: number) { return <Badge n="x" />; }', "f")?.used).toBe(false);
+  });
+
+  it("minor 787: arithmetic through as, !, satisfies, Number() and a const alias is found", () => {
+    const samples: [string, string][] = [
+      ["function f(n: number) { return `${(n as number) + 1}`; }", "(n as number) + 1"],
+      ["function f(n: number) { return `${n! + 1}`; }", "n! + 1"],
+      ["function f(n: number) { return `${(n satisfies number) + 1}`; }", "(n satisfies number) + 1"],
+      ["function f(n: number) { return `${Number(n) + 1}`; }", "Number(n) + 1"],
+      ["function f(n: number) { const m = n; return `${m + 1}`; }", "m + 1"],
+    ];
+    for (const [sample, expression] of samples) expect(countUse(sample, "f")?.arithmetic, sample).toEqual([expression]);
+  });
+
+  it("Review Focus 2: a shadowing parameter hides only its own scope", () => {
+    expect(countUse("function f(n: number) { return [1].map((n) => n * 2).length + n; }", "f")).toEqual({
+      names: ["n"],
+      used: true,
+      arithmetic: ["[1].map((n) => n * 2).length + n"],
+    });
+  });
+});
+
 const ARITHMETIC = new Set([
   ts.SyntaxKind.PlusToken,
   ts.SyntaxKind.MinusToken,
@@ -167,40 +196,78 @@ const ARITHMETIC = new Set([
 ]);
 const UNARY = new Set([ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken, ts.SyntaxKind.MinusToken, ts.SyntaxKind.PlusToken]);
 
+/** The names a binding introduces: the identifier, or each name it destructures. */
+function boundNames(binding: ts.BindingName): string[] {
+  if (ts.isIdentifier(binding)) return [binding.text];
+  return binding.elements.flatMap((element) => (ts.isOmittedExpression(element) ? [] : boundNames(element.name)));
+}
+
+/** An identifier that names a key or an attribute, not a value: `{ n: 1 }`'s `n`, `<Badge n="x" />`'s `n`, `x.n`'s `n`. */
+function isKeyName(node: ts.Identifier): boolean {
+  const parent = node.parent;
+  return (
+    (ts.isPropertyAccessExpression(parent) && parent.name === node) ||
+    (ts.isPropertyAssignment(parent) && parent.name === node) ||
+    (ts.isJsxAttribute(parent) && parent.name === node)
+  );
+}
+
 /**
  * Minors 753, 782: how a top-level function uses its first parameter, read with the TypeScript compiler, so a multi-line
  * return type, any name and a destructured parameter are read right, and comments (not nodes) are never read. `names`:
  * the parameter's identifier, or each name it destructures; `used`: the body names one as a value (not `x.n`'s `n`);
  * `arithmetic`: each arithmetic expression on one (parentheses removed), and each `Math.` call. Null when there's no such
- * function.
+ * function. Minor 787: the source is parsed as TSX; a key, a JSX attribute's name and a nested function's own parameter
+ * of the same name are not uses (that function's body is read without the names it rebinds); arithmetic is seen through
+ * `as`, `!`, `satisfies` and a one-argument `Number(…)`, and through a `const` alias declared directly in the body (one
+ * step).
  */
 function countUse(code: string, name: string): { names: string[]; used: boolean; arithmetic: string[] } | null {
-  const file = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true);
+  const file = ts.createSourceFile(`${name}.tsx`, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const fn = file.statements.find((s): s is ts.FunctionDeclaration => ts.isFunctionDeclaration(s) && s.name?.text === name);
   const param = fn?.parameters[0]?.name;
   if (fn?.body === undefined || param === undefined) return null;
-  const names: string[] = [];
-  const collect = (binding: ts.BindingName): void => {
-    if (ts.isIdentifier(binding)) names.push(binding.text);
-    else for (const element of binding.elements) if (!ts.isOmittedExpression(element)) collect(element.name);
-  };
-  collect(param);
-  const isName = (node: ts.Expression): boolean => {
+  const names = boundNames(param);
+  const unwrap = (node: ts.Expression): ts.Expression => {
     let inner = node;
-    while (ts.isParenthesizedExpression(inner)) inner = inner.expression;
-    return ts.isIdentifier(inner) && names.includes(inner.text);
+    for (;;) {
+      if (ts.isParenthesizedExpression(inner) || ts.isAsExpression(inner) || ts.isNonNullExpression(inner) || ts.isSatisfiesExpression(inner)) {
+        inner = inner.expression;
+      } else if (ts.isCallExpression(inner) && ts.isIdentifier(inner.expression) && inner.expression.text === "Number" && inner.arguments.length === 1) {
+        inner = inner.arguments[0]!;
+      } else {
+        return inner;
+      }
+    }
   };
+  const isName = (node: ts.Expression, scope: readonly string[]): boolean => {
+    const inner = unwrap(node);
+    return ts.isIdentifier(inner) && scope.includes(inner.text);
+  };
+  const aliases: string[] = [];
+  for (const statement of fn.body.statements) {
+    if (!ts.isVariableStatement(statement) || (statement.declarationList.flags & ts.NodeFlags.Const) === 0) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      if (ts.isIdentifier(declaration.name) && declaration.initializer !== undefined && isName(declaration.initializer, names)) aliases.push(declaration.name.text);
+    }
+  }
   let used = false;
   const arithmetic: string[] = [];
-  const visit = (node: ts.Node): void => {
-    if (ts.isIdentifier(node) && names.includes(node.text) && !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)) used = true;
-    if (ts.isBinaryExpression(node) && ARITHMETIC.has(node.operatorToken.kind) && (isName(node.left) || isName(node.right))) arithmetic.push(node.getText(file));
-    if ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) && UNARY.has(node.operator) && isName(node.operand)) arithmetic.push(node.getText(file));
+  const visit = (node: ts.Node, scope: readonly string[]): void => {
+    if (ts.isIdentifier(node) && scope.includes(node.text) && !isKeyName(node)) used = true;
+    if (ts.isBinaryExpression(node) && ARITHMETIC.has(node.operatorToken.kind) && (isName(node.left, scope) || isName(node.right, scope))) arithmetic.push(node.getText(file));
+    if ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) && UNARY.has(node.operator) && isName(node.operand, scope)) arithmetic.push(node.getText(file));
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && ts.isIdentifier(node.expression.expression) && node.expression.expression.text === "Math") {
       arithmetic.push(node.getText(file));
     }
-    ts.forEachChild(node, visit);
+    if (ts.isFunctionLike(node)) {
+      const rebound = node.parameters.flatMap((p) => boundNames(p.name));
+      const inner = scope.filter((n) => !rebound.includes(n));
+      ts.forEachChild(node, (child) => visit(child, inner));
+      return;
+    }
+    ts.forEachChild(node, (child) => visit(child, scope));
   };
-  visit(fn.body);
+  visit(fn.body, [...names, ...aliases]);
   return { names, used, arithmetic };
 }
