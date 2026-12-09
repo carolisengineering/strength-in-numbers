@@ -1,11 +1,13 @@
 import type { StorageAdapter } from "./storage";
 
 /** What a read found. Each store decides what to report and what to do about it; this file never reports. */
-export type ReadResult<T> =
+export type StoredRead<T> =
   | { kind: "absent" }
   | { kind: "value"; value: T }
-  /** Bad JSON, or a value the parse refused or threw on. The key is already removed; `removeError` is set when that remove threw. */
-  | { kind: "unreadable"; removeError?: unknown }
+  /** Bad JSON, or a value the parse refused (null or undefined) or threw on; the read removed the key. */
+  | { kind: "unreadable"; removed: true }
+  /** The same, but the remove threw: the bad value may still be stored. */
+  | { kind: "unreadable"; removed: false; removeError: unknown }
   /** The storage read itself threw. */
   | { kind: "blocked"; error: unknown };
 
@@ -23,7 +25,7 @@ export class StoredFile<T, W = T> {
     private readonly parse: (json: unknown) => T | null,
   ) {}
 
-  read(): ReadResult<T> {
+  read(): StoredRead<T> {
     let raw: string | null;
     try {
       raw = this.storage.get(this.key);
@@ -42,9 +44,9 @@ export class StoredFile<T, W = T> {
     try {
       this.storage.remove(this.key);
     } catch (removeError) {
-      return { kind: "unreadable", removeError };
+      return { kind: "unreadable", removed: false, removeError };
     }
-    return { kind: "unreadable" };
+    return { kind: "unreadable", removed: true };
   }
 
   /** `null` removes the key. */

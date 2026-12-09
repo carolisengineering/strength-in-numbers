@@ -67,11 +67,28 @@ describe("06.7 AC27 — the landed store (sin:workout:landed)", () => {
     ["the wrong version", JSON.stringify({ v: 2, userId: "u1", items: [] })],
     ["a bad item", JSON.stringify({ v: 1, userId: "u1", items: [{ workoutId: "w", lifts: "two", how: "landed" }] })],
     ["an unknown how", JSON.stringify({ v: 1, userId: "u1", items: [{ workoutId: "w", lifts: 1, how: "maybe" }] })],
-  ])("a file that doesn't parse (%s) gives an empty list and clears the key", (_name, raw) => {
+  ])("a file that doesn't parse (%s) gives an empty list and clears the key, and reports nothing (minor 891)", (_name, raw) => {
     const storage = memoryStorageAdapter();
     storage.set(LANDED_KEY, raw);
-    expect(setup(storage).store.list()).toEqual([]);
+    const { store, report } = setup(storage);
+    expect(store.list()).toEqual([]);
     expect(storage.get(LANDED_KEY)).toBeNull();
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it("minor 891: a corrupt file whose remove throws is reported once", () => {
+    const error = new Error("remove refused");
+    const storage: StorageAdapter = {
+      ...memoryStorageAdapter({ [LANDED_KEY]: "{oops" }),
+      remove: () => {
+        throw error;
+      },
+    };
+    const { store, report } = setup(storage);
+    expect(store.list()).toEqual([]);
+    store.add(item("w1"));
+    expect(report).toHaveBeenCalledOnce();
+    expect(report).toHaveBeenCalledWith(error);
   });
 
   it("a storage failure is reported once with the workout-storage source, and never throws", () => {

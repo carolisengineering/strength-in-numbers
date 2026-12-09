@@ -73,8 +73,8 @@ export function createLandedStore({ storage, userId, report: reportDep }: Landed
       case "absent":
         return [];
       case "unreadable":
-        // Already removed by the read; a failed remove is reported, as before.
-        if ("removeError" in result) reportOnce(result.removeError);
+        // The read tried to remove it; a remove that threw is reported once.
+        if (!result.removed) reportOnce(result.removeError);
         return [];
       case "value":
         if (result.value.userId !== userId) {
