@@ -42,7 +42,8 @@ function storageListeners() {
   return { live: () => of(added) - of(removed), added: () => of(added) };
 }
 
-// Minor 904: every test leaves no storage listener behind (its subscriptions and hold watchers stopped).
+// Minor 904: every test leaves no storage listener behind (its subscriptions and hold watchers stopped); the guard's own
+// test is "minor 904 — every test leaves no storage listener behind" below (minor 1139).
 let listeners: ReturnType<typeof storageListeners>;
 beforeEach(() => {
   listeners = storageListeners();
@@ -53,6 +54,16 @@ afterEach(() => {
   } finally {
     vi.restoreAllMocks();
   }
+});
+
+describe("minor 904 — every test leaves no storage listener behind", () => {
+  it("minor 904: the guard counts a live subscription, and none once it's stopped", () => {
+    const pref = new DevicePreference(KEY, onOff, memoryStorageAdapter(), watchExternalWrites);
+    const unsubscribe = pref.subscribe(() => {});
+    expect(listeners.live()).toBe(1); // the leak the afterEach would fail on
+    unsubscribe();
+    expect(listeners.live()).toBe(0);
+  });
 });
 
 describe("refactor PR 7b — DevicePreference.read", () => {
@@ -314,11 +325,12 @@ describe("minor 1089 — a refused write in a subscriber's callback keeps its ho
     externalWrite(KEY);
     expect(pref.read()).toBe(true);
 
-    // Review Focus 2: the new hold is still watched.
+    // Review Focus 2: the new hold is still watched. Minor 1138: with nothing subscribed, only the hold's own watcher can
+    // drop it.
+    unsubscribe();
     externalWrite(KEY);
     expect(pref.read()).toBe(false);
 
-    unsubscribe();
     pref.resetForTests();
   });
 });
