@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { WorkoutDetail } from "@sin/core";
 
@@ -28,12 +28,12 @@ export function useRefusedFinish({
   failedCount: number;
   flagAndScroll: (ids: readonly string[], from: WorkoutDetail | null) => void;
   refetchActive: () => Promise<void>;
-  mounted: MutableRefObject<boolean>;
+  mounted: RefObject<boolean>;
 }): {
   refusedOp: FinishOp | null;
   refusedKind: RefusedKind | null;
   rereadDone: boolean;
-  bannerRef: MutableRefObject<HTMLDivElement | null>;
+  bannerRef: RefObject<HTMLDivElement | null>;
 } {
   const queryClient = useQueryClient();
   // Minor 638: the refused op whose re-read set `flaggedIds`; until it matches, the banner says the lead alone.

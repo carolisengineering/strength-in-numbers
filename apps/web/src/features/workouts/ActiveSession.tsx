@@ -205,11 +205,10 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   const unitPreference = useUnitPreference();
   const totalSets = exercises.reduce((n, e) => n + e.sets.length, 0);
   // Refactor PR 12b: the heading, moved-card, open-panel and after-log reveals, their effects in today's order.
-  const { headingRefs, reveal, makeCurrent, revealPanel, revealMoved } = useSessionReveal({
+  const { headingRefs, revealNext, makeCurrent, revealPanel, revealMoved } = useSessionReveal({
     workout,
     segments,
     exercises,
-    totalSets,
     current,
     readActive: () => queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active),
   });
@@ -246,7 +245,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     // Logged by Enter: focus sat in the panel that unmounts now, so hand it to the new card's heading. Logged from the
     // bar: the bar's button keeps it (AC29).
     const focusInPanel = headingRefs.current.get(exerciseId)?.closest("article")?.contains(document.activeElement) ?? false;
-    reveal.current = { id: next, focus: focusInPanel };
+    revealNext(next, focusInPanel);
     current.advanceFrom(exerciseId, next);
     // The panel that announced "Set N logged" unmounts with the advance, so the screen says it.
     const nextName = freshRows.find((r) => r.exercise.id === next)?.exercise.exerciseNameSnapshot ?? "";
@@ -416,7 +415,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     add: (exercise) => add.mutateAsync({ workoutId: workout.id, exerciseId: exercise.id, modality: exercise.modality }),
     remove: (exercise) => remove.mutateAsync({ id: exercise.id, setCount: exercise.sets.length }),
     onAdded: (added) => {
-      reveal.current = { id: added.id, focus: false };
+      revealNext(added.id, false);
       current.selectWhenAdded(added.id);
     },
     onRemoved: () => {},

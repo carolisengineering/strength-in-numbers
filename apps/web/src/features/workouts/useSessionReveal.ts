@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { WorkoutDetail, WorkoutExerciseDetail } from "@sin/core";
 
 import { revealStep, type RevealGate } from "./revealGate";
@@ -16,19 +16,18 @@ export function useSessionReveal({
   workout,
   segments,
   exercises,
-  totalSets,
   current,
   readActive,
 }: {
   workout: WorkoutDetail;
   segments: readonly SectionSegment[];
   exercises: readonly WorkoutExerciseDetail[];
-  totalSets: number;
   current: CurrentExercise;
   readActive: () => WorkoutDetail | null | undefined;
 }): {
-  headingRefs: MutableRefObject<Map<string, HTMLHeadingElement>>;
-  reveal: MutableRefObject<{ id: string; focus: boolean } | null>;
+  headingRefs: RefObject<Map<string, HTMLHeadingElement>>;
+  /** Arms the pending heading reveal; the ref stays private (minor 971). */
+  revealNext: (id: string, focus: boolean) => void;
   makeCurrent: (id: string, focus: boolean) => void;
   revealPanel: (gate: RevealGate) => void;
   revealMoved: (exerciseId: string, sectionId: string | null) => void;
@@ -37,12 +36,15 @@ export function useSessionReveal({
   const headingRefs = useRef(new Map<string, HTMLHeadingElement>());
   // §6.8: a tap focuses the new card's heading; any change scrolls it into view after commit.
   const reveal = useRef<{ id: string; focus: boolean } | null>(null);
+  const revealNext = useCallback((id: string, focus: boolean) => {
+    reveal.current = { id, focus };
+  }, []);
   const makeCurrent = useCallback(
     (id: string, focus: boolean) => {
-      reveal.current = { id, focus };
+      revealNext(id, focus);
       selectCurrent(id);
     },
-    [selectCurrent],
+    [revealNext, selectCurrent],
   );
   useEffect(() => {
     const pending = reveal.current;
@@ -80,7 +82,7 @@ export function useSessionReveal({
   // element drags the list to its place in the flow.
   // Minor 417: a gate is dropped, with no scroll, once the lifter has chosen another card since it was set (minors 710,
   // 713: a log's and an Undo's alike, and only a choice).
-  const revealNow = revealGate === null ? "wait" : revealStep(revealGate, { totalSets, exercises, choice: current.choiceNow() });
+  const revealNow = revealGate === null ? "wait" : revealStep(revealGate, { totalSets: exercises.reduce((n, e) => n + e.sets.length, 0), exercises, choice: current.choiceNow() });
   useEffect(() => {
     if (revealNow === "wait") return;
     setRevealGate(null);
@@ -89,5 +91,5 @@ export function useSessionReveal({
     const focused = document.activeElement;
     if (focused?.closest("main") && !focused.closest("[data-action-bar]")) focused.scrollIntoView?.({ block: "nearest" });
   }, [revealNow, current.currentId]);
-  return { headingRefs, reveal, makeCurrent, revealPanel: setRevealGate, revealMoved };
+  return { headingRefs, revealNext, makeCurrent, revealPanel: setRevealGate, revealMoved };
 }
