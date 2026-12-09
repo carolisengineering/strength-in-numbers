@@ -15,6 +15,7 @@ export const NAMES = {
   options: (exercise: string) => new RegExp(`^Options for ${exercise.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`),
   workoutMenu: "Workout menu",
   moveUp: "Move up",
+  moveDown: "Move down",
   removeExercise: "Remove exercise",
   save: "Save",
   finish: "Finish workout",
