@@ -291,7 +291,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   const refetchActive = () => queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
 
   // BL-35's gone path (§5.8): a `finished` leaves at once; a `gone` re-reads `/active` first, unless the caller already
-  // has, and leaves only a workout the server no longer has live.
+  // has, and leaves only a workout the server no longer has live. Each caller passes this render's workout id.
   const gone = useGonePath({ queryClient, workoutId: workout.id, drafts, restStores, onGone });
 
   // Spec 10.7 AC22: a timed section's grouping, through this screen's regroup, banner and lock.
@@ -318,7 +318,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
       await refetchActive();
       return queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
     },
-    onGone: (options) => gone("gone", options),
+    onGone: (options) => gone(workout.id, "gone", options),
     offlineText: OFFLINE_TEXT,
     onMoved: revealMoved,
     couple: timedGrouping.couple,
@@ -362,7 +362,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     const action = resolveFailure(op, error);
     switch (action.type) {
       case "gone":
-        gone(action.reason);
+        gone(workout.id, action.reason);
         return;
       case "refetch":
         track("workout_conflict", { kind: "stale-position" });
@@ -373,7 +373,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
         await refetchActive();
         const current = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
         if (!current || current.id !== workout.id) {
-          gone("gone", { refetched: true });
+          gone(workout.id, "gone", { refetched: true });
         } else {
           track("workout_conflict", { kind: "unavailable" });
           setBanner({ tone: "warning", text: "That exercise isn't available" });
@@ -544,10 +544,10 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
       firstFailedId,
       failedRowRef: setFailedRowRef,
       onDiscardOp: (opId) => outbox?.discard(opId),
-      onGone: gone,
+      onGone: (reason) => gone(workout.id, reason),
       onOverlayChange,
     }),
-    [sync, flagged, firstFlaggedId, setFirstFlaggedRef, firstFailedId, setFailedRowRef, outbox, gone, onOverlayChange],
+    [sync, flagged, firstFlaggedId, setFirstFlaggedRef, firstFailedId, setFailedRowRef, outbox, gone, workout.id, onOverlayChange],
   );
 
   function renderRow(row: SupersetRow, k: number, segment: SectionSegment) {
@@ -842,7 +842,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
         mutation={retime}
         onClose={() => setChangeTimeOpen(false)}
         onSaved={() => setAnnouncement(EDIT_COPY.timeChanged)}
-        onVanished={() => gone("gone")}
+        onVanished={() => gone(workout.id, "gone")}
       />
 
       <RemoveExerciseDialog exercise={removing} onConfirm={(exercise) => void removeExercise(exercise)} onCancel={() => setRemoving(null)} />
