@@ -52,6 +52,23 @@ describe("importsOf", () => {
   });
 });
 
+describe("minor 943 — importsOf reads a default binding beside braces, and inline type-only imports", () => {
+  it("minor 943: a default before braces is a name, and all-type braces are type-only", () => {
+    const source = [
+      'import D, { a } from "./six";',
+      'import { type E, type F } from "./seven";',
+      'import G, { type H } from "./eight";',
+      'import { type I, j } from "./nine";',
+    ].join("\n");
+    expect(importsOf(source)).toEqual([
+      { spec: "./six", typeOnly: false, names: ["D", "a"] },
+      { spec: "./seven", typeOnly: true, names: ["E", "F"] },
+      { spec: "./eight", typeOnly: false, names: ["G", "H"] },
+      { spec: "./nine", typeOnly: false, names: ["I", "j"] },
+    ]);
+  });
+});
+
 describe("readSource", () => {
   it("reads a file relative to the calling module", () => {
     expect(readSource(import.meta.url, "./sourceScan.test.ts")).toContain('describe("readSource"');

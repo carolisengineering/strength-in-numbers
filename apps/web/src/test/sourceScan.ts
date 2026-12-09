@@ -46,9 +46,12 @@ export const stripTsComments = (source: string): string =>
 
 export interface ImportStatement {
   spec: string;
-  /** `import type …` or `export type … from`. */
+  /** `import type …` or `export type … from`, or braces whose names all carry `type`, with no default (minor 943). */
   typeOnly: boolean;
-  /** The names inside the braces (a `type ` prefix dropped), or the default / namespace binding, or `*`. */
+  /**
+   * The default binding, then the names inside the braces (a `type ` prefix dropped); or the namespace binding, or
+   * `*`. `import D, { a }` is `["D", "a"]` (minor 943).
+   */
   names: string[];
 }
 
@@ -57,13 +60,14 @@ export function importsOf(source: string): ImportStatement[] {
   const pattern = /\b(?:import\s+(type\s+)?([^;]*?)|export\s+(type\s+)?(\{[^}]*\}|\*(?:\s+as\s+\w+)?))\s+from\s+["']([^"']+)["']/g;
   return [...source.matchAll(pattern)].map((m) => {
     const clause = m[2] ?? m[4]!;
+    const brace = clause.indexOf("{");
+    const head = (brace === -1 ? clause : clause.slice(0, brace)).trim().replace(/,$/, "").trim();
+    const braced = brace === -1 ? [] : (/\{([^}]*)\}/.exec(clause)?.[1] ?? "").split(",").map((n) => n.trim()).filter((n) => n !== "");
+    const allType = braced.length > 0 && braced.every((n) => /^type\s+/.test(n));
     return {
       spec: m[5]!,
-      typeOnly: m[1] !== undefined || m[3] !== undefined,
-      names: (/\{([^}]*)\}/.exec(clause)?.[1] ?? clause)
-        .split(",")
-        .map((n) => n.trim().replace(/^type\s+/, ""))
-        .filter((n) => n !== ""),
+      typeOnly: m[1] !== undefined || m[3] !== undefined || (head === "" && allType),
+      names: [...(head === "" ? [] : [head]), ...braced.map((n) => n.replace(/^type\s+/, ""))],
     };
   });
 }
