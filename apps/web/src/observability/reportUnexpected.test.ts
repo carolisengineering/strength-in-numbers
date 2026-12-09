@@ -1,11 +1,13 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import { ApiError } from "../api/problem";
 import { observability } from "../test/observabilityStub";
 import { filesUnder } from "../test/sourceScan";
+import { callsNamed } from "../test/tsScan";
 import { reportUnexpected } from "./reportUnexpected";
 
 const api = (status: number, slug = "about:blank") =>
@@ -57,12 +59,49 @@ const SOURCE_OF_OP: Readonly<Record<string, string>> = {
   // Refactor PR 6a: the workout reads that report through useReportedFailure (a GET answers no workout 409 slug).
   "load-workout": "workouts",
   "load-active": "workouts",
+  // Minor 1065: the direct reportError calls in features/workouts/ that name an op (calls outside workouts aren't read).
+  "gone-path": "workouts",
+  "landed-reads": "workouts",
+  regroup: "workouts",
+  "regroup-stop": "workouts",
 };
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
 const sources = filesUnder(SRC, /\.tsx?$/)
   .filter((p) => !/\.test\.tsx?$/.test(p) && !p.includes(`${join("src", "test")}/`))
   .map((p) => ({ path: relative(SRC, p), text: readFileSync(p, "utf8") }));
+
+/** A string-literal property's value, or null (a shorthand, a variable or a missing key). */
+function literalProperty(options: ts.ObjectLiteralExpression, key: string): { found: boolean; value: string | null } {
+  const property = options.properties.find((p) => p.name !== undefined && ts.isIdentifier(p.name) && p.name.text === key);
+  if (property === undefined) return { found: false, value: null };
+  return { found: true, value: ts.isPropertyAssignment(property) && ts.isStringLiteral(property.initializer) ? property.initializer.text : null };
+}
+
+/**
+ * Minor 1065: the direct `reportError(error, { source, op })` calls in one file, read with the TypeScript compiler, so a
+ * wrapped call is read whole. A call with no `op` isn't the table's (a storage report) and is skipped; any other call
+ * needs a literal `source` and `op` that `SOURCE_OF_OP` agrees with, and options that are an object literal. `problems`
+ * holds `<path>:<line>: <source> <op>` for each call that fails.
+ */
+function directReports(path: string, code: string): { ops: string[]; problems: string[] } {
+  const ops: string[] = [];
+  const problems: string[] = [];
+  for (const { call, line } of callsNamed(path, code, ["reportError"])) {
+    if (!ts.isIdentifier(call.expression)) continue;
+    const options = call.arguments[1];
+    if (options === undefined || !ts.isObjectLiteralExpression(options)) {
+      problems.push(`${path}:${line}: options are not an object literal`);
+      continue;
+    }
+    const op = literalProperty(options, "op");
+    if (!op.found) continue;
+    const source = literalProperty(options, "source").value;
+    if (op.value !== null) ops.push(op.value);
+    if (source === null || op.value === null || SOURCE_OF_OP[op.value] !== source) problems.push(`${path}:${line}: ${source ?? "?"} ${op.value ?? "?"}`);
+  }
+  return { ops, problems };
+}
 
 interface ReportCall {
   path: string;
@@ -146,5 +185,30 @@ describe("minor 888 — a wrapped call is read, and an unread one is named", () 
   it("minor 888: a call it can't read is named with its line", () => {
     const sample = 'const a = 1;\nuseReportedFailure(error, source, "load-workout");\n';
     expect(reportCallsIn("x.tsx", sample, "hook").unread).toEqual(['x.tsx:2: useReportedFailure(error, source, "load-workout");']);
+  });
+});
+
+describe("minor 1065 — direct reportError calls in workouts name an op the table agrees with", () => {
+  it("minor 1065: every direct call with an op in features/workouts agrees with the table", () => {
+    const results = sources
+      .filter((s) => s.path.startsWith("features/workouts/") && s.path !== "features/workouts/reportUnexpected.ts")
+      .map((s) => directReports(s.path, s.text));
+    expect(results.flatMap((r) => r.problems)).toEqual([]);
+    expect([...new Set(results.flatMap((r) => r.ops))].sort()).toEqual(["gone-path", "landed-reads", "regroup", "regroup-stop"]);
+  });
+
+  it("minor 1065: a wrapped call whose op isn't in the table is found", () => {
+    const { problems } = directReports("x.ts", 'reportError(error, {\n  source: "workouts",\n  op: "new-op",\n});');
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("new-op");
+  });
+
+  it("minor 1065: an op that isn't a literal, or a source the table disagrees with, is found", () => {
+    expect(directReports("x.ts", 'reportError(e, { source: "workouts", op });').problems).toHaveLength(1);
+    expect(directReports("x.ts", 'reportError(e, { source: "history", op: "load-workout" });').problems).toHaveLength(1);
+  });
+
+  it("minor 1065: a call with no op is not the table's", () => {
+    expect(directReports("x.ts", 'reportError(e, { source: "workout-storage" });')).toEqual({ ops: [], problems: [] });
   });
 });
