@@ -4,16 +4,11 @@ import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";
 import { ChevronDownIcon } from "../../ui/icons";
 import { Segmented } from "../../ui/Segmented";
+import { WEIGHT_UNIT_OPTIONS } from "../units/unitOptions";
 import type { PlanRowText, RowErrors } from "./planRows";
 import { CHECK_THIS_SET, planRowSummary, SET_TYPE_CHOICES } from "./planRowSummary";
 import { useClearOnEdit } from "../../ui/useClearOnEdit";
 import styles from "./PlanRowList.module.css";
-
-/** kg / lb for the plan and the quick line (Spec 17.7 AC6: a Segmented, where `UnitToggle` was). */
-export const WEIGHT_UNIT_CHOICES: readonly { value: WeightUnit; label: string }[] = [
-  { value: "kg", label: "kg" },
-  { value: "lb", label: "lb" },
-];
 
 interface PendingFocus {
   readonly key: string;
@@ -135,7 +130,7 @@ export function PlanRowList({ rows, showReps, showWeight, unit, fallbackUnit, er
   return (
     <div className={styles.plan}>
       {/* Spec 10.2 AC13 / D3: "mixed" checks neither unit, so rows in different units never look like they match. */}
-      {showWeight ? <Segmented name={`${prefix}-unit`} legend="Weight unit" options={WEIGHT_UNIT_CHOICES} value={unit === "mixed" ? null : unit} onChange={onUnit} /> : null}
+      {showWeight ? <Segmented name={`${prefix}-unit`} legend="Weight unit" options={WEIGHT_UNIT_OPTIONS} value={unit === "mixed" ? null : unit} onChange={onUnit} /> : null}
       {showWeight && unit === "mixed" ? <p className={styles.note}>Mixed units — pick one to use for all sets</p> : null}
       <ol className={styles.rows} aria-label="Planned sets">
         {rows.map((row, index) => {

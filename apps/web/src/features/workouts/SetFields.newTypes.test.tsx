@@ -109,10 +109,15 @@ describe("18.1 AC40 — feet in the panel", () => {
     render(<Entry modality="distance_duration" initial={draftFor("distance_duration")} />);
     expect(screen.getByLabelText("Distance")).toBeInTheDocument();
   });
-  it("SetFields.tsx declares no distance-unit list of its own", () => {
-    const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "SetFields.tsx"), "utf8");
+  it("SetFields.tsx declares no distance-unit list of its own (minor 445)", () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const src = readFileSync(join(here, "SetFields.tsx"), "utf8");
     expect(src).not.toMatch(/\[\s*"m"/);
-    expect(src).toContain("DISTANCE_UNIT_VALUES");
+    // Minor 445: the strip reads the shared list, which is core's DISTANCE_UNIT_VALUES.
+    expect(src).toContain("DISTANCE_UNIT_OPTIONS");
+    const options = readFileSync(join(here, "../units/unitOptions.ts"), "utf8");
+    expect(options).not.toMatch(/\[\s*"m"/);
+    expect(options).toContain("DISTANCE_UNIT_VALUES");
   });
 });
 

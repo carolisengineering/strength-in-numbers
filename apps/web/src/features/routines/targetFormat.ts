@@ -116,9 +116,17 @@ export function formatReps(low: number | null, high: number | null): string {
   return low === high ? `${low}` : `${low}-${high}`;
 }
 
+/**
+ * The en-dash reps range, both ends needed, one number when they're equal (minor 459: the card's target line, the
+ * panel's target and the collapsed summary all read it).
+ */
+export function repsRangeText(low: number | null, high: number | null): string | null {
+  if (low === null || high === null) return null;
+  return low === high ? `${low}` : `${low}–${high}`;
+}
+
 function repsText(t: Targets): string | null {
-  if (t.targetRepsLow === null || t.targetRepsHigh === null) return null;
-  return t.targetRepsLow === t.targetRepsHigh ? `${t.targetRepsLow}` : `${t.targetRepsLow}–${t.targetRepsHigh}`;
+  return repsRangeText(t.targetRepsLow, t.targetRepsHigh);
 }
 
 /**

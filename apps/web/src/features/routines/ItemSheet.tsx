@@ -20,7 +20,8 @@ import {
   type PlanRowText,
   type RowErrors,
 } from "./planRows";
-import { PlanRowList, WEIGHT_UNIT_CHOICES } from "./PlanRowList";
+import { WEIGHT_UNIT_OPTIONS } from "../units/unitOptions";
+import { PlanRowList } from "./PlanRowList";
 import type { DraftItem, PlannedEdit } from "./routineDraft";
 import type { SheetMessages } from "./sheetIssues";
 import styles from "./ItemSheet.module.css";
@@ -211,7 +212,7 @@ export function ItemSheet({
                     setWeight(e.target.value);
                   }} />}
                 </Field>
-                <Segmented name={unitName} legend="Weight unit" options={WEIGHT_UNIT_CHOICES} value={unit} onChange={setQuickUnit} />
+                <Segmented name={unitName} legend="Weight unit" options={WEIGHT_UNIT_OPTIONS} value={unit} onChange={setQuickUnit} />
               </div>
             ) : null}
           </>

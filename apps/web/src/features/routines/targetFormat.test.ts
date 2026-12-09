@@ -11,6 +11,7 @@ import {
   parseSets,
   parseWeight,
   plannedWeightText,
+  repsRangeText,
   REST_MESSAGE,
   routineSummary,
   targetLine,
@@ -252,5 +253,18 @@ describe("17.1 AC4 — targetLine never shows RPE", () => {
   it("the accessible name built from a line never carries RPE", () => {
     const line = targetLine(T({ targetSets: 3, targetRepsLow: 8, targetRepsHigh: 10, targetRpe: 8, restSeconds: 120 }));
     expect(itemAccessibleName("Bench press", 1, line, false)).toBe("Bench press, superset 1, 3 × 8–10 · 2:00");
+  });
+});
+
+describe("minor 459 — one reps range", () => {
+  it("minor 459: both ends, one number when equal, en dash between", () => {
+    expect(repsRangeText(6, 8)).toBe("6–8");
+    expect(repsRangeText(5, 5)).toBe("5");
+  });
+
+  it("minor 459: one end alone is no range", () => {
+    expect(repsRangeText(5, null)).toBeNull();
+    expect(repsRangeText(null, 8)).toBeNull();
+    expect(repsRangeText(null, null)).toBeNull();
   });
 });

@@ -1,5 +1,4 @@
 import {
-  UNIT_PREFERENCE_VALUES,
   type Me,
   type UnitPreference,
   type UpdateMeInput,
@@ -14,6 +13,7 @@ import { Field } from "../../ui/Field";
 import { InlineNotice } from "../../ui/InlineNotice";
 import { Screen } from "../../ui/Screen";
 import { Segmented } from "../../ui/Segmented";
+import { WEIGHT_UNIT_OPTIONS } from "../units/unitOptions";
 import { Select } from "../../ui/Select";
 import { Spinner } from "../../ui/Spinner";
 import { AccountDataSection } from "../account/AccountDataSection";
@@ -30,7 +30,6 @@ import { useUpdateMe } from "./useUpdateMe";
 
 type FieldName = keyof UpdateMeInput;
 const FIELD_NAMES: readonly FieldName[] = ["displayName", "unitPreference", "timezone"];
-const UNIT_OPTIONS = UNIT_PREFERENCE_VALUES.map((unit) => ({ value: unit, label: unit }));
 const isFieldName = (path: string): path is FieldName =>
   (FIELD_NAMES as readonly string[]).includes(path);
 
@@ -153,7 +152,7 @@ function ProfileForm({ me }: { me: Me }) {
         <Segmented<UnitPreference>
           name={unitName}
           legend="Units"
-          options={UNIT_OPTIONS}
+          options={WEIGHT_UNIT_OPTIONS}
           value={values.unitPreference}
           onChange={(unit) => set("unitPreference", unit)}
           error={fieldErrors.unitPreference}
