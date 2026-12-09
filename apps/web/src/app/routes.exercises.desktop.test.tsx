@@ -10,9 +10,18 @@ import { resetDesktop, setDesktop } from "../test/desktop";
 import { makePersonalRecord, makeProgressPoint } from "../test/workoutFixtures";
 import { createWorkoutFake, type WorkoutFakeOptions, type WorkoutFake } from "../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../test/workoutHarness";
+import { buildExerciseRows } from "../features/exercises/exerciseRows";
+import { EXERCISE_KEYS } from "../features/exercises/keys";
 import { EXERCISES_COPY } from "../features/exercises/messages";
 import { EXERCISES_PATH, RECORDS_PATH, exercisePath } from "../features/exercises/paths";
 import { auth } from "../test/authStub";
+
+// Minor 661: the real builder, counted.
+vi.mock("../features/exercises/exerciseRows", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../features/exercises/exerciseRows")>();
+  return { ...real, buildExerciseRows: vi.fn(real.buildExerciseRows) };
+});
+const builds = vi.mocked(buildExerciseRows);
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 20, 12) });
@@ -343,5 +352,33 @@ describe("minor 660 — the Exercises panes across a copy, a resize and Records"
     expect(links[0]).not.toHaveAttribute("aria-current");
     expect(await detailTitle("Barbell bench press")).toBeInTheDocument();
     expect(within(list).getByRole("link", { name: /^Barbell bench press/ })).toHaveAttribute("aria-current", "page");
+  });
+});
+
+describe("minor 661 — the Exercises list is sorted once per change", () => {
+  /** A usage answer whose one root is in no catalog row, so only the sort's inputs change. */
+  async function changeUsage(queryClient: ReturnType<typeof renderApp>["queryClient"]) {
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    builds.mockClear();
+    act(() => queryClient.setQueryData(EXERCISE_KEYS.usage, [{ rootId: "10000000-0000-4000-8000-0000000000ff", lastLoggedOn: "2026-10-10" }]));
+    // The query's observers hear of it on a later tick: wait for the first sort, then long enough for any other.
+    await waitFor(() => expect(builds).toHaveBeenCalled());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  }
+
+  it("minor 661: wide, a usage change sorts once (the layout's), not again in the list and the prompt", async () => {
+    const { queryClient } = await setup(EXERCISES_PATH, { fake: { progress: {}, records: [] } });
+    expect(await detailTitle(EXERCISES_COPY.chooseExercise)).toBeInTheDocument();
+    await rowLink("Back squat");
+    await changeUsage(queryClient);
+    expect(builds).toHaveBeenCalledTimes(1);
+    expect(within(detailPane()).getByRole("heading", { level: 1, name: EXERCISES_COPY.chooseExercise })).toBeInTheDocument();
+  });
+
+  it("minor 661: on the phone, a usage change sorts once (the list's own), not in the layout too", async () => {
+    const { queryClient } = await setup(EXERCISES_PATH, { wide: false });
+    await screen.findByRole("list", { name: EXERCISES_COPY.listLabel });
+    await changeUsage(queryClient);
+    expect(builds).toHaveBeenCalledTimes(1);
   });
 });

@@ -131,4 +131,19 @@ describe("minor 662 — the Exercises search survives a resize across 64rem", ()
     await act(() => router.navigate(-1));
     expect(await screen.findByRole("searchbox")).toHaveValue("");
   });
+
+  it("Review Focus 2: the rows are the same, in the same order, on the phone, widened and narrowed again", async () => {
+    await setup(EXERCISES_PATH, false);
+    const names = (list: HTMLElement) => within(list).getAllByRole<HTMLAnchorElement>("link").map((link) => link.textContent);
+    const list = await screen.findByRole("list", { name: EXERCISES_COPY.listLabel });
+    await waitFor(() => expect(names(list)[0]).toMatch(/^Echo Bike/));
+    const phone = names(list);
+    expect(phone).toHaveLength(2);
+    act(() => setDesktop(true));
+    await waitFor(() => expect(panes()).toHaveLength(2));
+    expect(names(within(listPane()).getByRole("list", { name: EXERCISES_COPY.listLabel }))).toEqual(phone);
+    act(() => setDesktop(false));
+    await waitFor(() => expect(panes()).toHaveLength(0));
+    expect(names(screen.getByRole("list", { name: EXERCISES_COPY.listLabel }))).toEqual(phone);
+  });
 });

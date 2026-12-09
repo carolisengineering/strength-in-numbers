@@ -3,7 +3,7 @@ import { Screen } from "../../ui/Screen";
 import { ExerciseScreen } from "./ExerciseScreen";
 import { ExercisesListScreen, type ExercisesView } from "./ExercisesListScreen";
 import { EXERCISES_COPY } from "./messages";
-import { useExerciseList } from "./useExerciseList";
+import { useLayoutExerciseList } from "./exercisesLayoutState";
 
 /**
  * `/app/exercises` and `/app/exercises/records` (Spec 17.12 AC21). On a phone, the list in that view, as today. At
@@ -19,6 +19,6 @@ export function ExercisesIndex({ view }: { view: ExercisesView }) {
 }
 
 function ChooseExercise() {
-  const { usage, catalogReady } = useExerciseList();
+  const { usage, catalogReady } = useLayoutExerciseList();
   return usage.data !== undefined && catalogReady ? <Screen title={EXERCISES_COPY.chooseExercise} /> : null;
 }
