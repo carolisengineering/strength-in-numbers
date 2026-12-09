@@ -48,6 +48,37 @@ describe("stripTsComments", () => {
   });
 });
 
+describe("minor 945 — stripTsComments keeps strings, templates and regex literals whole", () => {
+  it("minor 945: a glob in a string is kept", () => {
+    const source = 'const glob = "./**/*.ts"; const after = 1;';
+    expect(stripTsComments(source)).toBe(source);
+  });
+
+  it("minor 945: a protocol-relative host in a string is kept, and the comment after it goes", () => {
+    expect(stripTsComments('const host = "//api.hevyapp.com/v1"; // note')).toBe('const host = "//api.hevyapp.com/v1"; ');
+  });
+
+  it("minor 945: a regex literal holding a quote and // is kept", () => {
+    expect(stripTsComments("const re = /[\"']\\/\\//; const b = 2; // c")).toBe("const re = /[\"']\\/\\//; const b = 2; ");
+  });
+
+  it("minor 945: template text is kept, and a comment inside ${} goes", () => {
+    expect(stripTsComments("const t = `a // b ${x /* c */} d`;")).toBe("const t = `a // b ${x } d`;");
+  });
+
+  it("minor 945: a division is not a regex", () => {
+    expect(stripTsComments("const half = a / 2; // c")).toBe("const half = a / 2; ");
+  });
+
+  it("minor 945: a URL in JSX text keeps its //", () => {
+    expect(stripTsComments("<a>see http://x.test</a>")).toBe("<a>see http://x.test</a>");
+  });
+
+  it("Review Focus 1: a quote in JSX text misleads one line at most", () => {
+    expect(stripTsComments("<p>don't</p>\nconst g = \"./**/*.ts\"; // x")).toBe("<p>don't</p>\nconst g = \"./**/*.ts\"; ");
+  });
+});
+
 describe("importsOf", () => {
   it("reads named, default and type-only imports, and re-exports, with their names", () => {
     const source = [

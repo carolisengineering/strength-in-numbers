@@ -62,9 +62,123 @@ export function cssRuleBody(css: string, selector: string): string {
   throw new Error(`no rule "${selector}"`);
 }
 
-/** Block comments and `//` line comments; a `//` after a colon is a URL's, not a comment. */
-export const stripTsComments = (source: string): string =>
-  source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+/** A `/` after one of these code characters starts a regex literal; after anything else it divides. */
+const REGEX_AFTER = new Set(["(", ",", "=", ":", "[", "!", "&", "|", "?", "{", "}", ";"]);
+
+type ScanFrame = { kind: "template" } | { kind: "expr"; depth: number };
+
+/**
+ * Block comments and `//` line comments. Comments only: strings, template text and regex literals are copied whole
+ * (minor 945). A `//` after a colon in code is kept, for a URL in JSX text. A quote in JSX text can mislead the
+ * reader up to its line's end, because a `"` or `'` string also ends at a newline.
+ */
+export function stripTsComments(source: string): string {
+  const n = source.length;
+  const frames: ScanFrame[] = []; // the open templates and `${…}` expressions, innermost last
+  let out = "";
+  let last = ""; // the last code character, whitespace and comments skipped
+  let word = ""; // the identifier that ends at `last`, if it is one
+  let spaced = false;
+  const code = (c: string) => {
+    if (/\s/.test(c)) {
+      spaced = true;
+      return;
+    }
+    word = /[\w$]/.test(c) ? (!spaced && /[\w$]/.test(last) ? word + c : c) : "";
+    last = c;
+    spaced = false;
+  };
+  let i = 0;
+  while (i < n) {
+    const c = source[i]!;
+    const next = source[i + 1];
+    const top = frames[frames.length - 1];
+    if (top?.kind === "template") {
+      if (c === "\\") {
+        out += source.slice(i, i + 2);
+        i += 2;
+      } else if (c === "`") {
+        out += c;
+        i++;
+        frames.pop();
+        code(c);
+      } else if (c === "$" && next === "{") {
+        out += "${";
+        i += 2;
+        frames.push({ kind: "expr", depth: 0 });
+        code("{");
+      } else {
+        out += c;
+        i++;
+      }
+      continue;
+    }
+    if (c === "/" && next === "*") {
+      const close = source.indexOf("*/", i + 2);
+      i = close === -1 ? n : close + 2;
+      continue;
+    }
+    if (c === "/" && next === "/") {
+      if (source[i - 1] === ":") {
+        out += "//";
+        i += 2;
+        code("/");
+      } else {
+        const newline = source.indexOf("\n", i);
+        i = newline === -1 ? n : newline;
+      }
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      let j = i + 1;
+      while (j < n && source[j] !== c && source[j] !== "\n") j += source[j] === "\\" ? 2 : 1;
+      if (source[j] === c) j++;
+      out += source.slice(i, j);
+      i = j;
+      code(c);
+      continue;
+    }
+    if (c === "`") {
+      out += c;
+      i++;
+      frames.push({ kind: "template" });
+      continue;
+    }
+    if (c === "/" && (last === "" || REGEX_AFTER.has(last) || word === "return")) {
+      let j = i + 1;
+      let inClass = false;
+      while (j < n && source[j] !== "\n") {
+        const d = source[j];
+        if (d === "\\") {
+          j += 2;
+          continue;
+        }
+        j++;
+        if (d === "[") inClass = true;
+        else if (d === "]") inClass = false;
+        else if (d === "/" && !inClass) break;
+      }
+      out += source.slice(i, j);
+      i = j;
+      code("/");
+      continue;
+    }
+    if (top?.kind === "expr" && c === "{") top.depth++;
+    if (top?.kind === "expr" && c === "}") {
+      if (top.depth === 0) {
+        out += c;
+        i++;
+        frames.pop();
+        continue;
+      }
+      top.depth--;
+    }
+    out += c;
+    i++;
+    code(c);
+  }
+  return out;
+}
 
 export interface ImportStatement {
   spec: string;
