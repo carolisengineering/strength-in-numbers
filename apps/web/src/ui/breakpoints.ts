@@ -6,10 +6,17 @@ import { useSyncExternalStore } from "react";
  */
 export const DESKTOP_QUERY = "(min-width: 64rem)";
 
-/** The desktop query's list, looked up per call (never cached at module load), or `null` where there is no `matchMedia`. */
+/** The kept list and the `matchMedia` it came from; nothing is read at module load. */
+let kept: { matchMedia: typeof window.matchMedia; list: MediaQueryList } | null = null;
+
+/**
+ * The desktop query's list, or `null` where there is no `matchMedia`. One list, made on first use and kept with the
+ * `matchMedia` it came from; a different function (a test's fake installed or removed) gets a new one (minor 651).
+ */
 function desktopList(): MediaQueryList | null {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return null;
-  return window.matchMedia(DESKTOP_QUERY);
+  if (kept?.matchMedia !== window.matchMedia) kept = { matchMedia: window.matchMedia, list: window.matchMedia(DESKTOP_QUERY) };
+  return kept.list;
 }
 
 function subscribe(onChange: () => void): () => void {
