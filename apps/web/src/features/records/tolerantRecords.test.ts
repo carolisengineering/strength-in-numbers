@@ -1,9 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-// The outbox reports through these; the 07.5 offline-finish case drives a real outbox (minor 681).
-vi.mock("../../observability/track", () => ({ track: vi.fn() }));
-vi.mock("../../observability/reportError", () => ({ reportError: vi.fn() }));
-
 import { WorkoutSchema } from "@sin/core";
 import { createApiClient } from "../../api";
 import { memoryStorageAdapter } from "../../storage/storage";

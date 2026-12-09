@@ -1,6 +1,6 @@
 import { renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { memoryStorageAdapter } from "../../storage/storage";
@@ -16,8 +16,6 @@ import { createRestStores } from "./restStore";
 import { useRestStores, RestStoresContext } from "./useRestTimer";
 import { useDiscardUnsentWorkout } from "./useWorkoutMutations";
 import { observability } from "../../test/observabilityStub";
-
-afterEach(() => observability.track.mockReset());
 
 const GONE = "10000000-0000-4000-8000-0000000000aa";
 const OTHER = "10000000-0000-4000-8000-0000000000bb";

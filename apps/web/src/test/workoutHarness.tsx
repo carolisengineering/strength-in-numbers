@@ -4,7 +4,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { vi, type Mock } from "vitest";
+import { vi } from "vitest";
 import type { Exercise } from "@sin/core";
 import { routes } from "../app/router";
 import { resetConfigCache } from "../config";
@@ -15,6 +15,7 @@ import { EditWorkoutClientContext, WorkoutClientContext } from "../features/work
 import { resetDeletedHereForTests } from "../features/workouts/summaryEntry";
 import { resetScrolledRefusalsForTests } from "../features/workouts/refusalScroll";
 import type { WorkoutClient } from "../features/workouts/workoutClient";
+import type { AuthState } from "./authStub";
 import { API_BASE_URL, ME, USER_ID, makeTestQueryClient, stubWebEnv } from "./env";
 import { server } from "./msw/server";
 import { catalogHandlers, createWorkoutFake, type WorkoutFake, type WorkoutFakeOptions } from "./workoutFake";
@@ -82,16 +83,8 @@ export function deferred<T>() {
 // The standard `auth` and `useAuth0` mock are registered in `test/setup.ts` (`auth` from `test/authStub`); a file
 // with a different state mocks `@auth0/auth0-react` itself, which wins. Either way the file passes its `auth` in here.
 
-export interface AuthStub {
-  state: {
-    isLoading: boolean;
-    isAuthenticated: boolean;
-    error: Error | undefined;
-    loginWithRedirect: Mock;
-    logout: Mock;
-    getAccessTokenSilently: Mock;
-  };
-}
+/** The shared stub's shape, so a file's own auth state can't drift from it (minor 958). */
+export type AuthStub = { state: AuthState };
 
 export interface PrepareAppOptions {
   auth: AuthStub;
@@ -141,8 +134,11 @@ export interface LiveSessionOptions {
   catalog?: Exercise[];
   /** Defaults to `"kg"`, as `prepareApp`'s does. */
   unitPreference?: "kg" | "lb";
-  /** The rest of the fake's options, spread after `active` and `catalog` (so a different API catalog goes here). */
-  fakeOptions?: Partial<WorkoutFakeOptions>;
+  /**
+   * The rest of the fake's options, spread after `catalog` (so a different API catalog goes here); never `active`,
+   * which is the built workout (minor 941).
+   */
+  fakeOptions?: Omit<Partial<WorkoutFakeOptions>, "active">;
 }
 
 /**

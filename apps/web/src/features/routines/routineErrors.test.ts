@@ -1,11 +1,9 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { ApiError } from "../../api";
 import { reportRoutineUnexpected } from "./reportRoutine";
 import { classifyRoutineError } from "./routineErrors";
 import { observability } from "../../test/observabilityStub";
-
-afterEach(() => observability.reportError.mockReset());
 
 const problem = (status: number, type: string, errors: { path: string; message: string }[] = []) =>
   new ApiError({ status, type: `https://strengthinnumbers.app/problems/${type}`, title: "t", requestId: "req-1", errors });

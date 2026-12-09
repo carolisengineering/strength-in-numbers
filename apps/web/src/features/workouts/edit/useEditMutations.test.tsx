@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useIsMutating } from "@tanstack/react-query";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { SetEntry, WorkoutDetail } from "@sin/core";
 import { ApiError } from "../../../api";
@@ -11,8 +11,6 @@ import { WORKOUT_KEYS, useWorkoutDetail } from "../queries";
 import { useIsSetWritePending } from "../useWorkoutMutations";
 import { EDIT_MUTATION_KEY, useEditAddExercise, useEditCreateSet, useEditDeleteSet, useEditDetails, useEditRemoveExercise, useEditSetNote, useEditUpdateSet, useIsEditWritePending } from "./useEditMutations";
 import { observability } from "../../../test/observabilityStub";
-
-afterEach(() => observability.track.mockReset());
 
 function seeded() {
   const qc = makeQueryClient();

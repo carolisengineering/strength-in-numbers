@@ -32,23 +32,176 @@ export function readSource(metaUrl: string, relativePath: string): string {
 }
 
 /**
- * The declarations of the first rule whose selector text is exactly `selector`, comments stripped, or `""`. Exact:
- * `.row` never finds `.rowName`, and `.a` never finds `.a, .b`. The matcher is flat: the first rule inside an
- * at-rule's block is read as part of the at-rule, so ask for top-level rules only.
+ * The declarations of the first **top-level** rule whose selector text is exactly `selector`, comments stripped. A
+ * rule inside an at-rule (`@media`, `@supports`) is never read (minor 944). Throws `no rule "<selector>"` when there
+ * is none, so a check that a rule is gone is a `toThrow` (minor 948). Exact: `.row` never finds `.rowName`, and `.a`
+ * never finds `.a, .b`.
  */
 export function cssRuleBody(css: string, selector: string): string {
-  return [...stripCssComments(css).matchAll(/([^{}]+)\{([^}]*)\}/g)].find((m) => m[1]!.trim() === selector)?.[2] ?? "";
+  const text = stripCssComments(css);
+  let i = 0;
+  while (i < text.length) {
+    let end = i;
+    while (end < text.length && text[end] !== "{" && text[end] !== ";") end++;
+    if (end >= text.length) break;
+    const prelude = text.slice(i, end).trim();
+    if (text[end] === ";") {
+      i = end + 1; // a block-less at-rule (`@import …;`)
+      continue;
+    }
+    let depth = 1;
+    let close = end + 1;
+    while (close < text.length && depth > 0) {
+      if (text[close] === "{") depth++;
+      else if (text[close] === "}") depth--;
+      close++;
+    }
+    if (!prelude.startsWith("@") && prelude === selector) return text.slice(end + 1, close - 1);
+    i = close;
+  }
+  throw new Error(`no rule "${selector}"`);
 }
 
-/** Block comments and `//` line comments; a `//` after a colon is a URL's, not a comment. */
-export const stripTsComments = (source: string): string =>
-  source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+/** A `/` after one of these code characters, an arrow's `=>` or one of `REGEX_AFTER_WORD` starts a regex literal. */
+const REGEX_AFTER = new Set(["(", ",", "=", ":", "[", "!", "&", "|", "?", "{", "}", ";"]);
+/** Keywords a regex literal may follow (after any other word, a `/` divides). */
+const REGEX_AFTER_WORD = new Set(["return", "typeof", "case", "in", "of", "void", "delete", "throw", "new", "instanceof", "yield", "await", "else", "do"]);
+
+type ScanFrame = { kind: "template" } | { kind: "expr"; depth: number };
+
+/**
+ * Block comments and `//` line comments. Comments only: strings, template text and regex literals are copied whole
+ * (minor 945). A `//` after a colon in code is kept, for a URL in JSX text. A quote in JSX text can mislead the
+ * reader up to its line's end, because a `"` or `'` string also ends at a newline.
+ */
+export function stripTsComments(source: string): string {
+  const n = source.length;
+  const frames: ScanFrame[] = []; // the open templates and `${…}` expressions, innermost last
+  let out = "";
+  let last = ""; // the last code character, whitespace and comments skipped
+  let before = ""; // the code character before `last`, so `=>` can be told from a plain `>`
+  let word = ""; // the identifier that ends at `last`, if it is one
+  let spaced = false;
+  const code = (c: string) => {
+    if (/\s/.test(c)) {
+      spaced = true;
+      return;
+    }
+    word = /[\w$]/.test(c) ? (!spaced && /[\w$]/.test(last) ? word + c : c) : "";
+    before = last;
+    last = c;
+    spaced = false;
+  };
+  let i = 0;
+  while (i < n) {
+    const c = source[i]!;
+    const next = source[i + 1];
+    const top = frames[frames.length - 1];
+    if (top?.kind === "template") {
+      if (c === "\\") {
+        out += source.slice(i, i + 2);
+        i += 2;
+      } else if (c === "`") {
+        out += c;
+        i++;
+        frames.pop();
+        code(c);
+      } else if (c === "$" && next === "{") {
+        out += "${";
+        i += 2;
+        frames.push({ kind: "expr", depth: 0 });
+        code("{");
+      } else {
+        out += c;
+        i++;
+      }
+      continue;
+    }
+    if (c === "/" && next === "*") {
+      const close = source.indexOf("*/", i + 2);
+      if (close === -1) {
+        // never closed: keep the rest, so a misread `/*` can't hide code from a scan (final review)
+        out += source.slice(i);
+        i = n;
+      } else {
+        i = close + 2;
+      }
+      continue;
+    }
+    if (c === "/" && next === "/") {
+      if (source[i - 1] === ":") {
+        out += "//";
+        i += 2;
+        code("/");
+      } else {
+        const newline = source.indexOf("\n", i);
+        i = newline === -1 ? n : newline;
+      }
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      let j = i + 1;
+      while (j < n && source[j] !== c && source[j] !== "\n") j += source[j] === "\\" ? 2 : 1;
+      if (source[j] === c) j++;
+      out += source.slice(i, j);
+      i = j;
+      code(c);
+      continue;
+    }
+    if (c === "`") {
+      out += c;
+      i++;
+      frames.push({ kind: "template" });
+      continue;
+    }
+    const arrow = last === ">" && before === "=";
+    if (c === "/" && (last === "" || REGEX_AFTER.has(last) || arrow || REGEX_AFTER_WORD.has(word))) {
+      let j = i + 1;
+      let inClass = false;
+      while (j < n && source[j] !== "\n") {
+        const d = source[j];
+        if (d === "\\") {
+          j += 2;
+          continue;
+        }
+        j++;
+        if (d === "[") inClass = true;
+        else if (d === "]") inClass = false;
+        else if (d === "/" && !inClass) break;
+      }
+      out += source.slice(i, j);
+      i = j;
+      code("/");
+      continue;
+    }
+    if (top?.kind === "expr" && c === "{") top.depth++;
+    if (top?.kind === "expr" && c === "}") {
+      if (top.depth === 0) {
+        out += c;
+        i++;
+        frames.pop();
+        continue;
+      }
+      top.depth--;
+    }
+    out += c;
+    i++;
+    code(c);
+  }
+  return out;
+}
 
 export interface ImportStatement {
   spec: string;
-  /** `import type …` or `export type … from`. */
+  /**
+   * `import type …` or `export type … from`. Braces whose names all carry `type` are not: under
+   * `verbatimModuleSyntax` such an import is emitted with empty braces, so the module still loads.
+   */
   typeOnly: boolean;
-  /** The names inside the braces (a `type ` prefix dropped), or the default / namespace binding, or `*`. */
+  /**
+   * The default binding, then the names inside the braces (a `type ` prefix dropped); or the namespace binding, or
+   * `*`. `import D, { a }` is `["D", "a"]` (minor 943).
+   */
   names: string[];
 }
 
@@ -57,13 +210,13 @@ export function importsOf(source: string): ImportStatement[] {
   const pattern = /\b(?:import\s+(type\s+)?([^;]*?)|export\s+(type\s+)?(\{[^}]*\}|\*(?:\s+as\s+\w+)?))\s+from\s+["']([^"']+)["']/g;
   return [...source.matchAll(pattern)].map((m) => {
     const clause = m[2] ?? m[4]!;
+    const brace = clause.indexOf("{");
+    const head = (brace === -1 ? clause : clause.slice(0, brace)).trim().replace(/,$/, "").trim();
+    const braced = brace === -1 ? [] : (/\{([^}]*)\}/.exec(clause)?.[1] ?? "").split(",").map((n) => n.trim()).filter((n) => n !== "");
     return {
       spec: m[5]!,
       typeOnly: m[1] !== undefined || m[3] !== undefined,
-      names: (/\{([^}]*)\}/.exec(clause)?.[1] ?? clause)
-        .split(",")
-        .map((n) => n.trim().replace(/^type\s+/, ""))
-        .filter((n) => n !== ""),
+      names: [...(head === "" ? [] : [head]), ...braced.map((n) => n.replace(/^type\s+/, ""))],
     };
   });
 }

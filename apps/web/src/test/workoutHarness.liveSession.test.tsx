@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { API_BASE_URL } from "./env";
 import { makeSet, makeWorkoutDetail } from "./workoutFixtures";
-import { cleanupApp, startLiveSession } from "./workoutHarness";
+import { cleanupApp, startLiveSession, type LiveSessionOptions } from "./workoutHarness";
 import { auth } from "./authStub";
 
 beforeEach(() => {
@@ -12,6 +12,14 @@ beforeEach(() => {
 afterEach(() => cleanupApp());
 
 describe("startLiveSession", () => {
+  it("minor 941: fakeOptions can't name the active workout", () => {
+    const options: LiveSessionOptions = {
+      // @ts-expect-error minor 941: the built workout is the fake's active one
+      fakeOptions: { active: null },
+    };
+    expect(options.fakeOptions).toBeDefined();
+  });
+
   it("shows the live workout, and returns it with its exercises in order", async () => {
     const { active, fake, router } = await startLiveSession(auth, {
       exercises: [

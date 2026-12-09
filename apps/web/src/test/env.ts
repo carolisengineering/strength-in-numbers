@@ -21,12 +21,16 @@ export const ME = {
   createdAt: "2026-01-01T00:00:00.000Z",
 } as const;
 
+/** The Auth0 SPA client id and API audience `stubWebEnv` sets, for a test that checks what the app sends (minor 939). */
+export const AUTH0_CLIENT_ID = "spaClient123";
+export const AUTH0_AUDIENCE = "https://api.strengthinnumbers.app";
+
 /** Call in `beforeEach`; pair with `vi.unstubAllEnvs()` + `resetConfigCache()` in `afterEach`. */
 export function stubWebEnv(): void {
   resetConfigCache();
   vi.stubEnv("VITE_AUTH0_DOMAIN", "dev-tenant.us.auth0.com");
-  vi.stubEnv("VITE_AUTH0_CLIENT_ID", "spaClient123");
-  vi.stubEnv("VITE_AUTH0_AUDIENCE", "https://api.strengthinnumbers.app");
+  vi.stubEnv("VITE_AUTH0_CLIENT_ID", AUTH0_CLIENT_ID);
+  vi.stubEnv("VITE_AUTH0_AUDIENCE", AUTH0_AUDIENCE);
   vi.stubEnv("VITE_API_BASE_URL", API_BASE_URL);
   vi.stubEnv("VITE_APP_ENV", "staging");
 }

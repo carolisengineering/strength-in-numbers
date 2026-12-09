@@ -1,5 +1,5 @@
 import { normalizeExerciseName, readWorkoutText, type CreateExercise, type Exercise } from "@sin/core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../../../api";
 import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
@@ -73,8 +73,6 @@ function fakeDeps(options: { hold?: boolean; failOn?: string; error?: ApiError |
     releaseNext: () => held.shift()?.(),
   };
 }
-
-beforeEach(() => observability.reportError.mockReset());
 
 describe("10.4 AC31 — creates in order, one at a time, then real ids in the body", () => {
   it("first-appearance order; each create awaited before the next; no placeholder left", async () => {

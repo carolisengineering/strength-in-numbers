@@ -1,16 +1,12 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const observability = vi.hoisted(() => ({ reportError: vi.fn() }));
-vi.mock("./reportError", () => ({ reportError: observability.reportError }));
+import { describe, expect, it } from "vitest";
 
 import { ApiError } from "../api/problem";
+import { observability } from "../test/observabilityStub";
 import { filesUnder } from "../test/sourceScan";
 import { reportUnexpected } from "./reportUnexpected";
-
-beforeEach(() => observability.reportError.mockReset());
 
 const api = (status: number, slug = "about:blank") =>
   new ApiError({

@@ -12,6 +12,7 @@ import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test
 import { cleanupApp, deferred, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { card, cardNames, finishButton, logButton, makeCurrent, optionsButton } from "../../test/sessionHelpers";
 import { auth } from "../../test/authStub";
+import { stubOnline } from "../../test/onlineStub";
 import { WORKOUT_KEYS } from "./queries";
 
 const EXERCISES_URL = `${API_BASE_URL}/v1/exercises`;
@@ -28,6 +29,7 @@ const custom = makeExercise({
 });
 
 afterEach(() => cleanupApp());
+const online = stubOnline();
 
 interface SetupOptions {
   exercises?: ExerciseSpec[];
@@ -293,7 +295,6 @@ describe("AC18 — add-exercise failures", () => {
 });
 
 describe("06.1 AC29 / #442 — a workout-finished hand-back says nothing until its read lands", () => {
-  afterEach(() => onlineManager.setOnline(true));
 
   it("no 'out of date' notice while the re-read is out; Start with the gone notice once it lands", async () => {
     const { fake, user } = await setup();
@@ -328,6 +329,7 @@ describe("06.1 AC29 / #442 — a workout-finished hand-back says nothing until i
   it("offline right after the 409: the session stays with neither notice; back online, Start with the gone notice", async () => {
     const { fake, user, queryClient } = await setup();
     fake.failNext({ method: "POST", path: /\/exercises$/ }, () => {
+      online.set(false);
       onlineManager.setOnline(false);
       return problemResponse(409, "workout-finished");
     });
@@ -335,12 +337,16 @@ describe("06.1 AC29 / #442 — a workout-finished hand-back says nothing until i
 
     await openPickerAndPick(user, /Bench Press/);
     await waitFor(() => expect(queryClient.getQueryState(WORKOUT_KEYS.active)?.fetchStatus).toBe("paused"));
+    expect(navigator.onLine).toBe(false); // minor 1086
 
     expect(screen.getByRole("heading", { name: "Workout" })).toBeInTheDocument();
     expect(screen.queryByText(/out of date/)).toBeNull();
     expect(screen.queryByText(/already finished/)).toBeNull();
 
-    act(() => onlineManager.setOnline(true));
+    act(() => {
+      online.set(true);
+      onlineManager.setOnline(true);
+    });
 
     expect(await screen.findByRole("heading", { name: "Start a workout" })).toBeInTheDocument();
     expect(await screen.findByText("That workout was already finished or removed.")).toBeInTheDocument();

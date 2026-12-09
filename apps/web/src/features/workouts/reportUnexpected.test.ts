@@ -1,10 +1,8 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { ApiError } from "../../api";
 import { reportUnexpected } from "./reportUnexpected";
 import { observability } from "../../test/observabilityStub";
-
-beforeEach(() => observability.reportError.mockReset());
 
 const api = (status: number, slug = "about:blank") =>
   new ApiError({

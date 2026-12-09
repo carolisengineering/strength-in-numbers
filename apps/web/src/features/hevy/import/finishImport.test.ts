@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { HevyImportResult } from "@sin/core";
 import { fakeImportApi, makeImportWorkout, testApiClient } from "../../../test/hevyImportFakes";
@@ -10,7 +10,6 @@ import { importLane, resetImportLaneForTests } from "./importLane";
 import type { RunState } from "./importSession";
 import { observability } from "../../../test/observabilityStub";
 
-beforeEach(() => observability.reportError.mockReset());
 afterEach(() => resetImportLaneForTests());
 
 function setup(options: Parameters<typeof fakeImportApi>[0] = {}) {

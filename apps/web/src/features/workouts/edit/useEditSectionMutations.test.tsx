@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useIsMutating } from "@tanstack/react-query";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { WorkoutDetail, WorkoutExercise, WorkoutSection } from "@sin/core";
 import { ApiError } from "../../../api";
@@ -12,8 +12,6 @@ import type { WorkoutClient } from "../workoutClient";
 import { EDIT_MUTATION_KEY } from "./useEditMutations";
 import { useEditSectionMutations } from "./useEditSectionMutations";
 import { observability } from "../../../test/observabilityStub";
-
-afterEach(() => observability.track.mockReset());
 
 /** A finished workout with two sections (positions 0 and 2, so an add at 1 sorts between them) and three exercises. */
 function seeded() {

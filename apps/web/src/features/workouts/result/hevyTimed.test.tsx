@@ -1,7 +1,5 @@
 import { cleanup, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-vi.mock("../../../observability/reportError", () => ({ reportError: vi.fn() }));
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { HevyMapping, HevyPair } from "@sin/core";
 import { cleanupSendScreen, setupSendScreen, WORKOUT_ID } from "../../../test/hevySendHarness";

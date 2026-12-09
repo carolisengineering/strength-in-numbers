@@ -8,30 +8,12 @@ import {
 } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({
-  state: {
-    isLoading: false,
-    isAuthenticated: false,
-    error: undefined as Error | undefined,
-    loginWithRedirect: vi.fn(),
-    logout: vi.fn(),
-    getAccessTokenSilently: vi.fn(),
-  },
-}));
-
-vi.mock("@auth0/auth0-react", () => ({
-  useAuth0: () => auth.state,
-}));
-
-const observability = vi.hoisted(() => ({ reportError: vi.fn() }));
-vi.mock("../observability/reportError", () => ({
-  reportError: observability.reportError,
-}));
-
 import { resetConfigCache } from "../config";
 import { AppErrorBoundary, RootErrorBoundary } from "./RootErrorBoundary";
 import { routes } from "./router";
+import { auth } from "../test/authStub";
 import { stubWebEnv } from "../test/env";
+import { observability } from "../test/observabilityStub";
 
 const BOOM = new Error("render exploded");
 
@@ -45,7 +27,8 @@ let consoleError: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   stubWebEnv();
-  observability.reportError.mockReset();
+  // this file renders signed out (minor 960)
+  auth.state.isAuthenticated = false;
   consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 });
 

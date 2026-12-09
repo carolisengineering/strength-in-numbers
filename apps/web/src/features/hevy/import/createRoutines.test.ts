@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { HevyRoutinePageSchema, RoutineWriteSchema, translateHevyRoutine, type HevyPair, type HevyRoutine, type HevyRoutineTranslation, type HevyImportResult, type RoutineWrite } from "@sin/core";
 
@@ -10,8 +10,6 @@ import { ROUTINE_GAP_MS } from "./constants";
 import { createRoutines, type RoutineOutcome } from "./createRoutines";
 import { importSession, initialImportState, type ImportState } from "./importSession";
 import { observability } from "../../../test/observabilityStub";
-
-beforeEach(() => observability.reportError.mockReset());
 
 const fixture = HevyRoutinePageSchema.parse(hevyFixtures.routinesPage()).routines;
 const items = fixture[0]!.exercises;

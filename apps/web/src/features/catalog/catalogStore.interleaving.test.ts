@@ -1,15 +1,10 @@
 import type { Exercise } from "@sin/core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const observability = vi.hoisted(() => ({ reportError: vi.fn(), track: vi.fn() }));
-vi.mock("../../observability/reportError", () => ({
-  reportError: observability.reportError,
-}));
-vi.mock("../../observability/track", () => ({ track: observability.track }));
+import { describe, expect, it, vi } from "vitest";
 
 import type { ApiClient } from "../../api/client";
 import { memoryStorageAdapter, type StorageAdapter } from "../../storage/storage";
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
+import { observability } from "../../test/observabilityStub";
 import { createCatalogStore } from "./catalogStore";
 import { MAX_RECENTS, catalogKey, recentsKey } from "./constants";
 
@@ -76,11 +71,6 @@ const persistedRows = (storage: StorageAdapter) =>
   (JSON.parse(storage.get(catalogKey(USER)) ?? "null") as { rows: Exercise[] }).rows.map((r) => r.id);
 const persistedRecents = (storage: StorageAdapter) =>
   (JSON.parse(storage.get(recentsKey(USER)) ?? "null") as { ids: string[] }).ids;
-
-beforeEach(() => {
-  observability.reportError.mockReset();
-  observability.track.mockReset();
-});
 
 describe("06.4 AC12 — createCustom resolving during an in-flight delta refresh keeps the new row", () => {
   it("the delta merges around the created row; recents and storage keep it", async () => {

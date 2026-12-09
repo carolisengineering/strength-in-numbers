@@ -16,12 +16,28 @@ describe("cssRuleBody", () => {
   });
 
   it("skips a commented-out rule", () => {
-    expect(cssRuleBody("/* .row { color: red; } */", ".row")).toBe("");
+    expect(() => cssRuleBody("/* .row { color: red; } */", ".row")).toThrow('no rule ".row"'); // minor 948
   });
 
   it("does not match one member of a selector list", () => {
-    expect(cssRuleBody(css, ".a")).toBe("");
+    expect(() => cssRuleBody(css, ".a")).toThrow('no rule ".a"'); // minor 948
     expect(cssRuleBody(css, ".a, .b")).toBe(" margin: 0; ");
+  });
+});
+
+describe("minor 944 — cssRuleBody reads top-level rules only", () => {
+  it("minor 944: a rule inside an at-rule never wins over the top-level one", () => {
+    expect(cssRuleBody("@media (min-width: 1px) { .x { color: red; } .row { gap: 0 } } .row { gap: 4px }", ".row")).toBe(" gap: 4px ");
+  });
+
+  it("minor 944: a block-less at-rule is skipped", () => {
+    expect(cssRuleBody('@import url("a.css");\n.row { gap: 4px; }', ".row")).toBe(" gap: 4px; ");
+  });
+});
+
+describe("minor 948 — cssRuleBody throws on a missing rule", () => {
+  it("minor 948: a misspelled selector throws instead of reading as an empty rule", () => {
+    expect(() => cssRuleBody(".row { gap: 4px; }", ".rwo")).toThrow('no rule ".rwo"');
   });
 });
 
@@ -29,6 +45,47 @@ describe("stripTsComments", () => {
   it("drops block and line comments and keeps a URL in a string", () => {
     const source = ['/** doc */ const a = 1; // trailing', 'const url = "https://api.hevyapp.com/v1";', "/*", " * block", " */"].join("\n");
     expect(stripTsComments(source)).toBe([" const a = 1; ", 'const url = "https://api.hevyapp.com/v1";', ""].join("\n"));
+  });
+});
+
+describe("minor 945 — stripTsComments keeps strings, templates and regex literals whole", () => {
+  it("minor 945: a regex after an arrow or a keyword is read whole, so a backtick in it opens no template", () => {
+    const source = ["const f = (s) => /`/.test(s); // note", 'const g = typeof /`/; // two', 'const h = "x";'].join("\n");
+    expect(stripTsComments(source)).toBe(["const f = (s) => /`/.test(s); ", "const g = typeof /`/; ", 'const h = "x";'].join("\n"));
+  });
+
+  it("minor 945: an unclosed block comment keeps the rest of the file, as the old reader did", () => {
+    const source = "const f = 1; /* never closed\nconst kept = localStorage;";
+    expect(stripTsComments(source)).toBe(source);
+  });
+
+  it("minor 945: a glob in a string is kept", () => {
+    const source = 'const glob = "./**/*.ts"; const after = 1;';
+    expect(stripTsComments(source)).toBe(source);
+  });
+
+  it("minor 945: a protocol-relative host in a string is kept, and the comment after it goes", () => {
+    expect(stripTsComments('const host = "//api.hevyapp.com/v1"; // note')).toBe('const host = "//api.hevyapp.com/v1"; ');
+  });
+
+  it("minor 945: a regex literal holding a quote and // is kept", () => {
+    expect(stripTsComments("const re = /[\"']\\/\\//; const b = 2; // c")).toBe("const re = /[\"']\\/\\//; const b = 2; ");
+  });
+
+  it("minor 945: template text is kept, and a comment inside ${} goes", () => {
+    expect(stripTsComments("const t = `a // b ${x /* c */} d`;")).toBe("const t = `a // b ${x } d`;");
+  });
+
+  it("minor 945: a division is not a regex", () => {
+    expect(stripTsComments("const half = a / 2; // c")).toBe("const half = a / 2; ");
+  });
+
+  it("minor 945: a URL in JSX text keeps its //", () => {
+    expect(stripTsComments("<a>see http://x.test</a>")).toBe("<a>see http://x.test</a>");
+  });
+
+  it("Review Focus 1: a quote in JSX text misleads one line at most", () => {
+    expect(stripTsComments("<p>don't</p>\nconst g = \"./**/*.ts\"; // x")).toBe("<p>don't</p>\nconst g = \"./**/*.ts\"; ");
   });
 });
 
@@ -48,6 +105,25 @@ describe("importsOf", () => {
       { spec: "three", typeOnly: false, names: ["D"] },
       { spec: "./four", typeOnly: false, names: ["e as f"] },
       { spec: "./five", typeOnly: false, names: ["*"] },
+    ]);
+  });
+});
+
+describe("minor 943 — importsOf reads a default binding beside braces, and inline type-only imports", () => {
+  // Under verbatimModuleSyntax `import { type E, type F } from "./seven"` is emitted as `import {} from "./seven"`, so
+  // the module still loads: only `import type` / `export type` are type-only (final review).
+  it("minor 943: a default before braces is a name, and all-type braces still load the module", () => {
+    const source = [
+      'import D, { a } from "./six";',
+      'import { type E, type F } from "./seven";',
+      'import G, { type H } from "./eight";',
+      'import { type I, j } from "./nine";',
+    ].join("\n");
+    expect(importsOf(source)).toEqual([
+      { spec: "./six", typeOnly: false, names: ["D", "a"] },
+      { spec: "./seven", typeOnly: false, names: ["E", "F"] },
+      { spec: "./eight", typeOnly: false, names: ["G", "H"] },
+      { spec: "./nine", typeOnly: false, names: ["I", "j"] },
     ]);
   });
 });

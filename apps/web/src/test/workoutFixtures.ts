@@ -302,14 +302,14 @@ const FINISH_META = {
   hadPlannedDuration: false,
 };
 
+type OpOf = { [K in OutboxOp["kind"]]: Extract<OutboxOp, { kind: K }> };
+
 /**
  * Minor 822: an outbox op of `kind`, queued and never sent, on workout `"w"` of user `"u"`. Each call writes a fresh
  * thing (a new set, exercise or section), so several ops of one kind count as several things unless a test aims them.
+ * Every default parses through `OutboxOpSchema` unchanged (minor 1176), and `OpOf` makes a stray field a type error.
  */
-export function makeOutboxOp<K extends OutboxOp["kind"]>(
-  kind: K,
-  over: Partial<Extract<OutboxOp, { kind: K }>> = {},
-): Extract<OutboxOp, { kind: K }> {
+export function makeOutboxOp<K extends OutboxOp["kind"]>(kind: K, over: Partial<OpOf[K]> = {}): OpOf[K] {
   const n = ++opCounter;
   const common = {
     id: `op-${n}`,
@@ -321,14 +321,21 @@ export function makeOutboxOp<K extends OutboxOp["kind"]>(
     nextAttemptAt: 0,
     enqueuedAt: 0,
   };
-  const byKind: Record<OutboxOp["kind"], object> = {
-    create: { workoutExerciseId: `we-${n}`, target: { clientGeneratedId: `c-${n}` }, body: { clientGeneratedId: `c-${n}`, reps: 5, isComplete: true } },
-    update: { workoutExerciseId: `we-${n}`, target: { setId: `s-${n}` }, body: { reps: 5 } },
-    delete: { workoutExerciseId: `we-${n}`, target: { setId: `s-${n}` }, body: null },
-    note: { workoutExerciseId: `we-${n}`, body: { notes: "Pause" } },
-    round: { sectionId: `sec-${n}`, round: 1, body: { seconds: 60 } },
-    result: { sectionId: `sec-${n}`, body: null },
-    finish: { body: { endedAt: "2026-11-08T10:15:00.000Z" }, meta: FINISH_META },
+  const clientGeneratedId = `30000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const byKind: OpOf = {
+    create: {
+      ...common,
+      kind: "create",
+      workoutExerciseId: `we-${n}`,
+      target: { clientGeneratedId },
+      body: { clientGeneratedId, reps: 5, isComplete: true },
+    },
+    update: { ...common, kind: "update", workoutExerciseId: `we-${n}`, target: { setId: `s-${n}` }, body: { reps: 5 } },
+    delete: { ...common, kind: "delete", workoutExerciseId: `we-${n}`, target: { setId: `s-${n}` }, body: null },
+    note: { ...common, kind: "note", workoutExerciseId: `we-${n}`, body: { notes: "Pause" } },
+    round: { ...common, kind: "round", sectionId: `sec-${n}`, round: 1, body: { seconds: 60 } },
+    result: { ...common, kind: "result", sectionId: `sec-${n}`, body: null },
+    finish: { ...common, kind: "finish", body: { endedAt: "2026-11-08T10:15:00.000Z" }, meta: FINISH_META },
   };
-  return { ...common, ...byKind[kind], kind, ...over } as Extract<OutboxOp, { kind: K }>;
+  return { ...byKind[kind], ...over };
 }

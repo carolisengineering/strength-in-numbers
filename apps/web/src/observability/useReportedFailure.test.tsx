@@ -1,13 +1,9 @@
 import { renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const observability = vi.hoisted(() => ({ reportError: vi.fn() }));
-vi.mock("./reportError", () => ({ reportError: observability.reportError }));
+import { describe, expect, it } from "vitest";
 
 import { ApiError } from "../api/problem";
+import { observability } from "../test/observabilityStub";
 import { useReportedFailure } from "./useReportedFailure";
-
-beforeEach(() => observability.reportError.mockReset());
 
 const teapot = (requestId: string) => new ApiError({ status: 418, type: "about:blank", title: "t", requestId });
 

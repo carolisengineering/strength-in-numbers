@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { resetConfigCache } from "../config";
 import { makeQueryClient as makeAccountQueryClient, stubAccountEnv } from "./accountHarness";
-import { API_BASE_URL, ME, USER_ID, makeTestQueryClient, stubWebEnv } from "./env";
+import { API_BASE_URL, AUTH0_AUDIENCE, AUTH0_CLIENT_ID, ME, USER_ID, makeTestQueryClient, stubWebEnv } from "./env";
 import { makeQueryClient as makeWorkoutQueryClient } from "./workoutHarness";
 
 afterEach(() => {
@@ -32,6 +32,9 @@ describe("stubWebEnv", () => {
     expect(import.meta.env.VITE_AUTH0_CLIENT_ID).toBe("spaClient123");
     expect(import.meta.env.VITE_AUTH0_AUDIENCE).toBe("https://api.strengthinnumbers.app");
     expect(import.meta.env.VITE_APP_ENV).toBe("staging");
+    // minor 939: the shared copies the tests import
+    expect(AUTH0_CLIENT_ID).toBe("spaClient123");
+    expect(AUTH0_AUDIENCE).toBe("https://api.strengthinnumbers.app");
   });
 
   it("is the account harness's stubAccountEnv under its other name", () => {

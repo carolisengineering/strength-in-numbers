@@ -19,16 +19,9 @@ vi.mock("@auth0/auth0-react", () => ({
 import { resetConfigCache } from "../../config";
 import { server } from "../../test/msw/server";
 import { useMe } from "./useMe";
-import { API_BASE_URL, stubWebEnv } from "../../test/env";
+import { API_BASE_URL, ME as SIGNED_IN_ME, stubWebEnv } from "../../test/env";
 
-const ME = {
-  id: "018f4e8a-1c2d-4f3a-8b6c-9d0e1f2a3b4c",
-  email: "lifter@example.com",
-  displayName: null,
-  unitPreference: "kg",
-  timezone: "Europe/London",
-  createdAt: "2026-01-01T00:00:00.000Z",
-};
+const ME = { ...SIGNED_IN_ME, displayName: null };
 
 let meCalls = 0;
 
