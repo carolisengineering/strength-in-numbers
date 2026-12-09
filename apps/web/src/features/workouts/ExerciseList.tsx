@@ -31,7 +31,7 @@ export interface ExerciseListProps {
   sectionActions: Pick<SectionActions, "openEdit" | "editRefFor">;
   resultActions: Pick<ResultActions, "open" | "logResultRefFor">;
   /** More props for a timed section's heading (the live screen's sync tag). */
-  sectionExtras?: (segment: SectionSegment) => Partial<SessionSectionProps>;
+  sectionExtras?: (segment: SectionSegment) => Pick<SessionSectionProps, "sync" | "syncText">;
   /** An add in flight: "Adding {name}…" after the rows. */
   pending: { name: string } | null;
   /** Everything after the placeholder: the new-exercises line and the list end. */

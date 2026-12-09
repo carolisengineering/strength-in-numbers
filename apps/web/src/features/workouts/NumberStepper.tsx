@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Button } from "../../ui/Button";
-import { Field } from "../../ui/Field";
+import { Field, hasAside } from "../../ui/Field";
 import styles from "./NumberStepper.module.css";
 
 export interface NumberStepperProps {
@@ -82,7 +82,7 @@ export function NumberStepper({ id, label, unit, below, labelAside, value, input
   const name = unit ? { "aria-label": `${label} · ${unit}` } : {};
   // Minor 814: with the rest slot on the label line, the group is the − number + row, so the slot isn't read inside it.
   // Only attributes move: the node tree is the same either way, so the input never remounts.
-  const onLabelLine = labelAside != null;
+  const onLabelLine = hasAside(labelAside);
   return (
     <div {...(onLabelLine ? {} : { role: "group", ...name })} className={styles.stepper}>
       <Field id={id} label={label} error={error} aside={labelAside}>

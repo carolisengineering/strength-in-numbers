@@ -40,6 +40,14 @@ export interface FieldProps {
 }
 
 /**
+ * The one "has an aside" rule: the label line, the stepper's group and the Time group (minor 1127). True when React
+ * draws something: not `null`, `undefined`, a boolean or `""`.
+ */
+export function hasAside(aside: ReactNode): boolean {
+  return aside !== null && aside !== undefined && typeof aside !== "boolean" && aside !== "";
+}
+
+/**
  * Label + control + hint/error slot (Spec 04.1 §1, AC9). The label is
  * associated by `htmlFor`/`id` (tapping it focuses the control — a large
  * target on a phone), and the error is announced by screen readers via
@@ -57,7 +65,7 @@ export function Field({ id, label, hint, error, children, aside }: FieldProps) {
 
   return (
     <div className={styles.field}>
-      {aside ? (
+      {hasAside(aside) ? (
         <div className={styles.labelLine}>
           {labelElement}
           {aside}
