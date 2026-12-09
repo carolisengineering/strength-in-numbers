@@ -2,11 +2,12 @@ import { QueryClient } from "@tanstack/react-query";
 import type { WorkoutDetail } from "@sin/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { readSource } from "../../test/sourceScan";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
 import type { Outbox, OutboxState } from "./outbox/outbox";
 import type { CreateOp, NoteOp, RoundOp } from "./outbox/ops";
 import { WORKOUT_KEYS } from "./queries";
-import { applyNoteSynced, applySectionSynced, applySynced, writeActiveAndReproject } from "./WorkoutClientProvider";
+import { applyNoteSynced, applySectionSynced, applySynced, writeActiveAndReproject } from "./syncedWrites";
 
 const EMPTY: OutboxState = { ops: [], idMap: {}, online: true, conflict: false, durable: true };
 
@@ -180,5 +181,13 @@ describe("refactor 8a Review Focus 3 — each caller's extra re-read condition",
     await flush();
     expect(queryClient.getQueryData<WorkoutDetail>(WORKOUT_KEYS.active)?.exercises[0]?.sets.map((s) => s.id)).toEqual([row.id]);
     expect(invalidate).not.toHaveBeenCalled();
+  });
+});
+
+describe("minor 909 — the provider file is a Fast Refresh boundary", () => {
+  it("Review Focus 5: WorkoutClientProvider.tsx exports only the component and its props type", () => {
+    const source = readSource(import.meta.url, "./WorkoutClientProvider.tsx");
+    const names = [...source.matchAll(/^export (?:async )?(?:function|const|let|class|interface|type) (\w+)/gm)].map((m) => m[1]);
+    expect(names).toEqual(["WorkoutClientProviderProps", "WorkoutClientProvider"]);
   });
 });

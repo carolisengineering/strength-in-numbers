@@ -1,11 +1,11 @@
 import { useEffect, useMemo, type ReactNode } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type { SetEntry, WorkoutDetail, WorkoutExercise, WorkoutSection } from "@sin/core";
+import type { WorkoutDetail } from "@sin/core";
 import { ApiError } from "../../api";
 import { useApi } from "../../auth/useApi";
 import { localStorageAdapter, type StorageAdapter } from "../../storage/storage";
 import { applyEditedCaches } from "../records/cache";
-import { withExerciseNotes, withSection, withSectionCleared, withSetRemoved, withSetUpserted } from "./cache";
+import { withSetRemoved } from "./cache";
 import { createDraftStores } from "./drafts/draftStore";
 import { createFinishLanding } from "./finishLanding";
 import { watchLandedReads } from "./landedReads";
@@ -17,72 +17,15 @@ import { createRestStores } from "./restStore";
 import { RestStoresContext } from "./useRestTimer";
 import { createOutbox, type Outbox } from "./outbox/outbox";
 import { OutboxContext } from "./outbox/OutboxContext";
-import { type NoteOp, type OutboxOp, type SectionOp } from "./outbox/ops";
-import { project } from "./outbox/project";
+import type { OutboxOp } from "./outbox/ops";
 import { createQueuedWorkoutClient } from "./outbox/queuedWorkoutClient";
 import { EditWorkoutClientContext, WORKOUT_KEYS, WorkoutClientContext } from "./queries";
 import { reportUnexpected } from "./reportUnexpected";
 import { useLandedLeave } from "./useLandedLeave";
+import { applyNoteSynced, applySectionSynced, applySynced } from "./syncedWrites";
 import { createWorkoutClient } from "./workoutClient";
 
 const REPORT_OP = { create: "create-set", update: "update-set", delete: "delete-set", note: "update-note", round: "log-result", result: "log-result" } as const;
-
-/**
- * The one skeleton of a synced write (refactor PR 8a). A read of `/active` already in flight may hold a snapshot
- * from before this write; it would land with the op gone from the outbox and erase the row. So note whether one is in
- * flight, cancel it, and only then write the cache (`write`) and re-overlay what is still queued, reading the outbox
- * inside the updater; re-read if a read was interrupted or `alsoReread` — the same move as `guardedBy`
- * (`readGuard.ts`) for the mutation hooks. Another workout's cached detail is left as it is.
- */
-export function writeActiveAndReproject(
-  queryClient: QueryClient,
-  outbox: Outbox,
-  workoutId: string,
-  write: (d: WorkoutDetail) => WorkoutDetail,
-  alsoReread: boolean,
-): void {
-  const interrupted = queryClient.isFetching({ queryKey: WORKOUT_KEYS.active }) > 0;
-  void queryClient.cancelQueries({ queryKey: WORKOUT_KEYS.active }).then(() => {
-    queryClient.setQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active, (d) =>
-      !d || d.id !== workoutId ? d : project(write(d), outbox.getState()).workout,
-    );
-    if (interrupted || alsoReread) void queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
-  });
-}
-
-/** Swap a synced op's local row for the server's, then re-overlay what is still queued (AC12). */
-export function applySynced(queryClient: QueryClient, outbox: Outbox, op: OutboxOp, row: SetEntry | null): void {
-  writeActiveAndReproject(
-    queryClient,
-    outbox,
-    op.workoutId,
-    (d) => {
-      const next = op.kind === "create" ? withSetRemoved(d, op.target.clientGeneratedId) : d;
-      return row ? withSetUpserted(next, row) : next;
-    },
-    false,
-  );
-}
-
-/** A synced note: write the server's copy over the optimistic one, then re-overlay what is still queued. `null` = a 404 "done": refetch. */
-export function applyNoteSynced(queryClient: QueryClient, outbox: Outbox, op: NoteOp, exercise: WorkoutExercise | null): void {
-  writeActiveAndReproject(queryClient, outbox, op.workoutId, (d) => (exercise ? withExerciseNotes(d, exercise) : d), exercise === null);
-}
-
-/**
- * Spec 10.7 AC37: a synced timer entry — write the server's section (a `PUT`) or drop the cleared entry (a `204`),
- * then re-overlay what is still queued. A `404` "done" (the section or workout is gone) re-reads `active`.
- */
-export function applySectionSynced(queryClient: QueryClient, outbox: Outbox, op: SectionOp, section: WorkoutSection | null, gone: boolean): void {
-  writeActiveAndReproject(
-    queryClient,
-    outbox,
-    op.workoutId,
-    (d) =>
-      section ? withSection(d, section) : gone ? d : withSectionCleared(d, op.sectionId, op.kind === "round" ? { round: op.round } : "result"),
-    gone,
-  );
-}
 
 /**
  * Spec 18.0 AC24: an op that landed on a workout that is not the cached active one (finished on another
