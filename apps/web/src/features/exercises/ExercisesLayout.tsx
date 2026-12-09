@@ -25,8 +25,8 @@ export function ExercisesLayout() {
   // A layout's `useParams` doesn't see its child's `:id`; the static `records` segment would match `:id` here too.
   const match = useMatch(`${EXERCISES_PATH}/:id`);
   const routeId = onRecords ? null : (match?.params.id ?? null);
-  const { rows, usage } = useExerciseList({ enabled: wide });
-  const recent = usage.data === undefined ? null : mostRecentLoggedId(rows, usage.data);
+  const list = useExerciseList({ enabled: wide });
+  const recent = list.usage.data === undefined ? null : mostRecentLoggedId(list.rows);
   const derived = useSelectedId(routeId, recent === null ? NONE : [recent]);
   // Minor 659: a page deleting the exercise that opened by default holds it until the delete's navigation, or the row
   // leaving the catalog would move the derived selection first and unmount the page and its dialog.
@@ -45,7 +45,9 @@ export function ExercisesLayout() {
     lastPath.current = location.pathname;
     if (!wide) setQuery("");
   }, [location.pathname, wide]);
-  const state = useMemo(() => ({ hold, query, setQuery }), [hold, query]);
+  // Minor 661: the list and the prompt read this list at desktop widths. Its query result is new on every render, so
+  // the value is too, and `ExerciseScreen` re-renders with the layout, as it already does on each search keystroke.
+  const state = useMemo(() => ({ hold, query, setQuery, list: wide ? list : null }), [hold, query, list, wide]);
   const listView: ExercisesView = onRecords || (routeId !== null && isFromRecords(location.state)) ? "records" : "all";
   return (
     <ExercisesLayoutContext.Provider value={state}>

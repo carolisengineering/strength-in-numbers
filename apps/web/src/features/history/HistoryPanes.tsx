@@ -1,4 +1,3 @@
-import { useMemo } from "react";
 import { useMatch, useParams } from "react-router";
 
 import { useIsDesktop } from "../../ui/breakpoints";
@@ -8,7 +7,7 @@ import { useSelectedId } from "../../ui/selection";
 import { EditWorkoutScreen } from "../workouts/edit/EditWorkoutScreen";
 import { FinishedWorkoutScreen } from "../workouts/FinishedWorkoutScreen";
 import { HistoryScreen } from "./HistoryScreen";
-import { flattenHistory, useHistoryList } from "./queries";
+import { useHistoryList } from "./queries";
 
 /**
  * Spec 17.12 Phase B (AC14–AC18): History's layout route. At desktop widths the workout list sits beside the open
@@ -21,10 +20,14 @@ export function HistoryPanes() {
   // A layout's `useParams` doesn't see its child's `:id`.
   const routeId = useMatch("/app/history/:id/*")?.params.id ?? null;
   const list = useHistoryList({ enabled: wide });
-  const ids = useMemo(() => flattenHistory(list.data?.pages ?? []).map((row) => row.id), [list.data]);
-  const selectedId = useSelectedId(routeId, ids);
+  // `flattenHistory` keeps each id's first row, so the first row of the first page that has one is the list's first
+  // (minor 657). Not simply page one's: deletes empty a page in place and keep later pages' rows (minors 693, 769).
+  const first = list.data?.pages.find((page) => page.items.length > 0)?.items[0]?.id;
+  const selectedId = useSelectedId(routeId, first === undefined ? NONE : [first]);
   return <Panes list={<HistoryScreen />} selectedId={selectedId} />;
 }
+
+const NONE: readonly string[] = [];
 
 /**
  * `/app/history` itself. On a phone it is the list, as today. At desktop widths the list is the pane beside, so this is

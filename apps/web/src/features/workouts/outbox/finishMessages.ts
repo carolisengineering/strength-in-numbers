@@ -2,6 +2,7 @@
  * Spec 06.7 §6.10: every string of the offline finish, re-exported from `messages.ts`. The only dynamic values are
  * integers (AC33): no set value, exercise name, id or time is ever interpolated.
  */
+import { plural } from "../../../ui/text";
 
 export const SAVED_OFFLINE =
   "Workout saved on this phone. There's no signal, so it isn't in the cloud yet. It sends when the app is open and you have signal. If you close the app, it might not reopen until you have signal, but your workout stays safe on this phone. Personal records will show after it sends.";
@@ -17,6 +18,14 @@ export const START_BLOCKED_MESSAGE = "Your last workout hasn't sent yet. You can
 export const WAITING_OFFLINE = "No signal. It sends when the app is open and you have signal.";
 export const WAITING_ONLINE = "Sending…";
 export const KEEP_OPEN = "Keep this page open.";
+export const VIEW_WORKOUT = "View workout";
+export const RETRY_NOW = "Retry now";
+/**
+ * The waiting card's counts. "Started {time}" stays inline in the card, because AC33 keeps this file to integers, as
+ * the live and edit screens do (minor 644).
+ */
+export const waitingMeta = (exercises: number, sets: number): string =>
+  [plural(exercises, "exercise", "exercises"), plural(sets, "set", "sets")].join(" · ");
 export const FINISH_OFFLINE_NOTE =
   "No signal. Finish saves this workout on your phone, and it sends when you're back online with the app open.";
 export const REFUSED_LEAD = "Your workout is still open — it couldn't be finished.";

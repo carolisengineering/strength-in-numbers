@@ -41,4 +41,35 @@ describe("17.12 AC2 — useIsDesktop reads the desktop query", () => {
     unmount();
     expect(desktopListenerCount()).toBe(0);
   });
+
+  it("minor 651: five re-renders ask matchMedia once", () => {
+    setDesktop(true);
+    // A new function, so a list kept from an earlier test isn't reused.
+    const fake = window.matchMedia;
+    let calls = 0;
+    window.matchMedia = (q: string) => {
+      calls += 1;
+      return fake(q);
+    };
+    const { rerender, result } = renderHook(() => useIsDesktop());
+    for (let i = 0; i < 5; i += 1) rerender();
+    expect(result.current).toBe(true);
+    expect(calls).toBe(1);
+  });
+
+  it("Review Focus 1: a matchMedia removed and installed again is read afresh", () => {
+    setDesktop(true);
+    const first = renderHook(() => useIsDesktop());
+    expect(first.result.current).toBe(true);
+    first.unmount();
+    resetDesktop();
+    const second = renderHook(() => useIsDesktop());
+    expect(second.result.current).toBe(false);
+    second.unmount();
+    setDesktop(true);
+    const third = renderHook(() => useIsDesktop());
+    expect(third.result.current).toBe(true);
+    act(() => setDesktop(false));
+    expect(third.result.current).toBe(false);
+  });
 });

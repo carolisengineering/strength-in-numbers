@@ -136,12 +136,12 @@ describe("17.12 AC21 — mostRecentLoggedId", () => {
     ["usage for exercises not in the list only: null", [squat], new Map([[exerciseId(9), "2026-10-01"]]), null],
     ["an empty list: null", [], new Map([[exerciseId(1), "2026-10-01"]]), null],
   ])("%s", (_label, visible, usage, expected) => {
-    expect(mostRecentLoggedId(buildExerciseRows(visible, usage), usage)).toBe(expected);
+    expect(mostRecentLoggedId(buildExerciseRows(visible, usage))).toBe(expected);
   });
 
   it("a fork stands in for its built-in's history", () => {
     const fork = makeExercise({ id: exerciseId(4), name: "My squat", ownerUserId: ME, forkedFromExerciseId: exerciseId(1) });
     const rows = buildExerciseRows(visibleRows([squat, fork, bench]), new Map([[exerciseId(1), "2026-10-01"]]));
-    expect(mostRecentLoggedId(rows, new Map([[exerciseId(1), "2026-10-01"]]))).toBe(exerciseId(4));
+    expect(mostRecentLoggedId(rows)).toBe(exerciseId(4));
   });
 });

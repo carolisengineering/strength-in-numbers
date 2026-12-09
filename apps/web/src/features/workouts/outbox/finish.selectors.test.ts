@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { finishRefusal, isOwnNotFound } from "./finish";
+import { finishOpOf, finishRefusal, isOwnNotFound, waitingFinishOf } from "./finish";
 import type { FinishOp, OpFailure } from "./ops";
 
 const finish = (failure?: OpFailure): FinishOp => ({
@@ -17,6 +17,7 @@ const finish = (failure?: OpFailure): FinishOp => ({
   meta: { startedAt: "2026-11-08T09:00:00.000Z", exerciseCount: 3, setCount: 12, endedEarly: false, unloggedPlannedSets: 0, hadPlannedDuration: false },
   ...(failure ? { failure } : {}),
 });
+const f = (id: string, workoutId: string, status: FinishOp["status"]): FinishOp => ({ ...finish(), id, workoutId, status });
 const failure = (over: Partial<OpFailure>): OpFailure => ({ status: 409, type: "conflict", requestId: null, ...over });
 
 describe("refactor 8a — finishRefusal, why a finish was refused", () => {
@@ -58,5 +59,23 @@ describe("refactor 8a — isOwnNotFound, a 404 that was the finish's own answer"
   it("a 409, or no failure, is false", () => {
     expect(isOwnNotFound(failure({ status: 409 }))).toBe(false);
     expect(isOwnNotFound(undefined)).toBe(false);
+  });
+});
+
+describe("minor 635 — finishOpOf, the one reader of a finish op in any status", () => {
+  it("minor 635: the workout's finish op in any status; another workout's never", () => {
+    expect(finishOpOf([f("a", "w1", "failed")], "w1")?.id).toBe("a");
+    expect(finishOpOf([f("a", "w2", "queued")], "w1")).toBeUndefined();
+    expect(finishOpOf([], "w1")).toBeUndefined();
+  });
+
+  it("minor 635: with no workout id, any workout's, first in queue order", () => {
+    expect(finishOpOf([f("a", "w2", "queued"), f("b", "w1", "sending")])?.id).toBe("a");
+  });
+
+  it("Review Focus 4: a refused and a queued finish of one workout answer as today", () => {
+    const ops = [f("a", "w1", "failed"), f("b", "w1", "queued")];
+    expect(finishOpOf(ops, "w1")?.id).toBe("a");
+    expect(waitingFinishOf("w1", ops)?.id).toBe("b");
   });
 });

@@ -14,6 +14,14 @@ export function waitingFinishOf(workoutId: string, ops: readonly OutboxOp[]): Fi
 }
 
 /**
+ * The first finish op in queue order, in any status: the workout's, or any workout's with no id. `useWaitingFinish`'s
+ * and the outbox's reader of any status, beside `waitingFinishOf` (minor 635).
+ */
+export function finishOpOf(ops: readonly OutboxOp[], workoutId?: string): FinishOp | undefined {
+  return ops.find((o): o is FinishOp => isFinishOp(o) && (workoutId === undefined || o.workoutId === workoutId));
+}
+
+/**
  * Spec 06.7 §6.2, AC16: the finished copy of a workout whose finish is waiting — what the server's finish will
  * return. Only `QueuedWorkoutClient.getById` calls it: `["workouts","active"]` never holds an unsent finish (D4).
  */

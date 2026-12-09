@@ -11,7 +11,7 @@ import type {
 import { ApiError, newRequestId } from "../../../api";
 import { reportError } from "../../../observability/reportError";
 import { track } from "../../../observability/track";
-import { LEGACY_OUTBOX_FILE, OUTBOX_FILE_PREFIX } from "../../../storage/clearUserData";
+import { LEGACY_OUTBOX_FILE, outboxKey } from "../../../storage/clearUserData";
 import { watchExternalWrites, type StorageAdapter } from "../../../storage/storage";
 import { StoredFile } from "../../../storage/storedFile";
 import type { SendOptions, WorkoutClient } from "../workoutClient";
@@ -35,11 +35,10 @@ import {
   type OutboxOp,
   type SectionOp,
 } from "./ops";
+import { finishOpOf, waitingFinishOf } from "./finish";
 
-/** Spec 06.7 AC8: one outbox file per account, so a forced sign-out can keep it and another person never reads it. */
-export const outboxKey = (userId: string): string => `${OUTBOX_FILE_PREFIX}${userId}`;
-/** The single file of releases before 06.7: read once, for adoption into the per-user key, and never written again. */
-export const LEGACY_OUTBOX_KEY = LEGACY_OUTBOX_FILE;
+// Minor 625: the key is spelled once, beside the prefix logout reads; re-exported for the outbox's tests.
+export { outboxKey } from "../../../storage/clearUserData";
 type ParsedOutbox = NonNullable<ReturnType<typeof parseOutboxFile>>;
 /** What `persist` writes: the parse's `skipped` count never reaches the file. */
 type OutboxFileBody = { v: 1; userId: string; ops: readonly OutboxOp[]; idMap: IdMap };
@@ -98,8 +97,11 @@ export interface OutboxDeps {
    * `gone: false` for a `204` clear, `null` with `gone: true` for the `404` "done" path. It never calls `onSynced`.
    */
   onSectionSynced?: (op: SectionOp, section: WorkoutSection | null, gone: boolean) => void;
-  /** An op became `failed` (called once, for the op the server answered; dependents fail with it). Never for a finish. */
-  onFailed?: (op: OutboxOp, error: unknown) => void;
+  /**
+   * An op became `failed` (called once, for the op the server answered; dependents fail with it). Never for a finish:
+   * a refused finish is `onFinishFailed`'s, and the type says so (minor 624).
+   */
+  onFailed?: (op: Exclude<OutboxOp, FinishOp>, error: unknown) => void;
   /** Spec 06.7 AC3, AC14: a finish left the queue by success; called before any `whenFinishSettles` waiter resolves. */
   onFinishSynced?: (op: FinishOp, result: FinishSyncResult) => void;
   /**
@@ -224,7 +226,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
 
   const key = outboxKey(userId);
   const ownFile = new StoredFile<ParsedOutbox, OutboxFileBody>(storage, key, parseOutboxFile);
-  const legacyFile = new StoredFile<ParsedOutbox, OutboxFileBody>(storage, LEGACY_OUTBOX_KEY, parseOutboxFile);
+  const legacyFile = new StoredFile<ParsedOutbox, OutboxFileBody>(storage, LEGACY_OUTBOX_FILE, parseOutboxFile);
 
   /** Read and parse one file: `"absent"`, or `"bad"` when unreadable (reported, and the unreadable value removed: nobody can use it). */
   function readFile(file: StoredFile<ParsedOutbox, OutboxFileBody>): ParsedOutbox | "absent" | "bad" {
@@ -268,7 +270,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
       if (legacy.ops.length > 0 || Object.keys(legacy.idMap).length > 0) {
         storage.set(key, JSON.stringify({ v: 1, userId, ops: legacy.ops, idMap: legacy.idMap }));
       }
-      storage.remove(LEGACY_OUTBOX_KEY);
+      storage.remove(LEGACY_OUTBOX_FILE);
     } catch (error) {
       reportStorage(error);
     }
@@ -300,9 +302,9 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     newOp({ id: newId(), workoutId: input.workoutId, sectionId: input.sectionId, userId }, Date.now());
 
   /** Spec 06.7 AC2: the workout has a finish that may still send (queued or sending). */
-  const finishPending = (workoutId: string) => state.ops.some((o) => isFinishOp(o) && o.workoutId === workoutId && o.status !== "failed");
+  const finishPending = (workoutId: string) => waitingFinishOf(workoutId, state.ops) !== undefined;
   /** Spec 06.7 AC6: the workout has a finish op in the queue, in any status. */
-  const hasFinish = (workoutId: string) => state.ops.some((o) => isFinishOp(o) && o.workoutId === workoutId);
+  const hasFinish = (workoutId: string) => finishOpOf(state.ops, workoutId) !== undefined;
 
   let refusedReported = false;
   function enqueue(op: OutboxOp): boolean {
@@ -650,7 +652,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     enqueueRound: (input) => enqueue({ ...sectionOpBase(input), kind: "round", round: input.round, body: input.body }),
     enqueueResult: (input) => enqueue({ ...sectionOpBase(input), kind: "result", body: input.body }),
     enqueueFinish: (input) => {
-      const existing = state.ops.find((o): o is FinishOp => isFinishOp(o) && o.workoutId === input.workoutId);
+      const existing = finishOpOf(state.ops, input.workoutId);
       if (existing && existing.status !== "failed") return existing.id;
       const op: FinishOp = {
         ...newOp({ id: newId(), workoutId: input.workoutId, userId }, Date.now()),

@@ -1,5 +1,7 @@
 import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
+import { LEGACY_OUTBOX_FILE, OUTBOX_FILE_PREFIX } from "../src/storage/clearUserData";
+
 /**
  * Spec 06.3 §3 — every accessible name the smoke depends on. A spec that
  * renames one of these updates this table in the same PR.
@@ -57,9 +59,6 @@ export const EXERCISES = [
   { name: "Plank", fields: { Minutes: "1", Seconds: "30" }, shows: /1:30/ },
   { name: "Treadmill run", fields: { Distance: "2", Minutes: "12", Seconds: "0" }, shows: /2 (km|mi) · 12:00/ },
 ] as const;
-
-/** Spec 06.7 AC8: the outbox is one file per account (`sin:workout:outbox:<userId>`), and the legacy single file. */
-const OUTBOX_PREFIX = "sin:workout:outbox";
 
 export function card(page: Page, exercise: string): Locator {
   return page.getByRole("article", { name: exercise, exact: true });
@@ -221,19 +220,23 @@ export async function waitSynced(page: Page, exerciseCard: Locator, expectedSets
  * Spec 06.3 §6.5 — the one place e2e reads browser storage: how many writes
  * the 06.2 outbox still holds. The key itself outlives a full sync (it keeps
  * the id map of the workout's synced sets), so count the ops, not the key.
- * Since Spec 06.7 AC8 each account has its own file: count every outbox file.
+ * Since Spec 06.7 AC8 each account has its own file: count the legacy file and every per-account file, by the
+ * app's own key constants (minor 625).
  */
 export async function pendingOutboxOps(page: Page): Promise<number> {
-  return page.evaluate((prefix) => {
-    let count = 0;
-    for (let i = 0; i < window.localStorage.length; i += 1) {
-      const key = window.localStorage.key(i);
-      if (key === null || (key !== prefix && !key.startsWith(`${prefix}:`))) continue;
-      const raw = window.localStorage.getItem(key);
-      if (raw !== null) count += (JSON.parse(raw) as { ops: unknown[] }).ops.length;
-    }
-    return count;
-  }, OUTBOX_PREFIX);
+  return page.evaluate(
+    ({ legacy, prefix }) => {
+      let count = 0;
+      for (let i = 0; i < window.localStorage.length; i += 1) {
+        const key = window.localStorage.key(i);
+        if (key === null || (key !== legacy && !key.startsWith(prefix))) continue;
+        const raw = window.localStorage.getItem(key);
+        if (raw !== null) count += (JSON.parse(raw) as { ops: unknown[] }).ops.length;
+      }
+      return count;
+    },
+    { legacy: LEGACY_OUTBOX_FILE, prefix: OUTBOX_FILE_PREFIX },
+  );
 }
 
 /**

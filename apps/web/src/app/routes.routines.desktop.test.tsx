@@ -1,5 +1,6 @@
 import { act, createEvent, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { focusManager } from "@tanstack/react-query";
 
 import { resetDesktop, setDesktop } from "../test/desktop";
 import { catalog, pushA } from "../test/routineFixtures";
@@ -458,3 +459,35 @@ describe("17.12 AC30 — regression guards: the phone sends today's requests", (
 const PHONE_INDEX = ["/v1/workouts/active", "/v1/routines"];
 const PHONE_PREVIEW = ["/v1/workouts/active"];
 const PHONE_EDIT: string[] = [];
+
+describe("minor 669 — the list pane's Workouts screen doesn't read the active workout again", () => {
+  const activeReads = (fake: WorkoutFake) => gets(fake).filter((p) => p === "/v1/workouts/active").length;
+
+  async function openWide() {
+    const app = await setup("/app/workouts");
+    await panesReady();
+    await waitFor(() => expect(rowOf("Push A")).toBeInTheDocument());
+    return app;
+  }
+
+  it("minor 669: wide /app/workouts with no live workout sends one GET /v1/workouts/active", async () => {
+    const { fake } = await openWide();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(activeReads(fake)).toBe(1);
+  });
+
+  it("Review Focus 3: a window focus still re-reads it", async () => {
+    const { fake } = await openWide();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    const before = activeReads(fake);
+    try {
+      act(() => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+      await waitFor(() => expect(activeReads(fake)).toBe(before + 1));
+    } finally {
+      focusManager.setFocused(undefined);
+    }
+  });
+});

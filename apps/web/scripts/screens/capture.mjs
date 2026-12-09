@@ -18,6 +18,9 @@ const require = createRequire(path.join(webRoot, "package.json"));
 const { chromium } = require("@playwright/test");
 
 const OUT = path.join(webRoot, ".screens");
+// The app's outbox keys (`src/storage/clearUserData.ts`), held equal by `src/build/screensHarness.test.ts` (minor 625).
+const OUTBOX_FILE_PREFIX = "sin:workout:outbox:";
+const LEGACY_OUTBOX_FILE = "sin:workout:outbox";
 const BASE = process.argv[2] ?? "http://localhost:5287";
 // Spec 20.0: Hevy's paths also start with /v1/, so the fake SIN API answers only on the app's own origin.
 const SIN_ORIGIN = new URL(BASE).origin;
@@ -612,12 +615,12 @@ const DEVICES = {
  */
 async function clearOutboxFiles(page) {
   await page.goto(`${BASE}/manifest.webmanifest`);
-  await page.evaluate(() => {
+  await page.evaluate(({ prefix, legacy }) => {
     try {
-      const keys = Object.keys(window.localStorage).filter((k) => k === "sin:workout:outbox" || k.startsWith("sin:workout:outbox:"));
+      const keys = Object.keys(window.localStorage).filter((k) => k === legacy || k.startsWith(prefix));
       for (const k of keys) window.localStorage.removeItem(k);
     } catch { /* storage blocked */ }
-  });
+  }, { prefix: OUTBOX_FILE_PREFIX, legacy: LEGACY_OUTBOX_FILE });
 }
 
 async function settle(page) {
@@ -1440,7 +1443,7 @@ async function zoomPass(browser) {
         try {
           await page.goto(BASE + "/app/profile");
           await page.evaluate(({ k, v }) => { if (v === null) window.localStorage.removeItem(k); else window.localStorage.setItem(k, v); }, {
-            k: `sin:workout:outbox:${D.me.id}`,
+            k: `${OUTBOX_FILE_PREFIX}${D.me.id}`,
             v: s.outbox
               ? JSON.stringify({ v: 1, userId: D.me.id, idMap: {}, ops: [{ id: "finish-zoom", kind: "finish", workoutId: D.active.id, userId: D.me.id, status: s.outbox, attempted: s.outbox === "failed", attempts: s.outbox === "failed" ? 1 : 0, nextAttemptAt: 0, enqueuedAt: 0, ...(s.outbox === "failed" ? { failure: { status: 400, type: "bad-request", requestId: "req-zoom" } } : {}), body: { endedAt: new Date(Date.parse(D.active.startedAt) + 50 * 60_000).toISOString() }, meta: { startedAt: D.active.startedAt, exerciseCount: 2, setCount: 6, endedEarly: false, unloggedPlannedSets: 0, hadPlannedDuration: false } }] })
               : null,
@@ -3717,7 +3720,7 @@ try {
     // Spec 06.7 (Phase B2): the offline finish's screens, from a finish op seeded in storage. The finish PATCH is held
     // (never answered), so the waiting states stay on screen: the Workouts card, the saved summary, the refused banner.
     await tryStep("offline finish", async () => {
-      const outboxKey = `sin:workout:outbox:${D.me.id}`;
+      const outboxKey = `${OUTBOX_FILE_PREFIX}${D.me.id}`;
       const finishOp = (status) => ({
         id: "finish-shot",
         kind: "finish",

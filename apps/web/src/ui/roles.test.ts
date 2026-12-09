@@ -86,11 +86,11 @@ describe("AC12 — panels separate by tint, not outline", () => {
     ["features/workouts/ExerciseCard.module.css", ".card"],
     ["features/records/PersonalRecordsBlock.module.css", ".block"],
     ["features/records/RecordLedgerPanel.module.css", ".panel"],
-    // Refactor PR 6a: History's and the Records list's rows (and All exercises') are one LinkRow.
+    // Refactor PR 6a: History's and the Records list's rows (and All exercises') are one LinkRow, and the routine
+    // list's (minor 664).
     ["ui/LinkRow.module.css", ".row"],
     ["features/workouts/RoutineNotePanel.module.css", ".panel"],
     ["features/progress/ExerciseProgressBody.module.css", ".session"],
-    ["features/routines/RoutinesSection.module.css", ".row"],
     ["features/routines/RoutineEditor.module.css", ".card"],
     ["features/workouts/FinishedWorkoutScreen.module.css", ".exercise"],
     ["ui/ConfirmDialog.module.css", ".dialog"],

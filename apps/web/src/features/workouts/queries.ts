@@ -32,8 +32,13 @@ export function useWorkoutClient(): WorkoutClient {
  * The in-progress workout, or `null` when there is none (a 404 is data, not an error).
  * Refetches on mount and on window focus (a phone coming back from another app) — overriding the
  * app-wide `refetchOnWindowFocus: false`. `retry: false`: the error notice's button is the retry.
+ * It refetches on mount unless a caller passes `refetchOnMount: false` (the list pane's Workouts screen, whose layout
+ * has just read it, minor 669).
  */
-export function useActiveWorkout({ enabled = true }: { enabled?: boolean } = {}): UseQueryResult<WorkoutDetail | null> {
+export function useActiveWorkout({
+  enabled = true,
+  refetchOnMount = "always",
+}: { enabled?: boolean; refetchOnMount?: boolean | "always" } = {}): UseQueryResult<WorkoutDetail | null> {
   const client = useWorkoutClient();
   const queryClient = useQueryClient();
   return useQuery({
@@ -42,7 +47,7 @@ export function useActiveWorkout({ enabled = true }: { enabled?: boolean } = {})
     // Spec 17.12 AC30: the routines layout reads it only at desktop widths, so a phone sends today's requests.
     enabled,
     staleTime: 0,
-    refetchOnMount: "always",
+    refetchOnMount,
     refetchOnWindowFocus: true,
     retry: false,
   });

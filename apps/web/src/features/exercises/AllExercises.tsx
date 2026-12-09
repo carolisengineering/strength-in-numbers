@@ -19,10 +19,9 @@ import { useReportedFailure } from "../../observability/useReportedFailure";
 import styles from "./AllExercises.module.css";
 import { metaLine } from "./exerciseRows";
 import { useExercisesTitle } from "./exercisesTitle";
-import { useExercisesLayoutState } from "./exercisesLayoutState";
+import { useExercisesLayoutState, useLayoutExerciseList } from "./exercisesLayoutState";
 import { EXERCISES_COPY } from "./messages";
 import { exercisePath } from "./paths";
-import { useExerciseList } from "./useExerciseList";
 
 /**
  * One row: a single link, the name first so the accessible name starts with it (AC11). Memoized for AC18. Beside an
@@ -86,7 +85,7 @@ export function AllExercises() {
 
 function ExerciseList({ onSearch }: { onSearch: () => void }) {
   const { visible, state, refresh } = useCatalog();
-  const { rows, usage } = useExerciseList();
+  const { rows, usage } = useLayoutExerciseList();
   const { selectedId, slot } = usePane();
   const today = useContext(ProgressClockContext)();
   const muscles = useMuscleGroups();

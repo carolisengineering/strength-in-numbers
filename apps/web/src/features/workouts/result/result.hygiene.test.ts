@@ -7,6 +7,7 @@ import { stripTsComments } from "../../../test/sourceScan";
 const raw = (glob: Record<string, unknown>) => glob as Record<string, string>;
 const result = raw(import.meta.glob(["./*.ts", "./*.tsx", "!./*.test.ts", "!./*.test.tsx"], { query: "?raw", import: "default", eager: true }));
 const sections = raw(import.meta.glob(["../sections/*.ts", "../sections/*.tsx", "!../sections/*.test.*"], { query: "?raw", import: "default", eager: true }));
+const outbox = raw(import.meta.glob(["../outbox/*.ts", "../outbox/*.tsx", "!../outbox/*.test.*"], { query: "?raw", import: "default", eager: true }));
 const sectionTimer = raw(import.meta.glob(["../../sectionTimer/*.ts", "../../sectionTimer/*.tsx", "!../../sectionTimer/*.test.*"], { query: "?raw", import: "default", eager: true }));
 const here = dirname(fileURLToPath(import.meta.url));
 const imports = (source: string) => [...stripTsComments(source).matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((m) => m[1]!);
@@ -38,6 +39,18 @@ describe("10.7 AC61 — result/ boundaries", () => {
   it("only useResultMutations names the live client in result/", () => {
     const live = Object.entries(result).filter(([, src]) => /\buseWorkoutClient\b|WORKOUT_KEYS\.active|\buseOutbox\b/.test(stripTsComments(src))).map(([p]) => p);
     expect(live).toEqual(["./useResultMutations.ts"]);
+  });
+});
+
+describe("minor 869 — the outbox's section result is its own module, not the result sheet's draft", () => {
+  it("minor 869: nothing in outbox/ imports result/resultDraft", () => {
+    expect(Object.keys(outbox).length).toBeGreaterThan(5);
+    const offenders = Object.entries(outbox).flatMap(([p, src]) => imports(src).filter((i) => /(^|\/)result\/resultDraft$/.test(i)).map((i) => `${p} → ${i}`));
+    expect(offenders).toEqual([]);
+  });
+
+  it("minor 869: result/sectionResult.ts imports only @sin/core", () => {
+    expect(imports(result["./sectionResult.ts"] ?? "")).toEqual(["@sin/core"]);
   });
 });
 

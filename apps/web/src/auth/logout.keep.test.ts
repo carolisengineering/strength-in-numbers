@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { UpdatedWorkout, WorkoutDetail } from "@sin/core";
 import { ApiError } from "../api";
-import { createOutbox, LEGACY_OUTBOX_KEY, outboxKey } from "../features/workouts/outbox/outbox";
-import { clearUserData, isOutboxFile } from "../storage/clearUserData";
+import { createOutbox, outboxKey } from "../features/workouts/outbox/outbox";
+import { clearUserData, isOutboxFile, LEGACY_OUTBOX_FILE } from "../storage/clearUserData";
 import { localStorageAdapter, memoryStorageAdapter } from "../storage/storage";
 import { makeSet, makeWorkoutDetail } from "../test/workoutFixtures";
 import { logoutAndClear } from "./logout";
@@ -11,7 +11,7 @@ import { logoutAndClear } from "./logout";
 const everyKind = () => ({
   [outboxKey("u1")]: "{}",
   [outboxKey("u2")]: "{}",
-  [LEGACY_OUTBOX_KEY]: "{}",
+  [LEGACY_OUTBOX_FILE]: "{}",
   "sin:workout:drafts": "{}",
   "sin:workout:rest": "{}",
   "sin:catalog:v1:u1": "{}",
@@ -25,7 +25,7 @@ const KEPT_ALWAYS = ["other", "sin:pref:theme"];
 describe("06.7 AC9 — clearUserData takes a keep predicate", () => {
   it("isOutboxFile matches the per-account files only", () => {
     expect(isOutboxFile(outboxKey("u1"))).toBe(true);
-    expect(isOutboxFile(LEGACY_OUTBOX_KEY)).toBe(false);
+    expect(isOutboxFile(LEGACY_OUTBOX_FILE)).toBe(false);
     expect(isOutboxFile("sin:workout:drafts")).toBe(false);
     expect(isOutboxFile("sin:workout:outboxes")).toBe(false);
   });
@@ -52,14 +52,14 @@ describe("06.7 AC9 — a forced sign-out keeps unsent workout data; a deliberate
       return Promise.resolve();
     });
     logoutAndClear(auth0Logout, storage, { kind: "forced" });
-    expect(keysAtLogout).toEqual([outboxKey("u1"), outboxKey("u2"), LEGACY_OUTBOX_KEY, ...KEPT_ALWAYS].sort());
+    expect(keysAtLogout).toEqual([outboxKey("u1"), outboxKey("u2"), LEGACY_OUTBOX_FILE, ...KEPT_ALWAYS].sort());
     expect(auth0Logout).toHaveBeenCalledWith({ logoutParams: { returnTo: window.location.origin } });
   });
 
   it("forced: keeps a legacy file not yet adopted (the session ended before the outbox loaded), so its sets aren't lost", () => {
-    const storage = memoryStorageAdapter({ [LEGACY_OUTBOX_KEY]: "legacy", "sin:workout:drafts": "{}" });
+    const storage = memoryStorageAdapter({ [LEGACY_OUTBOX_FILE]: "legacy", "sin:workout:drafts": "{}" });
     logoutAndClear(vi.fn(() => Promise.resolve()), storage, { kind: "forced" });
-    expect(storage.get(LEGACY_OUTBOX_KEY)).toBe("legacy");
+    expect(storage.get(LEGACY_OUTBOX_FILE)).toBe("legacy");
     expect(storage.get("sin:workout:drafts")).toBeNull();
   });
 

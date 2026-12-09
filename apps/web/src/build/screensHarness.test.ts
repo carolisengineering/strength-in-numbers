@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
+import { LEGACY_OUTBOX_FILE, OUTBOX_FILE_PREFIX } from "../storage/clearUserData";
 import { filesUnder } from "../test/sourceScan";
 
 // Spec 17.0 §6.10: the screenshot harness lives in apps/web/scripts/screens and must stay a dev tool.
@@ -220,5 +221,23 @@ describe("#459 — waits and shots are repeatable", () => {
   it("no longer waits out Hevy's quiet minute", () => {
     expect(capture).not.toMatch(/waitOutQuietMinute|quiet\.mjs/);
     expect(existsSync(join(HARNESS, "quiet.mjs"))).toBe(false);
+  });
+});
+
+describe("minor 625 — the harness and the smoke name the outbox keys through the app's constants", () => {
+  const capture = readFileSync(join(HARNESS, "capture.mjs"), "utf8");
+
+  it("minor 625: capture.mjs defines both keys once, equal to the app's, and writes no other", () => {
+    expect(capture.match(/^const OUTBOX_FILE_PREFIX = "([^"]+)";$/m)?.[1]).toBe(OUTBOX_FILE_PREFIX);
+    expect(capture.match(/^const LEGACY_OUTBOX_FILE = "([^"]+)";$/m)?.[1]).toBe(LEGACY_OUTBOX_FILE);
+    expect(capture.match(/sin:workout:outbox/g)).toHaveLength(2);
+  });
+
+  it("minor 625: e2e/helpers.ts imports both keys from the app and writes neither", () => {
+    const helpers = readFileSync(join(WEB, "e2e", "helpers.ts"), "utf8");
+    expect(helpers).toContain('from "../src/storage/clearUserData"');
+    expect(helpers).toMatch(/\bLEGACY_OUTBOX_FILE\b/);
+    expect(helpers).toMatch(/\bOUTBOX_FILE_PREFIX\b/);
+    expect(helpers).not.toContain('"sin:workout:outbox');
   });
 });

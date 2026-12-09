@@ -65,9 +65,10 @@ export function metaLine(item: ExerciseRow, today: string, usageKnown: boolean):
 }
 
 /**
- * The exercise `/app/exercises` opens at desktop widths (Spec 17.12 AC21): the first row in list order whose lineage
- * root has been logged, so the newest; null when none has, never the A–Z first row.
+ * The exercise `/app/exercises` opens at desktop widths (Spec 17.12 AC21): the newest logged; null when none has been,
+ * never the A–Z first row. `buildExerciseRows` puts logged rows first, so the first row is the newest logged, or
+ * nothing is logged (minor 663).
  */
-export function mostRecentLoggedId(rows: readonly ExerciseRow[], usage: ReadonlyMap<string, string>): string | null {
-  return rows.find((r) => usage.has(lineageRootId(r.row)))?.row.id ?? null;
+export function mostRecentLoggedId(rows: readonly ExerciseRow[]): string | null {
+  return rows[0]?.lastLoggedOn != null ? rows[0].row.id : null;
 }
