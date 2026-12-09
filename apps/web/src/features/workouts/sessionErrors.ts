@@ -13,10 +13,13 @@ export type Operation =
   /** Spec 10.1: link / unlink / block move — one or more PATCHes from `planSessionChange`. */
   | "regroup";
 
+/** Why the live screen leaves: the workout is gone, or the server says it is already finished. */
+export type GoneReason = "gone" | "finished";
+
 /** What the screen should do about a failed write. One variant per way the matrix can resolve. */
 export type FailureAction =
   /** The workout is gone or finished elsewhere: refetch /active and hand back to Workouts. */
-  | { type: "gone"; reason: "gone" | "finished" }
+  | { type: "gone"; reason: GoneReason }
   /** The write had already taken effect (a repeated delete): treat it as success. */
   | { type: "ok" }
   /** The screen's copy is stale: refetch quietly. */

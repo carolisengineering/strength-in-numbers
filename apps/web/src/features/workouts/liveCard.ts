@@ -2,6 +2,7 @@ import { createContext, useContext } from "react";
 
 import type { RowSync } from "./outbox/project";
 import { useScreenMode } from "./screenMode";
+import type { GoneReason } from "./sessionErrors";
 
 /**
  * The card's screen-wide values (refactor PR 12d): the same for every card on the live screen, so `ActiveSession`
@@ -20,7 +21,7 @@ export interface LiveCard {
   readonly failedRowRef?: (node: HTMLElement | null) => void;
   readonly onDiscardOp?: (opId: string) => void;
   /** The workout is gone or finished elsewhere (§5.8 gone path); `reason` feeds `workout_conflict`. */
-  readonly onGone: (reason: "gone" | "finished") => void;
+  readonly onGone: (reason: GoneReason) => void;
   /** Spec 17.5 AC8, minor 711: a sheet from this card (a set, Add set, the note) is open (`true`) or closed (`false`). */
   readonly onOverlayChange?: (open: boolean) => void;
 }

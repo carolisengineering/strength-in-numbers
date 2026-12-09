@@ -8,9 +8,7 @@ import type { DraftStores } from "./drafts/draftStore";
 import { WORKOUT_KEYS } from "./queries";
 import { rereadFresh } from "./readGuard";
 import type { RestStores } from "./restStore";
-
-/** Why the live screen leaves: the workout is gone, or the server says it is already finished. */
-export type GoneReason = "gone" | "finished";
+import type { GoneReason } from "./sessionErrors";
 
 /** The workout handed back, with the active read's update counts at that moment (#447). */
 interface LeftMark {
