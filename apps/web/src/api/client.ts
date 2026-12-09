@@ -112,8 +112,6 @@ export function isLostSession(cause: unknown, online: boolean = browserOnline())
   return code !== "timeout";
 }
 
-/** Title of the `ApiError` thrown when no token can be had (a lost session); `ApiError.isSessionExpired` matches on it. */
-export { SESSION_EXPIRED_TITLE } from "./problem";
 
 export function createApiClient(options: CreateApiClientOptions): ApiClient {
   const { baseUrl, appEnv, getToken, onAuthLost } = options;
