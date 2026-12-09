@@ -4006,12 +4006,12 @@ try {
       await sheet.region.getByRole("button", { name: "Send to Hevy" }).click();
       const dialog = sheet.sp.getByRole("dialog", { name: "Match exercises for Hevy" });
       await dialog.waitFor();
-      await dialog.getByRole("group").first().getByRole("button", { name: "Create in Hevy" }).click();
+      const rdlCard = dialog.getByRole("group", { name: "Romanian Deadlift", exact: true });
+      await rdlCard.getByRole("button", { name: "Create in Hevy" }).click();
       await dialog.getByText("Hevy can't edit or delete an exercise after it's created. Check the details.").waitFor();
       await settle(sheet.sp);
       await shoot(sheet.sp, device, "hevy-send-sheet-create", "Match exercises for Hevy, a card's Create in Hevy step (Spec 20.2 AC13, AC14)");
       // Minor 890: the same card's Pick step, with the shared search box (its weight & reps templates are listed).
-      const rdlCard = dialog.getByRole("group", { name: "Romanian Deadlift", exact: true });
       await rdlCard.getByRole("button", { name: "Back" }).click();
       await rdlCard.getByRole("button", { name: "Pick a Hevy exercise" }).click();
       await rdlCard.getByRole("searchbox", { name: "Search Hevy exercises" }).waitFor();
