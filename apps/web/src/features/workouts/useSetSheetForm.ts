@@ -7,9 +7,6 @@ import type { DraftEditField } from "./SetFields";
 import { createDraftReducer, parseDraft, splitSetFieldErrors, type DraftField, type SetDraft } from "./setDraft";
 import { useDeleteConfirm, type DeleteConfirm } from "./useDeleteConfirm";
 
-// The sheets dispatch only `edit`, which never mints a key: an add's key comes with its initial draft, one per opening.
-const reduceDraft = createDraftReducer(() => crypto.randomUUID());
-
 /** #414: the server messages an edit of each field may hide: its own, a unit's value's, and Time's (a `durationS` message sits on minutes). */
 const SERVER_FIELDS_CLEARED: Readonly<Record<DraftEditField, readonly DraftField[]>> = {
   weight: ["weight"],
@@ -27,6 +24,11 @@ const SERVER_FIELDS_CLEARED: Readonly<Record<DraftEditField, readonly DraftField
 export interface SetSheetFormArgs {
   /** The draft this opening starts from, read once (the form is keyed per opening). */
   initialDraft: () => SetDraft;
+  /**
+   * Mints a key if the reducer ever re-keys. The sheets dispatch only `edit`, which never mints: a PATCH-only sheet
+   * passes a constant (minor 910).
+   */
+  newKey: () => string;
   modality: Modality;
 }
 
@@ -51,7 +53,8 @@ export interface SetSheetForm {
  * Server messages clear per field through `useClearOnEdit` (#414); parse messages stay live. `errors` is built per
  * render and only drawn, never fed back to `useClearOnEdit`.
  */
-export function useSetSheetForm({ initialDraft, modality }: SetSheetFormArgs): SetSheetForm {
+export function useSetSheetForm({ initialDraft, newKey, modality }: SetSheetFormArgs): SetSheetForm {
+  const [reduceDraft] = useState(() => createDraftReducer(newKey));
   const [draft, dispatch] = useReducer(reduceDraft, undefined, initialDraft);
   const [serverErrors, setServerErrors] = useState<Partial<Record<DraftField, string>>>({});
   const [formError, setFormError] = useState<SheetError | null>(null);

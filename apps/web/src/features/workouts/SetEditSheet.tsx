@@ -78,6 +78,10 @@ export function SetEditSheet({ set, adding = null, ...rest }: SetEditSheetProps)
   );
 }
 
+// The live sheet only PATCHes, so its draft's key is never sent, and it never calls `crypto.randomUUID` (missing on a
+// non-secure origin).
+const LIVE_SHEET_KEY = (): string => "edit";
+
 function EditForm({
   set,
   modality,
@@ -90,6 +94,7 @@ function EditForm({
   const del = useDeleteSet();
   const { draft, errors, onChange, formError, setFormError, applyServerErrors, confirm, formId, parsed } = useSetSheetForm({
     initialDraft: () => draftForEdit(set, unitDefaultsFor(unitPreference, modality)),
+    newKey: LIVE_SHEET_KEY,
     modality,
   });
   const inFlight = useRef(false);

@@ -13,7 +13,7 @@ const EDIT_FALLBACK = EDIT_COPY.fieldsFallback["update-set"];
 function renderForm(overrides: Record<string, unknown> = {}) {
   const set = makeSet(overrides);
   const initialDraft = vi.fn(() => draftForEdit(set, unitDefaultsFor("kg", "weight_reps")));
-  const rendered = renderHook(() => useSetSheetForm({ initialDraft, modality: "weight_reps" }));
+  const rendered = renderHook(() => useSetSheetForm({ initialDraft, newKey: () => "k", modality: "weight_reps" }));
   return { ...rendered, initialDraft };
 }
 
