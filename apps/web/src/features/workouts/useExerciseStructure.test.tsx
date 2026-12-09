@@ -66,11 +66,12 @@ function setup(over: Partial<StructureDeps> = {}, regroup = fakeRegroup(), detai
     setRemoving: vi.fn(() => calls.push("setRemoving")),
     ...over,
   };
-  const rendered = renderHook((props: { orphan: ParkedFailure | null }) => {
+  // Minor 914: a rerender may pass new deps (a new handleFailure), as the screen does on every render.
+  const rendered = renderHook((props: { orphan: ParkedFailure | null; deps?: Partial<StructureDeps> }) => {
     regroup.orphan = props.orphan;
     const structureLock = useStructureLock(regroup.isSaving);
-    return { structureLock, ...useExerciseStructure({ ...deps, structureLock }) };
-  }, { initialProps: { orphan: null as ParkedFailure | null } });
+    return { structureLock, ...useExerciseStructure({ ...deps, ...props.deps, structureLock }) };
+  }, { initialProps: { orphan: null as ParkedFailure | null } as { orphan: ParkedFailure | null; deps?: Partial<StructureDeps> } });
   return { ...rendered, deps, regroup, detail, calls };
 }
 
@@ -333,6 +334,22 @@ describe("minor 837 — a failed plain move with taps queued behind it says the 
     const { deps, rerender } = setup({}, fakeRegroup({ claimOrphan: vi.fn(() => parked) }), detail);
     rerender({ orphan: parked });
     expect(deps.handleFailure).toHaveBeenCalledWith("move-exercise", error, undefined, { refetched: true });
+  });
+});
+
+describe("minor 914 — a parked failure goes to this render's handleFailure", () => {
+  it("minor 914: handler B, from the render that claims it, is called once; the first render's A never", () => {
+    const first = vi.fn(async () => {});
+    const latest = vi.fn(async () => {});
+    const error = new Error("nope");
+    const patch: SessionPatch = { id: "x", position: 0 };
+    const detail = workout();
+    const parked: ParkedFailure = { error, retry: patch, plainMove: true, op: { type: "move", id: detail.exercises[B]!.id, direction: "down" }, workoutId: detail.id };
+    const { rerender } = setup({ handleFailure: first }, fakeRegroup({ claimOrphan: vi.fn(() => parked) }), detail);
+    rerender({ orphan: parked, deps: { handleFailure: latest } });
+    expect(latest).toHaveBeenCalledTimes(1);
+    expect(latest).toHaveBeenCalledWith("move-exercise", error, expect.any(Function), { refetched: true });
+    expect(first).not.toHaveBeenCalled();
   });
 });
 

@@ -6,8 +6,8 @@ import { clearIfWorkout, StoredFile } from "./storedFile";
 
 const KEY = "sin:test:file";
 const Schema = z.object({ v: z.literal(1), workoutId: z.string() });
-type File = z.infer<typeof Schema>;
-const parse = (json: unknown): File | null => {
+type TestFile = z.infer<typeof Schema>;
+const parse = (json: unknown): TestFile | null => {
   const result = Schema.safeParse(json);
   return result.success ? result.data : null;
 };
@@ -57,7 +57,7 @@ describe("refactor PR 7a — StoredFile.read", () => {
     ],
   ] as const)("is unreadable for %s, and the key is gone", (_label, raw, parser) => {
     const storage = memoryStorageAdapter({ [KEY]: raw });
-    expect(new StoredFile<File>(storage, KEY, parser).read()).toEqual({ kind: "unreadable" });
+    expect(new StoredFile<TestFile>(storage, KEY, parser).read()).toEqual({ kind: "unreadable" });
     expect(storage.get(KEY)).toBeNull();
   });
 

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { makeWorkoutDetail } from "../../test/workoutFixtures";
 import activeStyles from "./ActiveSession.module.css";
 import { ExerciseList, listClasses, type ExerciseListProps } from "./ExerciseList";
+import listStyles from "./ExerciseList.module.css";
 import { sectionSegments } from "./sectionSegments";
 import { supersetRows } from "./supersetRows";
 
@@ -96,6 +97,7 @@ describe("refactor 8b — ExerciseList", () => {
     expect(listClasses.grouped).toBe(activeStyles.grouped);
     expect(listClasses.joint).toBe(activeStyles.joint);
     expect(listClasses.listEnd).toBe(activeStyles.listEnd);
-    expect(listClasses.limit).toEqual(expect.any(String));
+    expect(listClasses.limit).toBe(listStyles.limit); // minor 916
+    expect(listStyles.limit).toMatch(/limit/);
   });
 });

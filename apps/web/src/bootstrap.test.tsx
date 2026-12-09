@@ -14,6 +14,7 @@ vi.mock("@auth0/auth0-react", () => ({
 
 import { bootstrap } from "./bootstrap";
 import { resetConfigCache } from "./config";
+import { resetThemeForTests } from "./ui/theme";
 
 const VALID_ENV: Record<string, string> = {
   VITE_AUTH0_DOMAIN: "dev-tenant.us.auth0.com",
@@ -110,6 +111,37 @@ describe("17.0 AC23 — the stored theme is applied before React mounts", () => 
     const body = source.slice(source.indexOf("export function bootstrap"));
     const firstStatement = body.split("\n").slice(1).find((line) => line.trim() && !line.trim().startsWith("//"));
     expect(firstStatement?.trim()).toBe("applyStoredTheme();");
+  });
+});
+
+describe("minor 1137 — the test reset stops bootstrap's theme follower", () => {
+  let root: HTMLDivElement;
+
+  beforeEach(() => {
+    resetConfigCache();
+    root = document.createElement("div");
+    document.body.append(root);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    window.localStorage.removeItem("sin:pref:theme");
+    delete document.documentElement.dataset.theme;
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    resetConfigCache();
+    root.remove();
+  });
+
+  it("minor 1137: after the reset, another tab's theme write no longer reaches the page", () => {
+    stubEnv({ ...VALID_ENV, VITE_AUTH0_DOMAIN: "" });
+    act(() => {
+      bootstrap(root);
+    });
+    resetThemeForTests();
+    window.localStorage.setItem("sin:pref:theme", "dark");
+    window.dispatchEvent(new StorageEvent("storage", { key: "sin:pref:theme", storageArea: window.localStorage }));
+    expect(document.documentElement.dataset.theme).toBeUndefined();
   });
 });
 
