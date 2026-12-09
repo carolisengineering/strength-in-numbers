@@ -35,7 +35,8 @@ import { EDIT_AFTER_SEND, NOT_DURABLE, SAVED_ELSEWHERE, SAVED_OFFLINE, SAVED_SLO
 import { useLandedStore } from "./outbox/LandedStoreContext";
 import { useOutboxState } from "./outbox/OutboxContext";
 import { useViewingSummary } from "./summaryViewing";
-import { useWaitingFinish } from "./useWaitingFinish";
+import type { FinishOp } from "./outbox/ops";
+import { useWaitingFinish, type WaitingFinish } from "./useWaitingFinish";
 import { plural } from "../../ui/text";
 
 /** Which nav section the summary was opened from (Spec 08.0 AC20): only the back link and the post-delete redirect differ. */
@@ -64,8 +65,10 @@ export function FinishedWorkoutScreen({ section = "workouts", workoutId }: { sec
   // Spec 06.7 AC27: while this summary is open, a landing updates it in place and leaves no one-time line; opening it
   // by any route takes that workout's line away.
   useViewingSummary(id);
-  // Spec 06.7 AC29: a refused finish leaves the workout live; the summary can't stay on it.
-  const refusedHere = useWaitingFinish(id).failed;
+  // Spec 06.7 AC29: a refused finish leaves the workout live; the summary can't stay on it. The screen reads the
+  // finish once and hands it down (minor 643).
+  const finish = useWaitingFinish(id);
+  const refusedHere = finish.failed;
   const landed = useLandedStore();
   useEffect(() => {
     landed?.clearWorkout(id);
@@ -117,14 +120,14 @@ export function FinishedWorkoutScreen({ section = "workouts", workoutId }: { sec
   if (workout === undefined) return null; // unreachable: no data with no error is the pending state above
   if (workout.endedAt === null) return <Navigate to="/app/workouts" replace />;
 
-  return <Summary workout={workout} endedAt={workout.endedAt} section={section} />;
+  return <Summary workout={workout} endedAt={workout.endedAt} section={section} finish={finish} />;
 }
 
-function Summary({ workout, endedAt, section }: { workout: WorkoutDetail; endedAt: string; section: SummarySection }) {
+function Summary({ workout, endedAt, section, finish }: { workout: WorkoutDetail; endedAt: string; section: SummarySection; finish: WaitingFinish }) {
   const unitPreference = useUnitPreference();
   const navigate = useNavigate();
   // Spec 06.7 AC24: "is it in the cloud" comes from the ops, never from `endedAt` (§6.11).
-  const { waiting } = useWaitingFinish(workout.id);
+  const { waiting, op } = finish;
   // Spec 06.7 AC34: arriving from a Finish tap that saved it on the phone, focus goes to the heading (the message
   // under it is a polite region, read after).
   // The tap's reason is read once and then cleared: a browser router keeps it in history state, so a reload or Back
@@ -182,7 +185,7 @@ function Summary({ workout, endedAt, section }: { workout: WorkoutDetail; endedA
       {workout.title !== null && hasOwnTitle(workout) ? <WorkoutText text={workout.title} variant="title" /> : null}
       <p className={styles.meta}>{date}</p>
       {workout.routineName === null ? null : <p className={styles.meta}>From routine: {workout.routineName}</p>}
-      <SavedMessage workoutId={workout.id} endedAt={endedAt} waiting={waiting} tapped={tapped} />
+      <SavedMessage endedAt={endedAt} waiting={waiting} op={op} tapped={tapped} />
       {/* Spec 17.6 AC21: records, stats, workout notes, exercises, the Hevy block, then the routine note. Spec 06.7 AC24:
           no records and no Hevy while the finish waits — the cloud doesn't have it yet. */}
       {waiting ? null : <PersonalRecordsBlock workoutId={workout.id} unitPreference={unitPreference} workout={workout} section={section} />}
@@ -260,9 +263,8 @@ function SummaryTop({ home, waiting, children }: { home: { to: string; label: st
  * online wording from the outbox). Once a finish this screen saw waiting lands: "Sent to the cloud.", or
  * `SAVED_ELSEWHERE` when the server's end time isn't the one this phone sent.
  */
-function SavedMessage({ workoutId, endedAt, waiting, tapped }: { workoutId: string; endedAt: string; waiting: boolean; tapped: "offline" | "slow" | undefined }) {
+function SavedMessage({ endedAt, waiting, op, tapped }: { endedAt: string; waiting: boolean; op: FinishOp | null; tapped: "offline" | "slow" | undefined }) {
   const { durable, online } = useOutboxState();
-  const { op } = useWaitingFinish(workoutId);
   const [sentAt, setSentAt] = useState<string | null>(waiting ? (op?.body.endedAt ?? null) : null);
   useEffect(() => {
     if (waiting && op) setSentAt(op.body.endedAt);

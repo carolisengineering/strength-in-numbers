@@ -35,6 +35,7 @@ import {
   type OutboxOp,
   type SectionOp,
 } from "./ops";
+import { finishOpOf, waitingFinishOf } from "./finish";
 
 // Minor 625: the key is spelled once, beside the prefix logout reads; re-exported for the outbox's tests.
 export { outboxKey } from "../../../storage/clearUserData";
@@ -301,9 +302,9 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     newOp({ id: newId(), workoutId: input.workoutId, sectionId: input.sectionId, userId }, Date.now());
 
   /** Spec 06.7 AC2: the workout has a finish that may still send (queued or sending). */
-  const finishPending = (workoutId: string) => state.ops.some((o) => isFinishOp(o) && o.workoutId === workoutId && o.status !== "failed");
+  const finishPending = (workoutId: string) => waitingFinishOf(workoutId, state.ops) !== undefined;
   /** Spec 06.7 AC6: the workout has a finish op in the queue, in any status. */
-  const hasFinish = (workoutId: string) => state.ops.some((o) => isFinishOp(o) && o.workoutId === workoutId);
+  const hasFinish = (workoutId: string) => finishOpOf(state.ops, workoutId) !== undefined;
 
   let refusedReported = false;
   function enqueue(op: OutboxOp): boolean {
@@ -651,7 +652,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     enqueueRound: (input) => enqueue({ ...sectionOpBase(input), kind: "round", round: input.round, body: input.body }),
     enqueueResult: (input) => enqueue({ ...sectionOpBase(input), kind: "result", body: input.body }),
     enqueueFinish: (input) => {
-      const existing = state.ops.find((o): o is FinishOp => isFinishOp(o) && o.workoutId === input.workoutId);
+      const existing = finishOpOf(state.ops, input.workoutId);
       if (existing && existing.status !== "failed") return existing.id;
       const op: FinishOp = {
         ...newOp({ id: newId(), workoutId: input.workoutId, userId }, Date.now()),
