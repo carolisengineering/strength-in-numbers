@@ -677,3 +677,27 @@ describe("10.8 AC5 — Try again tapped while offline keeps its Try again (code 
     expect(patches(fake).map(([, body]) => body)).toEqual([{ position: 0 }, { position: 0 }]);
   });
 });
+
+describe("minor 835 — a move in a second section redraws at once (10.8 AC1)", () => {
+  it("minor 835: Move down on the second section's first card shows the new order while the PATCH is held, and the PATCH carries the absolute position", async () => {
+    const inSection = (name: string, sectionIndex: number) => ex(name, null, { sectionIndex });
+    const { fake, user } = await startLiveSession(auth, {
+      detail: {
+        sections: [{ name: "One" }, { name: "Two" }],
+        exercises: [inSection("A", 0), inSection("B", 0), inSection("C", 0), inSection("D", 1), inSection("E", 1), inSection("F", 1)],
+      },
+    });
+    const hold = holdPatches();
+    await openOptions(user, "D");
+    await user.click(moveButton("D", "down"));
+
+    await waitFor(() => expect(names()).toEqual(["A", "B", "C", "E", "D", "F"]));
+    expect(hold.seen.sent).toBe(1);
+    expect(patches(fake)).toEqual([]);
+
+    hold.open();
+    await drained();
+    expect(patches(fake)).toEqual([["D", { position: 4 }]]); // the first section's 3, plus 1
+    expect(storedOrder(fake)).toEqual(["A", "B", "C", "E", "D", "F"]);
+  });
+});

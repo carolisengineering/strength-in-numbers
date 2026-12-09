@@ -1,18 +1,21 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { chooseSegmentValue, segmentChoice, segmented } from "../../test/controls";
 import { HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Modality } from "@sin/core";
+import { ApiError } from "../../api";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
-import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { cleanupApp, fakeClient, makeQueryClient, prepareApp, renderApp, wrapperWith } from "../../test/workoutHarness";
 import { deleteSetIn } from "../../test/sessionHelpers";
-import { sheetBody, sheetRow } from "../../test/sheetHelpers";
+import { sheetBody, sheetErrorRegion, sheetRow } from "../../test/sheetHelpers";
 import { auth } from "../../test/authStub";
+import { SetEditSheet } from "./SetEditSheet";
 
 afterEach(() => cleanupApp());
 
@@ -410,4 +413,27 @@ describe("17.10 AC14 — 17.5's confirm sits in the row (Review Focus 2)", () =>
     expect(requests(fake, "DELETE")).toHaveLength(0);
   });
 
+});
+
+describe("minor 908 — the live sheet's fallback sentence", () => {
+  // Note 1: on the live screen a set edit goes through the outbox, so the sheet's own fallback is reached only over
+  // REST; the sheet is rendered alone on a client whose updateSet answers the 422.
+  it("minor 908: a 422 with no field errors shows \"Couldn't save the set — check the values and try again\"", async () => {
+    const updateSet = vi.fn(() =>
+      Promise.reject(new ApiError({ status: 422, type: "https://strengthinnumbers.app/problems/validation-error", title: "t", requestId: "req-908", errors: [] })),
+    );
+    const onClose = vi.fn();
+    render(
+      <SetEditSheet set={makeSet({ setNumber: 1, weight: 60, reps: 8 })} modality="weight_reps" exerciseName="X" unitPreference="kg" onClose={onClose} onGone={vi.fn()} />,
+      { wrapper: wrapperWith(makeQueryClient(), fakeClient({ updateSet })) },
+    );
+    const user = userEvent.setup();
+    const sheet = within(screen.getByRole("dialog", { name: "Set 1 · X" }));
+    await user.type(sheet.getByLabelText("Reps"), "{Control>}a{/Control}9");
+    await user.click(sheet.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(sheetErrorRegion()).toHaveTextContent("Couldn't save the set — check the values and try again"));
+    expect(updateSet).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });

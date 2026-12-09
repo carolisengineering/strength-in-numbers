@@ -140,7 +140,7 @@ describe("minor 779 — Delete workout from an edit opened off History's index g
     await waitFor(() => expect(app.router.state.location.pathname).toBe("/app/workouts"));
   });
 
-  it("minor 779: Forward after that Back lands on History, not Not found", async () => {
+  it("minor 779: Forward to the deleted workout's edit entry lands on History, not Not found", async () => {
     const app = await openFromIndex();
     await deleteWholeFromEdit(app);
     await waitFor(() => expect(app.router.state.location.pathname).toBe("/app/history"));

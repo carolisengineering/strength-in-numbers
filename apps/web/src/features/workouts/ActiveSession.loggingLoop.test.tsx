@@ -405,3 +405,17 @@ describe("17.4 AC16 — it doesn't fight the lifter", () => {
     expect(scrolled()).not.toContain(panel("B"));
   });
 });
+
+describe("minor 968 — useSessionReveal's whole order on an advance (17.4 AC13, AC15)", () => {
+  it("minor 968: logged by Enter, the next heading scrolls, then its panel, then the focused heading", async () => {
+    const { user } = await setup([ex("A", { plannedSets: planned(1) }), ex("B", { plannedSets: planned(2) })]);
+    scroll.mockClear();
+    await user.click(within(card("A")).getByLabelText("Reps"));
+    await user.keyboard("{Enter}");
+    const heading = () => within(card("B")).getByRole("heading", { level: 2 });
+    await waitFor(() => expect(heading()).toHaveFocus());
+    await waitFor(() => expect(scrolled()).toContain(panel("B")));
+    // Review Focus 3: one exact sequence, so a scroll that never happened can't pass it
+    expect(scrolled().filter((n) => n === heading() || n === panel("B"))).toEqual([heading(), panel("B"), heading()]);
+  });
+});

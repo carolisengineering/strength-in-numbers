@@ -452,3 +452,35 @@ describe("AC1 — the cache option reaches fetch (Spec 06.0)", () => {
     expect(fetchSpy.mock.calls[0]?.[1]).not.toHaveProperty("cache");
   });
 });
+
+describe("minor 1063 — a patch aborted mid-flight", () => {
+  it("minor 1063: aborted while the server holds it, the patch rejects as a network ApiError", async () => {
+    let arrive!: () => void;
+    const arrived = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.patch(`${BASE_URL}/v1/me`, async () => {
+        arrive();
+        await released;
+        return HttpResponse.json({ id: "u_1" }, { status: 200 });
+      }),
+    );
+    const controller = new AbortController();
+
+    const result = makeClient()
+      .patch("/v1/me", { displayName: "Sam" }, undefined, { signal: controller.signal })
+      .then(() => "answered", (e: unknown) => e);
+    await arrived; // Review Focus 5: the request is out and held, so this is not the pre-aborted case
+    controller.abort();
+    release();
+
+    const error = await result;
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).isNetworkError).toBe(true);
+  });
+});
