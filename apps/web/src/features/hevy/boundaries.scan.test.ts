@@ -9,7 +9,8 @@ const production = filesUnder(SRC, /\.(ts|tsx)$/)
   .map((path) => relative(SRC, path))
   .filter((path) => !/\.test\.tsx?$/.test(path) && !path.startsWith("test/"));
 const read = (path: string) => stripTsComments(readFileSync(join(SRC, path), "utf8"));
-const importsFrom = (source: string) => [...source.matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1]!);
+/** The specs of every import and re-export, through the one reader (minor 949). */
+const specsOf = (source: string) => importsOf(source).map((i) => i.spec);
 
 /**
  * Amended by Spec 20.1 (owner ruling 2026-10-29): the import's session hook alone may use the routines list and the
@@ -23,7 +24,7 @@ describe("20.0 AC31 — import boundaries", () => {
     const hits = production
       .filter((path) => path.startsWith("features/hevy/"))
       .flatMap((path) =>
-        importsFrom(read(path))
+        specsOf(read(path))
           .filter((spec) => /(^|\/)routines\//.test(spec))
           .filter((spec) => !(path === ROUTINES_EXEMPT_FILE && ROUTINES_EXEMPT_MODULES.test(spec)))
           .map((spec) => `${path} → ${spec}`),
@@ -32,7 +33,7 @@ describe("20.0 AC31 — import boundaries", () => {
   });
 
   it("20.1 — the exempt hook does use the routines list and the create (so the exemption is not stale)", () => {
-    const specs = importsFrom(read(ROUTINES_EXEMPT_FILE));
+    const specs = specsOf(read(ROUTINES_EXEMPT_FILE));
     expect(specs.some((spec) => /(^|\/)routines\/queries$/.test(spec))).toBe(true);
     expect(specs.some((spec) => /(^|\/)routines\/useRoutineMutations$/.test(spec))).toBe(true);
   });
@@ -45,7 +46,7 @@ describe("20.0 AC31 — import boundaries", () => {
   it("no features/catalog file imports from features/hevy", () => {
     const hits = production
       .filter((path) => path.startsWith("features/catalog/"))
-      .filter((path) => importsFrom(read(path)).some((spec) => /(^|\/)hevy\//.test(spec)));
+      .filter((path) => specsOf(read(path)).some((spec) => /(^|\/)hevy\//.test(spec)));
     expect(hits).toEqual([]);
   });
 });
@@ -76,6 +77,6 @@ describe("20.2 AC1 — import boundary", () => {
   });
 
   it("the section is wired in (so the scan is not vacuous)", () => {
-    expect(importsFrom(read("features/workouts/FinishedWorkoutScreen.tsx"))).toContain("../hevy/send");
+    expect(specsOf(read("features/workouts/FinishedWorkoutScreen.tsx"))).toContain("../hevy/send");
   });
 });
