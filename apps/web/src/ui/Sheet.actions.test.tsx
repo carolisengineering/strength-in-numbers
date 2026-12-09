@@ -8,6 +8,7 @@ import { useId, useMemo, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { sheetBody, sheetError, sheetRow } from "../test/sheetHelpers";
+import { stripCssComments } from "../test/sourceScan";
 
 import { Button } from "./Button";
 import { Sheet } from "./Sheet";
@@ -270,7 +271,7 @@ describe("17.10 AC4 — status line and notice", () => {
 
   it("the status box takes no room while empty; the error region stays rendered (a hidden live region isn't watched)", () => {
     // No rule hides the empty error region (minor 717's margin reset may name `.notice:empty` inside a `:has()`).
-    expect(css).not.toMatch(/\.notice:empty[^{]*\{[^}]*(?:display:\s*none|visibility:\s*hidden)/);
+    expect(strayNoticeEmptyRules(css)).toEqual([]); // minor 794
     expect(css).toMatch(/\.status:empty[^{]*\{[^}]*display:\s*none/);
     expect(ruleOf(".status")).toMatch(/color:\s*var\(--color-muted\)/);
     expect(ruleOf(".status")).toMatch(/font-size:\s*var\(--font-size-sm\)/);
@@ -473,6 +474,43 @@ describe("17.10 AC1 — closing and reopening (Review Focus 3)", () => {
   });
 });
 
+/** Minor 717's margin reset, the one rule that may name `.notice:empty`, and the one declaration it may hold. */
+const ALLOWED_717 = '.messages:has(> .notice:empty):has(> .status > [role="status"]:empty:only-child)';
+const ALLOWED_717_BODY = "margin-bottom: 0";
+/**
+ * Every rule that names `.notice:empty` but 717's own (minor 794): hiding the empty error region in any way (`display`,
+ * a zero height, `content-visibility`, …) could stop a screen reader watching it, so no rule is allowed rather than a
+ * list of bad declarations. 717's selector with anything beside its margin reset counts too.
+ */
+function strayNoticeEmptyRules(css: string): string[] {
+  const stray: string[] = [];
+  for (const m of stripCssComments(css).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const selector = m[1]!.trim();
+    if (!selector.includes(".notice:empty")) continue;
+    const body = m[2]!.trim().replace(/;$/, "").trim();
+    if (selector === ALLOWED_717 && body === ALLOWED_717_BODY) continue;
+    stray.push(selector);
+  }
+  return stray;
+}
+
+describe("minor 794 — only minor 717's rule may name .notice:empty", () => {
+  const SAMPLES = [".notice:empty { display: contents }", ".notice:empty { height: 0; overflow: hidden }", ".notice:empty { content-visibility: hidden }"];
+
+  it("minor 794: a rule that collapses the empty region any other way is found", () => {
+    for (const sample of SAMPLES) expect(strayNoticeEmptyRules(`${css}\n${sample}`), sample).toHaveLength(1);
+  });
+
+  it("minor 794: 717's selector with anything but its margin reset is found", () => {
+    const sample = '.messages:has(> .notice:empty):has(> .status > [role="status"]:empty:only-child) { margin-bottom: 0; display: none }';
+    expect(strayNoticeEmptyRules(`${css}\n${sample}`)).toHaveLength(1);
+  });
+
+  it("minor 794: the tree's one rule is 717's", () => {
+    expect(strayNoticeEmptyRules(css)).toEqual([]);
+  });
+});
+
 const sources = import.meta.glob(["../**/*.tsx", "!../**/*.test.tsx"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 /**
  * A Cancel a sheet could draw (AC16, minor 499): any copy constant named CANCEL, a `.cancel` key on an ALL-CAPS copy
@@ -484,13 +522,13 @@ const CANCEL_CONSTANTS = /\b[A-Z_]*CANCEL[A-Z_]*\b|\b[A-Z][A-Z_]*(?:\.[A-Za-z_]+
 /** The text before a match that makes it a `dismissLabel` (minor 751: spaces allowed around `=` and inside `{`). */
 const DISMISS_LABEL_BEFORE = /dismissLabel\s*=\s*\{?\s*$/;
 /**
- * Minor 784: a lowercase alias of a copy object (`const copy = EDIT_COPY.lastSet; … {copy.cancel}`) in braces. It is a
- * Cancel when drawn as a JSX child or given to `label=` / `aria-label=`; after any other `=` it is a handler
- * (`onClick={controller.cancel}`), not copy.
+ * Minor 784: a lowercase alias of a copy object (`const copy = EDIT_COPY.lastSet; … {copy.cancel}`). Minor 788: it is a
+ * Cancel wherever it sits, in any attribute, a `??` or a template, except as an `on…` handler
+ * (`onClick={controller.cancel}`) or a `dismissLabel`. The lookbehind starts it at a name, so `EDIT_COPY.lastSet.cancel`
+ * (counted above) isn't read again as `lastSet.cancel`; the lookahead skips a call (`leave.cancel()`), which is never copy.
  */
-const ALIAS_CANCEL = /\{\s*[a-z]\w*(?:\.\w+)*\.cancel\s*\}/g;
-const ATTRIBUTE_BEFORE = /=\s*$/;
-const LABEL_BEFORE = /(?:^|[^\w-])(?:aria-)?label\s*=\s*$/;
+const ALIAS_CANCEL = /(?<![\w.$])[a-z]\w*(?:\.\w+)*\.cancel\b(?!\s*\()/g;
+const HANDLER_BEFORE = /(?:^|[^\w-])on[A-Z]\w*\s*=\s*\{\s*$/;
 /** Uses of a Cancel in a file that aren't a `dismissLabel` (import lists name the constants too; only uses count). */
 function strayCancels(raw: string): number {
   const source = raw.replace(/^import\b[\s\S]*?\bfrom\s+"[^"]+";$/gm, "");
@@ -501,7 +539,7 @@ function strayCancels(raw: string): number {
   }
   for (const match of source.matchAll(ALIAS_CANCEL)) {
     const text = before(match.index);
-    if (!ATTRIBUTE_BEFORE.test(text) || LABEL_BEFORE.test(text)) others += 1;
+    if (!HANDLER_BEFORE.test(text) && !DISMISS_LABEL_BEFORE.test(text)) others += 1;
   }
   return others;
 }
@@ -565,6 +603,32 @@ describe("17.10 AC15, AC7 — every sheet uses the row", () => {
     expect(strayCancels("<Button onClick={copy.cancel}>Go</Button>")).toBe(0);
     expect(strayCancels("onCancel={controller.cancel}")).toBe(0);
     expect(strayCancels("<Sheet dismissLabel={copy.cancel} />")).toBe(0);
+  });
+});
+
+describe("minor 788 — every attribute but a handler or dismissLabel counts", () => {
+  it("minor 788: a Cancel alias in any other attribute, a ?? or a template is a Cancel", () => {
+    for (const sample of [
+      "<InlineNotice actionLabel={copy.cancel} />",
+      "<Row title={copy.cancel} />",
+      "<Tip text={copy.cancel} />",
+      "<p>{x ?? copy.cancel}</p>",
+      "<Chip label={`${copy.cancel}`} />",
+      "cancelLabel={EDIT_COPY.lastSet.cancel}",
+    ]) {
+      expect(strayCancels(sample), sample).toBe(1);
+    }
+  });
+
+  it("Review Focus 1: a handler, however written, is not a Cancel", () => {
+    for (const sample of [
+      "<Button onClick={copy.cancel}>Go</Button>",
+      "onCancel={controller.cancel}",
+      "<Sheet dismissLabel={copy.cancel} />",
+      "<Button onClick={() => leave.cancel()}>Stop</Button>",
+    ]) {
+      expect(strayCancels(sample), sample).toBe(0);
+    }
   });
 });
 
