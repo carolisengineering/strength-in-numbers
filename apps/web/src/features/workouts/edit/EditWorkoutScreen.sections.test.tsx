@@ -124,10 +124,13 @@ describe("10.6 AC17 — same controls", () => {
     // Two whole screens in one test: about 0.4 s alone, but over 5 s once in CI's combined job (minor 472).
   }, 30_000);
 
-  it("the edit screen is not a mode of ActiveSession (import scan)", () => {
-    const source = readFileSync(resolve(__dirname, "EditWorkoutScreen.tsx"), "utf8");
-    expect(source).not.toMatch(/from\s+["'][^"']*ActiveSession["']/);
-    expect(source).not.toMatch(/sections\/useSectionMutations/);
+  it("the edit screen is not a mode of ActiveSession, nor is the list it draws (import scan, minor 918)", () => {
+    for (const file of ["EditWorkoutScreen.tsx", "../ExerciseList.tsx"]) {
+      const source = readFileSync(resolve(__dirname, file), "utf8");
+      expect(source, file).not.toMatch(/from\s+["'][^"']*ActiveSession[^"']*["']/);
+    }
+    const screenSource = readFileSync(resolve(__dirname, "EditWorkoutScreen.tsx"), "utf8");
+    expect(screenSource).not.toMatch(/sections\/useSectionMutations/);
   });
 });
 

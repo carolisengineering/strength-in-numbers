@@ -1,5 +1,6 @@
-/* Refactor PR 8b: the exercise list's own rules, shared by the live and edit screens. The card, joint and list-end
-   rules stay in ActiveSession.module.css, because a snapshot records their names (minor 828). */
+/* The exercise list's rules, shared by the live and edit screens: the card list, a card's slot and superset indent,
+   the joint, the list end, the hint, the placeholder and the limit line (refactor PR 8b; the five row rules moved here
+   from ActiveSession.module.css, minor 828). */
 .hint {
   color: var(--color-muted);
   text-align: center;
@@ -12,6 +13,40 @@
   border: 1px dashed var(--color-line);
   border-radius: var(--radius-md);
   color: var(--color-muted);
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+/* Spec 10.1: one exercise card, bracketed when it sits in a superset run. The bracket spans the card and,
+   on a linked boundary, the joint below it, so it reads as one line down the run. */
+.slot {
+  position: relative;
+}
+
+.grouped {
+  padding-left: var(--space-3);
+}
+
+/* The gap between two cards: the "Superset with next" toggle. */
+.joint {
+  position: relative;
+  padding: var(--space-2) 0;
+}
+
+/* Spec 17.1 AC30: Add exercise (and a free-form workout's Finish) after the last row, equal widths. */
+.listEnd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.listEnd > button {
+  flex: 1;
 }
 
 /* Spec 10.6 AC3: why Add section is disabled at the cap. */

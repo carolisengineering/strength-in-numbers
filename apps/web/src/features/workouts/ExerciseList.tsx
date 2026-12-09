@@ -1,6 +1,5 @@
 import { Fragment, type ReactNode } from "react";
 
-import cardStyles from "./ActiveSession.module.css";
 import styles from "./ExerciseList.module.css";
 import type { ResultActions } from "./result/useResultActions";
 import type { SectionActions } from "./sections/useSectionActions";
@@ -10,15 +9,14 @@ import { SessionSection, segmentCapLine, type SessionSectionProps } from "./Sess
 import type { SupersetRow } from "./supersetRows";
 
 /**
- * The row and list-end classes both screens draw (Departure 1): the card, bracket, joint and list-end rules stay in
- * `ActiveSession.module.css`, where a snapshot records their names (minor 828), so the edit screen reaches them here
- * and imports nothing from `ActiveSession*`.
+ * The row and list-end classes both screens draw, from this list's stylesheet, so the edit screen draws nothing from
+ * `ActiveSession*` (minors 828, 918).
  */
 export const listClasses = {
-  slot: cardStyles.slot,
-  grouped: cardStyles.grouped,
-  joint: cardStyles.joint,
-  listEnd: cardStyles.listEnd,
+  slot: styles.slot,
+  grouped: styles.grouped,
+  joint: styles.joint,
+  listEnd: styles.listEnd,
   limit: styles.limit,
 };
 
@@ -43,7 +41,7 @@ export interface ExerciseListProps {
 /** The workout's cards, by section, then the add placeholder and the list end (both workout screens; refactor PR 8b). */
 export function ExerciseList({ busy, hint, empty, segments, renderRow, sectionActions, resultActions, sectionExtras, pending, children }: ExerciseListProps) {
   return (
-    <div className={cardStyles.cards} aria-busy={busy || undefined}>
+    <div className={styles.cards} aria-busy={busy || undefined}>
       {empty && pending === null ? <p className={styles.hint}>{hint}</p> : null}
       {segments.map((segment) => {
         const body = segment.rows.map((row, k) => renderRow(row, k, segment));
