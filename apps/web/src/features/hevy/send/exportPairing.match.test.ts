@@ -112,3 +112,12 @@ describe("minor 1002 — the initial card is read-only", () => {
     }).toThrow(TypeError);
   });
 });
+
+describe("minor 1104 — opening Create keeps an unsure card's reason", () => {
+  it("minor 1104: startCreate keeps the error while the card is unsure", () => {
+    let s = matchReducer({}, { type: "createUnsure", id: A, sent: draft("Bench Press"), error: "Not sure." });
+    s = matchReducer(s, { type: "setMode", id: A, mode: "choose" });
+    s = matchReducer(s, { type: "startCreate", id: A, draft: draft("Bench Press") });
+    expect(cardOf(s, A)).toMatchObject({ mode: "create", error: "Not sure.", unsure: draft("Bench Press") });
+  });
+});
