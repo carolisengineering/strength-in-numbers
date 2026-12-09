@@ -10,7 +10,7 @@ vi.mock("@auth0/auth0-react", () => ({
 
 import { resetConfigCache } from "../config";
 import { Landing } from "./Landing";
-import { stubWebEnv } from "../test/env";
+import { AUTH0_AUDIENCE, stubWebEnv } from "../test/env";
 
 beforeEach(() => {
   stubWebEnv();
@@ -119,7 +119,7 @@ describe("17.3 AC6 — Log in runs the same login", () => {
       expect.objectContaining({
         appState: { returnTo: "/app" },
         authorizationParams: expect.objectContaining({
-          audience: "https://api.strengthinnumbers.app",
+          audience: AUTH0_AUDIENCE,
           scope: "openid profile email offline_access",
         }),
       }),

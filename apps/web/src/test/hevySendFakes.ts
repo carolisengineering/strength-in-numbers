@@ -67,7 +67,6 @@ export const hevyFingerprintOf = (detail: WorkoutDetail) => `v1:${createHash("sh
 
 // ---- the link server ----
 
-const problem = apiError;
 export const networkError = () => new ApiError({ status: 0, type: "about:blank", title: "Network error", requestId: "", isNetworkError: true });
 
 export interface LinkRow {
@@ -101,12 +100,12 @@ export function fakeHevyLink(opts: { detailOf: (id: string) => WorkoutDetail | n
     const next = failures.get(op)?.shift();
     if (next === undefined) return;
     if (next === "network") throw networkError();
-    if (typeof next === "number") throw problem(next, next >= 500 ? "internal" : "fake");
-    throw problem(next.status, next.slug);
+    if (typeof next === "number") throw apiError(next, next >= 500 ? "internal" : "fake");
+    throw apiError(next.status, next.slug);
   }
   function owned(id: string): WorkoutDetail {
     const detail = opts.detailOf(id);
-    if (detail === null) throw problem(404, "not-found");
+    if (detail === null) throw apiError(404, "not-found");
     return detail;
   }
 
@@ -122,14 +121,14 @@ export function fakeHevyLink(opts: { detailOf: (id: string) => WorkoutDetail | n
 
   function begin(id: string, relink: boolean): HevyLinkBegin {
     const detail = owned(id);
-    if (detail.endedAt === null) throw problem(409, "hevy-workout-not-finished");
+    if (detail.endedAt === null) throw apiError(409, "hevy-workout-not-finished");
     const row = rows.get(id);
     const fingerprint = hevyFingerprintOf(detail);
     if (!row) {
       rows.set(id, { hevyWorkoutId: null, origin: "sent", claimedAt: now(), claimFingerprint: fingerprint, fingerprint: null, syncedAt: null });
       return { mode: "create", hevyWorkoutId: null, staleClaim: false, fingerprint };
     }
-    if (row.claimedAt !== null && fresh(row)) throw problem(409, "hevy-send-in-progress");
+    if (row.claimedAt !== null && fresh(row)) throw apiError(409, "hevy-send-in-progress");
     const staleClaim = row.claimedAt !== null;
     if (row.hevyWorkoutId === null || relink) {
       rows.set(id, { ...row, hevyWorkoutId: null, origin: "sent", claimedAt: now(), claimFingerprint: fingerprint });
@@ -142,14 +141,14 @@ export function fakeHevyLink(opts: { detailOf: (id: string) => WorkoutDetail | n
   function complete(id: string, body: { hevyWorkoutId: string; fingerprint: string }): HevyLinkState {
     owned(id);
     const row = rows.get(id);
-    if (!row) throw problem(409, "hevy-no-claim");
+    if (!row) throw apiError(409, "hevy-no-claim");
     if (row.claimedAt === null && row.hevyWorkoutId === body.hevyWorkoutId && row.fingerprint === body.fingerprint) return read(id);
-    if (row.hevyWorkoutId !== null && row.hevyWorkoutId !== body.hevyWorkoutId) throw problem(409, "hevy-link-conflict");
-    if (row.claimedAt === null) throw problem(409, "hevy-no-claim");
+    if (row.hevyWorkoutId !== null && row.hevyWorkoutId !== body.hevyWorkoutId) throw apiError(409, "hevy-link-conflict");
+    if (row.claimedAt === null) throw apiError(409, "hevy-no-claim");
     // D29 (minors 139, 144): another fingerprint than the begin's is refused, the claim kept; NULL completes as before.
     const stored = row.claimFingerprint ?? null;
-    if (stored !== null && stored !== body.fingerprint) throw problem(409, "hevy-no-claim");
-    for (const [other, r] of rows) if (other !== id && r.hevyWorkoutId === body.hevyWorkoutId) throw problem(409, "hevy-id-in-use");
+    if (stored !== null && stored !== body.fingerprint) throw apiError(409, "hevy-no-claim");
+    for (const [other, r] of rows) if (other !== id && r.hevyWorkoutId === body.hevyWorkoutId) throw apiError(409, "hevy-id-in-use");
     rows.set(id, {
       ...row,
       hevyWorkoutId: body.hevyWorkoutId,

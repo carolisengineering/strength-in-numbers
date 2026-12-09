@@ -17,9 +17,7 @@ vi.mock("@auth0/auth0-react", () => ({
 import { resetConfigCache } from "../config";
 import { server } from "../test/msw/server";
 import { useApi } from "./useApi";
-import { stubWebEnv } from "../test/env";
-
-const BASE_URL = "https://api.example.test";
+import { API_BASE_URL, stubWebEnv } from "../test/env";
 
 beforeEach(() => {
   stubWebEnv();
@@ -44,7 +42,7 @@ describe("useApi", () => {
   it("maps { ignoreCache: true } to getAccessTokenSilently({ cacheMode: 'off' }) on a 401 retry", async () => {
     let n = 0;
     server.use(
-      http.get(`${BASE_URL}/v1/me`, () => {
+      http.get(`${API_BASE_URL}/v1/me`, () => {
         n += 1;
         return n === 1
           ? new HttpResponse(null, { status: 401 })
@@ -65,7 +63,7 @@ describe("useApi", () => {
   it("onAuthLost logs out with logoutParams.returnTo on a lost session (double 401)", async () => {
     server.use(
       http.get(
-        `${BASE_URL}/v1/me`,
+        `${API_BASE_URL}/v1/me`,
         () =>
           new HttpResponse(
             JSON.stringify({
@@ -92,7 +90,7 @@ describe("AC20 — a lost session clears user data (Spec 06.0)", () => {
     window.localStorage.setItem("sin:catalog:v1:user-a", "{}");
     window.localStorage.setItem("theme", "dark");
     server.use(
-      http.get(`${BASE_URL}/v1/me`, () => new HttpResponse(null, { status: 401 })),
+      http.get(`${API_BASE_URL}/v1/me`, () => new HttpResponse(null, { status: 401 })),
     );
 
     const { result } = renderHook(() => useApi());
@@ -110,7 +108,7 @@ describe("06.7 AC9 — a lost session is the forced sign-out", () => {
     window.localStorage.setItem("sin:workout:outbox:user-a", "{}");
     window.localStorage.setItem("sin:workout:drafts", "{}");
     window.localStorage.setItem("sin:catalog:v1:user-a", "{}");
-    server.use(http.get(`${BASE_URL}/v1/me`, () => new HttpResponse(null, { status: 401 })));
+    server.use(http.get(`${API_BASE_URL}/v1/me`, () => new HttpResponse(null, { status: 401 })));
 
     const { result } = renderHook(() => useApi());
     await expect(result.current.get("/v1/me")).rejects.toBeInstanceOf(Error);

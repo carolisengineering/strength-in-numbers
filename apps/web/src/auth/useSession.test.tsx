@@ -21,9 +21,7 @@ vi.mock("@auth0/auth0-react", () => ({
 import { resetConfigCache } from "../config";
 import { server } from "../test/msw/server";
 import { useSession } from "./useSession";
-import { API_BASE_URL, ME, stubWebEnv } from "../test/env";
-
-const AUDIENCE = "https://api.strengthinnumbers.app";
+import { API_BASE_URL, AUTH0_AUDIENCE, ME, stubWebEnv } from "../test/env";
 
 let getCalls = 0;
 
@@ -79,7 +77,7 @@ describe("AC4 — useSession() surface (Spec 04.1 §2 / §6.3)", () => {
     expect(auth.state.loginWithRedirect).toHaveBeenCalledWith({
       appState: { returnTo: "/app/history/123?tab=sets" },
       authorizationParams: {
-        audience: AUDIENCE,
+        audience: AUTH0_AUDIENCE,
         redirect_uri: `${window.location.origin}/callback`,
         scope: "openid profile email offline_access",
       },

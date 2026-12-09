@@ -134,8 +134,11 @@ export interface LiveSessionOptions {
   catalog?: Exercise[];
   /** Defaults to `"kg"`, as `prepareApp`'s does. */
   unitPreference?: "kg" | "lb";
-  /** The rest of the fake's options, spread after `active` and `catalog` (so a different API catalog goes here). */
-  fakeOptions?: Partial<WorkoutFakeOptions>;
+  /**
+   * The rest of the fake's options, spread after `catalog` (so a different API catalog goes here); never `active`,
+   * which is the built workout (minor 941).
+   */
+  fakeOptions?: Omit<Partial<WorkoutFakeOptions>, "active">;
 }
 
 /**

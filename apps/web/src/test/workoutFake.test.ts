@@ -192,6 +192,31 @@ describe("refactor 11a — requestsTo and countOf read the request log", () => {
     expect(fake.requestsTo("PATCH", /\/sets$/)).toEqual([]);
   });
 
+  it("minor 946: a g or y RegExp counts every match, and is left as it was", async () => {
+    const { fake } = await logged();
+    const re = /\/sets$/g;
+    expect(fake.countOf("POST", re)).toBe(2);
+    expect(fake.countOf("POST", re)).toBe(2);
+    expect(re.lastIndex).toBe(0);
+    expect(fake.requestsTo("POST", /\/sets$/g)).toHaveLength(2);
+    expect(fake.countOf("POST", /\/sets$/y)).toBe(2); // Review Focus 5
+  });
+
+  it("minor 946: failNext and loseNextResponse match a g RegExp on every request", async () => {
+    const { fake, x, y } = await logged();
+    const set = (n: number) => ({ weight: 60, weightUnit: "kg", reps: 5, isComplete: true, clientGeneratedId: `30000000-0000-4000-8000-00000000000${n}` });
+    const failing = /\/sets$/g;
+    fake.failNext({ method: "POST", path: failing }, () => problemResponse(500, "about:blank"));
+    fake.failNext({ method: "POST", path: failing }, () => problemResponse(500, "about:blank"));
+    expect((await call("POST", `/workout-exercises/${x.id}/sets`, set(3))).status).toBe(500);
+    expect((await call("POST", `/workout-exercises/${y.id}/sets`, set(4))).status).toBe(500);
+    const losing = /\/sets$/g;
+    fake.loseNextResponse({ method: "POST", path: losing });
+    fake.loseNextResponse({ method: "POST", path: losing });
+    await expect(call("POST", `/workout-exercises/${x.id}/sets`, set(5))).rejects.toThrow();
+    await expect(call("POST", `/workout-exercises/${y.id}/sets`, set(6))).rejects.toThrow();
+  });
+
   it("a string path matches exactly, never as a prefix", async () => {
     const { fake, y } = await logged();
     expect(fake.requestsTo("PATCH", `/v1/workout-exercises/${y.id}`)).toHaveLength(1);

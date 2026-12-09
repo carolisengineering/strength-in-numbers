@@ -28,20 +28,11 @@ import { server } from "../test/msw/server";
 import { catalogHandlers, createWorkoutFake } from "../test/workoutFake";
 import { ProtectedRoute } from "./ProtectedRoute";
 import { createRouter, makeOnRedirectCallback, routes } from "./router";
-import { API_BASE_URL, stubWebEnv } from "../test/env";
+import { API_BASE_URL, AUTH0_AUDIENCE, AUTH0_CLIENT_ID, ME as SIGNED_IN_ME, stubWebEnv } from "../test/env";
 
-const CLIENT_ID = "spaClient123";
-const AUDIENCE = "https://api.strengthinnumbers.app";
 const ME_URL = `${API_BASE_URL}/v1/me`;
 
-const ME = {
-  id: "018f4e8a-1c2d-4f3a-8b6c-9d0e1f2a3b4c",
-  email: "lifter@example.com",
-  displayName: null,
-  unitPreference: "kg",
-  timezone: "Europe/London",
-  createdAt: "2026-01-01T00:00:00.000Z",
-} as const;
+const ME = { ...SIGNED_IN_ME, displayName: null };
 
 const problem = (body: Record<string, unknown>, status: number) =>
   new HttpResponse(JSON.stringify(body), {
@@ -132,7 +123,7 @@ describe("AC5 / 17.3 AC6 — login kicks off PKCE", () => {
       expect.objectContaining({
         appState: { returnTo: "/app" },
         authorizationParams: expect.objectContaining({
-          audience: AUDIENCE,
+          audience: AUTH0_AUDIENCE,
           redirect_uri: expect.stringMatching(/^https?:\/\/[^/]+\/callback$/),
           scope: expect.stringContaining("offline_access"),
         }),
@@ -143,7 +134,7 @@ describe("AC5 / 17.3 AC6 — login kicks off PKCE", () => {
 
 describe("AC4 / 17.3 AC8 — session-resume bridge (routing)", () => {
   it("with the hint cookie set, calls loginWithRedirect(returnTo) and shows ResumingSession", async () => {
-    document.cookie = `auth0.${CLIENT_ID}.is.authenticated=true`;
+    document.cookie = `auth0.${AUTH0_CLIENT_ID}.is.authenticated=true`;
 
     renderAt(["/"]);
 
@@ -164,7 +155,7 @@ describe("AC4 / 17.3 AC8 — session-resume bridge (routing)", () => {
   });
 
   it("carries a deep-link returnTo from router state into loginWithRedirect", async () => {
-    document.cookie = `auth0.${CLIENT_ID}.is.authenticated=true`;
+    document.cookie = `auth0.${AUTH0_CLIENT_ID}.is.authenticated=true`;
 
     renderAt([{ pathname: "/", state: { returnTo: "/app/history/123" } }]);
 
@@ -185,7 +176,7 @@ describe("AC4 / 17.3 AC8 — session-resume bridge (routing)", () => {
   });
 
   it("?signin suppresses the auto-resume even with the hint cookie set (stale-cookie escape hatch)", async () => {
-    document.cookie = `auth0.${CLIENT_ID}.is.authenticated=true`;
+    document.cookie = `auth0.${AUTH0_CLIENT_ID}.is.authenticated=true`;
 
     renderAt(["/?signin"]);
 
@@ -194,7 +185,7 @@ describe("AC4 / 17.3 AC8 — session-resume bridge (routing)", () => {
   });
 
   it("ResumingSession offers a Go to sign in link to /?signin", async () => {
-    document.cookie = `auth0.${CLIENT_ID}.is.authenticated=true`;
+    document.cookie = `auth0.${AUTH0_CLIENT_ID}.is.authenticated=true`;
 
     renderAt(["/"]);
 
@@ -211,7 +202,7 @@ describe("AC4 / 17.3 AC8 — session-resume bridge (routing)", () => {
     }
 
     it("marks the / history entry before it redirects", async () => {
-      document.cookie = `auth0.${CLIENT_ID}.is.authenticated=true`;
+      document.cookie = `auth0.${AUTH0_CLIENT_ID}.is.authenticated=true`;
       let stateAtRedirect: unknown;
       auth.state.loginWithRedirect = vi.fn(async () => {
         stateAtRedirect = window.history.state;
@@ -227,7 +218,7 @@ describe("AC4 / 17.3 AC8 — session-resume bridge (routing)", () => {
       // Production router (createBrowserRouter) over jsdom's real session history, entered on a deep
       // link: ProtectedRoute's <Navigate replace> rewrites the entry to `/` + state.returnTo, then
       // PublicEntry marks it. The memory-router tests above never touch window.history.
-      document.cookie = `auth0.${CLIENT_ID}.is.authenticated=true`;
+      document.cookie = `auth0.${AUTH0_CLIENT_ID}.is.authenticated=true`;
       window.history.replaceState(null, "", "/app/history/1");
       const renderBrowser = () => {
         const router = createRouter();
@@ -266,7 +257,7 @@ describe("AC4 / 17.3 AC8 — session-resume bridge (routing)", () => {
     });
 
     it("its own mark does not flip the screen to Landing while the redirect is still leaving", async () => {
-      document.cookie = `auth0.${CLIENT_ID}.is.authenticated=true`;
+      document.cookie = `auth0.${AUTH0_CLIENT_ID}.is.authenticated=true`;
       const { router } = renderAt(["/"]);
       await waitFor(() => expect(auth.state.loginWithRedirect).toHaveBeenCalledTimes(1));
 
@@ -279,7 +270,7 @@ describe("AC4 / 17.3 AC8 — session-resume bridge (routing)", () => {
     });
 
     it("an entry a resume already left from shows Landing and never redirects (Back, or a reload of it)", async () => {
-      document.cookie = `auth0.${CLIENT_ID}.is.authenticated=true`;
+      document.cookie = `auth0.${AUTH0_CLIENT_ID}.is.authenticated=true`;
       window.history.replaceState({ sinResumeAttempted: true }, "");
 
       renderAt(["/"]);
@@ -290,7 +281,7 @@ describe("AC4 / 17.3 AC8 — session-resume bridge (routing)", () => {
     });
 
     it("a back/forward-cache restore of the resuming page re-renders as Landing", async () => {
-      document.cookie = `auth0.${CLIENT_ID}.is.authenticated=true`;
+      document.cookie = `auth0.${AUTH0_CLIENT_ID}.is.authenticated=true`;
       renderAt(["/"]);
       await waitFor(() => expect(auth.state.loginWithRedirect).toHaveBeenCalledTimes(1));
       expect(screen.getByTestId("resuming-session")).toBeInTheDocument();
@@ -304,7 +295,7 @@ describe("AC4 / 17.3 AC8 — session-resume bridge (routing)", () => {
     });
 
     it("an ordinary (non-cache) pageshow changes nothing, even with the entry marked", async () => {
-      document.cookie = `auth0.${CLIENT_ID}.is.authenticated=true`;
+      document.cookie = `auth0.${AUTH0_CLIENT_ID}.is.authenticated=true`;
       renderAt(["/"]);
       await waitFor(() => expect(auth.state.loginWithRedirect).toHaveBeenCalledTimes(1));
       // The entry is marked now; only a cache restore (`persisted: true`) may re-read it.

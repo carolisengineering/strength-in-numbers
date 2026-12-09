@@ -94,6 +94,16 @@ export interface RecordedRequest {
   body: unknown;
 }
 
+/**
+ * A path test: a string matches exactly; a `RegExp` is tested through a copy without its `g` / `y` flags, so a
+ * stateful `lastIndex` can't skip a match and the caller's `RegExp` is not changed (minor 946).
+ */
+function pathMatcher(path: string | RegExp): (url: string) => boolean {
+  if (typeof path === "string") return (url) => url === path;
+  const plain = new RegExp(path.source, path.flags.replace(/[gy]/g, ""));
+  return (url) => plain.test(url);
+}
+
 export interface FailMatch {
   method: string;
   path: RegExp;
@@ -113,7 +123,10 @@ export interface WorkoutFake {
   };
   /** Every request seen, in order (including ones answered by `failNext`). */
   requests: RecordedRequest[];
-  /** The requests with this method and path, in order: a string path matches exactly, a `RegExp` is tested. */
+  /**
+   * The requests with this method and path, in order: a string path matches exactly, a `RegExp` is tested without its
+   * `g` / `y` flags, and is not changed (minor 946).
+   */
   requestsTo(method: string, path: string | RegExp): RecordedRequest[];
   /** How many requests `requestsTo(method, path)` would give. */
   countOf(method: string, path: string | RegExp): number;
@@ -334,7 +347,7 @@ export function createWorkoutFake(options: WorkoutFakeOptions = {}): WorkoutFake
       const body: unknown = text === "" ? undefined : JSON.parse(text);
       requests.push({ method: request.method, path: url.pathname, search: url.search, body });
       const failure = failures.find(
-        (f) => f.remaining > 0 && f.match.method === request.method && f.match.path.test(url.pathname),
+        (f) => f.remaining > 0 && f.match.method === request.method && pathMatcher(f.match.path)(url.pathname),
       );
       if (failure) {
         if (failure.skip > 0) {
@@ -345,7 +358,7 @@ export function createWorkoutFake(options: WorkoutFakeOptions = {}): WorkoutFake
         }
       }
       const response = await resolve({ params: params as Record<string, string>, body, query: url.searchParams });
-      const loss = losses.findIndex((m) => m.method === request.method && m.path.test(url.pathname));
+      const loss = losses.findIndex((m) => m.method === request.method && pathMatcher(m.path)(url.pathname));
       if (loss >= 0) {
         losses.splice(loss, 1);
         return HttpResponse.error();
@@ -1086,8 +1099,10 @@ export function createWorkoutFake(options: WorkoutFakeOptions = {}): WorkoutFake
     }),
   ];
 
-  const requestsTo = (method: string, path: string | RegExp) =>
-    requests.filter((r) => r.method === method && (typeof path === "string" ? r.path === path : path.test(r.path)));
+  const requestsTo = (method: string, path: string | RegExp) => {
+    const matches = pathMatcher(path);
+    return requests.filter((r) => r.method === method && matches(r.path));
+  };
 
   return {
     handlers,
