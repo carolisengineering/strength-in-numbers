@@ -1,4 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
+import type { InfiniteData } from "@tanstack/react-query";
+import type { WorkoutHistoryResponse } from "@sin/core";
 import { HttpResponse } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -8,6 +10,7 @@ import { createWorkoutFake, problemResponse, type WorkoutFake } from "../test/wo
 import { cleanupApp, prepareApp, renderApp } from "../test/workoutHarness";
 import { auth } from "../test/authStub";
 import { findDeleteDialog } from "../test/sessionHelpers";
+import { HISTORY_KEYS } from "../features/history/queries";
 
 afterEach(() => {
   resetDesktop();
@@ -245,5 +248,23 @@ describe("17.12 review focus — History's edge cases at desktop widths", () => 
     expect(rowOf("Workout 22")).toHaveAttribute("aria-current", "page");
     expect(within(detailPane()).getByText("Workout 22")).toBeInTheDocument();
     expect(reads(fake, many[21]!.id)).toHaveLength(before);
+  });
+});
+
+describe("minor 657 (code review) — the pane opens the list's first row, whichever page holds it", () => {
+  it("minor 657: page one emptied by deletes while page two holds rows: the pane opens page two's first row", async () => {
+    const many = Array.from({ length: 22 }, (_, i) => finished(i + 1, `Workout ${i + 1}`));
+    const { user, queryClient } = await setup("/app/history", many);
+    expect(await within(detailPane()).findByText("Workout 22")).toBeInTheDocument();
+    await user.click(within(listPane()).getByRole("button", { name: "Load more" }));
+    expect(await within(listPane()).findByText(/Workout 1\b/)).toBeInTheDocument();
+    // What `applyDeletedCaches` leaves after the 20 rows of page one are deleted: an empty page one, page two's rows kept.
+    act(() => {
+      queryClient.setQueryData<InfiniteData<WorkoutHistoryResponse>>(HISTORY_KEYS.list, (data) =>
+        data === undefined ? data : { ...data, pages: data.pages.map((page, i) => (i === 0 ? { ...page, items: [] } : page)) },
+      );
+    });
+    expect(await within(detailPane()).findByText("Workout 2")).toBeInTheDocument();
+    expect(rowOf("Workout 2")).toHaveAttribute("aria-current", "page");
   });
 });

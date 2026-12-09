@@ -20,8 +20,9 @@ export function HistoryPanes() {
   // A layout's `useParams` doesn't see its child's `:id`.
   const routeId = useMatch("/app/history/:id/*")?.params.id ?? null;
   const list = useHistoryList({ enabled: wide });
-  // `flattenHistory` keeps each id's first row, so page one's first row is the list's first (minor 657).
-  const first = list.data?.pages[0]?.items[0]?.id;
+  // `flattenHistory` keeps each id's first row, so the first row of the first page that has one is the list's first
+  // (minor 657). Not simply page one's: deletes empty a page in place and keep later pages' rows (minors 693, 769).
+  const first = list.data?.pages.find((page) => page.items.length > 0)?.items[0]?.id;
   const selectedId = useSelectedId(routeId, first === undefined ? NONE : [first]);
   return <Panes list={<HistoryScreen />} selectedId={selectedId} />;
 }
