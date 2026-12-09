@@ -28,7 +28,7 @@ import {
 import { SummaryList } from "./SummaryList";
 import { ImportStep } from "./ImportStep";
 import styles from "./ImportScreen.module.css";
-import { formatCount } from "../formatCount";
+import { formatHevyCount } from "../formatHevyCount";
 
 
 /** Spec 20.1 AC12–AC14, AC16, AC28, §5.5: what an import would do, from the dry run. Nothing is written until Import. */
@@ -79,8 +79,8 @@ export function ImportSummaryView({
   ];
   const groupLabel = (group: ListGroup, rows: number) =>
     group === "sets_dropped"
-      ? `${LIST_GROUP_LABELS.sets_dropped} (${formatCount(agg.setsDropped)} sets in ${formatCount(rows)} ${rows === 1 ? "workout" : "workouts"})`
-      : `${LIST_GROUP_LABELS[group]} (${formatCount(rows)})`;
+      ? `${LIST_GROUP_LABELS.sets_dropped} (${formatHevyCount(agg.setsDropped)} sets in ${formatHevyCount(rows)} ${rows === 1 ? "workout" : "workouts"})`
+      : `${LIST_GROUP_LABELS[group]} (${formatHevyCount(rows)})`;
 
   return (
     <ImportStep title={SUMMARY_TITLE} headingRef={headingRef}>
@@ -111,7 +111,7 @@ export function ImportSummaryView({
         <ul className={styles.list}>
           {HEVY_IMPORT_DROP_CODES.filter((c) => agg.drops[c] > 0).map((c) => (
             <li key={c}>
-              {DROP_LABELS[c]}: {formatCount(agg.drops[c])}
+              {DROP_LABELS[c]}: {formatHevyCount(agg.drops[c])}
             </li>
           ))}
         </ul>
