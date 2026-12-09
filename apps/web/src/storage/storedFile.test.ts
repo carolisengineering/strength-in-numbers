@@ -78,6 +78,20 @@ describe("refactor PR 7a — StoredFile.read", () => {
   });
 });
 
+describe("minor 896 — a parse that returns undefined is refused like null", () => {
+  it("minor 896: the read is unreadable, and the key is gone", () => {
+    const storage = memoryStorageAdapter({ [KEY]: JSON.stringify({ v: 1, workoutId: "w1" }) });
+    expect(new StoredFile<TestFile | undefined>(storage, KEY, () => undefined).read()).toStrictEqual({ kind: "unreadable" });
+    expect(storage.get(KEY)).toBeNull();
+  });
+
+  it.each([0, "", false])("Review Focus 1: a falsy value that isn't null still reads as a value (%j)", (v) => {
+    const storage = memoryStorageAdapter({ [KEY]: JSON.stringify({ v: 1, workoutId: "w1" }) });
+    expect(new StoredFile(storage, KEY, () => v).read()).toStrictEqual({ kind: "value", value: v });
+    expect(storage.get(KEY)).not.toBeNull();
+  });
+});
+
 describe("refactor PR 7a — StoredFile.write", () => {
   it("stores the value as JSON", () => {
     const storage = memoryStorageAdapter();

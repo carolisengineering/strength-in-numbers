@@ -31,13 +31,14 @@ export class StoredFile<T, W = T> {
       return { kind: "blocked", error };
     }
     if (raw === null) return { kind: "absent" };
-    let value: T | null;
+    let value: T | null | undefined;
     try {
       value = this.parse(JSON.parse(raw));
     } catch {
       value = null;
     }
-    if (value !== null) return { kind: "value", value };
+    // null or undefined is a refusal (minor 896).
+    if (value != null) return { kind: "value", value };
     try {
       this.storage.remove(this.key);
     } catch (removeError) {
