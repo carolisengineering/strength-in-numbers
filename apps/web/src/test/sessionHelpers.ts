@@ -9,6 +9,14 @@ import { DOUBLE_TAP_MS } from "../features/workouts/logAction";
  * helper here, so the suites' edits stay selector-only (AC34–AC37).
  */
 
+/**
+ * #385, minor 804: the dialog opens after a click on Delete workout; on a slow coverage runner a synchronous read fails
+ * at once, so every test reads it through here, with the suite's usual 5 s.
+ */
+export function findDeleteDialog(): Promise<HTMLElement> {
+  return screen.findByRole("dialog", { name: "Delete this workout?" }, { timeout: 5000 });
+}
+
 /** An exercise, collapsed or current: its article keeps the exercise's name (or its superset label) either way. */
 export const card = (name: string | RegExp): HTMLElement => screen.getByRole("article", { name });
 

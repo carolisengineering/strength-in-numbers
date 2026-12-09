@@ -156,10 +156,15 @@ export async function startLiveSession(auth: AuthStub, options: LiveSessionOptio
   return { fake, active, ...app };
 }
 
-/** Render the real route table at `path`, inside the real providers; `state` is the entry's router state (Spec 06.7). */
-export function renderApp(path: string, state?: unknown) {
+/**
+ * Render the real route table at `path`, inside the real providers; `state` is the entry's router state (Spec 06.7).
+ * `entries`: history entries below `path`, oldest first; the router starts on `path`, so Back goes to the last of them (minor 846).
+ */
+export function renderApp(path: string, state?: unknown, options: { entries?: readonly string[] } = {}) {
   const queryClient = makeQueryClient();
-  const router = createMemoryRouter(routes, { initialEntries: [state === undefined ? path : { pathname: path, state }] });
+  const entries = options.entries ?? [];
+  const pathEntry = state === undefined ? path : { pathname: path, state };
+  const router = createMemoryRouter(routes, { initialEntries: [...entries, pathEntry], initialIndex: entries.length });
   render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />

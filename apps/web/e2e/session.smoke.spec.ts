@@ -113,7 +113,7 @@ test("M1 happy path on staging (Spec 06.3 AC1–AC4)", async ({ page }) => {
     }
   });
 
-  await test.step("reorder: Options → Move up survives a reload", async () => {
+  await test.step("reorder: Options → Move up survives a reload, and Move down keeps focus", async () => {
     const pullUp = await makeCurrent(page, EXERCISES[1].name);
     await pullUp.getByRole("button", { name: NAMES.options(EXERCISES[1].name) }).click();
     await pullUp.getByRole("button", { name: NAMES.moveUp }).click();
@@ -124,6 +124,32 @@ test("M1 happy path on staging (Spec 06.3 AC1–AC4)", async ({ page }) => {
     await page.waitForURL(workouts);
     await expect(articles.first()).toHaveAccessibleName(EXERCISES[1].name);
     await expect(articles.nth(1)).toHaveAccessibleName(EXERCISES[0].name);
+
+    // Minor 829, Spec 10.8 AC10: jsdom keeps focus on a re-inserted node, so only a real browser shows that
+    // `useKeepMoveFocus` gives it back. Pull-up stops 4th of 5: on the last card Move down is disabled, and nothing is
+    // given back. The presses go through page.keyboard (Note 4): locator.press would focus the button first and hide a
+    // focus lost between two quick presses.
+    const moved = await makeCurrent(page, EXERCISES[1].name);
+    const options = moved.getByRole("button", { name: NAMES.options(EXERCISES[1].name) });
+    if ((await options.getAttribute("aria-expanded")) !== "true") await options.click();
+    const moveDown = moved.getByRole("button", { name: NAMES.moveDown });
+    const moveUp = moved.getByRole("button", { name: NAMES.moveUp });
+    await moveDown.focus();
+    await page.keyboard.press("Enter");
+    await expect(articles.nth(1)).toHaveAccessibleName(EXERCISES[1].name);
+    await expect(moveDown).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await expect(articles.nth(3)).toHaveAccessibleName(EXERCISES[1].name);
+    await expect(moveDown).toBeFocused();
+    // Back to the order the later steps expect: Pull-up first.
+    await moveUp.click();
+    await expect(articles.nth(2)).toHaveAccessibleName(EXERCISES[1].name);
+    await moveUp.click();
+    await expect(articles.nth(1)).toHaveAccessibleName(EXERCISES[1].name);
+    await moveUp.click();
+    await expect(articles.first()).toHaveAccessibleName(EXERCISES[1].name);
+    await expect(finishButton).toBeEnabled();
   });
 
   await test.step("edit a set in the sheet and wait for it to sync", async () => {

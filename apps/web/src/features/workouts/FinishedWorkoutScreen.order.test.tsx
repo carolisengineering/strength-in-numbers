@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { cleanupSendScreen, setupSendScreen, WORKOUT_ID } from "../../test/hevySendHarness";
 import { sendFixture } from "../../test/hevySendFakes";
-import { editDoneButton, openEditFromSummary } from "../../test/sessionHelpers";
+import { editDoneButton, findDeleteDialog, openEditFromSummary } from "../../test/sessionHelpers";
 import { makePersonalRecord, makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
@@ -106,7 +106,7 @@ describe("17.6 AC22 — Edit workout is in the Workout menu", () => {
     await screen.findByRole("heading", { name: "Workout summary" });
     await user.click(menuButton());
     await user.click(screen.getByRole("button", { name: "Delete workout" }));
-    await user.click(within(screen.getByRole("dialog", { name: "Delete this workout?" })).getByRole("button", { name: "Delete" }));
+    await user.click(within(await findDeleteDialog()).getByRole("button", { name: "Delete" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't delete the workout — try again");
 
     await user.click(menuButton()); // close

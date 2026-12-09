@@ -9,6 +9,7 @@ import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { WORKOUT_KEYS } from "./queries";
 import { auth } from "../../test/authStub";
 import { observability } from "../../test/observabilityStub";
+import { findDeleteDialog } from "../../test/sessionHelpers";
 
 afterEach(() => {
   cleanupApp();
@@ -91,7 +92,7 @@ describe("#107 — Back and the Workout menu lead the summary", () => {
     fake.failNext({ method: "DELETE", path: /\/v1\/workouts\// }, () => HttpResponse.error());
     await screen.findByRole("heading", { name: "Workout summary" });
     await user.click(await revealDelete(user));
-    await user.click(within(screen.getByRole("dialog", { name: "Delete this workout?" })).getByRole("button", { name: "Delete" }));
+    await user.click(within(await findDeleteDialog()).getByRole("button", { name: "Delete" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't delete the workout — try again");
 
     await user.click(screen.getByRole("button", { name: "Workout menu" })); // close
@@ -99,7 +100,7 @@ describe("#107 — Back and the Workout menu lead the summary", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't delete the workout — try again");
 
     await user.click(await revealDelete(user));
-    await user.click(within(screen.getByRole("dialog", { name: "Delete this workout?" })).getByRole("button", { name: "Delete" }));
+    await user.click(within(await findDeleteDialog()).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/app/workouts"));
   });
 
@@ -153,7 +154,7 @@ describe("AC30 — finished workout summary", () => {
     await screen.findByRole("heading", { name: "Workout summary" });
 
     await user.click(await revealDelete(user));
-    const dialog = screen.getByRole("dialog", { name: "Delete this workout?" });
+    const dialog = await findDeleteDialog();
     expect(dialog).toHaveTextContent("3 logged sets");
     expect(fake.requests.filter((r) => r.method === "DELETE")).toHaveLength(0);
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
@@ -170,7 +171,7 @@ describe("AC30 — finished workout summary", () => {
     await screen.findByRole("heading", { name: "Workout summary" });
 
     await user.click(await revealDelete(user));
-    await user.click(within(screen.getByRole("dialog", { name: "Delete this workout?" })).getByRole("button", { name: "Delete" }));
+    await user.click(within(await findDeleteDialog()).getByRole("button", { name: "Delete" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/app/workouts"));
   });
@@ -180,7 +181,7 @@ describe("AC30 — finished workout summary", () => {
     await screen.findByRole("heading", { name: "Workout summary" });
     await user.click(await revealDelete(user));
 
-    await user.click(within(screen.getByRole("dialog", { name: "Delete this workout?" })).getByRole("button", { name: "Cancel" }));
+    await user.click(within(await findDeleteDialog()).getByRole("button", { name: "Cancel" }));
 
     expect(screen.queryByRole("dialog", { name: "Delete this workout?" })).not.toBeInTheDocument();
     expect(fake.requests.filter((r) => r.method === "DELETE")).toHaveLength(0);
@@ -191,7 +192,7 @@ describe("AC30 — finished workout summary", () => {
     fake.failNext({ method: "DELETE", path: /\/v1\/workouts\// }, () => HttpResponse.error());
     await screen.findByRole("heading", { name: "Workout summary" });
     await user.click(await revealDelete(user));
-    await user.click(within(screen.getByRole("dialog", { name: "Delete this workout?" })).getByRole("button", { name: "Delete" }));
+    await user.click(within(await findDeleteDialog()).getByRole("button", { name: "Delete" }));
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Couldn't delete the workout — try again");
@@ -298,7 +299,7 @@ describe("08.0 AC20 — the section prop", () => {
     const back = await screen.findByRole("link", { name: "Back to History" });
     expect(back).toHaveAttribute("href", "/app/history");
     await user.click(await revealDelete(user));
-    await user.click(within(screen.getByRole("dialog", { name: "Delete this workout?" })).getByRole("button", { name: "Delete" }));
+    await user.click(within(await findDeleteDialog()).getByRole("button", { name: "Delete" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/app/history"));
     expect(fake.state.finished.has(workout.id)).toBe(false);
@@ -310,7 +311,7 @@ describe("08.0 AC20 — the section prop", () => {
     const { user, router } = setup();
     expect(await screen.findByRole("link", { name: "Back to Workouts" })).toHaveAttribute("href", "/app/workouts");
     await user.click(await revealDelete(user));
-    await user.click(within(screen.getByRole("dialog", { name: "Delete this workout?" })).getByRole("button", { name: "Delete" }));
+    await user.click(within(await findDeleteDialog()).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/app/workouts"));
   });
 });
@@ -488,7 +489,7 @@ describe("a delete never re-reads the workout it deleted", () => {
     expect(stored()).toContain(workout.id);
 
     await user.click(await revealDelete(user));
-    await user.click(within(screen.getByRole("dialog", { name: "Delete this workout?" })).getByRole("button", { name: "Delete" }));
+    await user.click(within(await findDeleteDialog()).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/app/${section}`));
 
     const deleted = fake.requests.findIndex((r) => r.method === "DELETE");

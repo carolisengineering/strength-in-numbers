@@ -11,6 +11,7 @@ import { renderApp } from "../../../test/workoutHarness";
 import { ME_QUERY_KEY } from "../../me/useMe";
 import { LastSetDialog } from "../../workouts/edit/LastSetDialog";
 import { auth } from "../../../test/authStub";
+import { findDeleteDialog } from "../../../test/sessionHelpers";
 
 afterEach(() => {
   cleanup();
@@ -24,7 +25,7 @@ async function openDelete() {
   const view = renderApp(`/app/history/${WORKOUT_ID}`);
   await view.user.click(await screen.findByRole("button", { name: "Workout menu" }));
   await view.user.click(await screen.findByRole("button", { name: "Delete workout" }));
-  return { ...view, dialog: await screen.findByRole("dialog", { name: "Delete this workout?" }) };
+  return { ...view, dialog: await findDeleteDialog() };
 }
 
 describe("20.2 AC18 — delete note", () => {

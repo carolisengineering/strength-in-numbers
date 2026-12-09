@@ -299,6 +299,8 @@ describe("18.0 AC15 / AC16 — failures stay where the lifter acted", () => {
     ["500", () => problemResponse(500, "about:blank"), () => expect(sheetErrorRegion()).toHaveTextContent(EDIT_COPY.retry["update-set"])],
     ["422 reps", () => problemResponse(422, "validation-error", { errors: [{ path: "reps", message: "Required" }] }), (s) => expect(s.getByText("Required")).toBeInTheDocument()],
     ["409 workout-finished", () => problemResponse(409, "workout-finished"), () => expect(sheetErrorRegion()).toHaveTextContent(EDIT_COPY.retry["update-set"])],
+    // Minor 908: the literal, not EDIT_COPY, so a change to either sheet's sentence alone fails a test.
+    ["422 with no field errors (minor 908)", () => problemResponse(422, "validation-error", { errors: [] }), () => expect(sheetErrorRegion()).toHaveTextContent("Couldn't save the set — check the values and try again")],
   ];
 
   it.each(cases)("PATCH %s: the sheet stays open with the typed values; the cache is untouched", async (_name, response, check) => {

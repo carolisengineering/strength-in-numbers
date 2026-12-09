@@ -279,3 +279,40 @@ describe("06.7 AC17, minor 1080 — the tap-time banner counts the sets flagged 
     expect(within(screen.getByRole("article", { name: "X" })).getAllByText("Needs data")).toHaveLength(3);
   });
 });
+
+describe("minor 974 — the refused banner scrolls after the panel's reveal (06.7 AC29, 17.1 AC9)", () => {
+  // The tap keeps the screen mounted while it waits, so a refusal at the tap draws no open-panel reveal; the order
+  // matters when the workout reopens, here from a refused finish already in the outbox.
+  it("minor 974: the panel's scroll comes before the banner's", async () => {
+    const active = makeWorkoutDetail({ exercises: oneSet });
+    const fake = createWorkoutFake({ active });
+    prepareApp({ auth, fake });
+    const refused = {
+      id: "finish-op",
+      kind: "finish",
+      workoutId: active.id,
+      userId: USER_ID,
+      status: "failed",
+      attempted: true,
+      attempts: 1,
+      nextAttemptAt: 0,
+      enqueuedAt: 0,
+      failure: { status: 400, type: "bad-request", requestId: "r-974" },
+      body: { endedAt: "2026-10-02T11:00:00.000Z" },
+      meta: { startedAt: active.startedAt, exerciseCount: 1, setCount: 1, endedEarly: false, unloggedPlannedSets: 0, hadPlannedDuration: false },
+    };
+    localStorageAdapter().set(outboxKey(USER_ID), JSON.stringify({ v: 1, userId: USER_ID, idMap: {}, ops: [refused] }));
+    scrollIntoView.mockClear();
+    renderApp("/app/workouts");
+    const alert = await banner();
+    const contexts = () => scrollIntoView.mock.contexts as unknown[];
+    await waitFor(() => expect(contexts().some((el) => el instanceof Element && el.contains(alert))).toBe(true));
+
+    const panel = within(screen.getByRole("article", { name: "X" })).getByRole("form");
+    const panelAt = contexts().indexOf(panel);
+    const bannerAt = contexts().findIndex((el) => el instanceof Element && el.contains(alert));
+    // Review Focus 3: both scrolls happened, in this order
+    expect(panelAt).toBeGreaterThanOrEqual(0);
+    expect(panelAt).toBeLessThan(bannerAt);
+  });
+});

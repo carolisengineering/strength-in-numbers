@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { ROUTINE_NOT_APPLIED_NOTICE } from "../features/workouts/WorkoutsScreen";
-import { finishButton } from "../test/sessionHelpers";
+import { findDeleteDialog, finishButton } from "../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail } from "../test/workoutFixtures";
 import { createWorkoutFake } from "../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../test/workoutHarness";
@@ -29,7 +29,7 @@ async function deleteHere({ user }: App) {
   await screen.findByRole("heading", { level: 1, name: "Workout summary" }, { timeout: 5000 });
   await user.click(await screen.findByRole("button", { name: "Workout menu" }));
   await user.click(await screen.findByRole("button", { name: "Delete workout" }));
-  await user.click(within(screen.getByRole("dialog", { name: "Delete this workout?" })).getByRole("button", { name: "Delete" }));
+  await user.click(within(await findDeleteDialog()).getByRole("button", { name: "Delete" }));
 }
 
 describe("minor 696 — a delete from a summary opened from its list goes Back to that list", () => {

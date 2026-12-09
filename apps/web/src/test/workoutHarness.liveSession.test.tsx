@@ -1,9 +1,10 @@
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { API_BASE_URL } from "./env";
 import { makeSet, makeWorkoutDetail } from "./workoutFixtures";
-import { cleanupApp, startLiveSession, type LiveSessionOptions } from "./workoutHarness";
+import { createWorkoutFake } from "./workoutFake";
+import { cleanupApp, prepareApp, renderApp, startLiveSession, type LiveSessionOptions } from "./workoutHarness";
 import { auth } from "./authStub";
 
 beforeEach(() => {
@@ -58,5 +59,18 @@ describe("startLiveSession", () => {
     expect(active.routineName).toBe("Push A");
     expect(active.exercises.map((e) => e.exerciseNameSnapshot)).toEqual(["Bench"]);
     expect(screen.getByRole("heading", { name: "Workout" })).toBeInTheDocument();
+  });
+});
+
+describe("minor 846 — renderApp starts on path above earlier entries", () => {
+  it("Review Focus 1: the state is path's, the entries are plain, and Back lands on the last entry", async () => {
+    prepareApp({ auth, fake: createWorkoutFake() });
+    const { router } = renderApp("/app/history", { from: "test" }, { entries: ["/app/workouts", "/app/exercises"] });
+    expect(router.state.location.pathname).toBe("/app/history");
+    expect(router.state.location.state).toEqual({ from: "test" });
+
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe("/app/exercises");
+    expect(router.state.location.state).toBeNull();
   });
 });

@@ -7,7 +7,7 @@ import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
-import { card as cardOf, deleteSetIn, discardWorkout, finishButton, logButton, makeCurrent, optionsButton, restBetweenSets } from "../../test/sessionHelpers";
+import { card as cardOf, deleteSetIn, discardWorkout, findDeleteDialog, finishButton, logButton, makeCurrent, optionsButton, restBetweenSets } from "../../test/sessionHelpers";
 import { auth } from "../../test/authStub";
 import { observability } from "../../test/observabilityStub";
 
@@ -254,7 +254,7 @@ describe("AC35 — observability hygiene across the flows", () => {
     const { user } = renderApp(`/app/workouts/${finished.id}`);
     await user.click(await screen.findByRole("button", { name: "Workout menu" })); // #107: Delete lives in the menu
     await user.click(screen.getByRole("button", { name: "Delete workout" }));
-    await user.click(within(screen.getByRole("dialog", { name: "Delete this workout?" })).getByRole("button", { name: "Delete" }));
+    await user.click(within(await findDeleteDialog()).getByRole("button", { name: "Delete" }));
     await screen.findByRole("heading", { name: "Start a workout" });
   });
 

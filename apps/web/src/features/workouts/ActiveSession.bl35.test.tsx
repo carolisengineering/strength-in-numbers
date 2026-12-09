@@ -89,6 +89,9 @@ function holdReads(times: number) {
 }
 const failureText = () => screen.queryAllByText(/couldn't be saved|couldn't save/i);
 const outboxHas = (id: string) => (localStorageAdapter().get(outboxKey(USER_ID)) ?? "").includes(id);
+type StoredOp = { kind: string; status: string; workoutExerciseId?: string };
+/** The account's stored outbox ops, oldest first (minor 1054). */
+const outboxOps = () => (JSON.parse(localStorageAdapter().get(outboxKey(USER_ID)) ?? '{"ops":[]}') as { ops: StoredOp[] }).ops;
 
 const sheet = () => within(screen.getByRole("dialog", { name: "Change time" }));
 async function changeTook(user: App["user"]) {
@@ -250,18 +253,16 @@ describe("BL-35 (06.1 AC24, AC25, AC29; 06.2 AC17, §6.1) — removing an exerci
 
   it("while a finish waits, a 404'd set of an exercise the re-read lacks stays failed and shown (06.7 AC6)", async () => {
     const { fake, queryClient, rowId, user } = await setup();
-    type StoredOp = { kind: string; status: string; workoutExerciseId?: string };
-    const ops = () => (JSON.parse(localStorageAdapter().get(outboxKey(USER_ID)) ?? '{"ops":[]}') as { ops: StoredOp[] }).ops;
     await makeCurrent(user, "Row");
     online.set(false);
     fake.setOffline(true);
     window.dispatchEvent(new Event("offline"));
     await user.click(logButton("Row"));
-    await waitFor(() => expect(ops().some((o) => o.kind === "create")).toBe(true));
+    await waitFor(() => expect(outboxOps().some((o) => o.kind === "create")).toBe(true));
     await user.click(screen.getByRole("button", { name: "Workout menu" }));
     await user.click(screen.getByRole("button", { name: "End workout early" }));
     await user.click(within(screen.getByRole("dialog", { name: "End workout early?" })).getByRole("button", { name: "End workout" }));
-    await waitFor(() => expect(ops().some((o) => o.kind === "finish")).toBe(true));
+    await waitFor(() => expect(outboxOps().some((o) => o.kind === "finish")).toBe(true));
 
     // Row was removed on another device: the server and the provider's 404 re-read both lack it.
     fake.state.active = without(fake.state.active!, rowId);
@@ -271,9 +272,9 @@ describe("BL-35 (06.1 AC24, AC25, AC29; 06.2 AC17, §6.1) — removing an exerci
     fake.setOffline(false);
     window.dispatchEvent(new Event("online"));
 
-    await waitFor(() => expect(ops().find((o) => o.kind === "finish")?.status).toBe("failed"));
+    await waitFor(() => expect(outboxOps().find((o) => o.kind === "finish")?.status).toBe("failed"));
     await act(() => new Promise((r) => setTimeout(r, 50)));
-    expect(ops().find((o) => o.kind === "create")).toMatchObject({ status: "failed", workoutExerciseId: rowId });
+    expect(outboxOps().find((o) => o.kind === "create")).toMatchObject({ status: "failed", workoutExerciseId: rowId });
   });
 
   it("a workout that really is gone still hands back", async () => {
@@ -299,21 +300,27 @@ describe("#411 — the 404 check decides on a read that came from the server", (
     await makeCurrent(user, "Row");
     fake.state.active = without(fake.state.active!, rowId); // removed on another device; this tab's cache still has Row
     const reads = holdReads(1);
+    try {
+      await user.click(logButton("Row")); // 404: the check's read goes out and is held
+      await waitFor(() => expect(reads.seen.held).toBe(1));
 
-    await user.click(logButton("Row")); // 404: the check's read goes out and is held
-    await waitFor(() => expect(reads.seen.held).toBe(1));
+      await makeCurrent(user, "Squat");
+      await user.click(logButton("Squat")); // lands: its write cancels the held read and writes the cache, then reads again
+      await waitFor(() => expect(screen.queryByRole("article", { name: "Row" })).not.toBeInTheDocument());
+      // minor 1054: the write's re-read has gone past the one held read, and the outbox is empty
+      await waitFor(() => {
+        expect(reads.seen.held).toBeGreaterThan(1);
+        expect(outboxOps()).toEqual([]);
+      });
 
-    await makeCurrent(user, "Squat");
-    await user.click(logButton("Squat")); // lands: its write cancels the held read and writes the cache, then reads again
-    await waitFor(() => expect(screen.queryByRole("article", { name: "Row" })).not.toBeInTheDocument());
-    await act(() => new Promise((r) => setTimeout(r, 100)));
-
-    expect(outboxHas(rowId)).toBe(false);
-    expect(failureText()).toEqual([]);
-    // Squat still has planned sets, so Finish is the Workout menu's End workout early; a refused row would lock it.
-    await user.click(screen.getByRole("button", { name: "Workout menu" }));
-    expect(screen.getByRole("button", { name: "End workout early" })).toBeEnabled();
-    reads.open();
+      expect(outboxHas(rowId)).toBe(false);
+      expect(failureText()).toEqual([]);
+      // Squat still has planned sets, so Finish is the Workout menu's End workout early; a refused row would lock it.
+      await user.click(screen.getByRole("button", { name: "Workout menu" }));
+      expect(screen.getByRole("button", { name: "End workout early" })).toBeEnabled();
+    } finally {
+      reads.open();
+    }
   });
 });
 
@@ -324,16 +331,21 @@ describe("#412 — a set logged on a just-removed exercise", () => {
     await user.click(optionsButton("Row"));
     await user.click(within(card("Row")).getByRole("button", { name: "Remove exercise" }));
     const reads = holdReads(99); // gym wifi: no read of the workout lands while the lifter keeps tapping
-    await user.click(within(await screen.findByRole("dialog", { name: "Remove Row?" })).getByRole("button", { name: "Remove" }));
-    await waitFor(() => expect(reads.seen.held).toBeGreaterThan(0)); // the remove's re-read is out
-    expect(fake.countOf("DELETE", `/v1/workout-exercises/${rowId}`)).toBe(1);
+    try {
+      await user.click(within(await screen.findByRole("dialog", { name: "Remove Row?" })).getByRole("button", { name: "Remove" }));
+      await waitFor(() => expect(reads.seen.held).toBeGreaterThan(0)); // the remove's re-read is out
+      expect(fake.countOf("DELETE", `/v1/workout-exercises/${rowId}`)).toBe(1);
 
-    await user.click(logButton("Row")); // the card is still drawn until that read lands
-    await waitFor(() => expect(fake.countOf("POST", `/v1/workout-exercises/${rowId}/sets`)).toBe(1));
-    await act(() => new Promise((r) => setTimeout(r, 100)));
+      await user.click(logButton("Row")); // the card is still drawn until that read lands
+      await waitFor(() => expect(fake.countOf("POST", `/v1/workout-exercises/${rowId}/sets`)).toBe(1));
+      // minor 1054: the removed card's set was discarded, not marked failed (a failed op stays in the outbox); every
+      // read is held here, so the re-read can't be waited on
+      await waitFor(() => expect(outboxOps()).toEqual([]));
 
-    expect(failureText()).toEqual([]);
-    expect(outboxHas(rowId)).toBe(false);
-    reads.open();
+      expect(failureText()).toEqual([]);
+      expect(outboxHas(rowId)).toBe(false);
+    } finally {
+      reads.open();
+    }
   });
 });
