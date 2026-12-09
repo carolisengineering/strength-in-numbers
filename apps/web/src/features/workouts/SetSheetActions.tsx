@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef } from "react";
+import type { Modality, SetEntry } from "@sin/core";
 
 import { Button } from "../../ui/Button";
 import { SheetActions, type SheetError } from "../../ui/SheetActions";
+import { formatSet } from "./format";
 import styles from "./SetEditSheet.module.css";
 import type { DeleteConfirm } from "./useDeleteConfirm";
 
@@ -9,8 +11,11 @@ export interface SetSheetActionsProps {
   /** The set form's id; the row's primary submits it. */
   formId: string;
   confirm: DeleteConfirm;
-  /** The confirm's question ("Delete set 3? 47.5 kg × 6 will be removed."), or `null` in add mode (no Delete set). */
-  question: string | null;
+  /**
+   * The set Delete set removes and its type, for the confirm's question ("Delete set 3? 47.5 kg × 6 will be removed.");
+   * `null` in add mode (no Delete set). Minor 433: the row writes the sentence, so both sheets say it the same way.
+   */
+  deletes: { readonly set: SetEntry; readonly modality: Modality } | null;
   /** "Save", or "Add set" in add mode. */
   primaryLabel: string;
   saving: boolean;
@@ -26,7 +31,8 @@ export interface SetSheetActionsProps {
  * set takes Delete set's place (so a double tap keeps the set) and the confirm's Delete set takes Save's, with the
  * question as the row's status line. A save failure is the row's error (minor 496), so it shows however far the body is scrolled.
  */
-export function SetSheetActions({ formId, confirm, question, primaryLabel, saving, deleting, canSave, onDelete, formError }: SetSheetActionsProps) {
+export function SetSheetActions({ formId, confirm, deletes, primaryLabel, saving, deleting, canSave, onDelete, formError }: SetSheetActionsProps) {
+  const question = deletes === null ? null : `Delete set ${deletes.set.setNumber}? ${formatSet(deletes.set, deletes.modality)} will be removed.`;
   const questionId = useId();
   const asking = confirm.confirming && question !== null;
   const questionRef = useRef<HTMLSpanElement | null>(null);

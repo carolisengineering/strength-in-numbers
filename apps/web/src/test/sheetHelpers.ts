@@ -20,9 +20,8 @@ function sheetPart(selector: string): HTMLElement {
   return element;
 }
 
-
 /** Minors 496, 502: the open sheet's save-failure text (its always-mounted live region), or "" when there is none. */
-export function sheetError(): string {
+export function sheetErrorText(): string {
   return sheetPart("[data-sheet-error]").textContent ?? "";
 }
 

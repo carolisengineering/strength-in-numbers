@@ -96,6 +96,17 @@ describe("17.5 AC18 — the first tap asks (edit sheet)", () => {
   });
 });
 
+describe("minor 433 — the row writes the delete question", () => {
+  it("Review Focus 4: the add sheet has no Delete set and no question", async () => {
+    const { user } = open();
+    await ready();
+    await user.click(addSetButton("Bench Press"));
+    const s = sheet("New set · Bench Press");
+    expect(s.queryByRole("button", { name: "Delete set" })).toBeNull();
+    expect(s.queryByText(/will be removed/)).toBeNull();
+  });
+});
+
 describe("17.5 AC19 — the second tap commits (edit sheet)", () => {
   it("the sheet waits for the answer, then closes", async () => {
     const { user } = open();

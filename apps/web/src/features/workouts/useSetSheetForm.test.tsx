@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { makeSet } from "../../test/workoutFixtures";
+import { sheetError } from "../../ui/SheetActions";
 import { EDIT_COPY } from "./edit/editCopy";
 import { draftForEdit, unitDefaultsFor } from "./setDraft";
 import { useSetSheetForm } from "./useSetSheetForm";
@@ -90,7 +91,7 @@ describe("refactor 8a — useSetSheetForm, the set sheets' shared form state", (
         LIVE_FALLBACK,
       ),
     );
-    act(() => result.current.setFormError({ text: "Also this" }));
+    act(() => result.current.setFormError(sheetError("Also this")));
     act(() => result.current.onChange("weight", "70"));
     expect(result.current.errors).toEqual({});
     expect(result.current.formError).toBeNull();

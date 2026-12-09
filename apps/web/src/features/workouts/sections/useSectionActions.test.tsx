@@ -6,7 +6,7 @@ import { WorkoutExerciseSchema, WorkoutSectionSchema, type WorkoutDetail, type W
 
 import { ApiError } from "../../../api";
 import { makeWorkoutDetail } from "../../../test/workoutFixtures";
-import { sheetError } from "../../../test/sheetHelpers";
+import { sheetErrorText } from "../../../test/sheetHelpers";
 import { deferred, fakeClient, makeQueryClient, wrapperWith } from "../../../test/workoutHarness";
 import { WORKOUT_KEYS } from "../queries";
 import type { WorkoutClient } from "../workoutClient";
@@ -274,12 +274,12 @@ describe("10.6 AC12 — lock and online-only", () => {
     await user.click(screen.getByRole("button", { name: "Open add" }));
     await user.type(sheet("New section").getByLabelText("Name"), "Cooldown");
     await user.click(sheet("New section").getByRole("button", { name: "Add section" }));
-    await waitFor(() => expect(sheetError()).toBe(OFFLINE));
+    await waitFor(() => expect(sheetErrorText()).toBe(OFFLINE));
     await user.click(sheet("New section").getByRole("button", { name: "Add section" }));
     await waitFor(() => expect(addSection).toHaveBeenCalledTimes(2));
-    expect(sheetError()).toBe("");
+    expect(sheetErrorText()).toBe("");
     await act(async () => second.reject(network()));
-    await waitFor(() => expect(sheetError()).toBe(OFFLINE));
+    await waitFor(() => expect(sheetErrorText()).toBe(OFFLINE));
   });
 
   it("the lock is taken during a write and released after", async () => {
