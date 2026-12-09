@@ -8,10 +8,10 @@ import { reportUnexpected, type ReportSource } from "./reportUnexpected";
  * time the query's error object changes (a refetch that fails again reports again; a re-render does not), and
  * returns the request id while the query has an error, else null. `source` and `op` are static strings (06.1 AC35).
  */
-export function useReportedFailure<Op extends string>(
+export function useReportedFailure(
   query: { readonly error: unknown },
   source: ReportSource,
-  op: Op,
+  op: string,
 ): { requestId: string | null } {
   const { error } = query;
   useEffect(() => {

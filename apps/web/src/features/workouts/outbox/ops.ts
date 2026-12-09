@@ -77,6 +77,8 @@ export type OutboxOp = SetOp | NoteOp | SectionOp | FinishOp;
 /** The three set kinds — never a note or a timer entry (Spec 10.7 AC39). */
 export const isSetOp = (op: OutboxOp): op is SetOp => op.kind === "create" || op.kind === "update" || op.kind === "delete";
 export const isSectionOp = (op: OutboxOp): op is SectionOp => op.kind === "round" || op.kind === "result";
+/** A set or note op: on an exercise (minor 907). */
+export const isExerciseOp = (op: OutboxOp): op is SetOp | NoteOp => isSetOp(op) || op.kind === "note";
 export const isFinishOp = (op: OutboxOp): op is FinishOp => op.kind === "finish";
 
 /** The ops of one workout, in queue order. */
@@ -89,8 +91,8 @@ export const opsOfWorkout = (ops: readonly OutboxOp[], workoutId: string): Outbo
  * (`failure.blockedBy`) is still in the queue (#411); a finish refused by its own answer, or whose blocker was
  * discarded, has stopped waiting. A section op is never orphaned this way.
  */
-export function isOrphanedOp(op: OutboxOp, state: { ops: readonly OutboxOp[] }): op is Extract<OutboxOp, { workoutExerciseId: string }> {
-  if (!("workoutExerciseId" in op)) return false;
+export function isOrphanedOp(op: OutboxOp, state: { ops: readonly OutboxOp[] }): boolean {
+  if (!isExerciseOp(op)) return false;
   // The check runs at a read, after the outbox has blocked the finish on this very op, so a blocked finish must count.
   const blockerQueued = (o: OutboxOp) => o.failure?.blockedBy !== undefined && state.ops.some((b) => b.id === o.failure!.blockedBy);
   const waiting = (o: OutboxOp) => isFinishOp(o) && o.workoutId === op.workoutId && (o.status !== "failed" || blockerQueued(o));
@@ -106,6 +108,7 @@ export function opsGoneFrom(read: { id: string; exercises: readonly { id: string
   const listed = new Set(read.exercises.map((e) => e.id));
   return state.ops
     .filter((op) => op.status === "failed" && op.failure?.status === 404 && op.workoutId === read.id)
+    .filter(isExerciseOp)
     .filter((op) => isOrphanedOp(op, state) && !listed.has(op.workoutExerciseId))
     .map((op) => op.id);
 }

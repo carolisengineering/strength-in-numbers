@@ -57,7 +57,7 @@ describe("refactor PR 7a — StoredFile.read", () => {
     ],
   ] as const)("is unreadable for %s, and the key is gone", (_label, raw, parser) => {
     const storage = memoryStorageAdapter({ [KEY]: raw });
-    expect(new StoredFile<TestFile>(storage, KEY, parser).read()).toEqual({ kind: "unreadable" });
+    expect(new StoredFile<TestFile>(storage, KEY, parser).read()).toStrictEqual({ kind: "unreadable", removed: true });
     expect(storage.get(KEY)).toBeNull();
   });
 
@@ -67,7 +67,7 @@ describe("refactor PR 7a — StoredFile.read", () => {
     fail.remove = error;
     const file = new StoredFile(adapter, KEY, parse);
     expect(() => file.read()).not.toThrow();
-    expect(file.read()).toEqual({ kind: "unreadable", removeError: error });
+    expect(file.read()).toStrictEqual({ kind: "unreadable", removed: false, removeError: error });
   });
 
   it("is blocked, holding the error, when get throws", () => {
@@ -75,6 +75,20 @@ describe("refactor PR 7a — StoredFile.read", () => {
     const error = new Error("get refused");
     fail.get = error;
     expect(new StoredFile(adapter, KEY, parse).read()).toEqual({ kind: "blocked", error });
+  });
+});
+
+describe("minor 896 — a parse that returns undefined is refused like null", () => {
+  it("minor 896: the read is unreadable, and the key is gone", () => {
+    const storage = memoryStorageAdapter({ [KEY]: JSON.stringify({ v: 1, workoutId: "w1" }) });
+    expect(new StoredFile<TestFile | undefined>(storage, KEY, () => undefined).read()).toStrictEqual({ kind: "unreadable", removed: true });
+    expect(storage.get(KEY)).toBeNull();
+  });
+
+  it.each([0, "", false])("Review Focus 1: a falsy value that isn't null still reads as a value (%j)", (v) => {
+    const storage = memoryStorageAdapter({ [KEY]: JSON.stringify({ v: 1, workoutId: "w1" }) });
+    expect(new StoredFile(storage, KEY, () => v).read()).toStrictEqual({ kind: "value", value: v });
+    expect(storage.get(KEY)).not.toBeNull();
   });
 });
 

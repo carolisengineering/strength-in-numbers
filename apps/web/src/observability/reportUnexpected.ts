@@ -9,7 +9,7 @@ export type ReportSource = "workouts" | "history" | "records" | "progress" | "ex
  * `unknown` (an unrecognized problem, or not an `ApiError` at all). The network, a 401, 404, 422 or 5xx is expected
  * and not reported. The context is two static strings, never the error's detail, never an id (06.1 AC35).
  */
-export function reportUnexpected<Op extends string>(source: ReportSource, op: Op, error: unknown): void {
+export function reportUnexpected(source: ReportSource, op: string, error: unknown): void {
   if (classifyApiError(error).kind !== "unknown") return;
   reportError(error, { source, op });
 }

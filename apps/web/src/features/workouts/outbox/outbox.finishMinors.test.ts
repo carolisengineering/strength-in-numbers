@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, SESSION_EXPIRED_TITLE } from "../../../api";
+import { ApiError } from "../../../api";
 import { memoryStorageAdapter } from "../../../storage/storage";
 import { makeSet, makeWorkoutDetail } from "../../../test/workoutFixtures";
 import { fakeClient } from "../../../test/workoutHarness";
@@ -128,8 +128,7 @@ describe("06.7 AC12 — a finish removed mid-send fires no failure (minor 616)",
 });
 
 describe("06.7 AC3 — a lost session retries a finish instead of failing it (minor 617)", () => {
-  const sessionExpired = () =>
-    new ApiError({ status: 0, type: "about:blank", title: SESSION_EXPIRED_TITLE, requestId: "r", isNetworkError: false });
+  const sessionExpired = () => ApiError.sessionExpired("r", undefined);
 
   it("a 401 and the session-expired error are retry for a finish", () => {
     expect(classify("finish", apiError(401))).toBe("retry");
@@ -143,8 +142,7 @@ describe("06.7 AC3 — a lost session retries a finish instead of failing it (mi
 });
 
 describe("minor 633 — a lost sign-in never locks a waiting finish", () => {
-  const sessionExpired = () =>
-    new ApiError({ status: 0, type: "about:blank", title: SESSION_EXPIRED_TITLE, requestId: "r", isNetworkError: false });
+  const sessionExpired = () => ApiError.sessionExpired("r", undefined);
 
   /** The memory adapter, with `blockUserDataWrites`' effect: once blocked, a write is a silent no-op. */
   function blockable() {

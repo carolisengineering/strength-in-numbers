@@ -90,6 +90,34 @@ describe("06.7 AC8 — outbox storage is per account", () => {
     expect(storage.get(LEGACY_OUTBOX_FILE)).toBe(legacy);
   });
 
+  describe("minor 895 — adoption writes through the stored files", () => {
+    it("Review Focus 2: a legacy remove that throws leaves the legacy file, keeps the per-user file, and reports once", () => {
+      const removeError = new DOMException("denied", "SecurityError");
+      const inner = memoryStorageAdapter({ [LEGACY_OUTBOX_FILE]: file("u1", [op("u1")]) });
+      const storage: StorageAdapter = {
+        ...inner,
+        remove: () => {
+          throw removeError;
+        },
+      };
+      const outbox = make(storage, "u1");
+      expect(outbox.getState().ops).toHaveLength(1);
+      expect(JSON.parse(inner.get(outboxKey("u1"))!).ops).toHaveLength(1);
+      expect(inner.get(LEGACY_OUTBOX_FILE)).not.toBeNull();
+      expect(observability.reportError).toHaveBeenCalledOnce();
+      expect(observability.reportError).toHaveBeenCalledWith(removeError, { source: "workout-storage" });
+      expect(outbox.getState().durable).toBe(false);
+    });
+
+    it("Review Focus 3: an empty same-user legacy file is removed, and no per-user file is written", () => {
+      const storage = memoryStorageAdapter({ [LEGACY_OUTBOX_FILE]: file("u1", []) });
+      make(storage, "u1");
+      expect(storage.get(LEGACY_OUTBOX_FILE)).toBeNull();
+      expect(storage.get(outboxKey("u1"))).toBeNull();
+      expect(observability.reportError).not.toHaveBeenCalled();
+    });
+  });
+
   it("two users on one adapter never touch each other's file", () => {
     const storage = memoryStorageAdapter();
     const a = make(storage, "u1");

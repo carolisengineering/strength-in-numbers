@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { SESSION_EXPIRED_TITLE } from "./client";
+import * as client from "./client";
+import * as barrel from "./index";
 import { classifyApiError } from "./classifyError";
-import { ApiError } from "./problem";
+import { ApiError, SESSION_EXPIRED_TITLE } from "./problem";
 
 /** Every own field of an ApiError, plus the Error fields that are not enumerable. */
 function fieldsOf(error: ApiError): Record<string, unknown> {
@@ -134,5 +135,12 @@ describe("1059 — timedOut", () => {
 
   it("classifies as network, like any network error", () => {
     expect(classifyApiError(ApiError.timedOut(cause)).kind).toBe("network");
+  });
+});
+
+describe("minor 886 — the lost-session title stays in api/problem", () => {
+  it("minor 886: neither the api barrel nor the client exports SESSION_EXPIRED_TITLE", () => {
+    expect("SESSION_EXPIRED_TITLE" in barrel).toBe(false);
+    expect("SESSION_EXPIRED_TITLE" in client).toBe(false);
   });
 });

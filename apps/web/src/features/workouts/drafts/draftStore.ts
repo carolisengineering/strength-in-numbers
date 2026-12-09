@@ -88,7 +88,7 @@ export function createDraftStore(deps: DraftStoreDeps): DraftStore {
     }
     if (read.kind === "absent") return;
     if (read.kind === "unreadable") {
-      // Already removed by the read (a failed remove is ignored, as before).
+      // The read tried to remove it; a remove that threw is not reported: the value is not read again.
       reportOnce(new Error("unreadable drafts"));
       return;
     }

@@ -237,7 +237,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     }
     if (read.kind === "absent") return "absent";
     if (read.kind === "unreadable") {
-      // Already removed by the read; a failed remove is ignored either way (the value is not read again).
+      // The read tried to remove it; a remove that threw is not reported: the value is not read again.
       reportError(new Error("unreadable outbox"), { source: "workout-storage" });
       return "bad";
     }
@@ -266,14 +266,15 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     const legacy = readFile(legacyFile);
     if (legacy === "bad" || legacy === "absent" || legacy.userId !== userId) return EMPTY;
     const adopted = ownOps(legacy);
-    try {
-      if (legacy.ops.length > 0 || Object.keys(legacy.idMap).length > 0) {
-        storage.set(key, JSON.stringify({ v: 1, userId, ops: legacy.ops, idMap: legacy.idMap }));
+    if (legacy.ops.length > 0 || Object.keys(legacy.idMap).length > 0) {
+      const written = ownFile.write({ v: 1, userId, ops: legacy.ops, idMap: legacy.idMap });
+      if (!written.ok) {
+        reportStorage(written.error);
+        return adopted;
       }
-      storage.remove(LEGACY_OUTBOX_FILE);
-    } catch (error) {
-      reportStorage(error);
     }
+    const dropped = legacyFile.write(null);
+    if (!dropped.ok) reportStorage(dropped.error);
     return adopted;
   }
 

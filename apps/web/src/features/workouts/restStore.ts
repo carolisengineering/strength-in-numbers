@@ -70,8 +70,8 @@ export function createRestStore(deps: RestStoreDeps): RestStore {
       reportOnce(read.error);
       return null;
     }
-    // Stale or tampered values are the normal case, so silent: unreadable (already removed), another user, another
-    // workout, a moved clock.
+    // Stale or tampered values are the normal case, so silent: unreadable (the read tried to remove it), another user,
+    // another workout, a moved clock.
     if (read.kind !== "value") return null;
     const data = read.value;
     if (data.userId !== userId || data.workoutId !== workoutId || data.startedAt > now() + FUTURE_TOLERANCE_MS) {

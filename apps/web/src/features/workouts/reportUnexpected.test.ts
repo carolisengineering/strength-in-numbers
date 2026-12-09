@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ApiError } from "../../api";
-import { reportUnexpected } from "./reportUnexpected";
+import { reportUnexpected, type ReportOp } from "./reportUnexpected";
 import { observability } from "../../test/observabilityStub";
 
 const api = (status: number, slug = "about:blank") =>
@@ -13,7 +13,7 @@ const api = (status: number, slug = "about:blank") =>
   });
 
 describe("AC35 — reportError is for failures nobody can act on and nobody predicted (Spec 06.1 §9)", () => {
-  it("reports an unrecognised problem with static { source, op } tags only", () => {
+  it("reports an unrecognized problem with static { source, op } tags only", () => {
     const error = api(409, "something-new");
 
     reportUnexpected("create-set", error);
@@ -45,10 +45,20 @@ describe("AC35 — reportError is for failures nobody can act on and nobody pred
 // Refactor PR 5: other features' operations report through observability/reportUnexpected with their own source;
 // that file's scan checks each call against the fix PR's table.
 describe("refactor fix PR — the source is the feature that owns the operation (minor 823)", () => {
-  it.each(["load-workout", "regroup", "create-set"] as const)("%s, a workouts operation, still reports under workouts", (op) => {
+  it.each(["add-section", "regroup", "create-set"] as const)("%s, a workouts operation, still reports under workouts", (op) => {
     const error = api(409, "something-new");
     reportUnexpected(op, error);
     expect(observability.reportError).toHaveBeenCalledWith(error, { source: "workouts", op });
+  });
+});
+
+describe("minor 887 — a workout read never reports through the workouts reporter", () => {
+  it("minor 887: load-workout and load-active are not ReportOps", () => {
+    // @ts-expect-error minor 887: a workout read reports through observability/useReportedFailure
+    const read: ReportOp = "load-workout";
+    // @ts-expect-error minor 887: a workout read reports through observability/useReportedFailure
+    const active: ReportOp = "load-active";
+    expect([read, active]).toEqual(["load-workout", "load-active"]);
   });
 });
 
