@@ -4,8 +4,8 @@ import { Link } from "react-router";
 import { ROUTINES_PER_USER_MAX } from "@sin/core";
 import { Button } from "../../ui/Button";
 import { InlineNotice } from "../../ui/InlineNotice";
+import { LinkRow } from "../../ui/LinkRow";
 import { usePane } from "../../ui/paneContext";
-import selection from "../../ui/selectedRow.module.css";
 import { EMPTY_ROUTINES, LIMIT_MESSAGE, LOAD_LIST_FAILED, REFRESH_LIST_FAILED } from "./messages";
 import { OneOffTag } from "./OneOffTag";
 import { isOneOff, oneOffMeta } from "./oneOff";
@@ -63,12 +63,7 @@ export function RoutinesSection() {
             const selected = routine.id === pane.selectedId;
             return (
               <li key={routine.id}>
-                <Link
-                  className={selected ? `${styles.row} ${selection.selected}` : styles.row}
-                  to={routinePath(routine.id)}
-                  aria-current={selected ? "page" : undefined}
-                  onClick={selected ? stayOnOpenRoutine : undefined}
-                >
+                <LinkRow to={routinePath(routine.id)} selected={selected} onClick={selected ? stayOnOpenRoutine : undefined}>
                   {isOneOff(routine) ? (
                     // Spec 10.5 AC2: the tag is text on the name line, inside the link (not color alone).
                     <>
@@ -85,7 +80,7 @@ export function RoutinesSection() {
                       <span className={styles.summary}>{routineSummary(routine)}</span>
                     </>
                   )}
-                </Link>
+                </LinkRow>
               </li>
             );
           })}
