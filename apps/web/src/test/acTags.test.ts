@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { describeTitles, taggedCriteria } from "./acTags";
+import { readSource } from "./sourceScan";
 
 // Spec 99.9 is one no spec uses, so these samples can't tag a real criterion when the acTags scans read this file.
+// These samples, and every describe title in this file, name spec 99.9 only. Other specs' numbers below (10.2 AC7,
+// 17.1 AC12, 06.2 AC14, 10.1 / 10.10, 1022, 17.12 / 12) sit in plain strings handed to `taggedCriteria`, which the
+// acTags scans never read as titles (minor 951).
 
 describe("describeTitles", () => {
   it("minor 419: a title with an apostrophe is read", () => {
@@ -18,11 +22,13 @@ describe("describeTitles", () => {
       "describe('99.9 AC1 — the \"set\" and `rep`', () => {});",
       "describe('99.9 AC2 — it doesn\\'t stop here', () => {});",
       'describe("99.9 AC3 — a \\"quoted\\" word", () => {});',
+      "describe(`99.9 AC4 — a \\` b`, () => {});",
     ].join("\n");
     expect(describeTitles([source])).toEqual([
       "99.9 AC1 — the \"set\" and `rep`",
       "99.9 AC2 — it doesn\\'t stop here",
       '99.9 AC3 — a \\"quoted\\" word',
+      "99.9 AC4 — a \\` b", // minor 954
     ]);
   });
 
@@ -53,14 +59,24 @@ describe("taggedCriteria — strict", () => {
   });
 });
 
+describe("minor 951 — this file's titles name spec 99.9 only", () => {
+  it("minor 951: every describe( text here names 99.9 or no spec", () => {
+    const groups = describeTitles([readSource(import.meta.url, "./acTags.test.ts")]).flatMap((title) =>
+      [...title.matchAll(/(?<![\d.])(\d+(?:\.\d+)?) AC\d/g)].map((m) => m[1]!),
+    );
+    expect(groups.length).toBeGreaterThan(0);
+    expect(groups.filter((g) => g !== "99.9")).toEqual([]);
+  });
+});
+
 describe("taggedCriteria — the spec number is matched literally and whole", () => {
   it.each(["strict", "strictNumbers"] as const)("%s: 10.2 does not match 1022, and 10.1 does not match 10.10", (mode) => {
-    expect(taggedCriteria("10.2", ["1022 AC3"], mode as "strictNumbers").size).toBe(0);
-    expect(taggedCriteria("10.1", ["10.10 AC3"], mode as "strictNumbers").size).toBe(0);
+    expect(taggedCriteria("10.2", ["1022 AC3"], mode).size).toBe(0);
+    expect(taggedCriteria("10.1", ["10.10 AC3"], mode).size).toBe(0);
   });
 
   it("minor 825: strict never reads a spec from the end of another's number", () => {
-    for (const mode of ["strict", "strictNumbers"] as const) expect(taggedCriteria("12", ["17.12 AC3, AC4"], mode as "strictNumbers").size).toBe(0);
+    for (const mode of ["strict", "strictNumbers"] as const) expect(taggedCriteria("12", ["17.12 AC3, AC4"], mode).size).toBe(0);
     expect(taggedCriteria("12", ["12 AC3 (17.12 AC4)", "Spec 12 AC5"], "strict")).toEqual(new Set(["3", "5"]));
   });
 
@@ -107,6 +123,6 @@ describe("taggedCriteria matches each generation's regex on a table of titles", 
   it.each(["strict", "strictNumbers"] as const)("%s", (mode) => {
     const expected = legacy[mode]();
     expect(expected.size).toBeGreaterThan(0);
-    expect(taggedCriteria("99.9", describeTitles([source]), mode as "strictNumbers")).toEqual(expected);
+    expect(taggedCriteria("99.9", describeTitles([source]), mode)).toEqual(expected);
   });
 });

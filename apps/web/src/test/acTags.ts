@@ -31,6 +31,8 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export function taggedCriteria(spec: string, titles: readonly string[], mode: "strict"): Set<string>;
 export function taggedCriteria(spec: string, titles: readonly string[], mode: "strictNumbers"): Set<number>;
+/** Any mode, for a caller that runs every mode (minor 950). */
+export function taggedCriteria(spec: string, titles: readonly string[], mode: TagMode): Set<string> | Set<number>;
 export function taggedCriteria(spec: string, titles: readonly string[], mode: TagMode): Set<string> | Set<number> {
   const name = escape(spec);
   const letter = mode === "strict" ? "[a-z]?" : "";
