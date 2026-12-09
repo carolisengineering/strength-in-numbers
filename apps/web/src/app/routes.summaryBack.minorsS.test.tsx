@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { openEditFromSummary } from "../test/sessionHelpers";
+import { findDeleteDialog, openEditFromSummary } from "../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail } from "../test/workoutFixtures";
 import { createWorkoutFake } from "../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../test/workoutHarness";
@@ -45,7 +45,7 @@ async function editThenDone({ user }: App) {
 async function deleteHere({ user }: App) {
   await user.click(await screen.findByRole("button", { name: "Workout menu" }));
   await user.click(await screen.findByRole("button", { name: "Delete workout" }));
-  await user.click(within(screen.getByRole("dialog", { name: "Delete this workout?" })).getByRole("button", { name: "Delete" }));
+  await user.click(within(await findDeleteDialog()).getByRole("button", { name: "Delete" }));
 }
 
 describe("minor 715 — Done goes Back to the summary Edit came from", () => {

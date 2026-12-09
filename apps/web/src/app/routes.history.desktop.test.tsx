@@ -7,6 +7,7 @@ import { makeSet, makeWorkoutDetail, makeWorkoutSummary } from "../test/workoutF
 import { createWorkoutFake, problemResponse, type WorkoutFake } from "../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../test/workoutHarness";
 import { auth } from "../test/authStub";
+import { findDeleteDialog } from "../test/sessionHelpers";
 
 afterEach(() => {
   resetDesktop();
@@ -152,7 +153,7 @@ describe("17.12 AC18 — edit and delete work in the pane", () => {
     await within(detailPane()).findByText("Newer push");
     await user.click(within(detailPane()).getByRole("button", { name: "Workout menu" }));
     await user.click(within(detailPane()).getByRole("button", { name: "Delete workout" }));
-    await user.click(within(screen.getByRole("dialog", { name: "Delete this workout?" })).getByRole("button", { name: "Delete" }));
+    await user.click(within(await findDeleteDialog()).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/app/history"));
     const deleted = fake.requests.findIndex((r) => r.method === "DELETE");
     expect(await within(detailPane()).findByText("Older pull")).toBeInTheDocument();
@@ -167,7 +168,7 @@ describe("17.12 AC18 — edit and delete work in the pane", () => {
     await within(detailPane()).findByText("Newer push");
     await user.click(within(detailPane()).getByRole("button", { name: "Workout menu" }));
     await user.click(within(detailPane()).getByRole("button", { name: "Delete workout" }));
-    await user.click(within(screen.getByRole("dialog", { name: "Delete this workout?" })).getByRole("button", { name: "Delete" }));
+    await user.click(within(await findDeleteDialog()).getByRole("button", { name: "Delete" }));
     expect(await within(detailPane()).findByText("Older pull")).toBeInTheDocument();
     await waitFor(() => expect(fake.state.finished.has(NEWER.id)).toBe(false));
     const deleted = fake.requests.findIndex((r) => r.method === "DELETE");
@@ -184,7 +185,7 @@ describe("17.12 AC18 — edit and delete work in the pane", () => {
     fake.failNext({ method: "GET", path: /^\/v1\/workouts$/ }, () => HttpResponse.error());
     await user.click(within(detailPane()).getByRole("button", { name: "Workout menu" }));
     await user.click(within(detailPane()).getByRole("button", { name: "Delete workout" }));
-    await user.click(within(screen.getByRole("dialog", { name: "Delete this workout?" })).getByRole("button", { name: "Delete" }));
+    await user.click(within(await findDeleteDialog()).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/app/history"));
     const deleted = fake.requests.findIndex((r) => r.method === "DELETE");
     expect(await within(detailPane()).findByText("Older pull")).toBeInTheDocument();
@@ -196,7 +197,7 @@ describe("17.12 AC18 — edit and delete work in the pane", () => {
     await within(detailPane()).findByText("Newer push");
     await user.click(within(detailPane()).getByRole("button", { name: "Workout menu" }));
     await user.click(within(detailPane()).getByRole("button", { name: "Delete workout" }));
-    await user.click(within(screen.getByRole("dialog", { name: "Delete this workout?" })).getByRole("button", { name: "Delete" }));
+    await user.click(within(await findDeleteDialog()).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/app/history"));
     const deleted = fake.requests.findIndex((r) => r.method === "DELETE");
     expect(await within(listPane()).findByText("No finished workouts yet")).toBeInTheDocument();

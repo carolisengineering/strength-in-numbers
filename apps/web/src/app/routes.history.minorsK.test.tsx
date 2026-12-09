@@ -6,6 +6,7 @@ import { makeSet, makeWorkoutDetail } from "../test/workoutFixtures";
 import { createWorkoutFake } from "../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../test/workoutHarness";
 import { auth } from "../test/authStub";
+import { findDeleteDialog } from "../test/sessionHelpers";
 
 /**
  * Minor 805: Vitest doesn't stop a timed-out case, so its deleteFrom would go on clicking the next case's screen; it
@@ -61,7 +62,7 @@ async function deleteFrom(path: string, wide: boolean) {
   live();
   await app.user.click(deleteItem);
   // #385: wait for the dialog too; a synchronous read fails at once if it hasn't opened yet.
-  const dialog = await screen.findByRole("dialog", { name: "Delete this workout?" }, { timeout: WAIT_MS });
+  const dialog = await findDeleteDialog();
   live();
   await app.user.click(within(dialog).getByRole("button", { name: "Delete" }));
   await waitFor(() => expect(app.router.state.location.pathname).toBe("/app/history"), { timeout: WAIT_MS });

@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { card, deleteSetIn, finishButton, openEditFromSummary } from "../test/sessionHelpers";
+import { card, deleteSetIn, findDeleteDialog, finishButton, openEditFromSummary } from "../test/sessionHelpers";
 import { resetDesktop, setDesktop } from "../test/desktop";
 import { makeSet, makeWorkoutDetail } from "../test/workoutFixtures";
 import { createWorkoutFake, type WorkoutFake } from "../test/workoutFake";
@@ -50,7 +50,7 @@ async function openRow({ user }: App, name: RegExp) {
 async function deleteHere({ user }: App) {
   await user.click(await screen.findByRole("button", { name: "Workout menu" }));
   await user.click(await screen.findByRole("button", { name: "Delete workout" }));
-  await user.click(within(screen.getByRole("dialog", { name: "Delete this workout?" })).getByRole("button", { name: "Delete" }));
+  await user.click(within(await findDeleteDialog()).getByRole("button", { name: "Delete" }));
 }
 
 /** Edit → the only set → Delete set → "Delete this whole workout instead?" → Delete workout. */
