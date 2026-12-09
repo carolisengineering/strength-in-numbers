@@ -27,6 +27,8 @@ describe("06.7 AC33 — the offline-finish copy is static and in one file", () =
     expect(copy.WAITING_OFFLINE).toBe("No signal. It sends when the app is open and you have signal.");
     expect(copy.WAITING_ONLINE).toBe("Sending…");
     expect(copy.KEEP_OPEN).toBe("Keep this page open.");
+    expect(copy.VIEW_WORKOUT).toBe("View workout");
+    expect(copy.RETRY_NOW).toBe("Retry now");
     expect(copy.FINISH_OFFLINE_NOTE).toBe(
       "No signal. Finish saves this workout on your phone, and it sends when you're back online with the app open.",
     );
@@ -41,6 +43,8 @@ describe("06.7 AC33 — the offline-finish copy is static and in one file", () =
   it("the counted lines read as §6.10 says, singular and plural", () => {
     expect(copy.waitingTitle(1)).toBe("1 workout waiting to send");
     expect(copy.waitingTitle(2)).toBe("2 workouts waiting to send");
+    expect(copy.waitingMeta(1, 1)).toBe("1 exercise · 1 set");
+    expect(copy.waitingMeta(3, 12)).toBe("3 exercises · 12 sets");
     expect(copy.finishUnsentNote(1)).toBe("1 set hasn't sent yet. It sends first.");
     expect(copy.finishUnsentNote(3)).toBe("3 sets haven't sent yet. They send first.");
     expect(copy.landedLine(2)).toBe("Your workout saved: new records on 2 lifts");
@@ -61,8 +65,9 @@ describe("06.7 AC33 — the offline-finish copy is static and in one file", () =
     const interpolated = [...SOURCE.matchAll(/\$\{([^}]*)\}/g)].map((m) => m[1]!.trim());
     expect(interpolated.length).toBeGreaterThan(0);
     for (const expression of interpolated) expect(params, expression).toContain(expression);
-    // One count each, except AC29's banner, which takes the refused rows and how many are sets (minor 697).
-    const arity: Record<string, number> = { refusedBlocked: 2 };
+    // One count each, except AC29's banner, which takes the refused rows and how many are sets (minor 697), and the
+    // waiting card's meta, which takes exercises and sets (minor 644).
+    const arity: Record<string, number> = { refusedBlocked: 2, waitingMeta: 2 };
     for (const [name, value] of Object.entries(copy)) {
       if (typeof value === "function") expect(value.length, name).toBe(arity[name] ?? 1);
       else expect(typeof value, name).toBe("string");

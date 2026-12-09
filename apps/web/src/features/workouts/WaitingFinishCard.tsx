@@ -3,11 +3,10 @@ import { useLocation, useNavigate } from "react-router";
 import { summaryEntryState } from "./summaryEntry";
 import { Button } from "../../ui/Button";
 import { formatStartedAt } from "./format";
-import { KEEP_OPEN, WAITING_OFFLINE, WAITING_ONLINE, waitingTitle } from "./messages";
+import { KEEP_OPEN, RETRY_NOW, VIEW_WORKOUT, WAITING_OFFLINE, WAITING_ONLINE, waitingMeta, waitingTitle } from "./messages";
 import { useOutbox, useOutboxState } from "./outbox/OutboxContext";
 import type { FinishOp } from "./outbox/ops";
 import styles from "./WaitingFinishCard.module.css";
-import { plural } from "../../ui/text";
 
 /**
  * Spec 06.7 AC26, §5.3: a finished workout saved on this phone, waiting to send. Built from the op alone (its `meta`),
@@ -27,17 +26,17 @@ export function WaitingFinishCard({ op }: { op: FinishOp }) {
         {waitingTitle(1)}
       </h2>
       <p className={styles.meta}>
-        Started {formatStartedAt(op.meta.startedAt)} · {plural(op.meta.exerciseCount, "exercise", "exercises")} · {plural(op.meta.setCount, "set", "sets")}
+        Started {formatStartedAt(op.meta.startedAt)} · {waitingMeta(op.meta.exerciseCount, op.meta.setCount)}
       </p>
       <p className={styles.status} role="status">
         {status}
       </p>
       <div className={styles.actions}>
         <Button variant="secondary" onClick={() => void navigate(`/app/workouts/${op.workoutId}`, { state: summaryEntryState(pathname, "/app/workouts") })}>
-          View workout
+          {VIEW_WORKOUT}
         </Button>
         <Button variant="secondary" onClick={() => outbox?.retryNow()}>
-          Retry now
+          {RETRY_NOW}
         </Button>
       </div>
     </section>
