@@ -250,4 +250,13 @@ describe("minor 1144 — a failed create is reported by the rule (20.0 §9)", ()
     }
     expect(observability.reportError).not.toHaveBeenCalled();
   });
+
+  it("final review: a 4xx the exercise errors don't name (a 400, a bare 403) is not reported, as §9's 'non-4xx' says", async () => {
+    for (const error of [problem(400, "bad-request"), problem(403, "forbidden")]) {
+      const { deps } = failing(error);
+      const out = await savePairings({ decisions: [create("A")], record: new CreatedExerciseLedger() }, deps);
+      expect(out).toEqual({ ok: false, message: createFailed("New A"), stage: "create" });
+    }
+    expect(observability.reportError).not.toHaveBeenCalled();
+  });
 });

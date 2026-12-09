@@ -38,8 +38,10 @@ function createFailure(error: unknown, name: string): SavePairingsResult {
   if (kind === "network") return { ok: false, message: MAPPING_OFFLINE, stage: "create" };
   if (kind === "limit") return { ok: false, message: EXERCISE_LIMIT_MESSAGE, stage: "create" };
   if (kind === "rate-limited") return { ok: false, message: mappingRateLimited(error instanceof ApiError ? error.retryAfterMs : null), stage: "create" };
-  // 873's rule, so a 5xx is reported too, as 20.0 §9 says, and the app's own throw goes out static (minor 1144).
-  if (kind === "server" || kind === "unknown") reportHevyError(error, { source: "hevy", op: "create-exercise" });
+  // 873's rule, so a 5xx is reported too and the app's own throw goes out static (minor 1144); a 4xx the exercise
+  // errors don't name is not, as 20.0 §9's "non-network, non-4xx" says (final review).
+  const clientError = error instanceof ApiError && error.status >= 400 && error.status < 500;
+  if (kind === "server" || (kind === "unknown" && !clientError)) reportHevyError(error, { source: "hevy", op: "create-exercise" });
   return { ok: false, message: createFailed(name), stage: "create" };
 }
 
