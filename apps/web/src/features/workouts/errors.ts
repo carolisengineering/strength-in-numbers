@@ -13,6 +13,8 @@ export type WorkoutErrorKind =
   | "workout-section-limit"
   /** Spec 09.5 AC13 / 10.7 AC18: a timer change over round times the screen didn't know about (no `discardResult`). */
   | "section-result-exists"
+  /** Spec 10.7 AC25, minor 329: another device changed the section's timer; expected, so never reported (minor 540). */
+  | "section-timer-mismatch"
   | "validation"
   | "unauthenticated"
   | "network"
@@ -38,6 +40,7 @@ const WORKOUT_CONFLICTS: ReadonlySet<string> = new Set<WorkoutErrorKind>([
   "exercise-retired",
   "workout-section-limit",
   "section-result-exists",
+  "section-timer-mismatch",
 ]);
 
 /**

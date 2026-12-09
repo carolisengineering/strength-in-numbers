@@ -1,8 +1,8 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { cssRuleBody, readSource } from "../../test/sourceScan";
 import { makeWorkoutDetail } from "../../test/workoutFixtures";
-import activeStyles from "./ActiveSession.module.css";
 import { ExerciseList, listClasses, type ExerciseListProps } from "./ExerciseList";
 import listStyles from "./ExerciseList.module.css";
 import { sectionSegments } from "./sectionSegments";
@@ -92,12 +92,20 @@ describe("refactor 8b — ExerciseList", () => {
     expect(children[at + 1]).toBe(screen.getByTestId("list-end"));
   });
 
-  it("re-exports the live screen's row classes, so both screens draw the same names", () => {
-    expect(listClasses.slot).toBe(activeStyles.slot);
-    expect(listClasses.grouped).toBe(activeStyles.grouped);
-    expect(listClasses.joint).toBe(activeStyles.joint);
-    expect(listClasses.listEnd).toBe(activeStyles.listEnd);
+  it("draws its row classes from its own stylesheet, so both screens draw the same names (minor 828)", () => {
+    expect(listClasses.slot).toBe(listStyles.slot);
+    expect(listClasses.grouped).toBe(listStyles.grouped);
+    expect(listClasses.joint).toBe(listStyles.joint);
+    expect(listClasses.listEnd).toBe(listStyles.listEnd);
     expect(listClasses.limit).toBe(listStyles.limit); // minor 916
     expect(listStyles.limit).toMatch(/limit/);
+  });
+
+  it("Review Focus 5: the live screen's stylesheet no longer has the list's rules", () => {
+    // Vitest doesn't process CSS, so a module import answers any key; read the stylesheet's rules instead.
+    const css = readSource(import.meta.url, "./ActiveSession.module.css");
+    for (const name of [".cards", ".slot", ".grouped", ".joint", ".listEnd"]) {
+      expect(() => cssRuleBody(css, name), name).toThrow();
+    }
   });
 });

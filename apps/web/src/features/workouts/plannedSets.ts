@@ -1,5 +1,5 @@
 import type { Modality, PlannedSet, SetType } from "@sin/core";
-import { formatWeight } from "../routines/targetFormat";
+import { formatWeight, repsRangeText } from "../routines/targetFormat";
 import { SET_TYPE_LABELS } from "./format";
 import { visibleMeasures } from "./measures";
 
@@ -31,12 +31,11 @@ export function setLabel(plannedSets: readonly PlannedSet[], loggedCount: number
 /**
  * Spec 17.8 AC6: the next planned row's target, "6–8", "5", "6–8 @ 30 kg" or "30 kg"; null when the row has neither.
  * It reads only the measures the exercise's type can show: a stale row (a Plank still holding 8 × 60 kg, Spec 03.4
- * D22) must not advertise a target the panel can't log. The range uses an en dash, as `targetLine` does, and needs
- * both ends.
+ * D22) must not advertise a target the panel can't log. The range is `targetFormat`'s `repsRangeText`.
  */
 export function setTarget(row: PlannedSet, modality: Modality): string | null {
   const measures = visibleMeasures(modality);
-  const reps = measures.includes("reps") && row.repsLow !== null && row.repsHigh !== null ? (row.repsLow === row.repsHigh ? `${row.repsLow}` : `${row.repsLow}–${row.repsHigh}`) : null;
+  const reps = measures.includes("reps") ? repsRangeText(row.repsLow, row.repsHigh) : null;
   // Minor 454: no-break spaces join "@", the weight and its unit, so at 320 px the unit can't wrap alone ("… @ 47.5" /
   // "kg"); the target can still break after its reps, so a large text size wraps rather than overflows.
   const weight = measures.includes("weight") && row.weight !== null && row.weightUnit !== null ? `${formatWeight(row.weight)}\u00a0${row.weightUnit}` : null;

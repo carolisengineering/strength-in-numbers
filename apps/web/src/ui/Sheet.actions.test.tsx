@@ -7,12 +7,12 @@ import userEvent from "@testing-library/user-event";
 import { useId, useMemo, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { sheetBody, sheetError, sheetRow } from "../test/sheetHelpers";
+import { sheetBody, sheetErrorText, sheetRow } from "../test/sheetHelpers";
 import { stripCssComments } from "../test/sourceScan";
 
 import { Button } from "./Button";
 import { Sheet } from "./Sheet";
-import { SheetActions, sheetError as failure, useShownFailure, type SheetError } from "./SheetActions";
+import { SheetActions, sheetError, useShownFailure, type SheetError } from "./SheetActions";
 
 const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "Sheet.module.css"), "utf8");
 const tokens = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "tokens.css"), "utf8");
@@ -180,10 +180,10 @@ describe("17.10 AC4 — status line and notice", () => {
   it("a save failure shows above status (a failed save stays in view)", () => {
     render(
       <Sheet open title="Edit set" onClose={vi.fn()}>
-        <SheetActions error={failure("Couldn't save. Try again.")} status={<span>status text</span>} primary={<Button>Save</Button>} />
+        <SheetActions error={sheetError("Couldn't save. Try again.")} status={<span>status text</span>} primary={<Button>Save</Button>} />
       </Sheet>,
     );
-    expect(sheetError()).toBe("Couldn't save. Try again.");
+    expect(sheetErrorText()).toBe("Couldn't save. Try again.");
     const region = document.querySelector("dialog[open] [data-sheet-error]") as HTMLElement;
     const status = sheetRow().getByText("status text");
     expect(region.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -202,15 +202,15 @@ describe("17.10 AC4 — status line and notice", () => {
     }
 
     it("the same failure twice, with no clear in between, renders empty and then the failure again", () => {
-      const one = failure("Couldn't save.");
+      const one = sheetError("Couldn't save.");
       const { seen, rerender } = track(one);
       seen.length = 0;
-      rerender({ error: failure("Couldn't save.") });
+      rerender({ error: sheetError("Couldn't save.") });
       expect(seen.map((s) => s?.text ?? null)).toEqual([null, "Couldn't save."]);
     });
 
     it("a re-render with the same object never renders empty (Review Focus 1)", () => {
-      const one = failure("Couldn't save.");
+      const one = sheetError("Couldn't save.");
       const { seen, rerender } = track(one);
       rerender({ error: one });
       rerender({ error: one });
@@ -223,10 +223,10 @@ describe("17.10 AC4 — status line and notice", () => {
           <SheetActions error={error} primary={<Button>Save</Button>} />
         </Sheet>
       );
-      const { rerender } = render(view(failure("Couldn't save.")));
-      expect(sheetError()).toBe("Couldn't save.");
-      rerender(view(failure("Couldn't save.")));
-      expect(sheetError()).toBe("Couldn't save.");
+      const { rerender } = render(view(sheetError("Couldn't save.")));
+      expect(sheetErrorText()).toBe("Couldn't save.");
+      rerender(view(sheetError("Couldn't save.")));
+      expect(sheetErrorText()).toBe("Couldn't save.");
     });
 
     it("a failure, a success, then the same words show again (Review Focus 2)", () => {
@@ -235,11 +235,11 @@ describe("17.10 AC4 — status line and notice", () => {
           <SheetActions error={error} primary={<Button>Save</Button>} />
         </Sheet>
       );
-      const { rerender } = render(view(failure("Couldn't save.")));
+      const { rerender } = render(view(sheetError("Couldn't save.")));
       rerender(view(null));
-      expect(sheetError()).toBe("");
-      rerender(view(failure("Couldn't save.")));
-      expect(sheetError()).toBe("Couldn't save.");
+      expect(sheetErrorText()).toBe("");
+      rerender(view(sheetError("Couldn't save.")));
+      expect(sheetErrorText()).toBe("Couldn't save.");
     });
 
     it("unmounting in the same act as a re-render with a new failure neither warns nor throws (Review Focus 3)", () => {
@@ -249,9 +249,9 @@ describe("17.10 AC4 — status line and notice", () => {
           <SheetActions error={error} primary={<Button>Save</Button>} />
         </Sheet>
       );
-      const { rerender, unmount } = render(view(failure("Couldn't save.")));
+      const { rerender, unmount } = render(view(sheetError("Couldn't save.")));
       act(() => {
-        rerender(view(failure("Couldn't save.")));
+        rerender(view(sheetError("Couldn't save.")));
         unmount();
       });
       expect(spy).not.toHaveBeenCalled();
@@ -261,7 +261,7 @@ describe("17.10 AC4 — status line and notice", () => {
     it("the request ID shows under the failure", () => {
       render(
         <Sheet open title="Edit set" onClose={vi.fn()}>
-          <SheetActions error={failure("Couldn't save.", "req-123")} primary={<Button>Save</Button>} />
+          <SheetActions error={sheetError("Couldn't save.", "req-123")} primary={<Button>Save</Button>} />
         </Sheet>,
       );
       const region = document.querySelector("dialog[open] [data-sheet-error]") as HTMLElement;
@@ -326,7 +326,7 @@ describe("17.10 AC5, AC8, AC9, AC11, AC12 — the row's CSS", () => {
     expect(css).toMatch(/\.messages:has\(> :not\(:empty\)\)\s*\{[^}]*margin-bottom:\s*var\(--space-2\)/);
     render(
       <Sheet open title="Edit set" onClose={vi.fn()}>
-        <SheetActions error={failure("Couldn't save.")} status={<span>Delete set 2?</span>} primary={<Button>Save</Button>} />
+        <SheetActions error={sheetError("Couldn't save.")} status={<span>Delete set 2?</span>} primary={<Button>Save</Button>} />
       </Sheet>,
     );
     const box = document.querySelector("dialog[open] [data-sheet-messages]") as HTMLElement;
@@ -635,7 +635,7 @@ describe("minor 788 — every attribute but a handler or dismissLabel counts", (
 describe("minors 496, 502, 503 — one save-failure notice", () => {
   /** Text in, one failure object per distinct text (a caller's stored state), so a rerender is not a new failure. */
   function ErrorSheet({ error, requestId }: { error: string | null; requestId?: string | null }) {
-    const stored = useMemo(() => (error === null ? null : failure(error, requestId)), [error, requestId]);
+    const stored = useMemo(() => (error === null ? null : sheetError(error, requestId)), [error, requestId]);
     return (
       <Sheet open title="Edit set" onClose={vi.fn()}>
         <SheetActions error={stored} primary={<Button>Save</Button>} />
@@ -656,7 +656,7 @@ describe("minors 496, 502, 503 — one save-failure notice", () => {
 
   it("503: a failure fills the region in InlineNotice's error look, with no role of its own", () => {
     render(<ErrorSheet error="Couldn't save." />);
-    expect(sheetError()).toBe("Couldn't save.");
+    expect(sheetErrorText()).toBe("Couldn't save.");
     const notice = region().firstElementChild as HTMLElement;
     expect(notice.className).toMatch(/error/);
     expect(notice).not.toHaveAttribute("role");
@@ -672,7 +672,7 @@ describe("minors 496, 502, 503 — one save-failure notice", () => {
     rerender(<ErrorSheet error={null} />);
     expect(region()).toBeEmptyDOMElement();
     rerender(<ErrorSheet error="Couldn't save." />);
-    expect(sheetError()).toBe("Couldn't save.");
+    expect(sheetErrorText()).toBe("Couldn't save.");
   });
 
   it("an empty string is no error", () => {

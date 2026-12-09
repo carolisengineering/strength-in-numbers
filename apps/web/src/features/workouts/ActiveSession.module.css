@@ -21,40 +21,6 @@
   flex-wrap: wrap;
 }
 
-.cards {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-}
-
-/* Spec 10.1: one exercise card, bracketed when it sits in a superset run. The bracket spans the card and,
-   on a linked boundary, the joint below it, so it reads as one line down the run. */
-.slot {
-  position: relative;
-}
-
-.grouped {
-  padding-left: var(--space-3);
-}
-
-/* The gap between two cards: the "Superset with next" toggle. */
-.joint {
-  position: relative;
-  padding: var(--space-2) 0;
-}
-
-/* Spec 17.1 AC30: Add exercise (and a free-form workout's Finish) after the last row, equal widths. */
-.listEnd {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  margin-top: var(--space-4);
-}
-
-.listEnd > button {
-  flex: 1;
-}
-
 /* Spec 17.4 AC9-AC12: the workout screen's bar. The button is the most-tapped control in the app, and the status line
    above it is always reserved, so a message never moves the button. */
 .sessionBar {

@@ -6,7 +6,7 @@ import { WorkoutExerciseSchema, WorkoutSectionSchema, type WorkoutDetail, type W
 
 import { ApiError } from "../../../api";
 import { makeWorkoutDetail } from "../../../test/workoutFixtures";
-import { sheetError } from "../../../test/sheetHelpers";
+import { sheetErrorText } from "../../../test/sheetHelpers";
 import { deferred, fakeClient, makeQueryClient, wrapperWith } from "../../../test/workoutHarness";
 import { WORKOUT_KEYS } from "../queries";
 import type { WorkoutClient } from "../workoutClient";
@@ -274,12 +274,12 @@ describe("10.6 AC12 — lock and online-only", () => {
     await user.click(screen.getByRole("button", { name: "Open add" }));
     await user.type(sheet("New section").getByLabelText("Name"), "Cooldown");
     await user.click(sheet("New section").getByRole("button", { name: "Add section" }));
-    await waitFor(() => expect(sheetError()).toBe(OFFLINE));
+    await waitFor(() => expect(sheetErrorText()).toBe(OFFLINE));
     await user.click(sheet("New section").getByRole("button", { name: "Add section" }));
     await waitFor(() => expect(addSection).toHaveBeenCalledTimes(2));
-    expect(sheetError()).toBe("");
+    expect(sheetErrorText()).toBe("");
     await act(async () => second.reject(network()));
-    await waitFor(() => expect(sheetError()).toBe(OFFLINE));
+    await waitFor(() => expect(sheetErrorText()).toBe(OFFLINE));
   });
 
   it("the lock is taken during a write and released after", async () => {
@@ -315,12 +315,13 @@ describe("10.6 AC13 / AC14 — failures", () => {
     expect(await sheet("New section").findByText(SECTION_COPY.limit)).toBeInTheDocument();
   });
 
-  it("add 404: the gone path", async () => {
+  it("add 404: the gone path (Review Focus 2: no re-read, so no refetched)", async () => {
     const { user, deps } = setup({ addSection: vi.fn(async () => Promise.reject(api(404, "not-found"))) });
     await user.click(screen.getByRole("button", { name: "Open add" }));
     await user.type(sheet("New section").getByLabelText("Name"), "X");
     await user.click(sheet("New section").getByRole("button", { name: "Add section" }));
     await waitFor(() => expect(deps.onGone).toHaveBeenCalledTimes(1));
+    expect(deps.onGone).toHaveBeenCalledWith();
   });
 
   it("update 422 on name: the generic field text under Name", async () => {
@@ -354,6 +355,8 @@ describe("10.6 AC13 / AC14 — failures", () => {
     await user.type(sheet("Edit section").getByLabelText("Name"), "!");
     await user.click(sheet("Edit section").getByRole("button", { name: "Save" }));
     await waitFor(() => expect(deps.onGone).toHaveBeenCalledTimes(1));
+    // Minor 811: the branch already re-read and saw the workout gone, so the gone path needn't read again.
+    expect(deps.onGone).toHaveBeenCalledWith({ refetched: true });
   });
 
   it("update 500: the sheet stays open with Couldn't save, Save is the retry", async () => {

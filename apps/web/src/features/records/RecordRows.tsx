@@ -2,7 +2,7 @@ import type { PersonalRecord, UnitPreference } from "@sin/core";
 
 import { RowList } from "../../ui/RowList";
 import { VisuallyHidden } from "../../ui/VisuallyHidden";
-import { FIRST_RECORD, recordParts } from "./labels";
+import { recordParts } from "./labels";
 import styles from "./RecordRows.module.css";
 
 /**
@@ -29,10 +29,10 @@ export function RecordRows({
             <span className={styles.label}>{parts.label}</span>
             <VisuallyHidden>: </VisuallyHidden>
             <span className={styles.value}>{parts.value}</span>
-            {parts.first || parts.was !== null ? (
+            {parts.note !== null ? (
               <>
                 <VisuallyHidden>, </VisuallyHidden>
-                <span className={styles.was}>{parts.first ? FIRST_RECORD : `was ${parts.was}`}</span>
+                <span className={styles.was}>{parts.note}</span>
               </>
             ) : null}
           </li>

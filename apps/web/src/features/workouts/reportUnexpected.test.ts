@@ -51,3 +51,18 @@ describe("refactor fix PR — the source is the feature that owns the operation 
     expect(observability.reportError).toHaveBeenCalledWith(error, { source: "workouts", op });
   });
 });
+
+describe("minor 540 — a timer mismatch is expected, not reported", () => {
+  it("minor 540: Log result, live or edit, reports no 409 section-timer-mismatch", () => {
+    reportUnexpected("log-result", api(409, "section-timer-mismatch"));
+    reportUnexpected("log-result-edit", api(409, "section-timer-mismatch"));
+    expect(observability.reportError).not.toHaveBeenCalled();
+  });
+
+  it("Review Focus 3: another 409 on log-result-edit is still reported", () => {
+    const error = api(409, "something-new");
+    reportUnexpected("log-result-edit", error);
+    expect(observability.reportError).toHaveBeenCalledTimes(1);
+    expect(observability.reportError).toHaveBeenCalledWith(error, { source: "workouts", op: "log-result-edit" });
+  });
+});

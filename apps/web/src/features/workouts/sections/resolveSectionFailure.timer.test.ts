@@ -53,13 +53,13 @@ describe("10.7 AC25 — failure table, timer rows", () => {
     });
   });
 
-  it("409 section-timer-mismatch falls to the generic retry row, reported", () => {
+  it("409 section-timer-mismatch falls to the generic retry row, not reported (minor 540)", () => {
     expect(resolve("update-section", api(409, "section-timer-mismatch"))).toStrictEqual({
       type: "retry",
       text: SECTION_COPY.saveFailed,
       requestId: "req-9",
       offerRetry: false,
-      report: true,
+      report: false,
     });
   });
 });

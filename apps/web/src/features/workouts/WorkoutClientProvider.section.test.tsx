@@ -89,12 +89,12 @@ describe("10.7 AC37 — cache after sync", () => {
     expect(unsavedTimerEntries([], active.id)).toEqual({ pending: 0, failed: 0 });
   });
 
-  it("a 409 section-timer-mismatch (the timer was removed on another device) fails the op and reports only log-result (Review Focus 4)", async () => {
+  it("a 409 section-timer-mismatch (the timer was removed on another device) fails the op and reports nothing (Review Focus 4, minor 540)", async () => {
     await boot(null, [], (w) => [w.sections[0]!.id, [{ round: 1, seconds: 250 }]]);
     await waitFor(() => expect(storedOps()).toEqual([expect.objectContaining({ kind: "round", status: "failed" })]));
     expect(observability.track).toHaveBeenCalledWith("set_sync_failed", { status: 409 });
     const reported = JSON.stringify(observability.reportError.mock.calls);
-    for (const call of observability.reportError.mock.calls) expect(call[1]).toEqual({ source: "workouts", op: "log-result" });
+    expect(observability.reportError).not.toHaveBeenCalled();
     expect(leaks(reported)).toBe(false);
   });
 

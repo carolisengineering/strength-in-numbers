@@ -30,7 +30,8 @@ export interface SectionActionDeps {
   announce(text: string): void;
   /** Re-read the workout; resolves to the fresh detail (absent or another workout = gone). */
   refetch(): Promise<WorkoutDetail | null | undefined>;
-  onGone(): void;
+  /** `{ refetched: true }` when the caller has already re-read and seen the workout gone, so the gone path doesn't read again (minor 811). */
+  onGone(options?: { refetched?: boolean }): void;
   offlineText: string;
   /**
    * After a move: the screen reveals the remounted card and focuses its heading (§6.4) — once the card shows under
@@ -252,7 +253,7 @@ export function useSectionActions(deps: SectionActionDeps): SectionActions {
         const fresh = await refetch();
         if (!fresh || fresh.id !== workout.id) {
           closeAll(null);
-          onGone();
+          onGone({ refetched: true });
           return;
         }
         // A move's 404 can also mean the exercise is gone: the refetch already shows that, and the section is not.

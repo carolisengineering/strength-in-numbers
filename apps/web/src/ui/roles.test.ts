@@ -26,8 +26,6 @@ const SIGNAL_ALLOWED = [
   "features/routines/SupersetBracket.module.css",
   "features/catalog/ExercisePicker.module.css",
   "features/catalog/CreateExerciseForm.module.css",
-  // Spec 10.4 D13: the create-exercise fields moved into ExerciseFields (a checked muscle is a selection).
-  "features/catalog/ExerciseFields.module.css",
   // Spec 10.4 AC28: "Go to the first one" beside a disabled Continue is an interactive text link.
   "features/routines/import/ImportNames.module.css",
   // Refactor PR 6a: the empty History and Records views' link to Workouts is interactive, moved from those screens'

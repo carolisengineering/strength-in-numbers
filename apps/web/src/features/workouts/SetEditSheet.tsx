@@ -3,7 +3,6 @@ import type { Modality, SetEntry } from "@sin/core";
 
 import { Sheet } from "../../ui/Sheet";
 import { EditSetForm } from "./edit/EditSetForm";
-import { formatSet } from "./format";
 import { useScreenMode } from "./screenMode";
 import { reportUnexpected } from "./reportUnexpected";
 import { resolveFailure } from "./sessionErrors";
@@ -150,7 +149,7 @@ function EditForm({
       <SetSheetActions
         formId={formId}
         confirm={confirm}
-        question={`Delete set ${set.setNumber}? ${formatSet(set, modality)} will be removed.`}
+        deletes={{ set, modality }}
         primaryLabel="Save"
         saving={update.isPending}
         deleting={del.isPending}

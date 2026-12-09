@@ -144,7 +144,6 @@ function EditForm({
     <form id={formId} className={formStyles.form} onSubmit={(event) => void onSubmit(event)} noValidate>
       <ExerciseFields
         idPrefix="edit-exercise"
-        modalityLabel={EXERCISES_COPY.typeLabel}
         values={values}
         onChange={setValues}
         errors={fieldErrors}

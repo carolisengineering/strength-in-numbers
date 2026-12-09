@@ -1,6 +1,6 @@
 import type { PlannedSet, WorkoutExerciseDetail } from "@sin/core";
 
-import { formatWeight } from "../routines/targetFormat";
+import { formatWeight, repsRangeText } from "../routines/targetFormat";
 import { progressOf } from "./currentExercise";
 import { SET_TYPE_LABELS } from "./format";
 import type { RowSync } from "./outbox/project";
@@ -15,14 +15,9 @@ export interface CollapsedSummary {
 
 const setCount = (n: number): string => (n === 1 ? "1 set" : `${n} sets`);
 
-function repsText(row: PlannedSet): string | null {
-  if (row.repsLow === null) return null;
-  return row.repsHigh !== null && row.repsHigh !== row.repsLow ? `${row.repsLow}–${row.repsHigh}` : `${row.repsLow}`;
-}
-
 /** The next planned row as "185 × 5"; `unitAlways` for the spoken name, which always carries the unit. */
 function nextText(exercise: WorkoutExerciseDetail, row: PlannedSet, logged: number, unitPreference: "kg" | "lb", unitAlways: boolean): string {
-  const reps = repsText(row);
+  const reps = repsRangeText(row.repsLow, row.repsHigh);
   const unit = row.weightUnit !== null && (unitAlways || row.weightUnit !== unitPreference) ? ` ${row.weightUnit}` : "";
   const weight = row.weight === null ? null : `${formatWeight(row.weight)}${unit}`;
   const repsOnly = reps === null ? `set ${logged + 1}` : reps === "1" ? "1 rep" : `${reps} reps`;

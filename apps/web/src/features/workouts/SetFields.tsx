@@ -1,8 +1,9 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { DISTANCE_UNIT_VALUES, SET_TYPE_VALUES, type MeasureName, type Modality } from "@sin/core";
+import { SET_TYPE_VALUES, type MeasureName, type Modality } from "@sin/core";
 
 import { Button } from "../../ui/Button";
 import { Segmented } from "../../ui/Segmented";
+import { DISTANCE_UNIT_OPTIONS, WEIGHT_UNIT_OPTIONS } from "../units/unitOptions";
 import { SET_TYPE_LABELS } from "./format";
 import { visibleMeasures } from "./measures";
 import type { DraftField, SetDraft } from "./setDraft";
@@ -58,13 +59,19 @@ export type SetFieldsProps = SetFieldsBase & {
   restSlot?: ReactNode;
 };
 
-const WEIGHT_UNITS = ["kg", "lb"] as const;
-const DISTANCE_UNITS = DISTANCE_UNIT_VALUES; // Spec 05.3 D20: ft joins m, km, mi
-
 type Common = SetFieldsBase & { id: (name: string) => string };
 
 const SET_TYPE_OPTIONS = SET_TYPE_VALUES.map((type) => ({ value: type, label: SET_TYPE_LABELS[type] }));
-const optionsOf = (units: readonly string[]) => units.map((unit) => ({ value: unit, label: unit }));
+
+/** Minor 470: the sheet's and the panel's unit strips are one component. */
+function UnitStrip({ measure, draft, onChange, id }: Pick<Common, "draft" | "onChange" | "id"> & { measure: "weight" | "distance" }) {
+  return measure === "weight" ? (
+    <Segmented name={id("weight-unit")} legend="Weight unit" options={WEIGHT_UNIT_OPTIONS} value={draft.weightUnit} onChange={(value) => onChange("weightUnit", value)} />
+  ) : (
+    // Spec 05.3 D20: ft joins m, km, mi.
+    <Segmented name={id("distance-unit")} legend="Distance unit" options={DISTANCE_UNIT_OPTIONS} value={draft.distanceUnit} onChange={(value) => onChange("distanceUnit", value)} />
+  );
+}
 
 /** Spec 17.7 AC6: four fixed types, compared at a glance, so a Segmented rather than a menu. */
 function SetTypeField({ draft, onChange, id }: Common) {
@@ -118,11 +125,7 @@ function SheetFields(props: Common) {
   const { draft, onChange, id } = props;
   // Spec 17.8 AC16: the sheet's label stays "Distance", so its unit strip names the unit; `nameCarryUnit` is off.
   const below = (measure: MeasureName): ReactNode =>
-    measure === "weight" ? (
-      <Segmented name={id("weight-unit")} legend="Weight unit" options={optionsOf(WEIGHT_UNITS)} value={draft.weightUnit} onChange={(value) => onChange("weightUnit", value)} />
-    ) : measure === "distance" ? (
-      <Segmented name={id("distance-unit")} legend="Distance unit" options={optionsOf(DISTANCE_UNITS)} value={draft.distanceUnit} onChange={(value) => onChange("distanceUnit", value)} />
-    ) : null;
+    measure === "weight" || measure === "distance" ? <UnitStrip measure={measure} draft={draft} onChange={onChange} id={id} /> : null;
   return (
     <div className={styles.fields}>
       <SetTypeField {...props} />
@@ -352,12 +355,8 @@ function EntryFields(props: Common & { exerciseName: string; logCount?: number |
       {optionsOpen ? (
         <div className={styles.options} ref={revealed}>
           <SetTypeField {...props} />
-          {measures.includes("weight") ? (
-            <Segmented name={id("weight-unit")} legend="Weight unit" options={optionsOf(WEIGHT_UNITS)} value={draft.weightUnit} onChange={(value) => onChange("weightUnit", value)} />
-          ) : null}
-          {measures.includes("distance") ? (
-            <Segmented name={id("distance-unit")} legend="Distance unit" options={optionsOf(DISTANCE_UNITS)} value={draft.distanceUnit} onChange={(value) => onChange("distanceUnit", value)} />
-          ) : null}
+          {measures.includes("weight") ? <UnitStrip measure="weight" draft={draft} onChange={onChange} id={id} /> : null}
+          {measures.includes("distance") ? <UnitStrip measure="distance" draft={draft} onChange={onChange} id={id} /> : null}
         </div>
       ) : null}
     </div>

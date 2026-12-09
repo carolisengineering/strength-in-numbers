@@ -8,6 +8,8 @@ import userEvent from "@testing-library/user-event";
 import { useState, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { cssRuleBody, readSource } from "../../test/sourceScan";
+import radioStyles from "../../ui/RadioChip.module.css";
 import { EMPTY_EXERCISE_FIELDS, ExerciseFields, toCreateExerciseInput, type ExerciseFieldValues } from "./ExerciseFields";
 
 const MUSCLES: MuscleGroup[] = [
@@ -155,5 +157,28 @@ describe("18.1 AC3 — a hint under the choices", () => {
     await user.click(screen.getByRole("radio", { name: "Weight + duration" }));
     expect(screen.getByText("Weight and time, like a weighted hold.")).toBeInTheDocument();
     expect(screen.queryByText("Calories only, like an Echo Bike.")).toBeNull();
+  });
+});
+
+describe("minor 552 — the secondary muscles are CheckboxChips", () => {
+  const SIX: MuscleGroup[] = ["Chest", "Biceps", "Triceps", "Back", "Lats", "Core"].map((name, i) => ({ id: name.toLowerCase(), name, displayOrder: i + 1 }));
+  const secondary = () => within(screen.getByRole("group", { name: "Secondary muscles (up to 4)" })).getAllByRole("checkbox");
+
+  it("minor 552: each secondary muscle is drawn on RadioChip's chip, and ExerciseFields has no chip rules of its own", async () => {
+    render(<Harness />);
+    await userEvent.click(screen.getByText("More details"));
+    for (const box of secondary()) expect(box.closest("label")!.className).toBe(radioStyles.chip);
+    expect(() => cssRuleBody(readSource(import.meta.url, "./ExerciseFields.module.css"), ".choice")).toThrow();
+  });
+
+  it("Review Focus 1: four chosen, the rest can't be; clearing one frees them", async () => {
+    render(<Harness muscleGroups={SIX} />);
+    await userEvent.click(screen.getByText("More details"));
+    for (const box of secondary().slice(0, 4)) await userEvent.click(box);
+    const [a, b, c, d, e, f] = secondary();
+    for (const box of [a, b, c, d]) expect(box).toBeEnabled();
+    for (const box of [e, f]) expect(box).toBeDisabled();
+    await userEvent.click(a!);
+    for (const box of secondary()) expect(box).toBeEnabled();
   });
 });

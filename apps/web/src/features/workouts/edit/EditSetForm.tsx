@@ -1,7 +1,6 @@
 import { useEffect, useRef, type FormEvent } from "react";
 import type { Modality, SetEntry } from "@sin/core";
 
-import { formatSet } from "../format";
 import { reportUnexpected } from "../reportUnexpected";
 import type { EditScreenMode } from "../screenMode";
 import { SetFields } from "../SetFields";
@@ -150,7 +149,7 @@ export function EditSetForm({ target, modality, exerciseName, unitPreference, on
       <SetSheetActions
         formId={formId}
         confirm={confirm}
-        question={target.kind === "edit" ? `Delete set ${target.set.setNumber}? ${formatSet(target.set, modality)} will be removed.` : null}
+        deletes={target.kind === "edit" ? { set: target.set, modality } : null}
         primaryLabel={target.kind === "add" ? "Add set" : "Save"}
         saving={create.isPending || update.isPending}
         deleting={del.isPending}

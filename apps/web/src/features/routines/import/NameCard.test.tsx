@@ -21,11 +21,11 @@ import {
   READ_BUTTON,
   SAME_NEW,
   TEXT_LABEL,
-  TYPE_LABEL,
   USE_IT_INSTEAD,
   alreadyInList,
   newOption,
 } from "./messages";
+import { TYPE_LABEL } from "../../catalog/labels";
 import { auth } from "../../../test/authStub";
 
 afterEach(() => cleanupApp());
@@ -199,4 +199,3 @@ describe("minor 551 — the picked chip lines up with the other choices", () => 
     expect(rule).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\) auto/);
   });
 });
-

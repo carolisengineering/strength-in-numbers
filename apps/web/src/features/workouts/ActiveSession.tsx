@@ -318,7 +318,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
       await refetchActive();
       return queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
     },
-    onGone: () => gone("gone"),
+    onGone: (options) => gone("gone", options),
     offlineText: OFFLINE_TEXT,
     onMoved: revealMoved,
     couple: timedGrouping.couple,

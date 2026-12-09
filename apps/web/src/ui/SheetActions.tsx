@@ -8,7 +8,7 @@ import { SheetSlotsContext, type SheetSlots } from "./sheetSlots";
 export interface SheetError {
   readonly text: string;
   /** A request ID shown under the failure, for support (Spec 04.1's pattern). */
-  readonly requestId?: string | null;
+  readonly requestId: string | null;
 }
 
 /** A new failure: a new object on every call, so the same words twice are two announcements (minor 558). */
@@ -41,16 +41,14 @@ export function SheetActions({ primary, danger, status, error }: SheetActionsPro
   const slots = useContext(SheetSlotsContext);
   if (!slots) throw new Error("SheetActions must be inside a Sheet");
   const shown = useShownFailure(error);
-  const text = shown?.text;
-  const requestId = shown?.requestId;
   return (
     <>
       {portal(
         slots,
         "error",
-        text ? (
-          <InlineNotice tone="error" live={false} requestId={requestId ?? null}>
-            {text}
+        shown?.text ? (
+          <InlineNotice tone="error" live={false} requestId={shown.requestId}>
+            {shown.text}
           </InlineNotice>
         ) : null,
       )}

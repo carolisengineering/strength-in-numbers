@@ -88,10 +88,11 @@ export const FIRST_RECORD = "First record";
 export interface RecordParts {
   readonly label: string;
   readonly value: string;
-  /** The previous value, formatted ("80 kg"); `null` for a first record, or when it reads the same as `value` (minor 511). */
-  readonly was: string | null;
-  /** True only when there was no previous value (the row says "First record"). */
-  readonly first: boolean;
+  /**
+   * The row's trailing text (minor 559): `FIRST_RECORD` with no previous value, "was 80 kg" when the previous value
+   * reads differently, else `null`, when the two read the same (minor 511).
+   */
+  readonly note: string | null;
 }
 
 /**
@@ -102,5 +103,6 @@ export function recordParts(record: PersonalRecord, pref: UnitPreference): Recor
   const value = formatRecordByType(record.recordType, record.value, record.unit, pref);
   const was = record.previousValue === null ? null : formatRecordByType(record.recordType, record.previousValue, record.unit, pref);
   // Minor 511: two values that round to one figure read as the value alone, as `formatRecordPair` shows them.
-  return { label: recordRowLabel(record, pref), value, was: was === value ? null : was, first: record.previousValue === null };
+  const note = was === null ? FIRST_RECORD : was === value ? null : `was ${was}`;
+  return { label: recordRowLabel(record, pref), value, note };
 }

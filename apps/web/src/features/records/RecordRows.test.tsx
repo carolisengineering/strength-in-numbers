@@ -34,20 +34,20 @@ describe("17.11 AC7 — recordParts gives a record's label, value and previous v
     }
   });
 
-  it.each(TABLE)("%s (%s) %s was %s in %s → %s, was %s", (recordType, unit, value, previousValue, pref, valueText, wasText) => {
+  it.each(TABLE)("%s (%s) %s was %s in %s → %s, was %s (minor 559)", (recordType, unit, value, previousValue, pref, valueText, wasText) => {
     const record = makePersonalRecord({ recordType, unit, value, previousValue });
-    expect(recordParts(record, pref)).toEqual({ label: recordLabel(recordType), value: valueText, was: wasText, first: false });
+    expect(recordParts(record, pref)).toEqual({ label: recordLabel(recordType), value: valueText, note: `was ${wasText}` });
   });
 
-  it("a first record has was: null", () => {
+  it("a first record's note is First record (minor 559)", () => {
     const record = makePersonalRecord({ value: 82.5, previousValue: null });
-    expect(recordParts(record, "kg")).toEqual({ label: "Heaviest weight", value: "82.5 kg", was: null, first: true });
+    expect(recordParts(record, "kg")).toEqual({ label: "Heaviest weight", value: "82.5 kg", note: FIRST_RECORD });
   });
 
-  it("18.1 AC28 — a calories record keeps its values", () => {
+  it("18.1 AC28 — a calories record keeps its values (minor 559)", () => {
     const r = makePersonalRecord({ exerciseName: "Echo Bike", recordType: "max_calories", unit: "cal", value: 120, previousValue: 110 });
-    expect(recordParts(r, "kg")).toEqual({ label: "Most calories", value: "120 cal", was: "110 cal", first: false });
-    expect(recordParts({ ...r, previousValue: null }, "kg")).toEqual({ label: "Most calories", value: "120 cal", was: null, first: true });
+    expect(recordParts(r, "kg")).toEqual({ label: "Most calories", value: "120 cal", note: "was 110 cal" });
+    expect(recordParts({ ...r, previousValue: null }, "kg")).toEqual({ label: "Most calories", value: "120 cal", note: FIRST_RECORD });
   });
 });
 
@@ -99,8 +99,8 @@ describe("minor 511 — an old and new value that read the same show the value a
   // 100 kg and 100.01 kg both read 220.5 lb.
   const same = () => makePersonalRecord({ exerciseName: "Bench Press", value: 100.01, previousValue: 100 });
 
-  it("recordParts gives no was, and it isn't a first record", () => {
-    expect(recordParts(same(), "lb")).toEqual({ label: "Heaviest weight", value: "220.5 lb", was: null, first: false });
+  it("recordParts gives no note: neither a was nor First record (minor 559)", () => {
+    expect(recordParts(same(), "lb")).toEqual({ label: "Heaviest weight", value: "220.5 lb", note: null });
   });
 
   it("the row shows the value with neither a was line nor First record", () => {
