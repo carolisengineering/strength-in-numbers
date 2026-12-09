@@ -64,6 +64,38 @@ const sources = filesUnder(SRC, /\.tsx?$/)
   .filter((p) => !/\.test\.tsx?$/.test(p) && !p.includes(`${join("src", "test")}/`))
   .map((p) => ({ path: relative(SRC, p), text: readFileSync(p, "utf8") }));
 
+interface ReportCall {
+  path: string;
+  line: number;
+  source: string;
+  op: string;
+}
+
+/** The 1-based line `index` falls on in `text`. */
+const lineAt = (text: string, index: number) => text.slice(0, index).split("\n").length;
+
+/**
+ * The generic reporter's or the report hook's calls in one file: `read` holds each call whose source (and op) the scan
+ * could read, and `unread` names every other call site, `<path>:<line>: <the call's first line>` (minor 888), so a call
+ * the pattern can't read fails the case with its place instead of a count.
+ */
+function reportCallsIn(path: string, text: string, kind: "reporter" | "hook"): { read: ReportCall[]; unread: string[] } {
+  const site = kind === "reporter" ? /\breportUnexpected\(/g : /\buseReportedFailure\(/g;
+  const call =
+    kind === "reporter"
+      ? /\breportUnexpected\(\s*"([a-z]+)",\s*("[a-z-]+"|\w+),/g
+      : /\buseReportedFailure\(\s*[\w.]+,\s*"([a-z]+)",\s*("[a-z-]+")\s*,?\s*\)/g;
+  const read = [...text.matchAll(call)].map((m) => ({ path, line: lineAt(text, m.index), source: m[1]!, op: m[2]! }));
+  const starts = new Set([...text.matchAll(call)].map((m) => m.index));
+  const unread = [...text.matchAll(site)]
+    .filter((m) => !starts.has(m.index))
+    .map((m) => {
+      const end = text.indexOf("\n", m.index);
+      return `${path}:${lineAt(text, m.index)}: ${text.slice(m.index, end === -1 ? undefined : end).trim()}`;
+    });
+  return { read, unread };
+}
+
 describe("refactor PRs 5 and 6a — each feature reports under its own source (minor 823's tags, unchanged)", () => {
   const importing = (module: string) =>
     sources.filter((s) => !s.path.startsWith("observability/") && new RegExp(`from "(?:\\.\\./)+observability/${module}"`).test(s.text));
@@ -71,21 +103,15 @@ describe("refactor PRs 5 and 6a — each feature reports under its own source (m
   const hookUsers = importing("useReportedFailure");
 
   it("every call of the generic reporter and the report hook names a literal source the table agrees with", () => {
-    const sites = [
-      ...reporterUsers.flatMap((s) => [...s.text.matchAll(/\breportUnexpected\(/g)].map(() => s.path)),
-      ...hookUsers.flatMap((s) => [...s.text.matchAll(/\buseReportedFailure\(/g)].map(() => s.path)),
+    const results = [
+      ...reporterUsers.map((s) => reportCallsIn(s.path, s.text, "reporter")),
+      ...hookUsers.map((s) => reportCallsIn(s.path, s.text, "hook")),
     ];
-    const calls = [
-      ...reporterUsers.flatMap((s) =>
-        [...s.text.matchAll(/\breportUnexpected\(\s*"([a-z]+)",\s*("[a-z-]+"|\w+),/g)].map((m) => ({ path: s.path, source: m[1]!, op: m[2]! })),
-      ),
-      ...hookUsers.flatMap((s) =>
-        [...s.text.matchAll(/\buseReportedFailure\(\s*[\w.]+,\s*"([a-z]+)",\s*("[a-z-]+")\)/g)].map((m) => ({ path: s.path, source: m[1]!, op: m[2]! })),
-      ),
-    ];
+    const calls = results.flatMap((r) => r.read);
+    const unread = results.flatMap((r) => r.unread);
     expect(calls.length).toBeGreaterThanOrEqual(12);
-    // Every call was read: one with a non-literal source (or op, for the hook) would be counted above and not here.
-    expect(calls.map((c) => c.path).sort()).toEqual([...sites].sort());
+    // Every call was read: one with a non-literal source (or op, for the hook) is named here.
+    expect(unread, "calls the scan counted but could not read").toEqual([]);
     for (const { path, source, op } of calls) {
       if (op.startsWith('"')) expect(SOURCE_OF_OP[op.slice(1, -1)], `${path} ${op}`).toBe(source);
       else expect(source, `${path} ${op}`).toBe("exercises");
@@ -105,5 +131,20 @@ describe("refactor PRs 5 and 6a — each feature reports under its own source (m
       .map((s) => s.path)
       .filter((p) => !p.startsWith("features/workouts/") && !p.startsWith("observability/"));
     expect(users).toEqual([]);
+  });
+});
+
+describe("minor 888 — a wrapped call is read, and an unread one is named", () => {
+  it("minor 888: a hook call Prettier wraps, with a trailing comma, is read", () => {
+    const sample = 'useReportedFailure(\n  query.error,\n  "workouts",\n  "load-workout",\n);\n';
+    expect(reportCallsIn("x.tsx", sample, "hook")).toEqual({
+      read: [{ path: "x.tsx", line: 1, source: "workouts", op: '"load-workout"' }],
+      unread: [],
+    });
+  });
+
+  it("minor 888: a call it can't read is named with its line", () => {
+    const sample = 'const a = 1;\nuseReportedFailure(error, source, "load-workout");\n';
+    expect(reportCallsIn("x.tsx", sample, "hook").unread).toEqual(['x.tsx:2: useReportedFailure(error, source, "load-workout");']);
   });
 });
