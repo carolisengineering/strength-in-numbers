@@ -77,8 +77,17 @@ export function setThemePreference(pref: ThemePreference, storage?: StorageAdapt
  * Returns the stop.
  */
 export function followThemeAcrossTabs(): () => void {
-  return device.subscribe(() => apply(device.read()));
+  const unsubscribe = device.subscribe(() => apply(device.read()));
+  const stop = (): void => {
+    if (!followers.delete(stop)) return;
+    unsubscribe();
+  };
+  followers.add(stop);
+  return stop;
 }
+
+/** The stops of the followers still running, so the test reset can end them (minor 1137). */
+const followers = new Set<() => void>();
 
 /**
  * Hears every write to the device's theme, this tab's and another's, so Profile's open strip shows what the page shows
@@ -88,7 +97,11 @@ export function subscribeThemePreference(listener: () => void): () => void {
   return device.subscribe(listener);
 }
 
-/** Forget a held choice, so one test file's refused write never reaches the next (called from the web test setup). */
+/**
+ * Forget a held choice, so one test file's refused write never reaches the next (called from the web test setup), and
+ * stops every follower, so a test that boots the app leaves no theme listener for the next (minor 1137).
+ */
 export function resetThemeForTests(): void {
+  for (const stop of [...followers]) stop();
   device.resetForTests();
 }

@@ -160,7 +160,6 @@ describe("17.0 AC23 — a choice the device's storage refuses holds for this pag
   });
 });
 
-
 describe("minor 1088 — the theme follows another tab", () => {
   let stop = () => {};
   const refuseWrites = () =>
@@ -189,6 +188,18 @@ describe("minor 1088 — the theme follows another tab", () => {
 
     expect(html().dataset.theme).toBeUndefined();
     expect(readThemePreference()).toBe("system");
+  });
+
+  it("Review Focus 5: a follower started after the reset still follows, and an old stop is harmless", () => {
+    const old = followThemeAcrossTabs();
+    resetThemeForTests();
+    expect(() => old()).not.toThrow();
+    stop = followThemeAcrossTabs();
+
+    window.localStorage.setItem(THEME_KEY, "dark");
+    otherTabWrote();
+
+    expect(html().dataset.theme).toBe("dark");
   });
 
   it("with nothing held, another tab's Dark applies right away", () => {
