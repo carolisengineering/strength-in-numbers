@@ -13,14 +13,6 @@ import type { RoutineWriteInput } from "../validateDraft";
 import type { PendingExercise } from "./handoff";
 import { createFailed } from "./messages";
 
-/**
- * Spec 10.4 AC31–AC33, D17: Save's first half for an import. Creates each pending exercise an item still
- * references — one at a time, in first-appearance order, online-only (`createCustom` is a direct POST) —
- * then swaps the placeholder ids for the created ids in the request body only (the draft keeps its
- * placeholders). The session's `CreatedExerciseLedger`, keyed by placeholder, makes a retry reuse what an earlier
- * attempt created. A retry first refreshes the exercise list, and stops with a message when it can't (minor 821).
- */
-
 export interface SaveImportDeps {
   readonly createCustom: (input: CreateExercise) => Promise<Exercise>;
   /** Rejects when the list couldn't be refreshed (minor 821). */
@@ -56,12 +48,19 @@ function failureOf(error: unknown, name: string): PreparedBody {
   return { ok: false, message: createFailed(name), requestId: null };
 }
 
+/**
+ * Spec 10.4 AC31–AC33, D17: Save's first half for an import. Creates each pending exercise an item still
+ * references — one at a time, in first-appearance order, online-only (`createCustom` is a direct POST) —
+ * then swaps the placeholder ids for the created ids in the request body only (the draft keeps its
+ * placeholders). The session's `CreatedExerciseLedger`, keyed by placeholder, makes a retry reuse what an earlier
+ * attempt created. A retry first refreshes the exercise list, and stops with a message when it can't (minor 821).
+ */
 export async function prepareImportBody(
   args: {
     body: RoutineWriteInput;
     draft: Draft;
     pending: ReadonlyMap<string, PendingExercise>;
-    record: CreatedExerciseLedger;
+    ledger: CreatedExerciseLedger;
     /** The routine list is at ROUTINES_PER_USER_MAX: say so and create nothing (no leftovers). */
     atLimit: boolean;
     /** Aborted when the owner leaves the editor mid-Save: no further exercise is created. */
@@ -69,9 +68,9 @@ export async function prepareImportBody(
   },
   deps: SaveImportDeps,
 ): Promise<PreparedBody> {
-  const { body, draft, pending, record, atLimit, signal } = args;
+  const { body, draft, pending, ledger, atLimit, signal } = args;
   if (atLimit) return { ok: false, message: LIMIT_MESSAGE, requestId: null };
-  const retry = record.startAttempt(deps.visibleRows());
+  const retry = ledger.startAttempt(deps.visibleRows());
   // An earlier attempt's response may have been lost: look at the list again before creating anything.
   if (retry) {
     try {
@@ -91,14 +90,14 @@ export async function prepareImportBody(
   for (const placeholder of referencedPending(draft, pending)) {
     if (signal?.aborted) return { ok: false, message: "", requestId: null };
     const { input } = pending.get(placeholder)!;
-    const reused = record.resolve(placeholder, input.name, index);
+    const reused = ledger.resolve(placeholder, input.name, index);
     if (reused !== undefined) {
       ids.set(placeholder, reused);
       continue;
     }
     try {
       const created = await deps.createCustom(input);
-      record.record(placeholder, created.id, input.name);
+      ledger.record(placeholder, created.id, input.name);
       ids.set(placeholder, created.id);
     } catch (error) {
       return failureOf(error, input.name);

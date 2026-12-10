@@ -26,7 +26,7 @@ export function ImportEditRoute() {
 }
 
 function ImportEditor({ handoff }: { handoff: ImportHandoff }) {
-  const { saveRecord, leaveTo } = useImportSession();
+  const { saveLedger, leaveTo } = useImportSession();
   const store = useCatalogStore();
   const routines = useRoutines();
   // At the routine limit, say so and create no exercise (no leftovers): Save reads the list afresh, because
@@ -43,7 +43,7 @@ function ImportEditor({ handoff }: { handoff: ImportHandoff }) {
       // A failed read keeps the cached list (TanStack keeps `data`); the creates then fail offline anyway.
       const { data: list } = await refetchRoutines();
       return prepareImportBody(
-        { body, draft: sent, pending: handoff.pending, record: saveRecord, atLimit: (list?.length ?? 0) >= ROUTINES_PER_USER_MAX, signal },
+        { body, draft: sent, pending: handoff.pending, ledger: saveLedger, atLimit: (list?.length ?? 0) >= ROUTINES_PER_USER_MAX, signal },
         {
           createCustom: store.createCustom,
           // The store's refresh never rejects, so a failed one is read from its state, as in useSavePairingsDeps
@@ -57,7 +57,7 @@ function ImportEditor({ handoff }: { handoff: ImportHandoff }) {
         },
       );
     },
-    [handoff, saveRecord, store, refetchRoutines],
+    [handoff, saveLedger, store, refetchRoutines],
   );
   return (
     <PendingExercisesContext.Provider value={pending}>

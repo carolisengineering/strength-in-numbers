@@ -62,7 +62,7 @@ export function useImportSession() {
   const routinesList = useRoutines();
   const saveDeps = useSavePairingsDeps();
   /** One ledger per screen mount (never stored), so a second Continue reuses what an earlier one created. */
-  const saveRecord = useRef(new CreatedExerciseLedger());
+  const saveLedger = useRef(new CreatedExerciseLedger());
   const importClient = useHevyImportClient();
   /** The run state: the I/O controller, template ownership, the generation, the dry run, the runner and Stop. */
   const [io] = useState(() => new ImportIo(queryClient));
@@ -174,12 +174,12 @@ export function useImportSession() {
     const creates = decisions.filter((d) => d.action === "create").length;
     dispatch({ type: "namesSaving" });
     const result = await savePairings(
-      { decisions, record: saveRecord.current, signal: save.signal, onProgress: (p) => dispatch({ type: "namesProgress", ...p }) },
+      { decisions, ledger: saveLedger.current, signal: save.signal, onProgress: (p) => dispatch({ type: "namesProgress", ...p }) },
       saveDeps,
     );
     if (save.signal.aborted) return;
     io.ioSettled();
-    const ledger = saveRecord.current;
+    const ledger = saveLedger.current;
     if (!result.ok) {
       // AC10: what was created stays and is reused. Its card now picks that exercise, because as a New card the name
       // would read as already taken and hold Continue. Minor 240: only while the card still asks for that name; one

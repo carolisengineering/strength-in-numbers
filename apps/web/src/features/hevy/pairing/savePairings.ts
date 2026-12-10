@@ -51,14 +51,14 @@ export async function savePairings(
   args: {
     decisions: readonly PairingDecision[];
     /** What earlier attempts created, keyed by Hevy template id. Lives as long as the screen that saves. */
-    record: CreatedExerciseLedger;
+    ledger: CreatedExerciseLedger;
     signal?: AbortSignal;
     onProgress?: (p: { created: number; total: number }) => void;
   },
   deps: SavePairingsDeps,
 ): Promise<SavePairingsResult> {
-  const { decisions, record, signal, onProgress } = args;
-  const retry = record.startAttempt(deps.visibleRows());
+  const { decisions, ledger, signal, onProgress } = args;
+  const retry = ledger.startAttempt(deps.visibleRows());
   // An earlier attempt's response may have been lost: look at the list again before creating anything.
   if (retry) {
     try {
@@ -84,7 +84,7 @@ export async function savePairings(
   let done = 0;
   for (const d of creates) {
     if (signal?.aborted) return stopped;
-    const reused = record.resolve(d.template.id, d.create.name, index);
+    const reused = ledger.resolve(d.template.id, d.create.name, index);
     if (reused !== undefined) {
       ids.set(d.template.id, reused);
     } else {
@@ -109,7 +109,7 @@ export async function savePairings(
         return createFailure(error, d.create.name);
       }
       lastCreateAt = deps.now();
-      record.record(d.template.id, created.id, d.create.name);
+      ledger.record(d.template.id, created.id, d.create.name);
       ids.set(d.template.id, created.id);
     }
     done += 1;
