@@ -29,6 +29,10 @@ export interface PlanRowListProps {
   unit: WeightUnit | "mixed";
   /** While mixed, the unit Done saves a unitless row in, shown on its line and beside its Weight (minor 519). */
   fallbackUnit?: WeightUnit;
+  /**
+   * Pass a new map only when Done runs: a new, non-empty map opens the first invalid row and moves focus to its first
+   * invalid field (minor 516).
+   */
   errors: ReadonlyMap<string, RowErrors>;
   /** Spec 17.11 AC12: the first row starts open (the plan was just entered from the quick line). */
   openFirst?: boolean;
