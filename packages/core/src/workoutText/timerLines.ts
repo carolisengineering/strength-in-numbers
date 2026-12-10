@@ -20,7 +20,10 @@ export function scoreKindOf(badge: string | null, noteLines: readonly string[]):
   return scoreKindOfLines(badge, noteLines.map(timerLine));
 }
 
-/** `scoreKindOf` over lines already passed through `timerLine`, so `sectionTimerOf` doesn't normalize them twice. */
+/**
+ * `scoreKindOf` over lines already passed through `timerLine`, so `sectionTimerOfLines` (for `sectionTimerOf` and
+ * `timerOfBadges`) normalizes them once.
+ */
 function scoreKindOfLines(badge: string | null, lines: readonly string[]): ScoreKind | null {
   if (badge !== null) {
     const parts = badgeText(collapseLine(badge)).split("/");

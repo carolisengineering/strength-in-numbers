@@ -1,4 +1,8 @@
-import type { CodeCount } from "./dto/hevy-import.js";
+/** A code and how many times it happened (never 0 in a result). */
+export interface CodeCount<C extends string> {
+  code: C;
+  count: number;
+}
 
 /** Counts codes; `list()` is in the declared order with zero counts left out. */
 export class CodeCounter<C extends string> {

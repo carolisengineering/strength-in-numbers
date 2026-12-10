@@ -66,7 +66,7 @@ import {
   REST_SECONDS_MAX,
   TzOffsetMinutesSchema,
   HevyIdSchema,
-  FLOOR_MS,
+  WORKOUT_START_EDIT_FLOOR_MS,
   byCodeUnit,
   bestIn,
   SetEntrySchema,
@@ -234,7 +234,7 @@ describe("barrel — src/index.ts re-exports the whole stable surface", () => {
     expectTypeOf(REST_SECONDS_MAX).not.toBeAny();
     expectTypeOf(TzOffsetMinutesSchema).not.toBeAny();
     expectTypeOf(HevyIdSchema).not.toBeAny();
-    expectTypeOf(FLOOR_MS).not.toBeAny();
+    expectTypeOf(WORKOUT_START_EDIT_FLOOR_MS).not.toBeAny();
     expectTypeOf(byCodeUnit).toBeFunction();
     expectTypeOf(bestIn).toBeFunction();
     expectTypeOf(SetEntrySchema).not.toBeAny();

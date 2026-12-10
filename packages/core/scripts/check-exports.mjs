@@ -109,6 +109,7 @@ const EXPECTED = [
   // workout-retime.ts (Spec 07.4 §6.4)
   "resolveRetime",
   "RETIME_MESSAGES",
+  "WORKOUT_START_EDIT_FLOOR_MS",
   "WorkoutSchema",
   "WorkoutExerciseSchema",
   "WorkoutDetailSchema",
@@ -157,6 +158,7 @@ const EXPECTED = [
   "progressPoints",
   "setChangeAffectsRecords",
   "RECORD_MEASURES_BY_MODALITY",
+  "bestIn",
   // dto/exercise-reads.ts (Spec 03.4 §5.1–§5.2)
   "ExerciseRoutineRefSchema",
   "ExerciseRoutinesResponseSchema",
@@ -276,6 +278,7 @@ const EXPECTED = [
   "matchExerciseName",
   "prepareCatalog",
   "PreparedCatalog",
+  "byCodeUnit",
   "guessModality",
   "IMPORT_NOTICE_ORDER",
   "cutNote",
@@ -369,9 +372,6 @@ const EXPECTED = [
   "HEVY_TITLE_MAX",
   "HEVY_ID_MAX",
   "HevyIdSchema",
-  "FLOOR_MS",
-  "byCodeUnit",
-  "bestIn",
   "HEVY_PATCH_MAX",
   "HevyPairSchema",
   "HevyPairInputSchema",

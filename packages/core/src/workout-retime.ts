@@ -41,7 +41,7 @@ export type RetimeResult =
   | { ok: false; path: RetimeField; message: string }; // always one of RETIME_MESSAGES
 
 /** `WORKOUT_START_EDIT_FLOOR` in epoch milliseconds: the earliest start a workout may have (also the Hevy import's floor). */
-export const FLOOR_MS = Date.parse(WORKOUT_START_EDIT_FLOOR);
+export const WORKOUT_START_EDIT_FLOOR_MS = Date.parse(WORKOUT_START_EDIT_FLOOR);
 
 /**
  * The times a `PATCH /v1/workouts/{id}` leaves the workout with, or the field error it fails on.
@@ -55,7 +55,7 @@ export function resolveRetime(current: RetimeCurrent, patch: RetimePatch, now: D
   const startChanged = sentStart !== undefined && sentStart !== current.startedAt.getTime();
   if (startChanged) {
     if (sentStart > latest) return { ok: false, path: "startedAt", message: FUTURE };
-    if (sentStart < FLOOR_MS) return { ok: false, path: "startedAt", message: FLOOR };
+    if (sentStart < WORKOUT_START_EDIT_FLOOR_MS) return { ok: false, path: "startedAt", message: FLOOR };
   }
   const startMs = startChanged ? sentStart : current.startedAt.getTime();
   const startedAt = new Date(startMs);

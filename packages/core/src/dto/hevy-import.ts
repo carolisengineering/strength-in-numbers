@@ -77,11 +77,8 @@ export const HEVY_ROUTINE_NOTICE_CODES = Object.freeze([
 ] as const);
 export type HevyRoutineNoticeCode = (typeof HEVY_ROUTINE_NOTICE_CODES)[number];
 
-/** A code and how many times it happened (never 0 in a result). */
-export interface CodeCount<C extends string> {
-  code: C;
-  count: number;
-}
+/** Lives in `notices.ts` beside `CodeCounter` (minor 866); re-exported so its public name is unchanged. */
+export type { CodeCount } from "../notices.js";
 
 const measure = z.number().finite().nullable();
 

@@ -1,4 +1,4 @@
-/** Spec 10.4 §6.1 — the patterns cleaning, the timer rules and the reader share (refactor PR 13a split them out of `workoutText.ts`). */
+// Spec 10.4 §6.1 — the patterns cleaning, the timer rules and the reader share (refactor PR 13a split them out of `workoutText.ts`).
 
 // C0 controls, DEL, C1 controls and the zero-width space / word joiner; `\s` covers NBSP and BOM.
 // eslint-disable-next-line no-control-regex -- turning control characters into spaces is the point
@@ -31,6 +31,11 @@ export const HEADING_WORDS: readonly string[] = [
 const WORKOUT_TITLE = /^workout\s*:\s*["“”]\s*(\S(?:.*\S)?)\s*["“”]$/i;
 const HEADING_SET = new Set(HEADING_WORDS.map((w) => w.toLowerCase()));
 
+/** A heading line less one trailing colon and the spaces before it (minor 991: the strict and forced headers share it). */
+export function bareHeading(line: string): string {
+  return line.endsWith(":") ? line.slice(0, -1).trimEnd() : line;
+}
+
 /**
  * A `Workout: "X"` title or a known section word: a header even without its badge. The section it starts, or null
  * (refactor PR 13b: the reader's `headingOf` starts with it, so the rule is written once).
@@ -38,7 +43,7 @@ const HEADING_SET = new Set(HEADING_WORDS.map((w) => w.toLowerCase()));
 export function strictHeadingOf(line: string): { name: string; workout: boolean } | null {
   const titled = WORKOUT_TITLE.exec(line);
   if (titled) return { name: titled[1]!, workout: true };
-  const bare = line.endsWith(":") ? line.slice(0, -1).trimEnd() : line;
+  const bare = bareHeading(line);
   if (HEADING_SET.has(bare.toLowerCase())) return { name: bare, workout: false };
   return null;
 }
@@ -47,5 +52,8 @@ export function strictHeadingOf(line: string): { name: string; workout: boolean 
 export function isStrictHeading(line: string): boolean {
   return strictHeadingOf(line) !== null;
 }
-/** Minor 280 (AC67): a line that is only "for time" (after any bullet) under an open run is the run's note (step 7). */
+/**
+ * Minor 280 (AC67): a line that is only "for time" (after any bullet) under an open run is the run's note (the reader's
+ * step 7, `read.ts`), and an uncapped For Time timer (`timerLines.ts`).
+ */
 export const BARE_FOR_TIME = /^for time\s*[:.!]?$/i; // OCR may add a space or a period (code review)

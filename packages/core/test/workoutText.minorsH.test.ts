@@ -17,6 +17,12 @@ describe("10.4 AC69 — minor 562: a sets line's run closes at a label (owner de
     expect(range.items.map((i) => i.rows)).toEqual([null, null]);
   });
 
+  it("minor 601: a rounds range keeps its run through a label", () => {
+    const r = read(["Main", "3-4 Rounds", "Time cap: 12:00", "10 Burpees", "10 Push-ups"]);
+    expect(r.items.map((i) => i.rows?.length)).toEqual([3, 3]);
+    expect(new Set(r.items.map((i) => i.run)).size).toBe(1);
+  });
+
   // Final review: the decision is about a plain sets line. A scored one ("for time") or AC48's every-line is a timer
   // line, so it keeps the run open through a label as a rounds line does.
   it("a sets line scored for time keeps its run through a label", () => {

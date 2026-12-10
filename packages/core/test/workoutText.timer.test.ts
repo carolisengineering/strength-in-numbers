@@ -492,6 +492,9 @@ describe("#279 — only a label colon ends the run (owner ruling 2026-11-05)", (
     const r = read(["Metcon", "TIME", "3 Rounds", "10 Squats", "Time Cap 12:00", "Core Finisher", "NO SCORE", "3 Rounds", "20 Sit-ups"]);
     expect(r.sections.map((s) => s.name)).toEqual(["Metcon", "Core Finisher"]);
     expect(r.items.map((i) => i.name)).toEqual(["Squats", "Sit-ups"]);
+    // minor 374: the cap line is Metcon's note; "3 Rounds" is placed as a lead-in (minor 1310: checked, not only said)
+    expect(r.sections[0]!.notes).toBe("Time Cap 12:00");
+    expect(r.lines.placed.find((p) => p.text === "3 Rounds")?.as).toBe("lead-in");
   });
 
   it("Review Focus 2: a cap line before the first movement keeps the run", () => {

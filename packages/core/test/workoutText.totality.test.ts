@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { findViolations } from "../scripts/purity-check.mjs";
@@ -83,19 +83,21 @@ describe("10.4 AC1 — total, linear, pure", () => {
       expect(RoutineWriteSchema.safeParse(toWrite(buildImportPlan(r, () => "weight_reps"))).success).toBe(true);
     }
   });
-  it("the three modules import only core siblings and carry no `message:`", () => {
-    for (const f of [
-      "workoutText.ts",
-      "workoutText/patterns.ts",
-      "workoutText/clean.ts",
-      "workoutText/timerLines.ts",
-      "workoutText/read.ts",
-      "exerciseMatch.ts",
-      "importPlan.ts",
-    ]) {
+  it("the reader's modules import only core files and carry no `message:`", () => {
+    // Minor 985: every reader file is scanned, so a new one in `workoutText/` can't be missed (minor 1311: in a subfolder too).
+    const readerFiles = readdirSync(join(SRC, "workoutText"), { recursive: true, encoding: "utf8" })
+      .filter((f) => f.endsWith(".ts") && !f.endsWith(".d.ts"))
+      .map((f) => `workoutText/${f}`);
+    for (const f of ["workoutText.ts", "exerciseMatch.ts", "importPlan.ts", ...readerFiles]) {
       const src = readFileSync(join(SRC, f), "utf8");
       expect(src, f).not.toMatch(/\bmessage\s*:/);
-      for (const m of src.matchAll(/from\s+["']([^"']+)["']/g)) expect(m[1], f).toMatch(/^\.\.?\//);
+      // Minor 986: a side-effect or dynamic import counts too, and every path must resolve inside src (minor 1311: a
+      // dynamic import's backtick specifier too; only `import(` takes one, so a `from` in a comment never matches).
+      for (const m of src.matchAll(/(?:\bfrom|\bimport)\s*\(?\s*["']([^"']+)["']|\bimport\s*\(\s*`([^`]+)`/g)) {
+        const path = m[1] ?? m[2]!;
+        expect(path, f).toMatch(/^\.\.?\//);
+        expect(resolve(dirname(join(SRC, f)), path).startsWith(SRC + sep), `${f}: ${path}`).toBe(true);
+      }
     }
     expect(findViolations(SRC)).toEqual([]);
   });
