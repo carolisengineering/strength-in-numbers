@@ -1,7 +1,7 @@
-/** Spec 10.4 §6.1, reading (AC5–AC13): one pass over the cleaned lines with a small state machine (refactor PR 13a). */
+/** Spec 10.4 §6.1, reading (AC5–AC13): `WorkoutTextReader`, one pass over the cleaned lines (refactor PR 13b). */
 import type { SectionTimer } from "../dto/section-timer.js";
 import { normalizeExerciseName } from "../exerciseMatch.js";
-import { DIGIT, LETTER, strictHeadingOf, isStrictHeading, BARE_FOR_TIME, movementTextOf } from "./patterns.js";
+import { DIGIT, LETTER, bareHeading, strictHeadingOf, BARE_FOR_TIME, movementTextOf } from "./patterns.js";
 import type { CleanResult } from "./clean.js";
 import { ocrKey, addBadges, cleanWorkoutText } from "./clean.js";
 import { TIME_CAP_LEAD, TIME_CAP_TAIL, AMRAP_LEAD, AMRAP_TAIL, timerLine, timerOfBadges } from "./timerLines.js";
@@ -136,8 +136,7 @@ function headingOf(line: string, last: boolean, listOpen: boolean, opts: { force
   const strict = strictHeadingOf(line);
   if (strict) return strict;
   if (!last && !listOpen && isGenericTitle(line)) return { name: line, workout: false };
-  const bare = line.endsWith(":") ? line.slice(0, -1).trimEnd() : line;
-  return opts.forced ? { name: bare, workout: false } : null;
+  return opts.forced ? { name: bareHeading(line), workout: false } : null;
 }
 
 const SET_LINE = /^set\s+(\d{1,3})\s*:\s*(\d{1,4})\s+reps?(?:\s*@\s*(.+))?$/i;
@@ -162,7 +161,7 @@ const UNIT_WORD = new RegExp(`^(?:${ANY_UNIT})$`, "i");
 /** AC48: "3 Sets, 1 Set Every 4:00" — a set count with more after a comma. */
 const LEAD_IN_SETS_EVERY = /^(\d{1,2})\s+sets?\s*,\s*\S.*$/i;
 /** AC61: "3-4 Sets" — a set-count range. */
-const LEAD_IN_RANGE = /^(\d{1,2})\s*[-–]\s*(\d{1,2})\s+(?:sets?|rounds?):?$/i;
+const LEAD_IN_RANGE = /^(\d{1,2})\s*[-–]\s*(\d{1,2})\s+(sets?|rounds?):?$/i;
 /** AC49: interval lines that describe the work, not a movement. */
 const WORK_REST = /^(?:\d{1,3}x\s+)?\d{1,3}(?::\d{2})?s?\s+on\s*\/\s*\d{1,3}(?::\d{2})?s?\s+rest$/i;
 const REST_LINE = /^rest\b/i;
@@ -385,10 +384,11 @@ function isVariantLabel(line: string): boolean {
 /**
  * Refactor PR 13b: one read of one cleaned text. Its state is private, so only its own steps change it;
  * `readWorkoutText` makes a new one per call.
+ * Read once: a second `read()` would append every section, item and placement again (minor 989).
  */
 class WorkoutTextReader {
   readonly #clean: CleanResult;
-  // What `ReadState` held: the sections and items read so far, the routine's own notes, the open section and run.
+  // The read so far: the sections and items, the routine's own notes, the open section and run.
   readonly #sections: MutableSection[] = [];
   readonly #items: MutableItem[] = [];
   readonly #routineNotes: string[] = [];
@@ -397,7 +397,7 @@ class WorkoutTextReader {
   #runs = 0;
   /** AC68: a lead-in line a scheme just replaced before any movement, and where in the notes it belongs. */
   #replacedLeadIn: { line: string; at: number | undefined } | null = null;
-  // What the loop kept as locals: every input line's placement, the routine's name and whether a `Workout:` line gave it.
+  // Every input line's placement, the routine's name and whether a `Workout:` line gave it.
   readonly #placed: { text: string; as: LinePlacement }[] = [];
   #name: string | null = null;
   #nameFromWorkout = false;
@@ -440,8 +440,9 @@ class WorkoutTextReader {
         this.#placed.push({ text: line, as: "note" });
         return;
       }
-      const as = this.#construct(line);
+      // Minor 990: the line's note goes to the section open when the line arrived (`#construct` never opens one).
       const notes = this.#notes();
+      const as = this.#construct(line);
       // AC68: a lead-in remembers where in the notes it would sit, so a note line kept between it and the scheme
       // ("for time", "Rx") stays after it (line order).
       // Order 1: noteAt is set here, after #construct has opened the lead-in run, never inside it.
@@ -492,7 +493,7 @@ class WorkoutTextReader {
       items: this.#items.map((it) => ({ ...it })),
       names,
       chunks: this.#clean.chunks,
-      lines: { input: this.#clean.input, furniture: this.#clean.furniture, overlap: this.#clean.overlap, placed: this.#placed },
+      lines: { input: this.#clean.input, furniture: this.#clean.furniture, overlap: this.#clean.overlap, placed: [...this.#placed] },
     };
   }
 
@@ -501,9 +502,7 @@ class WorkoutTextReader {
     const heading = this.#badgeMode
       ? this.#clean.tagged[i]
         ? headingOf(line, false, false, { forced: true })
-        : isStrictHeading(line)
-          ? headingOf(line, false, false)
-          : null
+        : strictHeadingOf(line)
       : // An AC62 list does not hold off a generic title: a bulleted list of the same lines would not.
         headingOf(line, i === this.#clean.lines.length - 1, this.#run !== null && this.#run.kind !== "list");
     const open = this.#section === null ? null : this.#sections[this.#section]!;
@@ -579,7 +578,7 @@ class WorkoutTextReader {
     // AC61: "3-4 Sets" opens a run of the low end and stays in the note, so the range is not lost.
     const range = LEAD_IN_RANGE.exec(head);
     if (range && Number(range[1]) >= 1 && Number(range[1]) <= Number(range[2])) {
-      this.#run = { id: ++this.#runs, kind: "lead-in", n: Number(range[1]), ...(!scored && /sets?:?$/i.test(head) ? { sets: true as const } : {}) };
+      this.#run = { id: ++this.#runs, kind: "lead-in", n: Number(range[1]), ...(!scored && /^sets?$/i.test(range[3]!) ? { sets: true as const } : {}) };
       return "note";
     }
     const n = leadInCount(head);

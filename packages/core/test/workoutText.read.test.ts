@@ -721,3 +721,10 @@ describe("Review Focus 2 — the badge on the repeated header", () => {
     expect(r.items.map((i) => [i.name, i.run])).toEqual([["Thrusters", 1], ["Pull-ups", 1], ["Burpees", null]]);
   });
 });
+
+describe("minor 991 — one colon strip names forced and strict headers", () => {
+  it("minor 991: a forced header and a strict one name their section the same way, colon and spaces off", () => {
+    expect(readWorkoutText(["Core Finisher :", "NO SCORE", "20 Sit-ups"].join("\n")).sections[0]!.name).toBe("Core Finisher");
+    expect(readWorkoutText(["Warmup :", "Jog"].join("\n")).sections[0]!.name).toBe("Warmup");
+  });
+});
