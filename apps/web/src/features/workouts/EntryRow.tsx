@@ -6,7 +6,7 @@ import { useDraftPersistence, useRestoredDraft } from "./drafts/useDraftPersiste
 import { DOUBLE_TAP_MS, LogActionContext, logLabel } from "./logAction";
 import { nextPlanned, setLabel, setTarget } from "./plannedSets";
 import { reportUnexpected } from "./reportUnexpected";
-import { resolveFailure } from "./sessionErrors";
+import { resolveFailure, type GoneReason } from "./sessionErrors";
 import { RestReadout } from "./RestReadout";
 import { SetFields, type DraftEditField } from "./SetFields";
 import { createDraftReducer, parseDraft, seedDraft, setValuesKey, splitSetFieldErrors, unitDefaultsFor, type DraftField } from "./setDraft";
@@ -51,7 +51,7 @@ export interface EntryRowProps {
   exercise: WorkoutExerciseDetail;
   unitPreference: "kg" | "lb";
   /** The workout is gone or finished elsewhere (§5.8 gone path); `reason` feeds `workout_conflict`. */
-  onGone: (reason: "gone" | "finished") => void;
+  onGone: (reason: GoneReason) => void;
   /** Spec 17.1 §6.5: called LAST after a successful log, once this row's own bookkeeping is done. */
   onLogged?: (event: LoggedEvent) => void;
   /** Spec 17.1 AC27: in Finish mode the panel stays, with a secondary button for a set past the plan. */

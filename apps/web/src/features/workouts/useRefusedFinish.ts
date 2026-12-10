@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { WorkoutDetail } from "@sin/core";
 
@@ -13,9 +13,9 @@ import { useWaitingFinish } from "./useWaitingFinish";
 
 /**
  * The live screen's refused finish (refactor PR 12c): the refused finish op, the re-read that flags the incomplete sets,
- * and the banner's ref and scroll. Its two effects must be the screen's last: the screen calls it after every other
- * hook and effect, so the banner's scroll still follows the open-panel reveal. The banner's text and markup stay in the
- * screen, which builds the text from `refusedKind` and `rereadDone`.
+ * and the banner's ref and scroll. No effect is declared after it in the screen, so its passive effects, the banner's
+ * scroll among them, are the screen's last, and that scroll still follows the open-panel reveal. The banner's text and
+ * markup stay in the screen, which builds the text from `refusedKind` and `rereadDone`.
  */
 export function useRefusedFinish({
   workout,
@@ -28,12 +28,12 @@ export function useRefusedFinish({
   failedCount: number;
   flagAndScroll: (ids: readonly string[], from: WorkoutDetail | null) => void;
   refetchActive: () => Promise<void>;
-  mounted: MutableRefObject<boolean>;
+  mounted: RefObject<boolean>;
 }): {
   refusedOp: FinishOp | null;
   refusedKind: RefusedKind | null;
   rereadDone: boolean;
-  bannerRef: MutableRefObject<HTMLDivElement | null>;
+  bannerRef: RefObject<HTMLDivElement | null>;
 } {
   const queryClient = useQueryClient();
   // Minor 638: the refused op whose re-read set `flaggedIds`; until it matches, the banner says the lead alone.

@@ -27,6 +27,7 @@ import {
   weightAtLimit,
   type StepDirection,
 } from "./stepper";
+import { hasAside } from "../../ui/Field";
 import fieldStyles from "../../ui/Field.module.css";
 import styles from "./SetFields.module.css";
 import { WarmupToggle } from "./WarmupToggle";
@@ -248,6 +249,7 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
         };
         const durationStep = `${DURATION_STEP_S} s`;
         const timeAside = asideOf("durationS");
+        const timeOnLabelLine = hasAside(timeAside);
         return (
           // Minors 462, 463: the shape of every other stepper, a label above ("Time"), one row of − inputs +, and the
           // units under the figures ("min", "s") where a weight shows "lb". The row holds only the two inputs, so
@@ -256,11 +258,11 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
           // panel above the bar. The inputs keep "Minutes" and "Seconds" as their names. Minor 814: with the rest slot
           // beside "Time", the group is the − inputs + row instead, so the slot isn't read inside it.
           <div
-            {...(timeAside ? {} : { role: "group", "aria-labelledby": id("duration-label") })}
+            {...(timeOnLabelLine ? {} : { role: "group", "aria-labelledby": id("duration-label") })}
             className={`${fieldStyles.field} ${styles.duration}`}
             data-duration=""
           >
-            {timeAside ? (
+            {timeOnLabelLine ? (
               // Spec 17.14 AC7: the rest slot at the right end of "Time"'s line, as a stepper's Field draws it.
               <div className={fieldStyles.labelLine}>
                 <span className={fieldStyles.label} id={id("duration-label")}>
@@ -282,7 +284,7 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
               canIncrease={!durationAtLimit(draft.minutes, draft.seconds, "up")}
               onDecrease={() => stepTo("down")}
               onIncrease={() => stepTo("up")}
-              group={timeAside ? { "aria-labelledby": id("duration-label") } : undefined}
+              group={timeOnLabelLine ? { "aria-labelledby": id("duration-label") } : undefined}
             >
               <div className={styles.durationPair}>
                 <DurationInput name="minutes" label="Minutes" value={draft.minutes} error={errors.minutes} onChange={(v) => onChange("minutes", v)} id={id} className={figure} />

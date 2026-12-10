@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { Button } from "./Button";
-import { Field } from "./Field";
+import { Field, hasAside } from "./Field";
 import { ChartIcon, ClockIcon, DumbbellIcon, PersonIcon } from "./icons";
 import { Screen } from "./Screen";
 
@@ -50,6 +50,21 @@ describe("AC9 — primitives behave (Spec 04.1 §2)", () => {
         "x-hint x-error",
       );
       expect(screen.getByText("help")).toHaveAttribute("id", "x-hint");
+    });
+
+    describe("minor 1127 — hasAside is true only when React draws something", () => {
+      it.each([
+        [null, false],
+        [undefined, false],
+        [false, false],
+        [true, false],
+        ["", false],
+        ["Rest", true],
+        [0, true],
+        [<span key="s" />, true],
+      ])("minor 1127: hasAside(%s) is %s", (aside, expected) => {
+        expect(hasAside(aside)).toBe(expected);
+      });
     });
   });
 

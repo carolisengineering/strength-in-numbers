@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type MutableRefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { Exercise, SessionOp, SessionPatch, SessionSlot, WorkoutDetail, WorkoutExerciseDetail } from "@sin/core";
 
 import type { Banner } from "./messages";
@@ -20,7 +20,7 @@ export type StructureFailureOp = "add-exercise" | "move-exercise" | "regroup" | 
 export interface StructureDeps {
   segments: readonly SectionSegment[];
   /** The screen's map of card headings: other code reads it too (the log reveal, `useRevealMoved`). */
-  headingRefs: MutableRefObject<Map<string, HTMLHeadingElement>>;
+  headingRefs: RefObject<Map<string, HTMLHeadingElement>>;
   regroup: Regroup;
   /** The screen's own lock, the one its section hooks hold. */
   structureLock: StructureLock;

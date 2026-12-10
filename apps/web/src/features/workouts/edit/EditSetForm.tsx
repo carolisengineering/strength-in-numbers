@@ -53,6 +53,7 @@ export function EditSetForm({ target, modality, exerciseName, unitPreference, on
       target.kind === "add"
         ? seedDraft({ plannedSets: [], sets: target.sets, defaults, attemptKey: crypto.randomUUID() })
         : draftForEdit(target.set, defaults),
+    newKey: () => crypto.randomUUID(),
     modality,
   });
   const inFlight = useRef(false);

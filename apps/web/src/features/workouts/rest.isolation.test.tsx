@@ -20,6 +20,19 @@ vi.mock("./ExerciseCard", async (importOriginal) => {
     },
   };
 });
+// Minors 979, 1070: every value a card reads from LiveCardContext, in order.
+const seen = vi.hoisted(() => ({ liveCards: [] as unknown[] }));
+vi.mock("./liveCard", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./liveCard")>();
+  return {
+    ...actual,
+    useLiveCard: () => {
+      const value = actual.useLiveCard();
+      seen.liveCards.push(value);
+      return value;
+    },
+  };
+});
 vi.mock("./EntryRow", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./EntryRow")>();
   return {
@@ -84,5 +97,19 @@ describe("17.1 AC49 — the tick is isolated", () => {
     for (let i = 0; i < 5; i += 1) advance(1000);
     expect(screen.getByRole("timer")).toHaveTextContent("Rest 1:54");
     expect(renders).toEqual({ card: 0, collapsed: 0, entry: 0 });
+  });
+});
+
+describe("minors 979, 1070 — the card context keeps its identity", () => {
+  it("minor 979: a screen re-render that changes none of its inputs gives every card the same value", async () => {
+    const { user } = await setup([ex("A")]);
+    await screen.findByRole("heading", { name: "A" });
+    const before = seen.liveCards.at(-1);
+    const count = seen.liveCards.length;
+    // Opening the picker is ActiveSession state alone.
+    await user.click(screen.getAllByRole("button", { name: "Add exercise" }).at(-1)!);
+    await screen.findByRole("dialog");
+    expect(seen.liveCards.length).toBeGreaterThan(count);
+    for (const value of seen.liveCards.slice(count)) expect(value).toBe(before);
   });
 });

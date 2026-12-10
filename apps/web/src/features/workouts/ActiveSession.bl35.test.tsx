@@ -349,3 +349,42 @@ describe("#412 — a set logged on a just-removed exercise", () => {
     }
   });
 });
+
+// Minor 979 (plan Note 2): the gone function is one for the screen's life, so each caller names its render's workout.
+describe("minor 979 — a gone call acts for the workout its caller belongs to", () => {
+  it("minor 979: W's Remove answered 409 workout-finished after the screen swapped to B leaves B's drafts, rest timer and screen alone", async () => {
+    const app = await setup();
+    const { fake, user, queryClient, active } = app;
+    const gate = deferred<void>();
+    server.use(
+      http.delete(`${API_BASE_URL}/v1/workout-exercises/:id`, async () => {
+        await gate.promise;
+        return problemResponse(409, "workout-finished");
+      }),
+    );
+    await user.click(optionsButton("Row"));
+    await user.click(within(card("Row")).getByRole("button", { name: "Remove exercise" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Remove Row?" })).getByRole("button", { name: "Remove" }));
+
+    // The swap: /active now answers B, drawn by the same ActiveSession (no remount).
+    const b = makeWorkoutDetail({ startedAt: "2026-10-18T09:05:00.000Z", localDate: "2026-10-18", tzOffsetMinutes: 60, exercises: [x()] });
+    expect(b.id).not.toBe(active.id);
+    fake.state.active = b;
+    await act(() => queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active }));
+    await waitFor(() => expect(screen.queryByRole("article", { name: "Row" })).not.toBeInTheDocument());
+    expect(card("Squat")).toBeInTheDocument();
+
+    await draftAndRest(app);
+    const before = stored();
+    observability.track.mockClear();
+
+    gate.resolve();
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+
+    expect(stored()).toEqual(before);
+    expect(conflictKinds()).toEqual([]);
+    expect(screen.getByRole("heading", { name: "Workout" })).toBeInTheDocument();
+    expect(card("Squat")).toBeInTheDocument();
+    expect(screen.queryByText(/already finished/)).toBeNull();
+  });
+});

@@ -5,7 +5,7 @@ import { Sheet } from "../../ui/Sheet";
 import { EditSetForm } from "./edit/EditSetForm";
 import { useScreenMode } from "./screenMode";
 import { reportUnexpected } from "./reportUnexpected";
-import { resolveFailure } from "./sessionErrors";
+import { resolveFailure, type GoneReason } from "./sessionErrors";
 import { SetFields } from "./SetFields";
 import { SetSheetActions } from "./SetSheetActions";
 import { diffForPatch, draftForEdit, unitDefaultsFor } from "./setDraft";
@@ -22,7 +22,7 @@ export interface SetEditSheetProps {
   unitPreference: "kg" | "lb";
   onClose: () => void;
   /** The workout is gone or finished elsewhere (§5.8 gone path); `reason` feeds `workout_conflict`. */
-  onGone: (reason: "gone" | "finished") => void;
+  onGone: (reason: GoneReason) => void;
   /** Spec 18.0 AC8 (edit mode only): open in add mode for this exercise; `session` keys each opening. */
   adding?: { readonly session: number; readonly workoutExerciseId: string; readonly sets: readonly SetEntry[] } | null;
 }
@@ -78,6 +78,10 @@ export function SetEditSheet({ set, adding = null, ...rest }: SetEditSheetProps)
   );
 }
 
+// The live sheet only PATCHes, so its draft's key is never sent, and it never calls `crypto.randomUUID` (missing on a
+// non-secure origin).
+const LIVE_SHEET_KEY = (): string => "edit";
+
 function EditForm({
   set,
   modality,
@@ -90,6 +94,7 @@ function EditForm({
   const del = useDeleteSet();
   const { draft, errors, onChange, formError, setFormError, applyServerErrors, confirm, formId, parsed } = useSetSheetForm({
     initialDraft: () => draftForEdit(set, unitDefaultsFor(unitPreference, modality)),
+    newKey: LIVE_SHEET_KEY,
     modality,
   });
   const inFlight = useRef(false);

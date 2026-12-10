@@ -10,8 +10,8 @@ import { useBlocker } from "react-router";
  * no more until the screen unmounts: the router reaches the next screen before this one unmounts, and a Back in that
  * gap must not be asked again. `disarm` is for a screen that leaves on its own (a save that navigates).
  *
- * The blocker arms one render after mount (React Router registers it in an effect), so a navigation in the screen's
- * first commit is not asked; a navigation made in code after that is, like a link or Back (#449).
+ * React Router registers the blocker from effects, a commit after mount, so a navigation before then is not asked; a
+ * navigation made in code after that is, like a link or Back (#449).
  */
 export function useLeaveGuard(active: boolean, onConfirm?: () => void) {
   const disarmed = useRef(false);

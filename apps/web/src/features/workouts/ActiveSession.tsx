@@ -204,12 +204,12 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   const { select: selectCurrent } = current;
   const unitPreference = useUnitPreference();
   const totalSets = exercises.reduce((n, e) => n + e.sets.length, 0);
-  // Refactor PR 12b: the heading, moved-card, open-panel and after-log reveals, their effects in today's order.
-  const { headingRefs, reveal, makeCurrent, revealPanel, revealMoved } = useSessionReveal({
+  // Refactor PR 12b: the heading, moved-card, open-panel and after-log reveals, their effects in the order they had in
+  // the screen.
+  const { headingRefs, revealNext, makeCurrent, revealPanel, revealMoved } = useSessionReveal({
     workout,
     segments,
     exercises,
-    totalSets,
     current,
     readActive: () => queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active),
   });
@@ -246,7 +246,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     // Logged by Enter: focus sat in the panel that unmounts now, so hand it to the new card's heading. Logged from the
     // bar: the bar's button keeps it (AC29).
     const focusInPanel = headingRefs.current.get(exerciseId)?.closest("article")?.contains(document.activeElement) ?? false;
-    reveal.current = { id: next, focus: focusInPanel };
+    revealNext(next, focusInPanel);
     current.advanceFrom(exerciseId, next);
     // The panel that announced "Set N logged" unmounts with the advance, so the screen says it.
     const nextName = freshRows.find((r) => r.exercise.id === next)?.exercise.exerciseNameSnapshot ?? "";
@@ -284,14 +284,15 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   // Spec 10.7 AC39: a timed section's round / result entries, counted apart from sets and notes.
   const { pending: timerPending, failed: timerFailed } = unsavedTimerEntries(outboxState.ops, workout.id);
   const timerUnsaved = timerPending + timerFailed;
-  // Refactor PR 12c: the flagged and failed rows, their refs and their two scroll effects, in today's place.
+  // Refactor PR 12c: the flagged and failed rows, their refs and their two scroll effects, where the outbox block's
+  // effects were.
   const { flaggedIds, flagged, flagsDrawn, firstFlaggedId, setFirstFlaggedRef, firstFailedId, setFailedRowRef, firstFailed, showFailed, flagAndScroll } =
     useFlaggedRows({ workout, exercises, sync, current, onShowFailed: () => undo.end() });
 
   const refetchActive = () => queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
 
   // BL-35's gone path (§5.8): a `finished` leaves at once; a `gone` re-reads `/active` first, unless the caller already
-  // has, and leaves only a workout the server no longer has live.
+  // has, and leaves only a workout the server no longer has live. Each caller passes this render's workout id.
   const gone = useGonePath({ queryClient, workoutId: workout.id, drafts, restStores, onGone });
 
   // Spec 10.7 AC22: a timed section's grouping, through this screen's regroup, banner and lock.
@@ -318,7 +319,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
       await refetchActive();
       return queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
     },
-    onGone: (options) => gone("gone", options),
+    onGone: (options) => gone(workout.id, "gone", options),
     offlineText: OFFLINE_TEXT,
     onMoved: revealMoved,
     couple: timedGrouping.couple,
@@ -362,7 +363,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     const action = resolveFailure(op, error);
     switch (action.type) {
       case "gone":
-        gone(action.reason);
+        gone(workout.id, action.reason);
         return;
       case "refetch":
         track("workout_conflict", { kind: "stale-position" });
@@ -373,7 +374,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
         await refetchActive();
         const current = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
         if (!current || current.id !== workout.id) {
-          gone("gone", { refetched: true });
+          gone(workout.id, "gone", { refetched: true });
         } else {
           track("workout_conflict", { kind: "unavailable" });
           setBanner({ tone: "warning", text: "That exercise isn't available" });
@@ -416,7 +417,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     add: (exercise) => add.mutateAsync({ workoutId: workout.id, exerciseId: exercise.id, modality: exercise.modality }),
     remove: (exercise) => remove.mutateAsync({ id: exercise.id, setCount: exercise.sets.length }),
     onAdded: (added) => {
-      reveal.current = { id: added.id, focus: false };
+      revealNext(added.id, false);
       current.selectWhenAdded(added.id);
     },
     onRemoved: () => {},
@@ -533,8 +534,8 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     }
   }
 
-  // Refactor PR 12d: what every card on this screen shares, provided once around the list. Memoized so that
-  // `onOverlayChange` keeps its identity for the card's `useReportOpen` layout effect.
+  // Refactor PR 12d: what every card on this screen shares, provided once around the list. Memoized; `useGonePath`
+  // returns one function for the screen's life, so the value changes only when an input does.
   const liveCard = useMemo<LiveCard>(
     () => ({
       sync,
@@ -544,10 +545,10 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
       firstFailedId,
       failedRowRef: setFailedRowRef,
       onDiscardOp: (opId) => outbox?.discard(opId),
-      onGone: gone,
+      onGone: (reason) => gone(workout.id, reason),
       onOverlayChange,
     }),
-    [sync, flagged, firstFlaggedId, setFirstFlaggedRef, firstFailedId, setFailedRowRef, outbox, gone, onOverlayChange],
+    [sync, flagged, firstFlaggedId, setFirstFlaggedRef, firstFailedId, setFailedRowRef, outbox, gone, workout.id, onOverlayChange],
   );
 
   function renderRow(row: SupersetRow, k: number, segment: SectionSegment) {
@@ -625,8 +626,9 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   // after them (AC2). A write the server refused does: finishing past it would leave it behind (§6.7, D13).
   // Minor 642: refused rows, not ops, so a set whose create and edit both failed is one, as the banner says.
   const refused = failedRowCount(outboxState.ops, workout.id, outboxState.idMap);
-  // Refactor PR 12c: the refused finish op, its re-read and the banner's scroll. Called after every other hook and
-  // effect: the banner's scroll must follow the open-panel reveal (Spec 06.7 AC29, 17.1 AC9).
+  // Refactor PR 12c: the refused finish op, its re-read and the banner's scroll. No effect is declared after it, so its
+  // passive effects, the banner's scroll among them, are the screen's last: that scroll follows the open-panel reveal
+  // (Spec 06.7 AC29, 17.1 AC9).
   // Minor 1080: the tap-time banner counts the sets flagged at its own tap that are still incomplete, so a refused
   // Finish's re-read landing later (which sets other flags) doesn't change its count.
   const tapLeft = useMemo(() => {
@@ -842,7 +844,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
         mutation={retime}
         onClose={() => setChangeTimeOpen(false)}
         onSaved={() => setAnnouncement(EDIT_COPY.timeChanged)}
-        onVanished={() => gone("gone")}
+        onVanished={() => gone(workout.id, "gone")}
       />
 
       <RemoveExerciseDialog exercise={removing} onConfirm={(exercise) => void removeExercise(exercise)} onCancel={() => setRemoving(null)} />
