@@ -13,7 +13,7 @@ vi.mock("@prisma/client", () => ({
   },
 }));
 
-const { prismaFor, resolveDatabaseUrl } = await import("../../src/db.js");
+const { prismaFor, resolveDatabaseUrl, withoutRowValues } = await import("../../src/db.js");
 
 describe("#21 — one Prisma client factory for the server and the operator CLIs", () => {
   it("prismaFor always resolves the raw URL (TLS + pool backfill), and with no sink Prisma logs nothing of its own", () => {
@@ -21,8 +21,8 @@ describe("#21 — one Prisma client factory for the server and the operator CLIs
     handlers.length = 0;
     const raw = "postgresql://u:p@host:5432/sin";
     prismaFor(raw);
-    // minor 415: no `log` option, so Prisma prints no line of its own
-    expect(constructed).toEqual([{ datasourceUrl: resolveDatabaseUrl(raw) }]);
+    // minor 415: no `log` option, so Prisma prints no line of its own; minor 1322: no code frame in its messages
+    expect(constructed).toEqual([{ datasourceUrl: resolveDatabaseUrl(raw), errorFormat: "minimal" }]);
     expect(handlers).toEqual([]);
     expect(new URL((constructed[0] as { datasourceUrl: string }).datasourceUrl).searchParams.get("sslaccept")).toBe("strict");
   });
@@ -52,6 +52,8 @@ describe("minor 415 — the API's Prisma lines go through pino, masked", () => {
       { emit: "event", level: "error" },
     ]);
     expect(handlers.map(([e]) => e)).toEqual(["warn", "error"]);
+    // minor 1322: Prisma's default format quotes the calling source lines, arguments included
+    expect((constructed[0] as { errorFormat?: unknown }).errorFormat).toBe("minimal");
   });
 
   it("minor 415: an error event reaches the sink with the host and password masked", () => {
@@ -80,6 +82,48 @@ describe("minor 415 — the API's Prisma lines go through pino, masked", () => {
     fire("error", "auth failed for p@ss");
     fire("error", "auth failed for p%40ss");
     expect(sink.error.mock.calls.map(([fields]) => (fields as { message: string }).message)).toEqual(["auth failed for ***", "auth failed for ***"]);
+  });
+});
+
+describe("minor 1322 — a prisma_error line keeps the error and drops the row's values", () => {
+  // Real Prisma 6.19.3 / Postgres 16 messages (owner login, 2026-12-10), with the values swapped for markers.
+  const RAW_UNIQUE = "\nInvalid `prisma.$executeRaw()` invocation:\n\n\nRaw query failed. Code: `23505`. Message: `Key (user_id, lower(name))=(7, VAL-A) already exists.`";
+  const RAW_CHECK =
+    '\nInvalid `prisma.$executeRaw()` invocation:\n\n\nRaw query failed. Code: `23514`. Message: `ERROR: new row for relation "muscle_group" violates check constraint "muscle_group_name_check"\nDETAIL: Failing row contains (VAL-B, VAL-C (x)., 0, 2026-12-10 19:10:11.496791+00).`';
+  const MODEL_CHECK =
+    '\nInvalid `prisma.muscleGroup.create()` invocation:\n\n\nError occurred during query execution:\nConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "new row for relation \\"muscle_group\\" violates check constraint \\"muscle_group_name_check\\"", severity: "ERROR", detail: Some("Failing row contains (VAL-D, VAL-E)."), column: None, hint: None }), transient: false })';
+  const VALIDATION =
+    '\nInvalid `prisma.muscleGroup.create()` invocation:\n\n{\n  data: {\n    id: "VAL-F",\n    name: 42\n          ~~\n  }\n}\n\nArgument `name`: Invalid value provided. Expected String, provided Int.';
+  const FOREIGN = "Raw query failed. Code: `23503`. Message: `Key (exercise_id)=(VAL-G) is not present in table \"exercise\".`";
+  const EXCLUSION = "Message: `Key (during)=(VAL-H) conflicts with existing key (during)=(VAL-I).`";
+
+  it.each([
+    ["a raw unique violation", RAW_UNIQUE, ["Code: `23505`", "Key (user_id, lower(name))=(***) already exists."]],
+    ["a raw check violation", RAW_CHECK, ['violates check constraint "muscle_group_name_check"', "Failing row contains (***)."]],
+    ["a model call's check violation", MODEL_CHECK, ["muscle_group_name_check", "Failing row contains (***)."]],
+    ["a validation error's argument block", VALIDATION, ["Invalid `prisma.muscleGroup.create()` invocation:", "{ arguments not logged }", "Argument `name`: Invalid value provided."]],
+    ["a foreign-key violation", FOREIGN, ["Key (exercise_id)=(***) is not present"]],
+    ["an exclusion conflict", EXCLUSION, ["Key (during)=(***) conflicts with existing key (during)=(***)."]],
+  ])("minor 1322: %s keeps what failed and drops the values", (_name, message, kept) => {
+    const out = withoutRowValues(message);
+    expect(out).not.toMatch(/VAL-/);
+    for (const k of kept) expect(out).toContain(k);
+  });
+
+  it("minor 1322: a message with no row values is unchanged (the boot case, minor 415)", () => {
+    const m = "Can't reach database server at `***`\n\nPlease make sure your database server is running at `***`.";
+    expect(withoutRowValues(m)).toBe(m);
+  });
+
+  it("minor 1322: the sink gets the line with the values dropped and the secrets masked", () => {
+    handlers.length = 0;
+    const sink = sinkOf();
+    prismaFor("postgresql://sin:s3cret@db.example.test:5432/sin", sink);
+    fire("error", RAW_UNIQUE + " via db.example.test");
+    expect(sink.error).toHaveBeenCalledWith(
+      { prisma_target: "quaint", message: withoutRowValues(RAW_UNIQUE) + " via ***" },
+      "prisma_error",
+    );
   });
 });
 
