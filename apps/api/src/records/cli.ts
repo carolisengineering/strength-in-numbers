@@ -13,7 +13,7 @@
 import { pino } from "pino";
 import type { PrismaClient } from "@prisma/client";
 import { prismaFor } from "../db.js";
-import { redacted, resolveOwnerUrl } from "../db/owner-url.js";
+import { redacted, resolveOwnerUrl, stackFrames } from "../db/owner-url.js";
 import { isRunDirectly, logOwnerRefusal, parseUserFlag } from "../cli-support.js";
 import { rebuildRecords } from "./rebuild.js";
 
@@ -63,7 +63,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
     log.info(summary, "records rebuild complete");
     return 0;
   } catch (err) {
-    log.error(`records rebuild failed: ${redacted(err, owner.secrets)}`);
+    log.error({ stack: stackFrames(err, owner.secrets) }, `records rebuild failed: ${redacted(err, owner.secrets)}`);
     return 1;
   } finally {
     await prisma?.$disconnect();

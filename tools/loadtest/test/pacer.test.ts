@@ -89,4 +89,19 @@ describe("minor 863 — overlapping turns queue", () => {
     await a;
     expect(at).toBe(5000);
   });
+
+  it("minor 1318: a holdFor that lands while a turn sleeps pushes that turn and the one queued behind it back", async () => {
+    vi.useFakeTimers();
+    const pacer = new Pacer(200, timerClock());
+    const t0 = Date.now();
+    await pacer.turn();
+    const starts: number[] = [];
+    const a = pacer.turn().then(() => starts.push(Date.now() - t0));
+    const b = pacer.turn().then(() => starts.push(Date.now() - t0));
+    await vi.advanceTimersByTimeAsync(50);
+    pacer.holdFor(1000);
+    await vi.advanceTimersByTimeAsync(3000);
+    await Promise.all([a, b]);
+    expect(starts).toEqual([1050, 1250]);
+  });
 });

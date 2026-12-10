@@ -5,7 +5,7 @@ import type { PoolMetricsHandle, PoolMetricsSource } from "./telemetry/db-pool.j
 import type { TelemetryHandle } from "./telemetry/sdk.js";
 
 import { resolveDatabaseUrl } from "./db/database-url.js";
-import { maskSecrets, secretsOf } from "./db/owner-url.js";
+import { logSecretsOf, maskSecrets } from "./db/owner-url.js";
 
 /** Moved to `db/database-url.ts` (minor 416), which the owner-login module can import with no Prisma client. */
 export { resolveDatabaseUrl };
@@ -21,7 +21,7 @@ export type PrismaLogSink = Pick<Logger, "warn" | "error">;
 export function prismaFor(databaseUrl: string, sink?: PrismaLogSink): PrismaClient {
   const datasourceUrl = resolveDatabaseUrl(databaseUrl);
   if (!sink) return new PrismaClient({ datasourceUrl });
-  const secrets = secretsOf(databaseUrl);
+  const secrets = logSecretsOf(databaseUrl);
   // Plan Note 2: `$on` is typed only on a client built with event-log options, so this one is built as a local first.
   const client = new PrismaClient({
     datasourceUrl,

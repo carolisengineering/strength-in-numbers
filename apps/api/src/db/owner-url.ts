@@ -48,6 +48,19 @@ export function redacted(err: unknown, secrets: readonly string[]): string {
 }
 
 /**
+ * An error's stack frames only, masked: where a code bug came from, without the message lines `redacted` already
+ * reports (minor 1320). `undefined` when there is no stack.
+ */
+export function stackFrames(err: unknown, secrets: readonly string[]): string | undefined {
+  if (!(err instanceof Error) || typeof err.stack !== "string") return undefined;
+  const frames = err.stack
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith("at "));
+  return frames.length > 0 ? maskSecrets(frames.join("\n"), secrets) : undefined;
+}
+
+/**
  * A database URL's secrets: the URL as given and resolved, the password (raw and decoded), host and hostname. Not the
  * user: masking a short login name by substring would mangle ordinary words (minor 415). Throws as `resolveDatabaseUrl`.
  */
@@ -55,6 +68,17 @@ export function secretsOf(rawUrl: string): string[] {
   const url = resolveDatabaseUrl(rawUrl);
   const parsed = new URL(url);
   return [rawUrl, url, parsed.password, decodedOrRaw(parsed.password), parsed.host, parsed.hostname];
+}
+
+/**
+ * The secrets the API masks in Prisma's own log lines: `secretsOf`, less a local host (`db`, `localhost`). A local host
+ * names no one's server, and masking it in every line would turn "dbname" into "***name" (minor 1319). The owner
+ * commands keep the full list: their one failure line is short (Spec 21.1 AC39).
+ */
+export function logSecretsOf(rawUrl: string): string[] {
+  const hostname = new URL(resolveDatabaseUrl(rawUrl)).hostname;
+  if (!isLocalHost(hostname)) return secretsOf(rawUrl);
+  return secretsOf(rawUrl).filter((s) => s !== hostname && s.replace(/:\d+$/, "") !== hostname);
 }
 
 export type OwnerUrl =

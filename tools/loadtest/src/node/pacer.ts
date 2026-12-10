@@ -31,8 +31,14 @@ export class Pacer {
   }
 
   async #take(): Promise<void> {
-    const wait = this.#nextAt - this.#clock.now();
-    if (wait > 0) await this.#clock.sleep(wait);
+    // Minor 1318: a holdFor that lands mid-sleep moves the target, so this turn sleeps again until the new one. Only a
+    // moved target sleeps again, so a clock that doesn't advance can't loop.
+    for (let target = this.#nextAt; ; target = this.#nextAt) {
+      const wait = target - this.#clock.now();
+      if (wait <= 0) break;
+      await this.#clock.sleep(wait);
+      if (this.#nextAt === target) break;
+    }
     this.#nextAt = this.#clock.now() + this.#gapMs;
   }
 

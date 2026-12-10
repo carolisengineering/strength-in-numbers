@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { pino } from "pino";
 import type { PrismaClient } from "@prisma/client";
 import { prismaFor } from "../db.js";
-import { redacted, resolveOwnerUrl } from "../db/owner-url.js";
+import { redacted, resolveOwnerUrl, stackFrames } from "../db/owner-url.js";
 import { isRunDirectly, logOwnerRefusal } from "../cli-support.js";
 import { loadCatalog, seedCatalog, SeedError } from "./catalog.js";
 
@@ -59,7 +59,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
     if (err instanceof SeedError) {
       log.error({ catalogKey: err.catalogKey }, `seed aborted: ${err.message}`);
     } else {
-      log.error(`seed failed: ${redacted(err, owner.secrets)}`);
+      log.error({ stack: stackFrames(err, owner.secrets) }, `seed failed: ${redacted(err, owner.secrets)}`);
     }
     return 1;
   } finally {

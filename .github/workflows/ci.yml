@@ -417,10 +417,11 @@ jobs:
         run: pnpm --filter @sin/web exec playwright install chromium
       - if: steps.creds.outputs.ready == 'true' && steps.wait.outputs.superseded != 'true'
         continue-on-error: true
+        timeout-minutes: 10
         run: |
           for i in 1 2 3; do pnpm --filter @sin/web exec playwright install-deps chromium && exit 0; [ "$i" -lt 3 ] && sleep 30; done
           echo "::warning title=Playwright system packages::apt could not install Chromium's packages after 3 tries; running the tests on the runner image's libraries (minor 490)"
-          exit 1
+          exit 0
       - if: steps.creds.outputs.ready == 'true' && steps.wait.outputs.superseded != 'true'
         run: pnpm --filter @sin/web run e2e
         env:

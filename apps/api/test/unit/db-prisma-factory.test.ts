@@ -65,6 +65,14 @@ describe("minor 415 — the API's Prisma lines go through pino, masked", () => {
     expect(sink.warn).toHaveBeenCalledWith({ prisma_target: "quaint", message: "slow at ***" }, "prisma_warn");
   });
 
+  it("minor 1319: on a local host (compose's `db`) the password is masked and words that contain the host stay whole", () => {
+    handlers.length = 0;
+    const sink = sinkOf();
+    prismaFor("postgresql://sin_app:local-pw-1@db:5432/sin?sslmode=disable", sink);
+    fire("error", "column dbname failed for local-pw-1");
+    expect(sink.error).toHaveBeenCalledWith({ prisma_target: "quaint", message: "column dbname failed for ***" }, "prisma_error");
+  });
+
   it("Review Focus 1: a percent-encoded password is masked in both forms", () => {
     handlers.length = 0;
     const sink = sinkOf();
