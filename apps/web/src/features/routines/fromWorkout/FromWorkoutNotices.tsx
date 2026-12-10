@@ -12,7 +12,7 @@ function noticeText(notice: WorkoutRoutineNotice): string {
     case "section-joined":
       return sectionJoined(notice.names);
     case "sections-left-out":
-      return notice.emptyNames ? sectionsLeftOut(notice.names, notice.emptyNames) : importNoticeText(notice);
+      return notice.emptyNames?.length ? sectionsLeftOut(notice.names, notice.emptyNames) : importNoticeText(notice);
     default:
       return importNoticeText(notice);
   }
