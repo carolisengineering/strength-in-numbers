@@ -35,7 +35,9 @@ export interface RoutineSaveInput {
   onSaved: (saved: { id: string }) => void;
   /**
    * Called only when `onSaved` threw after a landed write: leave for the saved routine's page. Save stays latched
-   * (minor 1155).
+   * (minor 1155). It promises the page, not a tidy history: it replaces the current entry, so an import's earlier
+   * entries stay behind it (one Back returns into the import), and if `onSaved` had already moved the router before it
+   * threw, the router moves once more, to the same page (minors 1299, 1300).
    */
   onSavedFallback: (saved: { id: string }) => void;
   /** The exercise's type now, for the body's rows (the editor's own lookup, minor 1020). */
