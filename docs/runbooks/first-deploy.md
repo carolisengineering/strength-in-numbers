@@ -668,7 +668,7 @@ answers `500` and logs SQLSTATE `42501`. **If red: put the owner URL back in Ren
 
 **S6 — merge Phase C.** First confirm `OWNER_DATABASE_URL` is **not** set in Render: the API refuses to start with it.
 After the deploy, the log has a `db_login_checked` line with `"superuser":false`; the smoke goes green. A refused boot
-ends with one line naming the reason (a rejected or unreachable database also shows Prisma's own `prisma:error` lines above it). **If red: Render → Manual Deploy → the previous commit.** Putting the owner URL back
+ends with one line naming the reason (a rejected or unreachable database also shows masked `prisma_error` log lines above it). **If red: Render → Manual Deploy → the previous commit.** Putting the owner URL back
 does not help here, because the Phase C code refuses it; the Phase B code runs on either login.
 
 ```bash

@@ -4,7 +4,7 @@ import { pino } from "pino";
 import { createScopedDb } from "../../src/db/scoped.js";
 import { rebuildRecords } from "../../src/records/rebuild.js";
 import { createPersonalRecordRepository, lockUserRecords, recomputeRecordsForRoots } from "../../src/repositories/personal-record.prisma.js";
-import { shouldRunIntegration, startIntegrationDb, type AppIntegrationDb, utcDay } from "./helpers.js";
+import { shouldRunIntegration, startIntegrationDb, utcDay, type AppIntegrationDb } from "./helpers.js";
 import { ownerWorkoutRepo } from "./owner-repos.js";
 import { captureStatements } from "./one-off-helpers.js";
 import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL, type RecordRow, type SetSpec } from "./records-helpers.js";

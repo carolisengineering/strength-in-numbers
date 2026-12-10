@@ -3,7 +3,7 @@ import { uuidv7 } from "uuidv7";
 import type { Modality } from "@sin/core";
 import { IncompleteWorkingSetsError, NotFoundError, ValidationError } from "../../src/errors/app-error.js";
 import type { CreateSetResult, UpdateWorkoutResult, WorkoutRepository } from "../../src/repositories/workout.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb, insertExercise, insertUser } from "./helpers.js";
+import { shouldRunIntegration, startIntegrationDb, insertExercise, insertUser, type IntegrationDb } from "./helpers.js";
 import { ownerWorkoutRepo } from "./owner-repos.js";
 
 /**

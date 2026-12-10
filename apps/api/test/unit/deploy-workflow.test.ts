@@ -339,3 +339,32 @@ describe("issue 361 — CI job layout", () => {
     });
   });
 });
+
+describe("minor 490 — an apt outage warns instead of failing the browser smoke", () => {
+  type E2eStep = Step & { "continue-on-error"?: unknown; "timeout-minutes"?: unknown };
+  const steps = () => ci().jobs.e2e!.steps as E2eStep[];
+
+  it("minor 490: the browser download and its system packages are separate steps", () => {
+    const all = steps();
+    const browser = indexOf(all, (s) => /playwright install chromium/.test(s.run ?? ""));
+    const deps = indexOf(all, (s) => /playwright install-deps chromium/.test(s.run ?? ""));
+    expect(browser).toBeGreaterThanOrEqual(0);
+    expect(deps).toBeGreaterThan(browser);
+    expect(all[deps]!.run).toMatch(/for i in 1 2 3/);
+    expect(all[deps]!["continue-on-error"]).toBe(true);
+    // minor 1321: a hung apt mirror can't hold the job; the warning ends the step cleanly (no exit-1 annotation)
+    expect(all[deps]!["timeout-minutes"]).toBe(10);
+    expect(all[deps]!.run).toMatch(/::warning[^\n]*\n\s*exit 0\s*$/);
+    for (const s of all) expect(s.run ?? "").not.toContain("--with-deps");
+  });
+
+  it("Review Focus 4: the tests step can still fail the job", () => {
+    const all = steps();
+    const tests = indexOf(all, (s) => s.run === "pnpm --filter @sin/web run e2e");
+    expect(tests).toBeGreaterThan(indexOf(all, (s) => /playwright install-deps chromium/.test(s.run ?? "")));
+    expect(tests).toBeGreaterThan(indexOf(all, (s) => /playwright install chromium/.test(s.run ?? "")));
+    expect(all[tests]!["continue-on-error"]).toBeUndefined();
+    expect(all[tests]!.run).not.toContain("||");
+  });
+});
+

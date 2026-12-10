@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { pino } from "pino";
 import type { PrismaClient } from "@prisma/client";
 import { prismaFor } from "../db.js";
-import { resolveOwnerUrl } from "../db/owner-url.js";
+import { redacted, resolveOwnerUrl, stackFrames } from "../db/owner-url.js";
 import { isRunDirectly, logOwnerRefusal } from "../cli-support.js";
 import { loadCatalog, seedCatalog, SeedError } from "./catalog.js";
 
@@ -48,8 +48,8 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
       "catalog files validated",
     );
 
-    // #21: `prismaFor`, the client factory with the app's Prisma log levels (`records:rebuild` uses it too; `account:purge`,
-    // `db:rls` and `db:app-role` build their own so Prisma prints none of its own error lines, minor 818). Resolving the
+    // #21: `prismaFor`, the one client factory (`records:rebuild` uses it too). Both commands build their client with no
+    // log sink, so Prisma prints nothing of its own, and report a failure redacted (minor 1123). Resolving the
     // already-resolved URL again changes nothing (each backfill is only-if-absent).
     prisma = prismaFor(databaseUrl);
     const summary = await seedCatalog(prisma, catalog, log);
@@ -59,7 +59,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
     if (err instanceof SeedError) {
       log.error({ catalogKey: err.catalogKey }, `seed aborted: ${err.message}`);
     } else {
-      log.error({ err }, "seed failed");
+      log.error({ stack: stackFrames(err, owner.secrets) }, `seed failed: ${redacted(err, owner.secrets)}`);
     }
     return 1;
   } finally {

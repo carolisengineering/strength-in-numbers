@@ -65,7 +65,7 @@ describe("AC2 — the executor follows the plan", () => {
   });
 
   it("each set goes to the workout exercise at that item's position, with the item's planned weight", () => {
-    const actions: Action[] = [{ kind: "start" }, { kind: "set", itemIndex: 0, setIndex: 0 }, { kind: "set", itemIndex: 5, setIndex: 0 }];
+    const actions: Action[] = [{ kind: "start" }, { kind: "set", itemIndex: 0 }, { kind: "set", itemIndex: 5 }];
     const { io, log } = fakeIo();
     runActions(actions, io, state());
     const sets = log.filter((r) => r.method === "POST" && r.path !== "/v1/workouts");
@@ -75,7 +75,7 @@ describe("AC2 — the executor follows the plan", () => {
   });
 
   it("time under the bar before each set, and the planned rest after", () => {
-    const actions: Action[] = [{ kind: "start" }, { kind: "set", itemIndex: 0, setIndex: 0 }, { kind: "rest", seconds: 123 }];
+    const actions: Action[] = [{ kind: "start" }, { kind: "set", itemIndex: 0 }, { kind: "rest", seconds: 123 }];
     const { io, slept } = fakeIo();
     runActions(actions, io, state());
     expect(slept).toEqual([SET_WORK_S, 123]);
@@ -91,7 +91,7 @@ describe("AC2 — the executor follows the plan", () => {
 
 describe("Review Focus 1 — a 409 on start adopts the live workout", () => {
   it("reads the active workout and logs its sets into it", () => {
-    const actions: Action[] = [{ kind: "start" }, { kind: "set", itemIndex: 1, setIndex: 0 }, { kind: "finish" }];
+    const actions: Action[] = [{ kind: "start" }, { kind: "set", itemIndex: 1 }, { kind: "finish" }];
     const { io, log } = fakeIo({ startStatus: 409 });
     runActions(actions, io, state());
     expect(log.map((r) => `${r.method} ${r.path}`)).toEqual([
@@ -103,7 +103,7 @@ describe("Review Focus 1 — a 409 on start adopts the live workout", () => {
   });
 
   it("any other start failure leaves no workout: sets and finish are skipped", () => {
-    const actions: Action[] = [{ kind: "start" }, { kind: "set", itemIndex: 0, setIndex: 0 }, { kind: "finish" }, { kind: "history" }];
+    const actions: Action[] = [{ kind: "start" }, { kind: "set", itemIndex: 0 }, { kind: "finish" }, { kind: "history" }];
     const { io, log } = fakeIo({ startStatus: 500 });
     runActions(actions, io, state());
     expect(log.map((r) => r.method)).toEqual(["POST", "GET"]);
@@ -112,7 +112,7 @@ describe("Review Focus 1 — a 409 on start adopts the live workout", () => {
 
 describe("Spec 16 §6.2 — never retry to hide a failure", () => {
   it("a 500 on a set is sent once", () => {
-    const actions: Action[] = [{ kind: "start" }, { kind: "set", itemIndex: 0, setIndex: 0 }];
+    const actions: Action[] = [{ kind: "start" }, { kind: "set", itemIndex: 0 }];
     const { io, log } = fakeIo({ setStatus: 500 });
     runActions(actions, io, state());
     expect(log.filter((r) => r.path.endsWith("/sets"))).toHaveLength(1);

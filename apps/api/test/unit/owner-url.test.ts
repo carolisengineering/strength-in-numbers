@@ -5,7 +5,7 @@ import { main as appRoleMain } from "../../src/db/app-role-cli.js";
 import { main as purgeMain } from "../../src/account/purge-cli.js";
 import { main as recordsMain } from "../../src/records/cli.js";
 import { main as seedMain } from "../../src/seed/cli.js";
-import { isLocalHost, ownerDatabaseUrl, OWNER_URL_MISSING, resolveOwnerUrl } from "../../src/db/owner-url.js";
+import { isLocalHost, logSecretsOf, maskSecrets, ownerDatabaseUrl, OWNER_URL_MISSING, resolveOwnerUrl, secretsOf, stackFrames } from "../../src/db/owner-url.js";
 
 /**
  * Spec 21.1 AC28 — maintenance commands use only `OWNER_DATABASE_URL`. After the switch `DATABASE_URL` is the restricted
@@ -135,3 +135,60 @@ describe("minor 416 (final review) — a password that isn't valid percent-encod
     expect(r.secrets).toContain("p%zz");
   });
 });
+
+describe("minor 415 — secretsOf and maskSecrets", () => {
+  it("minor 415: secretsOf lists what resolveOwnerUrl does", () => {
+    const url = "postgresql://sin:p%40ss@db.example.test:5432/sin";
+    const owner = resolveOwnerUrl({ OWNER_DATABASE_URL: url });
+    expect(owner.ok && owner.secrets).toEqual(secretsOf(url));
+  });
+
+  it("minor 415: maskSecrets replaces the longest secret first", () => {
+    expect(maskSecrets("a host.x and host.x:5432", ["host.x", "host.x:5432"])).toBe("a *** and ***");
+  });
+
+  it("minor 1320: stackFrames keeps only the frames, masked, so a code bug still says where", () => {
+    const err = new TypeError("bad at db.example.test");
+    err.stack = "TypeError: bad at db.example.test\n    at rebuild (/app/src/records/rebuild.ts:12:3)\n    at /srv/db.example.test/x.js:1:1";
+    expect(stackFrames(err, ["db.example.test"])).toBe("at rebuild (/app/src/records/rebuild.ts:12:3)\nat /srv/***/x.js:1:1");
+    expect(stackFrames("not an error", [])).toBeUndefined();
+  });
+
+  it("minor 1319: the API's Prisma lines leave a local host unmasked, so ordinary words that contain it stay whole", () => {
+    const secrets = logSecretsOf("postgresql://sin_app:local-pw-1@db:5432/sin");
+    for (const host of ["db", "db:5432"]) expect(secrets, host).not.toContain(host);
+    expect(maskSecrets("column dbname, password local-pw-1", secrets)).toBe("column dbname, password ***");
+    expect(logSecretsOf("postgresql://o:pw-x@localhost:5433/sin")).not.toContain("localhost");
+    // a real server's host is still masked, and the owner commands keep the full list (Spec 21.1 AC39)
+    expect(logSecretsOf("postgresql://o:pw-x@ep-x.neon.tech/sin")).toEqual(secretsOf("postgresql://o:pw-x@ep-x.neon.tech/sin"));
+    expect(secretsOf("postgresql://sin_app:local-pw-1@db:5432/sin")).toContain("db");
+  });
+});
+
+describe("minor 1123 — a failing owner command prints its error redacted, with no Prisma line of its own", () => {
+  // `.invalid` never resolves (RFC 6761), so the connect fails at once with no database.
+  const UNREACHABLE = { OWNER_DATABASE_URL: "postgresql://sin:not-a-real-s3cr3t@no-such-host.invalid:5432/sin" };
+
+  it("minor 1123: records:rebuild exits 1 with one redacted line that names neither the host nor the password", async () => {
+    const out: string[] = [];
+    const capture = (s: unknown) => {
+      out.push(String(s));
+      return true;
+    };
+    const stdout = vi.spyOn(process.stdout, "write").mockImplementation(capture);
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(capture);
+    try {
+      expect(await recordsMain([], UNREACHABLE)).toBe(1);
+    } finally {
+      stdout.mockRestore();
+      stderr.mockRestore();
+    }
+    const text = out.join("");
+    expect(text).toContain("records rebuild failed: ");
+    expect(text).toContain("***");
+    expect(text).not.toMatch(/no-such-host|not-a-real-s3cr3t|prisma:error/);
+    // minor 1320: the frames come along, so a code bug still says where
+    expect(text).toContain('"stack":"at ');
+  }, 30_000);
+});
+

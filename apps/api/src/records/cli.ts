@@ -13,7 +13,7 @@
 import { pino } from "pino";
 import type { PrismaClient } from "@prisma/client";
 import { prismaFor } from "../db.js";
-import { resolveOwnerUrl } from "../db/owner-url.js";
+import { redacted, resolveOwnerUrl, stackFrames } from "../db/owner-url.js";
 import { isRunDirectly, logOwnerRefusal, parseUserFlag } from "../cli-support.js";
 import { rebuildRecords } from "./rebuild.js";
 
@@ -56,13 +56,14 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
 
   let prisma: PrismaClient | undefined;
   try {
-    // #21: the one client factory. Resolving the already-resolved URL again changes nothing (each backfill is only-if-absent).
+    // #21: the one client factory, with no log sink, so Prisma prints nothing of its own (minor 1123). Resolving the
+    // already-resolved URL again changes nothing (each backfill is only-if-absent).
     prisma = prismaFor(databaseUrl);
     const summary = await rebuildRecords(prisma, log, { userId: args.userId });
     log.info(summary, "records rebuild complete");
     return 0;
   } catch (err) {
-    log.error({ err }, "records rebuild failed");
+    log.error({ stack: stackFrames(err, owner.secrets) }, `records rebuild failed: ${redacted(err, owner.secrets)}`);
     return 1;
   } finally {
     await prisma?.$disconnect();

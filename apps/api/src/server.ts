@@ -20,7 +20,7 @@ async function main(): Promise<void> {
 
   const logger = createLogger(config);
 
-  const prisma = createPrisma(config);
+  const prisma = createPrisma(config, logger);
   const poolMetrics = wirePoolMetrics(getTelemetryHandle(), prisma, config.databaseUrl); // Spec 13.3: only when telemetry is on
   // Spec 21.1 AC25: before anything can listen, refuse a login that could bypass row-level security. No opt-out.
   try {

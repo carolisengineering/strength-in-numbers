@@ -65,9 +65,9 @@ export async function main(
 
   try {
     // A client that fails to build is still reported by the catch below, redacted.
-    // Its own client, not `prismaFor`: with no `log` levels Prisma prints none of its own error lines, so a connect or
-    // login message, which can name the host or user, reaches the operator only through this command's redacted
-    // report (minor 818).
+    // A client with no `log` option (as `prismaFor` builds with no sink, minor 1123): Prisma prints none of its own error
+    // lines, so a connect or login message, which can name the host or user, reaches the operator only through this
+    // command's redacted report (minor 818).
     return await withOwnedClient((u) => new PrismaClient({ datasourceUrl: u }), url, deps, async (prisma) => {
       const target = await rlsTarget(prisma);
       io.out(`target: database ${target.database}, login ${target.login}, ${where}\n`);

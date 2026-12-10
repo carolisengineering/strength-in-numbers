@@ -1,8 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { isoDate } from "../util.js";
+import type { PlannedSetDbRow } from "./planned-sets.js";
 import type { WorkoutRecord } from "./workout.js";
-// Type-only: erased at runtime, so this leaf imports no other repository module (no import cycle).
-import type { WorkoutExerciseDbRow } from "./workout.prisma.js";
 
 /**
  * Refactor PR 16a: the `workout` and `workout_exercise` column lists, written once. The workout
@@ -45,6 +44,27 @@ export function toRecord(r: WorkoutDbRow): WorkoutRecord {
     routineName: r.routine_name_snapshot,
     plannedDurationS: r.planned_duration_s ?? null,
   };
+}
+
+export interface WorkoutExerciseDbRow {
+  id: string;
+  workout_id: string;
+  position: number;
+  exercise_id: string;
+  exercise_name_snapshot: string;
+  modality_snapshot: string;
+  notes: string | null;
+  created_at: Date;
+  updated_at: Date;
+  target_sets: number | null;
+  target_reps_low: number | null;
+  target_reps_high: number | null;
+  target_rpe: number | null;
+  rest_seconds: number | null;
+  superset_group: number | null;
+  /** Spec 09.1 — `json_agg` of the exercise's planned rows, `[]` when none. */
+  planned_sets: PlannedSetDbRow[];
+  section_id: string | null;
 }
 
 /** Every `WorkoutDbRow` column, in the order the statements write them; the check below fails the build if one is missed. */

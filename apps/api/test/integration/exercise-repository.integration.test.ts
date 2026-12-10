@@ -11,7 +11,7 @@ import {
 } from "../../src/errors/app-error.js";
 import type { ExerciseRepository } from "../../src/repositories/exercise.js";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb, insertExercise, insertUser } from "./helpers.js";
+import { shouldRunIntegration, startIntegrationDb, insertExercise, insertUser, type IntegrationDb } from "./helpers.js";
 
 /**
  * Spec 03.1 §6.1 / §10 AC5 (repository half) — the caller-visibility filter and

@@ -1,20 +1,59 @@
 import { PrismaClient } from "@prisma/client";
+import type { Logger } from "pino";
 import type { Config } from "./config.js";
 import type { PoolMetricsHandle, PoolMetricsSource } from "./telemetry/db-pool.js";
 import type { TelemetryHandle } from "./telemetry/sdk.js";
 
 import { resolveDatabaseUrl } from "./db/database-url.js";
+import { logSecretsOf, maskSecrets } from "./db/owner-url.js";
 
 /** Moved to `db/database-url.ts` (minor 416), which the owner-login module can import with no Prisma client. */
 export { resolveDatabaseUrl };
 
-/** A client for a raw `DATABASE_URL`: always through `resolveDatabaseUrl` (TLS + pool backfill), with the app's Prisma log levels. */
-export function prismaFor(databaseUrl: string): PrismaClient {
-  return new PrismaClient({ datasourceUrl: resolveDatabaseUrl(databaseUrl), log: ["warn", "error"] });
+/** Where Prisma's own warn and error lines go: the API's pino logger. */
+/**
+ * Prisma's error text less the row values Postgres and Prisma quote (minor 1322): a key's values (`Key (cols)=(…)`),
+ * a failing row (`Failing row contains (…)`, raw or inside a connector error) and a bad call's argument block. What
+ * failed stays: the codes, the constraint, the table and the call. Only the forms seen on Prisma 6 / Postgres 16 are
+ * handled; under row-level security (`sin_app`) Postgres omits the first two itself.
+ */
+export function withoutRowValues(message: string): string {
+  return message
+    .split("\n\n")
+    .map((p) => (p.trimStart().startsWith("{") ? "{ arguments not logged }" : p))
+    .join("\n\n")
+    .replace(/(\b[Kk]ey \(.*?\)=\()(.*?)(\)(?= already exists| is not present| conflicts|\.))/gs, "$1***$3")
+    .replace(/Failing row contains \(.*?\)\.(?=\\?["`]|\s*$)/gs, "Failing row contains (***).");
 }
 
-export function createPrisma(config: Config): PrismaClient {
-  return prismaFor(config.databaseUrl);
+export type PrismaLogSink = Pick<Logger, "warn" | "error">;
+
+/**
+ * A client for a raw `DATABASE_URL`: always through `resolveDatabaseUrl` (TLS + pool backfill). The API passes its
+ * logger: Prisma's own warn and error lines go through pino, with the URL's secrets masked (minor 415); with no sink
+ * Prisma prints nothing of its own (the owner commands, minor 1123).
+ */
+export function prismaFor(databaseUrl: string, sink?: PrismaLogSink): PrismaClient {
+  const datasourceUrl = resolveDatabaseUrl(databaseUrl);
+  // Minor 1322: Prisma's default format quotes the calling source lines, arguments included, in every error message.
+  if (!sink) return new PrismaClient({ datasourceUrl, errorFormat: "minimal" });
+  const secrets = logSecretsOf(databaseUrl);
+  // Plan Note 2: `$on` is typed only on a client built with event-log options, so this one is built as a local first.
+  const client = new PrismaClient({
+    datasourceUrl,
+    errorFormat: "minimal",
+    log: [
+      { emit: "event", level: "warn" },
+      { emit: "event", level: "error" },
+    ],
+  });
+  client.$on("warn", (e) => sink.warn({ prisma_target: e.target, message: maskSecrets(withoutRowValues(e.message), secrets) }, "prisma_warn"));
+  client.$on("error", (e) => sink.error({ prisma_target: e.target, message: maskSecrets(withoutRowValues(e.message), secrets) }, "prisma_error"));
+  return client;
+}
+
+export function createPrisma(config: Config, logger: PrismaLogSink): PrismaClient {
+  return prismaFor(config.databaseUrl, logger);
 }
 
 export async function checkDatabaseReady(prisma: PrismaClient): Promise<void> {

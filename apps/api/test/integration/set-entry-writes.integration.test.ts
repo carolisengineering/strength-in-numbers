@@ -8,7 +8,7 @@ import {
   WorkoutWouldBeEmptyError,
 } from "../../src/errors/app-error.js";
 import type { WorkoutRepository } from "../../src/repositories/workout.js";
-import { shouldRunIntegration, startIntegrationDb, type IntegrationDb, insertExercise, insertUser } from "./helpers.js";
+import { shouldRunIntegration, startIntegrationDb, insertExercise, insertUser, type IntegrationDb } from "./helpers.js";
 import { ownerWorkoutRepo } from "./owner-repos.js";
 
 /**

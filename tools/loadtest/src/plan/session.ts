@@ -25,7 +25,7 @@ export const OPEN_APP_READS: readonly ReadName[] = OPEN_APP_READS_TABLE.map((r) 
 export type Action =
   | { kind: "read"; name: ReadName }
   | { kind: "start" }
-  | { kind: "set"; itemIndex: number; setIndex: number }
+  | { kind: "set"; itemIndex: number }
   | { kind: "rest"; seconds: number }
   | { kind: "finish" }
   | { kind: "history" }
@@ -33,7 +33,6 @@ export type Action =
 
 export interface Session {
   actions: Action[];
-  pushFactor: number;
 }
 
 /** Uniform in [90, 180] s at real pace; push mode divides every rest by its factor (AC3). */
@@ -50,13 +49,13 @@ export function buildSession(opts: { seed: number; sets: number[]; pushFactor: n
   let done = 0;
   opts.sets.forEach((count, itemIndex) => {
     for (let setIndex = 0; setIndex < count; setIndex += 1) {
-      actions.push({ kind: "set", itemIndex, setIndex });
+      actions.push({ kind: "set", itemIndex });
       done += 1;
       if (done < total) actions.push({ kind: "rest", seconds: restSeconds(rng, opts.pushFactor) });
     }
   });
   actions.push({ kind: "finish" }, { kind: "history" }, { kind: "progress", itemIndex: Math.floor(rng() * opts.sets.length) });
-  return { actions, pushFactor: opts.pushFactor };
+  return { actions };
 }
 
 export interface Join {
