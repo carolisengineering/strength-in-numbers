@@ -21,6 +21,8 @@ import { EDITOR_FROM_BACK, routineFromWorkoutPath } from "../paths";
 import { WORKOUT_KEYS } from "../../workouts/queries";
 import { exercisesLeftOut, FROM_WORKOUT_NOTICE, sectionJoined, WORKOUT_LOAD_FAILED } from "./messages";
 import { auth } from "../../../test/authStub";
+import { USER_ID } from "../../../test/env";
+import { catalogKey } from "../../catalog/constants";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -448,16 +450,23 @@ describe("10.9 §5 — the workout can't be read", () => {
   });
 });
 
+/** Minor 841: the only key opening and saving the editor writes, pinned from a run on 2026-12-10 (the catalog's cache). */
+const EXPECTED_KEYS = [catalogKey(USER_ID)];
+
 describe("10.9 AC9 — nothing about the workout is kept in browser storage", () => {
   it("opening the editor writes no storage key for it", async () => {
     const { workout } = start();
     const local = vi.spyOn(Storage.prototype, "setItem");
-    open(workout.id);
+    const { user, router } = open(workout.id);
     await editor();
-    const keys = local.mock.calls.map(([key]) => key);
+    // minor 1307: watched through Save until the routine's page, not only until the editor shows.
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/app\/workouts\/routines\/[0-9a-f-]{36}$/));
+    // minor 841: every key is pinned, and no value holds the workout's id under any key.
+    const calls = local.mock.calls.map(([key, value]) => [key, value] as const);
     local.mockRestore();
-    expect(keys.filter((key) => /routine|from-workout/i.test(key))).toEqual([]);
-    expect(keys.some((key) => key.includes(workout.id))).toBe(false);
+    expect([...new Set(calls.map(([key]) => key))].sort()).toEqual(EXPECTED_KEYS);
+    expect(calls.some(([, value]) => value.includes(workout.id))).toBe(false);
   });
 });
 
@@ -533,5 +542,46 @@ describe("10.9 AC7, minor 838 — a name cut to fit (2) says so", () => {
     await editor();
     expect(nameField()).toHaveValue(`${"L".repeat(76)} (2)`);
     expect(alerts()).toEqual([]);
+  });
+});
+
+describe("10.9 AC5, minor 1167 — an empty section over 8 is named as empty", () => {
+  it("minor 1167: a ninth, empty section", async () => {
+    const ids = [exerciseId(1), exerciseId(2), exerciseId(3)];
+    const names = ["Bench Press", "Barbell Row", "Overhead Press"];
+    const workout = finished({
+      sections: Array.from({ length: 9 }, (_, i) => ({ name: `S${i}`, notes: null })),
+      exercises: Array.from({ length: 8 }, (_, i) => ({
+        modality: "weight_reps" as const,
+        name: names[i % 3]!,
+        exerciseId: ids[i % 3]!,
+        sectionIndex: i,
+        sets: [makeSet({ setNumber: 1 })],
+      })),
+    });
+    start({ workout });
+    open(workout.id);
+    await editor();
+    expect(alerts()).toContain("Only the first 8 sections were kept. Left out, with no exercises: S8.");
+  });
+
+  it("minor 1309: one empty and one used section over 8 are named in their own lists", async () => {
+    const ids = [exerciseId(1), exerciseId(2), exerciseId(3)];
+    const names = ["Bench Press", "Barbell Row", "Overhead Press"];
+    const used = [0, 1, 2, 4, 5, 6, 7, 8, 9];
+    const workout = finished({
+      sections: Array.from({ length: 10 }, (_, i) => ({ name: `S${i}`, notes: null })),
+      exercises: used.map((section, i) => ({
+        modality: "weight_reps" as const,
+        name: names[i % 3]!,
+        exerciseId: ids[i % 3]!,
+        sectionIndex: section,
+        sets: [makeSet({ setNumber: 1 })],
+      })),
+    });
+    start({ workout });
+    open(workout.id);
+    await editor();
+    expect(alerts()).toContain("Only the first 8 sections were kept. Left out, with their exercises: S9. Left out, with no exercises: S3.");
   });
 });

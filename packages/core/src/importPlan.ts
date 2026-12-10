@@ -18,7 +18,16 @@ export type ImportNotice =
       readonly code: "section-name-cut" | "section-note-cut" | "item-note-cut" | "items-left-out" | "superset-split";
       readonly count: number;
     }
-  | { readonly code: "sections-left-out"; readonly count: number; readonly names: readonly string[] }
+  | {
+      readonly code: "sections-left-out";
+      readonly count: number;
+      readonly names: readonly string[];
+      /**
+       * Spec 10.9 only (minor 1167), present only when a section that left had no exercises; `names` then holds only
+       * those that left with exercises, and `count` both. `buildImportPlan` never sets it.
+       */
+      readonly emptyNames?: readonly string[];
+    }
   | { readonly code: "sets-cut"; readonly names: readonly string[] };
 export type ImportNoticeCode = ImportNotice["code"];
 

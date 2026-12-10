@@ -281,6 +281,9 @@ const EXPECTED = [
   "cutNote",
   "cutName",
   "buildImportPlan",
+  // workoutRoutine.ts (Spec 10.9)
+  "routinePlanFromWorkout",
+  "WORKOUT_ROUTINE_OWN_NOTICE_CODES",
   // hevy — vocabulary (Spec 19.0 AC1)
   "HEVY_TYPE_VALUES",
   "HEVY_SET_TYPE_VALUES",

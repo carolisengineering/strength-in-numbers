@@ -2,7 +2,7 @@ import { cutName, ROUTINE_NAME_MAX } from "@sin/core";
 
 const keyOf = (name: string): string => name.trim().toLowerCase();
 
-/** True when a name in `taken` matches `name`, compared trimmed and without case (minor 1113). */
+/** True when a name in `taken` matches `name`, compared trimmed and without case (minor 1114). */
 const isTaken = (name: string, taken: readonly string[]): boolean => taken.some((t) => keyOf(t) === keyOf(name));
 
 /**
@@ -16,11 +16,12 @@ export function firstFreeName(name: string, taken: readonly string[], suffixOf: 
 
 /** `firstFreeName`'s loop, also saying whether `name` was shortened to fit its suffix (minor 838). */
 function firstFree(name: string, taken: readonly string[], suffixOf: (n: number) => string): FreeName {
+  const takenKeys = new Set(taken.map(keyOf)); // built once, not once per candidate (minor 1157)
   for (let n = 1; ; n += 1) {
     const suffix = suffixOf(n);
     const base = cutName(name, ROUTINE_NAME_MAX - suffix.length);
     const candidate = base + suffix;
-    if (!isTaken(candidate, taken)) return { name: candidate, cut: base !== name };
+    if (!takenKeys.has(keyOf(candidate))) return { name: candidate, cut: base !== name };
   }
 }
 
@@ -30,10 +31,10 @@ export interface FreeName {
   readonly cut: boolean;
 }
 
-/** "name", "name (2)", "name (3)" … */
+/** "name", "name (2)", "name (3)" … (minor 1113) */
 const plainSuffix = (n: number): string => (n === 1 ? "" : ` (${n})`);
 
-/** "base (2)", "base (3)" … */
+/** "base (2)", "base (3)" … (minor 1113) */
 const fromTwo = (n: number): string => ` (${n + 1})`;
 
 /**

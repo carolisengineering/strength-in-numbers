@@ -53,7 +53,7 @@ export interface WorkoutRoutinePlan {
   /** Routine order: loose, then section by section, each in the workout's order. */
   readonly items: readonly WorkoutRoutineItem[];
   /**
-   * `exercises-left-out` first, then `section-joined`, then `IMPORT_NOTICE_ORDER`; never `superset-split`
+   * `WORKOUT_ROUTINE_OWN_NOTICE_CODES` first, in that order, then `IMPORT_NOTICE_ORDER`; never `superset-split`
    * (`supersetsAdjusted` covers it).
    */
   readonly notices: readonly WorkoutRoutineNotice[];
@@ -68,6 +68,9 @@ export interface WorkoutRoutineOptions {
   readonly otherSectionName: string;
 }
 
+/** 10.9's own notices, in the order they lead `notices` (before `IMPORT_NOTICE_ORDER`) (minor 1166). */
+export const WORKOUT_ROUTINE_OWN_NOTICE_CODES = ["exercises-left-out", "section-joined"] as const;
+
 type CountCode = "section-name-cut" | "section-note-cut" | "item-note-cut" | "items-left-out";
 
 interface Segment {
@@ -78,6 +81,11 @@ interface Segment {
   readonly made: boolean;
   /** A workout section with no surviving exercise: over 8 sections, these leave first (minor 839). */
   readonly empty: boolean;
+  /**
+   * The workout logged an exercise in it, even one that has since left the catalog. Over 8, only an empty section
+   * that wasn't is named as left with no exercises (minor 1305).
+   */
+  readonly logged: boolean;
 }
 
 interface Placed {
@@ -85,6 +93,8 @@ interface Placed {
   readonly resolved: ResolvedExercise;
   /** `null` = the loose top. Compared by identity until the sections are final. */
   readonly segment: Segment | null;
+  /** Which piece of its segment the exercise was done in, from 0: a second piece means the section was joined. */
+  readonly piece: number;
 }
 
 const blankToNull = (text: string): string | null => (text === "" ? null : text);
@@ -165,48 +175,60 @@ export function routinePlanFromWorkout(
   let openRun: Segment | null = null;
   // Minor 842 (#417), owner ruling 2026-12-06: a routine can't hold a section twice, so the pieces join and a line
   // says so. `previous` is the segment of the previous kept exercise (the loose top is `null`), so an exercise left
-  // out between two pieces moves nothing and joins nothing.
+  // out between two pieces moves nothing and joins nothing. Each exercise notes its piece; the line is decided after
+  // the 30-exercise cut, from the pieces that survive it (minor 1168).
   let previous: Segment | null = null;
-  const joined = new Set<Segment>();
+  const pieces = new Map<Segment, number>();
   const placed: Placed[] = kept.map(({ exercise, resolved }) => {
     const sectionId = exercise.sectionId as string | null;
     const section = sectionId === null ? undefined : sectionById.get(sectionId);
     let segment: Segment | null;
+    let piece = 0;
     if (section !== undefined && sectionId !== null) {
       openRun = null;
       const made = segmentOf.get(sectionId);
       if (made === undefined) {
-        segment = { name: section.name, notes: section.notes, timer: section.timer, made: false, empty: false };
+        segment = { name: section.name, notes: section.notes, timer: section.timer, made: false, empty: false, logged: true };
         segments.push(segment);
         segmentOf.set(sectionId, segment);
+        pieces.set(segment, 0);
       } else {
-        if (previous !== made) joined.add(made);
+        if (previous !== made) pieces.set(made, pieces.get(made)! + 1);
+        piece = pieces.get(made)!;
         segment = made;
       }
     } else if (segments.length === 0) {
       segment = null;
     } else {
       if (openRun === null) {
-        openRun = { name: options.otherSectionName, notes: null, timer: null, made: true, empty: false };
+        openRun = { name: options.otherSectionName, notes: null, timer: null, made: true, empty: false, logged: true };
         segments.push(openRun);
       }
       segment = openRun;
     }
     previous = segment;
-    return { exercise, resolved, segment };
+    return { exercise, resolved, segment, piece };
   });
   // Minor 839 (#416), owner ruling 2026-12-06: an empty section keeps its place, right after the section before it
   // by position (first when there is none), and so before an "Other exercises" run that followed that section. The
   // workout screen (`sectionSegments`) places it before the first later section instead; the two differ only when
   // sections were done out of position order, and the routine follows the owner's rule (pinned by a test).
   let anchor: Segment | null = null;
+  const loggedIn = new Set(exercises.map((e) => e.sectionId as string | null));
   for (const section of [...workout.sections].sort((a, b) => a.position - b.position)) {
     const used = segmentOf.get(section.id);
     if (used !== undefined) {
       anchor = used;
       continue;
     }
-    const empty: Segment = { name: section.name, notes: section.notes, timer: section.timer, made: false, empty: true };
+    const empty: Segment = {
+      name: section.name,
+      notes: section.notes,
+      timer: section.timer,
+      made: false,
+      empty: true,
+      logged: loggedIn.has(section.id),
+    };
     segments.splice(anchor === null ? 0 : segments.indexOf(anchor) + 1, 0, empty);
     anchor = empty;
   }
@@ -220,8 +242,18 @@ export function routinePlanFromWorkout(
   const keptSegments = segments.filter((s) => !dropped.has(s)).slice(0, ROUTINE_SECTIONS_MAX);
   const indexOf = new Map(keptSegments.map((s, i) => [s, i]));
   if (segments.length > ROUTINE_SECTIONS_MAX) {
-    const names = segments.filter((s) => !indexOf.has(s)).map((s) => s.name);
-    found.set("sections-left-out", { code: "sections-left-out", count: names.length, names });
+    // Minor 1167, owner ruling 2026-12-09: a section the workout had no exercises in is named apart. One whose
+    // exercises all left the catalog drops with the empty ones but is named with those that left with their
+    // exercises (minor 1305). `slice` only ever cuts sections with exercises, since every empty one drops first.
+    const isBare = (s: Segment) => dropped.has(s) && !s.logged;
+    const empty = segments.filter(isBare).map((s) => s.name);
+    const withItems = segments.filter((s) => !indexOf.has(s) && !isBare(s)).map((s) => s.name);
+    found.set("sections-left-out", {
+      code: "sections-left-out",
+      count: empty.length + withItems.length,
+      names: withItems,
+      ...(empty.length > 0 ? { emptyNames: empty } : {}),
+    });
   }
   // (5) Routine order (the sort is stable, so each section keeps the workout's order), then the first 30.
   const rank = (p: Placed) => (p.segment === null ? -1 : indexOf.get(p.segment)!);
@@ -230,11 +262,14 @@ export function routinePlanFromWorkout(
   const items = surviving.slice(0, ROUTINE_ITEMS_MAX);
 
   // (6) One row per logged set, at most 20.
-  // Minor 840: named as the editor's row shows it (the resolved copy's name), once per copy.
+  // Minor 840: named as the editor's row shows it (the resolved copy's name), once per copy, and once per name
+  // (minor 1169), compared trimmed and without case like routine names (minor 1306).
+  const nameKey = (name: string) => name.trim().toLowerCase();
   const setsCut: string[] = [];
   const cutIds = new Set<string>();
   for (const { exercise, resolved } of items) {
     if (exercise.sets.length <= PLANNED_SETS_PER_ITEM_MAX || cutIds.has(resolved.id)) continue;
+    if (setsCut.some((name) => nameKey(name) === nameKey(resolved.name))) continue;
     cutIds.add(resolved.id);
     setsCut.push(resolved.name);
   }
@@ -266,7 +301,11 @@ export function routinePlanFromWorkout(
     if (notes !== full) count("section-note-cut");
     return { name, notes: blankToNull(notes), ...(segment.timer ? { timer: segment.timer } : {}) };
   });
-  const joinedNames = keptSegments.flatMap((s, i) => (joined.has(s) ? [sections[i]!.name] : []));
+  const piecesKept = new Map<Segment, Set<number>>();
+  for (const { segment, piece } of items) {
+    if (segment !== null) piecesKept.set(segment, (piecesKept.get(segment) ?? new Set<number>()).add(piece));
+  }
+  const joinedNames = keptSegments.flatMap((s, i) => ((piecesKept.get(s)?.size ?? 0) >= 2 ? [sections[i]!.name] : []));
   // The workout's own title, else the name of the routine it was started from (what History shows for it), else the
   // name the caller gives a workout with neither.
   const fullName = [workout.title, workout.routineName].map((text) => (text ?? "").trim()).find((text) => text !== "") ?? options.fallbackName;

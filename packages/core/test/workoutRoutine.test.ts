@@ -578,14 +578,16 @@ describe("10.9 AC5, minor 839 — over 8 sections, empty ones leave first", () =
   it("Review Focus 5: nine used and one empty in the middle — the empty one and the ninth used leave, named in routine order", () => {
     const p = plan({ sections: sectionsOf(10), exercises: usedExcept(10, 3) });
     expect(names(p)).toEqual(["S0", "S1", "S2", "S4", "S5", "S6", "S7", "S8"]);
-    expect(notice(p, "sections-left-out")).toEqual({ code: "sections-left-out", count: 2, names: ["S3", "S9"] });
+    // minor 1167
+    expect(notice(p, "sections-left-out")).toEqual({ code: "sections-left-out", count: 2, names: ["S9"], emptyNames: ["S3"] });
     expect(ids(p)).not.toContain("ex-E9");
   });
 
   it("minor 839: eight used and one empty in the middle — only the empty one leaves", () => {
     const p = plan({ sections: sectionsOf(9), exercises: usedExcept(9, 3) });
     expect(names(p)).toEqual(["S0", "S1", "S2", "S4", "S5", "S6", "S7", "S8"]);
-    expect(notice(p, "sections-left-out")).toEqual({ code: "sections-left-out", count: 1, names: ["S3"] });
+    // minor 1167
+    expect(notice(p, "sections-left-out")).toEqual({ code: "sections-left-out", count: 1, names: [], emptyNames: ["S3"] });
   });
 });
 
@@ -663,5 +665,117 @@ describe("10.9 AC5, minor 840 — sets cut names the copy the editor shows", () 
       () => ({ id: "fork", modality: "weight_reps", name: "Bench (mine)" }),
     );
     expect(notice(p, "sets-cut")).toEqual({ code: "sets-cut", names: ["Bench (mine)"] });
+  });
+});
+
+describe("minor 1167 — over 8 sections, the empty ones are named apart", () => {
+  const sectionsOf = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `s${i}`, name: `S${i}` }));
+  const usedExcept = (n: number, empty: number) =>
+    Array.from({ length: n }, (_, i) => i)
+      .filter((i) => i !== empty)
+      .map((i) => ({ name: `E${i}`, section: `s${i}` }));
+
+  it("minor 1167: nine sections, the last one empty", () => {
+    const p = plan({ sections: sectionsOf(9), exercises: usedExcept(9, 8) });
+    expect(notice(p, "sections-left-out")).toEqual({ code: "sections-left-out", count: 1, names: [], emptyNames: ["S8"] });
+  });
+
+  it("minor 1167: no empty section leaving keeps today's shape", () => {
+    const p = plan({
+      sections: Array.from({ length: 7 }, (_, i) => ({ id: `s${i}`, name: `S${i}` })),
+      exercises: [
+        { name: "A0", section: "s0" },
+        { name: "L1" },
+        ...[1, 2, 3, 4, 5, 6].map((i) => ({ name: `A${i}`, section: `s${i}` })),
+        { name: "L2" },
+      ],
+    });
+    expect(notice(p, "sections-left-out")).toEqual({ code: "sections-left-out", count: 1, names: ["Other exercises"] });
+    expect(notice(p, "sections-left-out")).not.toHaveProperty("emptyNames");
+  });
+});
+
+describe("minor 1168 — joined is decided after the 30-exercise cut", () => {
+  const split = (lead: number) =>
+    plan({
+      sections: [
+        { id: "sX", name: "X" },
+        { id: "sA", name: "A" },
+        { id: "sB", name: "B" },
+      ],
+      exercises: [
+        ...Array.from({ length: lead }, (_, i) => ({ name: `X${i}`, section: "sX" })),
+        { name: "a1", section: "sA" },
+        { name: "b1", section: "sB" },
+        { name: "a2", section: "sA" },
+      ],
+    });
+
+  it("minor 1168: a second piece cut by the limit joins nothing", () => {
+    const p = split(29);
+    expect(ids(p)).toHaveLength(30);
+    expect(ids(p)).toContain("ex-a1");
+    expect(ids(p)).not.toContain("ex-a2");
+    expect(codes(p)).not.toContain("section-joined");
+  });
+
+  it("Review Focus 3: a joined section whose pieces both survive is still named", () => {
+    const p = split(28);
+    expect(ids(p)).toContain("ex-a2");
+    expect(notice(p, "section-joined")).toEqual({ code: "section-joined", names: ["A"] });
+  });
+});
+
+describe("minor 1169 — sets cut lists a name once", () => {
+  const sets22 = (n: number) => Array.from({ length: n }, () => ({}));
+
+  it("minor 1169: two exercises named alike, each over 20 sets", () => {
+    const p = plan({
+      exercises: [
+        { name: "Squat", exerciseId: "ex-s1", sets: sets22(22) },
+        { name: "Squat", exerciseId: "ex-s2", sets: sets22(21) },
+      ],
+    });
+    expect(notice(p, "sets-cut")).toEqual({ code: "sets-cut", names: ["Squat"] });
+  });
+});
+
+describe("minor 1305 — only a section the workout had no exercises in is called empty", () => {
+  it("minor 1305: a section whose exercises all left the catalog leaves with their exercises", () => {
+    const p = plan(
+      {
+        sections: Array.from({ length: 9 }, (_, i) => ({ id: `s${i}`, name: `S${i}` })),
+        exercises: Array.from({ length: 9 }, (_, i) => ({ name: `E${i}`, section: `s${i}` })),
+      },
+      (id) => (id === "ex-E8" ? null : undefined),
+    );
+    expect(notice(p, "exercises-left-out")).toEqual({ code: "exercises-left-out", names: ["E8"] });
+    expect(notice(p, "sections-left-out")).toEqual({ code: "sections-left-out", count: 1, names: ["S8"] });
+  });
+
+  it("minor 1305: beside a truly empty one, each goes in its own list", () => {
+    const p = plan(
+      {
+        sections: Array.from({ length: 10 }, (_, i) => ({ id: `s${i}`, name: `S${i}` })),
+        exercises: Array.from({ length: 10 }, (_, i) => i)
+          .filter((i) => i !== 3)
+          .map((i) => ({ name: `E${i}`, section: `s${i}` })),
+      },
+      (id) => (id === "ex-E5" ? null : undefined),
+    );
+    expect(notice(p, "sections-left-out")).toEqual({ code: "sections-left-out", count: 2, names: ["S5"], emptyNames: ["S3"] });
+  });
+});
+
+describe("minor 1306 — sets cut compares names without case", () => {
+  it("minor 1306: 'Squat' and 'squat', each over 20 sets, are listed once", () => {
+    const sets22 = (n: number) => Array.from({ length: n }, () => ({}));
+    const p = plan({
+      exercises: [
+        { name: "Squat", exerciseId: "ex-s1", sets: sets22(22) },
+        { name: "squat", exerciseId: "ex-s2", sets: sets22(21) },
+      ],
+    });
+    expect(notice(p, "sets-cut")).toEqual({ code: "sets-cut", names: ["Squat"] });
   });
 });

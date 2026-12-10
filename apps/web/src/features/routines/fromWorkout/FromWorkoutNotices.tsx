@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { InlineNotice } from "../../../ui/InlineNotice";
 import { importNoticeText } from "../import/messages";
-import { exercisesLeftOut, FROM_WORKOUT_NOTICE, sectionJoined } from "./messages";
+import { exercisesLeftOut, FROM_WORKOUT_NOTICE, sectionJoined, sectionsLeftOut } from "./messages";
 
 function noticeText(notice: WorkoutRoutineNotice): string {
   switch (notice.code) {
@@ -11,6 +11,8 @@ function noticeText(notice: WorkoutRoutineNotice): string {
       return exercisesLeftOut(notice.names);
     case "section-joined":
       return sectionJoined(notice.names);
+    case "sections-left-out":
+      return notice.emptyNames?.length ? sectionsLeftOut(notice.names, notice.emptyNames) : importNoticeText(notice);
     default:
       return importNoticeText(notice);
   }

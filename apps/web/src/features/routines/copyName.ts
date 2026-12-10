@@ -3,10 +3,10 @@ import type { Routine } from "@sin/core";
 import { firstFreeName } from "./freeName";
 
 /**
- * One trailing " (copy)" or " (copy n)": any whitespace, then the bracket, with a one- or two-digit n, any case
- * (minor 1111); a longer number is part of the name.
+ * One trailing " (copy)" or " (copy n)", with a one- or two-digit n, any case, and any whitespace before the bracket
+ * and before n (minors 1111, 1156); a longer number is part of the name.
  */
-const COPY_SUFFIX = /\s+\(copy(?: \d{1,2})?\)$/i;
+const COPY_SUFFIX = /\s+\(copy(?:\s+\d{1,2})?\)$/i;
 
 /**
  * Spec 10.10 AC3: "{name} (copy)", else the first free "{name} (copy N)" from 2, cut so the suffix fits in 80. A name
