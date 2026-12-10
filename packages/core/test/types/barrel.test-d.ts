@@ -48,6 +48,8 @@ import {
   type SectionTreatment,
   type WorkoutSource,
   brandId,
+  routinePlanFromWorkout,
+  WORKOUT_ROUTINE_OWN_NOTICE_CODES,
   SetEntryIdSchema,
   parseSetEntryId,
   isSetEntryId,
@@ -215,6 +217,8 @@ describe("09.5 — timed-section exports", () => {
 describe("barrel — src/index.ts re-exports the whole stable surface", () => {
   it("value exports resolve", () => {
     expectTypeOf(SetEntryIdSchema).not.toBeAny();
+    expectTypeOf(routinePlanFromWorkout).toBeFunction();
+    expectTypeOf(WORKOUT_ROUTINE_OWN_NOTICE_CODES).not.toBeAny();
     expectTypeOf(parseSetEntryId).not.toBeAny();
     expectTypeOf(isSetEntryId).not.toBeAny();
     expectTypeOf(MEASURE_NAMES).not.toBeAny();
