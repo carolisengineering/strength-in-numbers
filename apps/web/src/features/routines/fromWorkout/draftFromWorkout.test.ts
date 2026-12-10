@@ -136,4 +136,10 @@ describe("10.9 AC7, minor 838 — the free name reports a cut", () => {
     expect(freeRoutineName("L".repeat(76), ["L".repeat(76)])).toEqual({ name: `${"L".repeat(76)} (2)`, cut: false });
     expect(freeRoutineName("L".repeat(80), [])).toEqual({ name: "L".repeat(80), cut: false });
   });
+
+  it("minor 1171: the numbered path reports a cut too", () => {
+    const base = "L".repeat(76);
+    const taken = [2, 3, 4, 5, 6, 7, 8, 9].map((n) => `${base} (${n})`);
+    expect(freeRoutineName(`${base} (2)`, taken)).toEqual({ name: `${"L".repeat(75)} (10)`, cut: true });
+  });
 });

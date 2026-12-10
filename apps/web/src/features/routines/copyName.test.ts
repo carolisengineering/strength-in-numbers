@@ -40,7 +40,7 @@ describe("10.10 AC3 — the copy's name", () => {
   });
 
   it("never splits a multi-code-point emoji at the cut", () => {
-    // The thumbs-up with a skin tone is four code units, at 72–75: a cut at 73 would land inside it.
+    // The thumbs-up with a skin tone is four code units, at 71–74, counted from zero: a cut at 73 would land inside it.
     const name = `${"a".repeat(71)}👍🏽${"b".repeat(5)}`;
     expect(name.length).toBe(80);
     expect(copyName(name, [])).toBe(`${"a".repeat(71)} (copy)`);
@@ -70,5 +70,16 @@ describe("minor 1111 — any whitespace before (copy) is part of the suffix", ()
 
   it("Review Focus 4: a name that is only a suffix keeps it", () => {
     expect(copyName("(copy)", [])).toBe("(copy) (copy)");
+  });
+});
+
+describe("minor 1156 — any whitespace inside (copy n)", () => {
+  it("minor 1156: two spaces or a tab before n still drop the suffix", () => {
+    expect(copyName("Push A (copy  2)", named("Push A"))).toBe("Push A (copy)");
+    expect(copyName("Push A (copy\t2)", named("Push A"))).toBe("Push A (copy)");
+  });
+
+  it("Review Focus 4: a long number stays part of the name with any spacing", () => {
+    expect(copyName("Block (copy  2024)", named("Block (copy  2024)"))).toBe("Block (copy  2024) (copy)");
   });
 });
