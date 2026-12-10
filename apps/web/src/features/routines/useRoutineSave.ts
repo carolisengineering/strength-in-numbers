@@ -33,6 +33,13 @@ export interface RoutineSaveInput {
   writing: boolean;
   /** After a write that landed while the editor is still mounted: disarm the leave guard and navigate. */
   onSaved: (saved: { id: string }) => void;
+  /**
+   * Called only when `onSaved` threw after a landed write: leave for the saved routine's page. Save stays latched
+   * (minor 1155). It promises the page, not a tidy history: it replaces the current entry, so an import's earlier
+   * entries stay behind it (one Back returns into the import), and if `onSaved` had already moved the router before it
+   * threw, the router moves once more, to the same page (minors 1299, 1300).
+   */
+  onSavedFallback: (saved: { id: string }) => void;
   /** The exercise's type now, for the body's rows (the editor's own lookup, minor 1020). */
   modalityOf: ModalityOf;
 }
@@ -41,8 +48,11 @@ export interface RoutineSaveInput {
  * The routine editor's Save (refactor PR 15): the state only it uses, the effects that keep it, and the mapping of
  * every failure onto the form (Spec 10.0 AC31–AC34, Spec 10.4 AC31). The editor attaches `nameInput` to its Name
  * input: after a taken name, focus goes there once the form unlocks.
+ *
+ * After the editor unmounts, a failed save is shown nowhere: only a `404` acts, by forgetting the routine (minor 1016).
+ * The leave guard is what keeps a lifter from leaving unsaved changes (minor 1158, owner call 2026-12-09).
  */
-export function useRoutineSave({ draft, validation, dispatch, routineId, prepare, write, writing, onSaved, modalityOf }: RoutineSaveInput) {
+export function useRoutineSave({ draft, validation, dispatch, routineId, prepare, write, writing, onSaved, onSavedFallback, modalityOf }: RoutineSaveInput) {
   const queryClient = useQueryClient();
   const [attempted, setAttempted] = useState(false);
   const [gone, setGone] = useState(false);
@@ -101,7 +111,7 @@ export function useRoutineSave({ draft, validation, dispatch, routineId, prepare
     const keys = sent.items.map((i) => i.key);
     setFormError(null);
     setServerIssues(null);
-    let saved: { id: string };
+    let landed: { id: string };
     try {
       if (prepare) {
         setPreparing(true);
@@ -123,7 +133,7 @@ export function useRoutineSave({ draft, validation, dispatch, routineId, prepare
         }
         body = prepared.body;
       }
-      saved = await write(body);
+      landed = await write(body);
       // The latch stays closed: until the editor unmounts, a late second tap must not send a second write.
       setSaved(true);
     } catch (caught) {
@@ -171,11 +181,16 @@ export function useRoutineSave({ draft, validation, dispatch, routineId, prepare
     // A save that lands after the lifter left never navigates (and never disarms a guard that is already gone).
     if (!mounted.current) return;
     // Minor 1015: the routine is written, so a throw here is a bug to report, never a save failure. Save stays
-    // latched: a second tap would write a second routine.
+    // latched: a second tap would write a second routine (minor 1155: then leave for the routine's page, still latched).
     try {
-      onSaved(saved);
+      onSaved(landed);
     } catch (thrown) {
       reportRoutineUnexpected("after-save", thrown);
+      try {
+        onSavedFallback(landed);
+      } catch (again) {
+        reportRoutineUnexpected("after-save", again);
+      }
     }
   }
 

@@ -51,16 +51,16 @@ export async function savePairings(
   args: {
     decisions: readonly PairingDecision[];
     /** What earlier attempts created, keyed by Hevy template id. Lives as long as the screen that saves. */
-    record: CreatedExerciseLedger;
+    ledger: CreatedExerciseLedger;
     signal?: AbortSignal;
     onProgress?: (p: { created: number; total: number }) => void;
   },
   deps: SavePairingsDeps,
 ): Promise<SavePairingsResult> {
-  const { decisions, record, signal, onProgress } = args;
-  const retry = record.startAttempt(deps.visibleRows());
+  const { decisions, ledger, signal, onProgress } = args;
+  const attempt = ledger.startAttempt(deps.visibleRows());
   // An earlier attempt's response may have been lost: look at the list again before creating anything.
-  if (retry) {
+  if (attempt.retry) {
     try {
       await deps.refresh(true);
     } catch (error) {
@@ -68,7 +68,7 @@ export async function savePairings(
       return { ok: false, message: classifyMappingError(error) === "offline" ? MAPPING_OFFLINE : MAPPING_SAVE_FAILED, stage: "refresh" };
     }
   }
-  const index = catalogNameIndex(retry ? deps.visibleRows() : []);
+  const index = catalogNameIndex(attempt.retry ? deps.visibleRows() : []);
 
   const creates = decisions.filter((d): d is Extract<PairingDecision, { action: "create" }> => d.action === "create");
   const ids = new Map<string, string>();
@@ -84,7 +84,7 @@ export async function savePairings(
   let done = 0;
   for (const d of creates) {
     if (signal?.aborted) return stopped;
-    const reused = record.resolve(d.template.id, d.create.name, index);
+    const reused = ledger.resolve(d.template.id, d.create.name, index, attempt);
     if (reused !== undefined) {
       ids.set(d.template.id, reused);
     } else {
@@ -109,7 +109,9 @@ export async function savePairings(
         return createFailure(error, d.create.name);
       }
       lastCreateAt = deps.now();
-      record.record(d.template.id, created.id, d.create.name);
+      // Recorded even if this attempt was aborted meanwhile: the exercise exists, and the next attempt reuses it.
+      // Attempts run one at a time (`io.beginIo`), so no newer attempt can have resolved this key (minor 1304).
+      ledger.record(d.template.id, created.id, d.create.name);
       ids.set(d.template.id, created.id);
     }
     done += 1;

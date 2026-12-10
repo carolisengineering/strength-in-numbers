@@ -29,7 +29,7 @@ export interface ImportSessionValue {
    * on purpose when the pasted text changes (DM-33): the same name key gets the same placeholder, so an exercise an
    * earlier Save created is reused, not created again. Clearing it here would make duplicate exercises.
    */
-  readonly saveRecord: CreatedExerciseLedger;
+  readonly saveLedger: CreatedExerciseLedger;
   /** Go Back (instead of pushing) when the entry behind this one is `pathname`; false when it is not (deferred minor 27). */
   readonly backTo: (pathname: string) => boolean;
   /** Leave the import for `path`, giving up every import history entry, so one Back returns to where it began (deferred minor 31). */
@@ -107,7 +107,7 @@ export function ImportSessionProvider({ children }: { children: ReactNode }) {
   const [cards, setCards] = useState<readonly CardState[] | null>(null);
   const [handoff, setHandoff] = useState<ImportHandoff | null>(null);
   const placeholders = useRef(new Map<string, string>());
-  const saveRecord = useRef(new CreatedExerciseLedger());
+  const [saveLedger] = useState(() => new CreatedExerciseLedger()); // built once (minor 1302)
 
   const readText = useRef<string | null>(null);
 
@@ -136,8 +136,8 @@ export function ImportSessionProvider({ children }: { children: ReactNode }) {
   const { backTo, leaveTo } = useImportHistory();
 
   const value = useMemo<ImportSessionValue>(
-    () => ({ text, setText, read, commitRead, cards, setCards, updateCard, placeholderFor, handoff, setHandoff, saveRecord: saveRecord.current, backTo, leaveTo }),
-    [text, read, commitRead, cards, updateCard, placeholderFor, handoff, backTo, leaveTo],
+    () => ({ text, setText, read, commitRead, cards, setCards, updateCard, placeholderFor, handoff, setHandoff, saveLedger, backTo, leaveTo }),
+    [text, read, commitRead, cards, updateCard, placeholderFor, handoff, saveLedger, backTo, leaveTo],
   );
   return <ImportSessionContext.Provider value={value}>{children}</ImportSessionContext.Provider>;
 }

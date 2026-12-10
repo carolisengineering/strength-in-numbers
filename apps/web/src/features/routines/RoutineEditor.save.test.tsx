@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HttpResponse } from "msw";
 import { exerciseId } from "../../test/catalogFixtures";
-import { makeRoutine, routineId } from "../../test/workoutFixtures";
+import { makeRoutine, makeRoutineItem, routineId } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { addFromPicker } from "../../test/routineHarness";
@@ -314,5 +314,45 @@ describe("17.1 AC5 — targetRpe round-trips through the item sheet untouched", 
     const items = await openBenchAndSave(false, /^Barbell Row/); // pushA's item 1: no targetRpe
     expect(items[1]).toMatchObject({ exerciseId: exerciseId(2), targetRpe: null });
     expect(items[0]).toMatchObject({ targetRpe: 8.5 }); // the untouched item keeps its stored value
+  });
+});
+
+describe("minor 1159 — Edit with an exercise that left the catalog", () => {
+  const odd = makeRoutine({
+    id: routineId(1),
+    name: "Odd",
+    items: [makeRoutineItem({ position: 0, exerciseId: exerciseId(1) }), makeRoutineItem({ position: 1, exerciseId: exerciseId(99) })],
+  });
+  const refused = "This exercise can't be used — remove or replace it";
+
+  it("minor 1159: Save is enabled, the PUT's 422 puts the message on that row", async () => {
+    const fake = createWorkoutFake({ catalog, routines: [odd] });
+    prepareApp({ auth, catalog, fake });
+    const { user } = renderApp(`/app/workouts/routines/${routineId(1)}/edit`);
+    await user.type(await screen.findByLabelText("Notes"), "!");
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).not.toBeDisabled();
+    await user.click(save);
+    const rows = within(screen.getByRole("list", { name: "Exercises" })).getAllByRole("listitem");
+    expect(await within(rows[1]!).findByText(refused)).toBeInTheDocument();
+    expect(within(rows[0]!).queryByText(refused)).toBeNull();
+    expect(writes(fake)).toHaveLength(1);
+  });
+
+  it("Review Focus 2: removing the refused row and saving again returns to the preview", async () => {
+    const fake = createWorkoutFake({ catalog, routines: [odd] });
+    prepareApp({ auth, catalog, fake });
+    const { router, user } = renderApp(`/app/workouts/routines/${routineId(1)}/edit`);
+    await user.type(await screen.findByLabelText("Notes"), "!");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const list = screen.getByRole("list", { name: "Exercises" });
+    const row = within(list).getAllByRole("listitem")[1]!;
+    await within(row).findByText(refused);
+    await user.click(within(row).getByRole("button", { name: "Options" }));
+    await user.click(within(row).getByRole("button", { name: "Remove" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/app/workouts/routines/${routineId(1)}`));
+    expect(writes(fake)).toHaveLength(2);
+    expect((writes(fake).at(-1)!.body as { items: unknown[] }).items).toHaveLength(1);
   });
 });

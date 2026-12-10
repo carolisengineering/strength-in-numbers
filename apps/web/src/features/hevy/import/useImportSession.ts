@@ -62,7 +62,7 @@ export function useImportSession() {
   const routinesList = useRoutines();
   const saveDeps = useSavePairingsDeps();
   /** One ledger per screen mount (never stored), so a second Continue reuses what an earlier one created. */
-  const saveRecord = useRef(new CreatedExerciseLedger());
+  const [saveLedger] = useState(() => new CreatedExerciseLedger()); // built once (minor 1302)
   const importClient = useHevyImportClient();
   /** The run state: the I/O controller, template ownership, the generation, the dry run, the runner and Stop. */
   const [io] = useState(() => new ImportIo(queryClient));
@@ -174,18 +174,17 @@ export function useImportSession() {
     const creates = decisions.filter((d) => d.action === "create").length;
     dispatch({ type: "namesSaving" });
     const result = await savePairings(
-      { decisions, record: saveRecord.current, signal: save.signal, onProgress: (p) => dispatch({ type: "namesProgress", ...p }) },
+      { decisions, ledger: saveLedger, signal: save.signal, onProgress: (p) => dispatch({ type: "namesProgress", ...p }) },
       saveDeps,
     );
     if (save.signal.aborted) return;
     io.ioSettled();
-    const ledger = saveRecord.current;
     if (!result.ok) {
       // AC10: what was created stays and is reused. Its card now picks that exercise, because as a New card the name
       // would read as already taken and hold Continue. Minor 240: only while the card still asks for that name; one
       // renamed since keeps its New choice.
       const cards = stateRef.current.cards.map((card) => {
-        const made = card.selected === "new" ? ledger.madeFor(card.templateId, card.newValue.name) : undefined;
+        const made = card.selected === "new" ? saveLedger.madeFor(card.templateId, card.newValue.name) : undefined;
         return made !== undefined ? { ...card, selected: "picked" as const, pickedId: made } : card;
       });
       dispatch({ type: "namesCards", cards });
@@ -193,9 +192,9 @@ export function useImportSession() {
       return;
     }
     // AC24: the catalog is refreshed once after exercises were created.
-    if (creates > 0 || ledger.size > 0) await catalog.refresh(true);
-    dispatch({ type: "namesSaved", created: ledger.size });
-  }, [saveDeps, io, catalog]);
+    if (creates > 0 || saveLedger.size > 0) await catalog.refresh(true);
+    dispatch({ type: "namesSaved", created: saveLedger.size });
+  }, [saveDeps, io, catalog, saveLedger]);
 
   /**
    * AC11: the summary's dry run, against the mapping as saved now. Unreadable workouts (AC6, O2) are never sent; the

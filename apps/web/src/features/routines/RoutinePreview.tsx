@@ -3,7 +3,6 @@ import { useNavigate, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Routine, RoutineItem } from "@sin/core";
 import { isNotFound } from "../../api";
-import { BackLink } from "../../ui/BackLink";
 import { TimerLine } from "../sectionTimer/TimerLine";
 import { Button } from "../../ui/Button";
 import { ButtonLink } from "../../ui/ButtonLink";
@@ -25,7 +24,6 @@ import {
   OFFLINE_DELETE,
   OFFLINE_KEEP,
   RATE_LIMITED,
-  ROUTINE_GONE,
   START_RETIRED,
 } from "./messages";
 import { OneOffTag } from "./OneOffTag";
@@ -39,8 +37,8 @@ import { classifyRoutineError, type ClassifiedRoutineError } from "./routineErro
 import styles from "./RoutinePreview.module.css";
 import { itemAccessibleName, targetLine } from "./targetFormat";
 import { forgetRoutineAndRefetch, useDeleteRoutine, useKeepRoutine } from "./useRoutineMutations";
-// RoutineLoader.tsx imports BackToWorkouts and RoutineGone from here: safe, each name is used only while rendering.
 import { RoutineLoader } from "./RoutineLoader";
+import { BackToWorkouts, RoutineGone } from "./RoutineScreenParts";
 
 /** `/app/workouts/routines/:id` — keyed by id, so moving between routines mounts a fresh preview (one start key each). */
 export function RoutinePreviewRoute() {
@@ -56,26 +54,14 @@ function RoutinePreview({ id }: { id: string }) {
   // While deleting / deleted the id is about to vanish: never fall back to a detail read for it (§6.4).
   const lookup = useRoutine(id, { suspend: remove.isPending || remove.isSuccess || keepGone });
   // Checked before the loader: after Keep's 404 the detail is removed and suspended, so the lookup alone would read
-  // pending, never gone (and never an error, so the loader's report has nothing to miss).
+  // found (the stale list), then pending, never gone (and never an error, so the loader's report has nothing to miss;
+  // minor 1018).
   if (keepGone) return <RoutineGone />;
   return (
     <RoutineLoader lookup={lookup} title="Routine" statusClassName={styles.status}>
       {(routine) => <PreviewBody routine={routine} remove={remove} keep={keep} />}
     </RoutineLoader>
   );
-}
-
-export function RoutineGone() {
-  return (
-    <Screen title="Routine" lead={<BackToWorkouts />}>
-      <p className={styles.status}>{ROUTINE_GONE}</p>
-    </Screen>
-  );
-}
-
-/** Leads every preview and editor load state, above the `<h1>` (#98): reachable without scrolling past the exercises. */
-export function BackToWorkouts() {
-  return <BackLink to={WORKOUTS_PATH} label="Back to Workouts" />;
 }
 
 export function RoutineItems({ routine }: { routine: Routine }) {

@@ -32,7 +32,8 @@ describe("Minors 193, 219, 281 — the catalog name index", () => {
   });
 });
 
-describe("#444 — blank names, by exact trimmed name", () => {
+// minor 1091
+describe("10.4 AC32 / 20.0 AC29 / #444 — blank names, by exact trimmed name", () => {
   it("byBlankName holds only rows whose name has no letter or digit, by trimmed name, every row in row order", () => {
     const index = catalogNameIndex([
       makeExercise({ id: exerciseId(1), name: "???" }),

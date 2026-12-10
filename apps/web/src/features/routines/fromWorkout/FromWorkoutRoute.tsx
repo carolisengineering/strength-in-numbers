@@ -15,7 +15,7 @@ import { OTHER_EXERCISES_HEADING } from "../../workouts/sectionSegments";
 import { LOAD_ONE_FAILED } from "../messages";
 import { useRoutines } from "../queries";
 import { RoutineEditor } from "../RoutineEditor";
-import { BackToWorkouts } from "../RoutinePreview";
+import { BackToWorkouts } from "../RoutineScreenParts";
 import type { Draft } from "../routineDraft";
 import { draftFromWorkout } from "./draftFromWorkout";
 import { freeRoutineName } from "../freeName";

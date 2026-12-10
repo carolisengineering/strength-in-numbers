@@ -111,7 +111,7 @@ describe("10.0 AC19 — every preview state leads with Back (#98)", () => {
   });
 });
 
-// The editor's load states share the preview's (its gone state is the preview's `RoutineGone`), so all three lead with Back.
+// The editor's load states share the preview's (its gone state is `RoutineScreenParts`' `RoutineGone`), so all three lead with Back.
 describe("10.0 AC25 — the editor's load states lead with Back (#98)", () => {
   it("while loading", async () => {
     const fake = createWorkoutFake({ catalog, routines: [pushA] });

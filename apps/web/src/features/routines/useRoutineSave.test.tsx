@@ -31,6 +31,7 @@ function setup(over: Partial<RoutineSaveInput> = {}) {
     write: vi.fn().mockResolvedValue({ id: pushA.id }),
     writing: false,
     onSaved: vi.fn(),
+    onSavedFallback: vi.fn(),
     modalityOf: () => "weight_reps",
     ...over,
   };
@@ -62,6 +63,32 @@ describe("minor 1015 — a throw after a landed save", () => {
     expect(result.current.formError).toBeNull();
     expect(result.current.saving).toBe(true);
     expect(observability.reportError.mock.calls).toEqual([[error, { source: "routines", op: "after-save" }]]);
+    await act(() => result.current.save());
+    expect(input.write).toHaveBeenCalledTimes(1);
+    // minor 1155
+    expect(input.onSavedFallback).toHaveBeenCalledTimes(1);
+    expect(input.onSavedFallback).toHaveBeenCalledWith({ id: pushA.id });
+  });
+});
+
+describe("minor 1155 — the fallback after a throw", () => {
+  it("minor 1155: a fallback that throws too is reported as after-save, and Save stays latched", async () => {
+    const first = new Error("navigation failed");
+    const again = new Error("fallback failed");
+    const { result, input } = setup({
+      onSaved: vi.fn(() => {
+        throw first;
+      }),
+      onSavedFallback: vi.fn(() => {
+        throw again;
+      }),
+    });
+    await act(() => result.current.save());
+    expect(observability.reportError.mock.calls).toEqual([
+      [first, { source: "routines", op: "after-save" }],
+      [again, { source: "routines", op: "after-save" }],
+    ]);
+    expect(result.current.saving).toBe(true);
     await act(() => result.current.save());
     expect(input.write).toHaveBeenCalledTimes(1);
   });

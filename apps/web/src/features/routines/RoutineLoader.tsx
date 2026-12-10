@@ -6,8 +6,7 @@ import { LOAD_ONE_FAILED } from "./messages";
 import type { RoutineLookup } from "./queries";
 import { reportRoutineUnexpected } from "./reportRoutine";
 import { classifyRoutineError } from "./routineErrors";
-// RoutinePreview.tsx imports this file too: the cycle is safe, because each name is used only while rendering.
-import { BackToWorkouts, RoutineGone } from "./RoutinePreview";
+import { BackToWorkouts, RoutineGone } from "./RoutineScreenParts";
 
 export function LoadingRoutine({ title, className }: { title: string; className?: string }) {
   return (
@@ -39,7 +38,8 @@ export function RoutineLoader({
   useEffect(() => {
     if (error) reportRoutineUnexpected("load-routine", error);
   }, [error]);
-  if (lookup.status === "pending") return <LoadingRoutine title={title} {...(statusClassName === undefined ? {} : { className: statusClassName })} />;
+  const statusProps = statusClassName === undefined ? {} : { className: statusClassName };
+  if (lookup.status === "pending") return <LoadingRoutine title={title} {...statusProps} />;
   if (lookup.status === "not-found") return <RoutineGone />;
   if (lookup.status === "error") {
     return (

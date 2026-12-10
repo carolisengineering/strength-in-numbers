@@ -10,7 +10,7 @@ import { Screen } from "../../../ui/Screen";
 import { LIMIT_MESSAGE } from "../messages";
 import { IMPORT_EDIT_PATH, IMPORT_NAMES_PATH } from "../paths";
 import { useRoutines } from "../queries";
-import { BackToWorkouts } from "../RoutinePreview";
+import { BackToWorkouts } from "../RoutineScreenParts";
 import styles from "./ImportPaste.module.css";
 import { cardNames } from "./cards";
 import { emptyHandoff } from "./handoff";
