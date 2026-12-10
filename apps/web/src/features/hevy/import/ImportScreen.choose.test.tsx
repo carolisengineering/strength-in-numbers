@@ -342,7 +342,8 @@ describe("20.1 AC10 — saving the names", () => {
       expect(within(screen.getByRole("group", { name: "Seated Row" })).getByRole("radio", { name: "New exercise" })).not.toBeChecked();
     }, 20_000);
 
-    it("#444 code review — an unchanged New card named '???' picks the exercise an earlier attempt created", async () => {
+    // minor 1303
+    it("20.0 AC29 / #444 code review — an unchanged New card named '???' picks the exercise an earlier attempt created", async () => {
       const qs = [template("Q", "???")];
       const { fake } = setup({ workouts: [hevyWorkout("w1", 1, ["Q", "???"])], templates: qs });
       server.use(http.patch(MAPPING_URL, () => HttpResponse.json({ error: "boom" }, { status: 500 })));

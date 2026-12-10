@@ -128,7 +128,8 @@ describe("10.4 AC32 — failure and retry never create twice", () => {
     expect(r.ok && r.body.items.some((i) => i.exerciseId === created.id)).toBe(true);
   });
 
-  it("#444 — a lost response for '???': the retry finds it by its exact name and creates it once", async () => {
+  // minor 1303
+  it("10.4 AC32 / #444 — a lost response for '???': the retry finds it by its exact name and creates it once", async () => {
     const [ph, entry] = [...pending][0]!;
     const onePending = new Map<string, PendingExercise>([[ph, { ...entry, input: { ...entry.input, name: "???" } }]]);
     const oneDraft = reduce(initialDraft(), actions.add(ph));
@@ -164,7 +165,8 @@ describe("10.4 AC32 — failure and retry never create twice", () => {
     expect(r.ok && r.body.items.map((i) => i.exerciseId)).toEqual([questions[0]!.id, bangs[0]!.id]);
   });
 
-  it("#444 code review — an older '???' is never adopted: after a failed create, the retry creates it", async () => {
+  // minor 1303
+  it("10.4 AC32 / #444 code review — an older '???' is never adopted: after a failed create, the retry creates it", async () => {
     const [ph, entry] = [...pending][0]!;
     const onePending = new Map<string, PendingExercise>([[ph, { ...entry, input: { ...entry.input, name: "???" } }]]);
     const oneDraft = reduce(initialDraft(), actions.add(ph));

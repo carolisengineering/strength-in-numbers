@@ -110,7 +110,8 @@ describe("20.0 AC28, AC29 — savePairings writes only when called, and leaves n
     expect((deps.createCustom as ReturnType<typeof vi.fn>).mock.calls.map(([i]) => (i as CreateExercise).name)).toEqual(["Alpha", "Bravo"]);
   });
 
-  it("#444 — a lost response for '???': the retry reuses it and creates '???' once", async () => {
+  // minor 1303
+  it("20.0 AC29 / #444 — a lost response for '???': the retry reuses it and creates '???' once", async () => {
     const made: Exercise[] = [];
     let lose = true;
     const { deps } = fakes({
@@ -154,7 +155,8 @@ describe("20.0 AC28, AC29 — savePairings writes only when called, and leaves n
     expect(last.find((p) => p.hevyTemplateId === "B")!.exerciseId).toBe(idOf("!!!"));
   });
 
-  it("#444 code review — two New '???' cards, the second's create fails: the retry creates it, not sharing the first's", async () => {
+  // minor 1303
+  it("20.0 AC29 / #444 code review — two New '???' cards, the second's create fails: the retry creates it, not sharing the first's", async () => {
     const made: Exercise[] = [];
     let fail = true;
     const { deps, patches } = fakes({

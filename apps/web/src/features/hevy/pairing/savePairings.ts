@@ -109,6 +109,8 @@ export async function savePairings(
         return createFailure(error, d.create.name);
       }
       lastCreateAt = deps.now();
+      // Recorded even if this attempt was aborted meanwhile: the exercise exists, and the next attempt reuses it.
+      // Attempts run one at a time (`io.beginIo`), so no newer attempt can have resolved this key (minor 1304).
       ledger.record(d.template.id, created.id, d.create.name);
       ids.set(d.template.id, created.id);
     }
