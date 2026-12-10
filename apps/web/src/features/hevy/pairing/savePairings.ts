@@ -58,9 +58,9 @@ export async function savePairings(
   deps: SavePairingsDeps,
 ): Promise<SavePairingsResult> {
   const { decisions, ledger, signal, onProgress } = args;
-  const retry = ledger.startAttempt(deps.visibleRows());
+  const attempt = ledger.startAttempt(deps.visibleRows());
   // An earlier attempt's response may have been lost: look at the list again before creating anything.
-  if (retry) {
+  if (attempt.retry) {
     try {
       await deps.refresh(true);
     } catch (error) {
@@ -68,7 +68,7 @@ export async function savePairings(
       return { ok: false, message: classifyMappingError(error) === "offline" ? MAPPING_OFFLINE : MAPPING_SAVE_FAILED, stage: "refresh" };
     }
   }
-  const index = catalogNameIndex(retry ? deps.visibleRows() : []);
+  const index = catalogNameIndex(attempt.retry ? deps.visibleRows() : []);
 
   const creates = decisions.filter((d): d is Extract<PairingDecision, { action: "create" }> => d.action === "create");
   const ids = new Map<string, string>();
@@ -84,7 +84,7 @@ export async function savePairings(
   let done = 0;
   for (const d of creates) {
     if (signal?.aborted) return stopped;
-    const reused = ledger.resolve(d.template.id, d.create.name, index);
+    const reused = ledger.resolve(d.template.id, d.create.name, index, attempt);
     if (reused !== undefined) {
       ids.set(d.template.id, reused);
     } else {

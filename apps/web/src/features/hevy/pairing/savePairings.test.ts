@@ -130,6 +130,30 @@ describe("20.0 AC28, AC29 — savePairings writes only when called, and leaves n
     expect((deps.createCustom as ReturnType<typeof vi.fn>).mock.calls.map(([i]) => (i as CreateExercise).name)).toEqual(["???"]);
   });
 
+  it("minor 1095: '???' and '!!!' cards in one Save, the first create's response lost: the retry creates '!!!' once and pairs each card with its own", async () => {
+    const made: Exercise[] = [];
+    let lose = true;
+    const { deps, patches } = fakes({
+      onCreate: (input, n) => {
+        made.push(makeExercise({ id: exerciseId(500 + n), name: input.name }));
+        if (lose) {
+          lose = false;
+          throw new ApiError({ status: 0, type: "network", title: "network", requestId: "r", isNetworkError: true });
+        }
+      },
+      visible: () => made,
+    });
+    const ledger = new CreatedExerciseLedger();
+    const decisions = [create("A", "???"), create("B", "!!!")];
+    expect((await savePairings({ decisions, ledger }, deps)).ok).toBe(false);
+    expect((await savePairings({ decisions, ledger }, deps)).ok).toBe(true);
+    expect((deps.createCustom as ReturnType<typeof vi.fn>).mock.calls.map(([i]) => (i as CreateExercise).name)).toEqual(["???", "!!!"]);
+    const idOf = (name: string) => made.find((e) => e.name === name)!.id;
+    const last = patches.at(-1)!;
+    expect(last.find((p) => p.hevyTemplateId === "A")!.exerciseId).toBe(idOf("???"));
+    expect(last.find((p) => p.hevyTemplateId === "B")!.exerciseId).toBe(idOf("!!!"));
+  });
+
   it("#444 code review — two New '???' cards, the second's create fails: the retry creates it, not sharing the first's", async () => {
     const made: Exercise[] = [];
     let fail = true;

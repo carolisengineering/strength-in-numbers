@@ -70,9 +70,9 @@ export async function prepareImportBody(
 ): Promise<PreparedBody> {
   const { body, draft, pending, ledger, atLimit, signal } = args;
   if (atLimit) return { ok: false, message: LIMIT_MESSAGE, requestId: null };
-  const retry = ledger.startAttempt(deps.visibleRows());
+  const attempt = ledger.startAttempt(deps.visibleRows());
   // An earlier attempt's response may have been lost: look at the list again before creating anything.
-  if (retry) {
+  if (attempt.retry) {
     try {
       await deps.refresh(true);
     } catch {
@@ -84,13 +84,13 @@ export async function prepareImportBody(
   // On a retry, what is in the list now: a recorded exercise deleted elsewhere is not reused, and a create
   // whose response was lost is found by its name.
   // A name with no letter or digit is found by its exact trimmed name only (#444), so "???" never matches "!!!".
-  const index = catalogNameIndex(retry ? deps.visibleRows() : []);
+  const index = catalogNameIndex(attempt.retry ? deps.visibleRows() : []);
 
   const ids = new Map<string, string>();
   for (const placeholder of referencedPending(draft, pending)) {
     if (signal?.aborted) return { ok: false, message: "", requestId: null };
     const { input } = pending.get(placeholder)!;
-    const reused = ledger.resolve(placeholder, input.name, index);
+    const reused = ledger.resolve(placeholder, input.name, index, attempt);
     if (reused !== undefined) {
       ids.set(placeholder, reused);
       continue;

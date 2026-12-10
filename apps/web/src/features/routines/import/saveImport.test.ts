@@ -144,6 +144,26 @@ describe("10.4 AC32 — failure and retry never create twice", () => {
     expect(r.ok && r.body.items[0]!.exerciseId).toBe(made[0]!.id);
   });
 
+  it("minor 1095: '???' and '!!!' pending in one Save, the first create's response lost: the retry makes two exercises, each item on its own", async () => {
+    const [[ph1, e1], [ph2, e2]] = [...pending] as [[string, PendingExercise], [string, PendingExercise]];
+    const twoPending = new Map<string, PendingExercise>([
+      [ph1, { ...e1, input: { ...e1.input, name: "???" } }],
+      [ph2, { ...e2, input: { ...e2.input, name: "!!!" } }],
+    ]);
+    const twoDraft = reduce(reduce(initialDraft(), actions.add(ph1)), actions.add(ph2));
+    const f = fakeDeps({ loseOn: "???" });
+    const args = { body: bodyOf(twoDraft), draft: twoDraft, pending: twoPending, ledger: newLedger(), atLimit: false };
+    expect(await prepareImportBody(args, f.deps)).toEqual({ ok: false, message: OFFLINE_SAVE, requestId: null });
+    const r = await prepareImportBody(args, f.deps);
+    expect(r.ok).toBe(true);
+    expect(f.calls).toEqual(["create:???", "refresh:true", "create:!!!"]);
+    const questions = f.deps.visibleRows().filter((e) => e.name === "???");
+    const bangs = f.deps.visibleRows().filter((e) => e.name === "!!!");
+    expect(questions).toHaveLength(1);
+    expect(bangs).toHaveLength(1);
+    expect(r.ok && r.body.items.map((i) => i.exerciseId)).toEqual([questions[0]!.id, bangs[0]!.id]);
+  });
+
   it("#444 code review — an older '???' is never adopted: after a failed create, the retry creates it", async () => {
     const [ph, entry] = [...pending][0]!;
     const onePending = new Map<string, PendingExercise>([[ph, { ...entry, input: { ...entry.input, name: "???" } }]]);
