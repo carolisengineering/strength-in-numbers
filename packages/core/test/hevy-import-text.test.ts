@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CodeCounter, cleanLine, cleanNotes, cutCodePoints, importTimes } from "../src/hevy/importText.js";
+import { cleanLine, cleanNotes, cutCodePoints, importTimes } from "../src/hevy/importText.js";
+import { CodeCounter } from "../src/notices.js";
 
 const NOW = new Date("2026-10-28T12:00:00.000Z");
 const times = (startTime: string, endTime: string, tzOffsetMinutes = 0) => importTimes({ startTime, endTime, tzOffsetMinutes }, NOW);

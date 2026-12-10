@@ -1,11 +1,8 @@
 import { stripControls } from "../dto/text.js";
 import { WORKOUT_FUTURE_SKEW_MAX_MS } from "../dto/workout.js";
-import { FLOOR_MS } from "../workout-retime.js";
+import { WORKOUT_START_EDIT_FLOOR_MS } from "../workout-retime.js";
 import { localDateFor } from "../time.js";
 import { cutClusters } from "./clusterCut.js";
-
-/** Moved to `notices.ts`; re-exported for this file's existing importers. */
-export { CodeCounter } from "../notices.js";
 
 /**
  * Spec 19.1 AC2, AC8: the import's text and time rules. No `Intl` (AC14): cuts count UTF-16 units, as SIN's limits
@@ -52,7 +49,7 @@ export function importTimes(
   const start = Date.parse(w.startTime);
   const end = Date.parse(w.endTime);
   if (Number.isNaN(start) || Number.isNaN(end)) return { ok: false };
-  if (end < start || start < FLOOR_MS || end > now.getTime() + WORKOUT_FUTURE_SKEW_MAX_MS) return { ok: false };
+  if (end < start || start < WORKOUT_START_EDIT_FLOOR_MS || end > now.getTime() + WORKOUT_FUTURE_SKEW_MAX_MS) return { ok: false };
   return {
     ok: true,
     startedAt: new Date(start).toISOString(),
