@@ -1,4 +1,4 @@
-import { routinePlanFromWorkout, type Exercise, type Routine, type WorkoutDetail, type WorkoutRoutineNotice } from "@sin/core";
+import { routinePlanFromWorkout, WORKOUT_ROUTINE_OWN_NOTICE_CODES, type Exercise, type Routine, type WorkoutDetail, type WorkoutRoutineNotice } from "@sin/core";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useParams } from "react-router";
 
@@ -60,9 +60,12 @@ function startFrom(workout: WorkoutDetail, rows: readonly Exercise[], routines: 
   return { draft: { ...draft, name: free.name }, notices };
 }
 
-/** This feature's own notices first, then `name-cut`, where core puts it: first of Spec 10.4's order. */
+/**
+ * This feature's own notices (`WORKOUT_ROUTINE_OWN_NOTICE_CODES`, minor 1166) first, then `name-cut`, where core puts
+ * it: first of Spec 10.4's order.
+ */
 function withNameCut(notices: readonly WorkoutRoutineNotice[]): WorkoutRoutineNotice[] {
-  const own = (n: WorkoutRoutineNotice) => n.code === "exercises-left-out" || n.code === "section-joined";
+  const own = (n: WorkoutRoutineNotice) => (WORKOUT_ROUTINE_OWN_NOTICE_CODES as readonly string[]).includes(n.code);
   return [...notices.filter(own), { code: "name-cut" }, ...notices.filter((n) => !own(n))];
 }
 
