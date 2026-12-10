@@ -2,7 +2,10 @@ import { normalizeExerciseName } from "@sin/core";
 
 import type { CatalogNameIndex } from "./nameIndex";
 
-/** One Save attempt, from `startAttempt`: `resolve` reads its flag, so two attempts never share one (minor 920). */
+/**
+ * One Save attempt, from `startAttempt`: `resolve` reads its flag, so two attempts never share one (minor 920). Only
+ * the ledger that started it accepts it (minor 1301).
+ */
 export interface LedgerAttempt {
   readonly retry: boolean;
 }
@@ -34,6 +37,8 @@ function matchKey(name: string): string {
 export class CreatedExerciseLedger {
   readonly #created = new Map<string, CreatedExercise>();
   #attempts = 0;
+  /** The attempts this ledger started: `resolve` refuses any other, so a made-up retry can't skip `#before` (1301). */
+  readonly #issued = new WeakSet<LedgerAttempt>();
   /** The ids in the list when the first attempt began: a name with no letter or digit never adopts one (#444). */
   #before: ReadonlySet<string> = new Set();
 
@@ -45,7 +50,9 @@ export class CreatedExerciseLedger {
     const retry = this.#attempts > 0;
     if (!retry) this.#before = new Set(visible.map((row) => row.id));
     this.#attempts += 1;
-    return { retry };
+    const attempt: LedgerAttempt = { retry };
+    this.#issued.add(attempt);
+    return attempt;
   }
 
   /**
@@ -58,6 +65,7 @@ export class CreatedExerciseLedger {
    * card's "???" may be in the list. `name` is the name as the lifter or Hevy wrote it.
    */
   resolve(key: string, name: string, index: CatalogNameIndex, attempt: LedgerAttempt): string | undefined {
+    if (!this.#issued.has(attempt)) throw new Error("resolve was given an attempt this ledger did not start");
     if (!attempt.retry) return undefined;
     const earlier = this.#created.get(key);
     if (earlier && earlier.nameKey === matchKey(name) && index.byId.has(earlier.id)) return earlier.id;

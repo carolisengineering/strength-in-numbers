@@ -171,3 +171,24 @@ describe("10.4 AC32 / 20.0 AC29 / #444 code review — a blank name takes only a
     expect(ledger.get("a")!.id).toBe(exerciseId(2));
   });
 });
+
+describe("minor 1301 — resolve takes only an attempt its own ledger handed out", () => {
+  it("minor 1301: a made-up attempt, or another ledger's, throws instead of skipping #444's guard", () => {
+    const ledger = new CreatedExerciseLedger();
+    const index = catalogNameIndex([makeExercise({ id: exerciseId(8), name: "???" })]);
+    const madeUp = { retry: true } as LedgerAttempt;
+    expect(() => ledger.resolve("a", "???", index, madeUp)).toThrow("an attempt this ledger did not start");
+    const other = new CreatedExerciseLedger();
+    other.startAttempt([]);
+    const othersRetry = other.startAttempt([]);
+    expect(() => ledger.resolve("a", "???", index, othersRetry)).toThrow("an attempt this ledger did not start");
+    expect(ledger.size).toBe(0);
+  });
+
+  it("minor 1301: its own attempts still resolve", () => {
+    const ledger = new CreatedExerciseLedger();
+    ledger.startAttempt([]);
+    const attempt = ledger.startAttempt([]);
+    expect(ledger.resolve("a", "???", catalogNameIndex([makeExercise({ id: exerciseId(8), name: "???" })]), attempt)).toBe(exerciseId(8));
+  });
+});

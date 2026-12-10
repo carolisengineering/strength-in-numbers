@@ -107,7 +107,7 @@ export function ImportSessionProvider({ children }: { children: ReactNode }) {
   const [cards, setCards] = useState<readonly CardState[] | null>(null);
   const [handoff, setHandoff] = useState<ImportHandoff | null>(null);
   const placeholders = useRef(new Map<string, string>());
-  const saveLedger = useRef(new CreatedExerciseLedger());
+  const [saveLedger] = useState(() => new CreatedExerciseLedger()); // built once (minor 1302)
 
   const readText = useRef<string | null>(null);
 
@@ -136,8 +136,8 @@ export function ImportSessionProvider({ children }: { children: ReactNode }) {
   const { backTo, leaveTo } = useImportHistory();
 
   const value = useMemo<ImportSessionValue>(
-    () => ({ text, setText, read, commitRead, cards, setCards, updateCard, placeholderFor, handoff, setHandoff, saveLedger: saveLedger.current, backTo, leaveTo }),
-    [text, read, commitRead, cards, updateCard, placeholderFor, handoff, backTo, leaveTo],
+    () => ({ text, setText, read, commitRead, cards, setCards, updateCard, placeholderFor, handoff, setHandoff, saveLedger, backTo, leaveTo }),
+    [text, read, commitRead, cards, updateCard, placeholderFor, handoff, saveLedger, backTo, leaveTo],
   );
   return <ImportSessionContext.Provider value={value}>{children}</ImportSessionContext.Provider>;
 }
