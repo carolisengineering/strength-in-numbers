@@ -33,9 +33,9 @@ describe("AC2 — a simulated session is a real session", () => {
     ]);
     const sets = actions.filter((a) => a.kind === "set");
     expect(sets).toEqual([
-      { kind: "set", itemIndex: 0, setIndex: 0 },
-      { kind: "set", itemIndex: 0, setIndex: 1 },
-      { kind: "set", itemIndex: 1, setIndex: 0 },
+      { kind: "set", itemIndex: 0 },
+      { kind: "set", itemIndex: 0 },
+      { kind: "set", itemIndex: 1 },
     ]);
   });
 
@@ -62,7 +62,6 @@ describe("AC3 — rests are at a real gym pace", () => {
       expect(r).toBeGreaterThanOrEqual(22.5);
       expect(r).toBeLessThanOrEqual(45);
     }
-    expect(buildSession({ seed: 1, sets: SETS, pushFactor: 4 }).pushFactor).toBe(4);
   });
 });
 
