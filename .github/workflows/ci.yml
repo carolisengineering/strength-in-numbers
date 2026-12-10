@@ -410,9 +410,17 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.pw-version.outputs.version }}
-      # --with-deps needs apt even on a cache hit; fast when the browser is cached.
+      # The browser comes from Playwright's CDN or the cache. Its system packages come from Ubuntu's apt servers, which
+      # runners have failed to reach (minor 490): retried, then a warning, and the tests still run. A library really
+      # missing fails them at launch.
       - if: steps.creds.outputs.ready == 'true' && steps.wait.outputs.superseded != 'true'
-        run: pnpm --filter @sin/web exec playwright install --with-deps chromium
+        run: pnpm --filter @sin/web exec playwright install chromium
+      - if: steps.creds.outputs.ready == 'true' && steps.wait.outputs.superseded != 'true'
+        continue-on-error: true
+        run: |
+          for i in 1 2 3; do pnpm --filter @sin/web exec playwright install-deps chromium && exit 0; [ "$i" -lt 3 ] && sleep 30; done
+          echo "::warning title=Playwright system packages::apt could not install Chromium's packages after 3 tries; running the tests on the runner image's libraries (minor 490)"
+          exit 1
       - if: steps.creds.outputs.ready == 'true' && steps.wait.outputs.superseded != 'true'
         run: pnpm --filter @sin/web run e2e
         env:
