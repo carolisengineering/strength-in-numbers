@@ -1,6 +1,6 @@
 # Spec 09 — Routines & Supersets (API)
 
-**Status:** Implemented (2026-10-09, branch `feat/spec-09-routines-api`). Design approved by the owner in a brainstorm on 2026-10-08 (§12 D1–D17; O1–O4 resolved the same day as D18–D21). **Amended 2026-10-11** (owner ruling during the Spec 10.1 draft): the start copy also snapshots `routine_item.notes` → `workout_exercise.notes` (D22, AC32–AC33); **amendment implemented 2026-10-11** (branch `feat/spec-09-amend-item-notes`) as its own API PR, which ships before Spec 10.1 is implemented.
+**Status:** Implemented (PR #67, merged 2026-10-09). Design approved by the owner in a brainstorm on 2026-10-08 (§12 D1–D17; O1–O4 resolved the same day as D18–D21). **Amended 2026-10-11** (owner ruling during the Spec 10.1 draft): the start copy also snapshots `routine_item.notes` → `workout_exercise.notes` (D22, AC32–AC33); **amendment implemented 2026-10-11** (PR #70, merged 2026-10-11) as its own API PR, which ships before Spec 10.1 is implemented.
 
 > **Note (Spec 17.1 Phase A, 2026-10-16):** the web UI no longer shows or edits `targetRpe`; this API is unchanged and keeps accepting and returning it (DESIGN Q23).
 **Last updated:** 2026-10-11
