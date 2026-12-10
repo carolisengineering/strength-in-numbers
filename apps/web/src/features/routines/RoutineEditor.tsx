@@ -189,6 +189,11 @@ export function RoutineEditor({ routine, initial }: { routine: Routine | null; i
       else if (initial?.leaveTo) initial.leaveTo(routinePath(saved.id));
       else navigate(routinePath(saved.id), { replace: true });
     },
+    onSavedFallback: (saved) => {
+      // A throw in `onSaved` (minor 1155): the routine is written; disarming again is harmless.
+      leave.disarm();
+      navigate(routinePath(saved.id), { replace: true });
+    },
   });
 
   const duplicateWarning =

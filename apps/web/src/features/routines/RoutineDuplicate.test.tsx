@@ -155,6 +155,19 @@ describe("10.10 AC2, minor 847 — everything carries over", () => {
     await waitFor(() => expect(rowNames()).toEqual(["Removed exercise"]));
     expect(screen.getByRole("button", { name: "Removed exercise, no longer available" })).toBeInTheDocument();
   });
+
+  it("minor 1159: Save is enabled, the server refuses the removed exercise, and the row says so", async () => {
+    const odd = makeRoutine({ id: routineId(4), name: "Odd", items: [makeRoutineItem({ position: 0, exerciseId: exerciseId(99) })] });
+    const { fake } = start([odd]);
+    const { user } = renderApp(routineDuplicatePath(odd.id));
+    await editor();
+    await waitFor(() => expect(rowNames()).toEqual(["Removed exercise"]));
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).not.toBeDisabled();
+    await user.click(save);
+    expect(await screen.findByText("This exercise can't be used — remove or replace it")).toBeInTheDocument();
+    expect(created(fake, odd)).toEqual([]);
+  });
 });
 
 describe("10.10 AC3, minor 848 — a copy opened while the routines list fails", () => {
