@@ -20,7 +20,7 @@ import {
 } from "../errors/app-error.js";
 import type { ExerciseRepository } from "./exercise.js";
 import { isRawUniqueViolation } from "./pg-errors.js";
-import { plannedSetsJson, toPlannedSet, type PlannedSetDbRow } from "./planned-sets.js";
+import { plannedSetsJson, toPlannedSet } from "./planned-sets.js";
 import { timedFieldsFromColumns, timedFieldsJson, type TimedColumns } from "./section-timer-columns.js";
 import type {
   AddWorkoutExerciseFields,
@@ -65,7 +65,7 @@ import { assertStillLive, finishedEditFor, noRecompute, recomputeTimed, withWrit
 import { listFinishedWorkouts as listFinishedWorkoutsQuery } from "./workout-history.prisma.js";
 import { groupBy } from "../util.js";
 import { workoutExerciseMissing, workoutMissing } from "./not-found.js";
-import { toRecord, WORKOUT_COLUMNS, WORKOUT_EXERCISE_COLUMNS, type WorkoutDbRow } from "./workout-columns.js";
+import { toRecord, WORKOUT_COLUMNS, WORKOUT_EXERCISE_COLUMNS, type WorkoutDbRow, type WorkoutExerciseDbRow } from "./workout-columns.js";
 
 /**
  * Prisma-backed WorkoutRepository (Spec 05.0 §6, "Wiring points"). Raw SQL
@@ -74,28 +74,7 @@ import { toRecord, WORKOUT_COLUMNS, WORKOUT_EXERCISE_COLUMNS, type WorkoutDbRow 
  * Prisma's query builder.
  */
 
-export type { WorkoutDbRow };
-
-export interface WorkoutExerciseDbRow {
-  id: string;
-  workout_id: string;
-  position: number;
-  exercise_id: string;
-  exercise_name_snapshot: string;
-  modality_snapshot: string;
-  notes: string | null;
-  created_at: Date;
-  updated_at: Date;
-  target_sets: number | null;
-  target_reps_low: number | null;
-  target_reps_high: number | null;
-  target_rpe: number | null;
-  rest_seconds: number | null;
-  superset_group: number | null;
-  /** Spec 09.1 — `json_agg` of the exercise's planned rows, `[]` when none. */
-  planned_sets: PlannedSetDbRow[];
-  section_id: string | null;
-}
+export type { WorkoutDbRow, WorkoutExerciseDbRow };
 
 /** Spec 09.5 — `TimedColumns` carries the timer, result and `round_times` (`roundTimesJson`, ordered by round). */
 export interface WorkoutSectionDbRow extends TimedColumns {

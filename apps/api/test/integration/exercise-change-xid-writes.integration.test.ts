@@ -11,7 +11,7 @@ import {
   seedCatalog,
   type SeedLogger,
 } from "../../src/seed/catalog.js";
-import { shouldRunIntegration, startPrivateIntegrationDb, type IntegrationDb, insertUser } from "./helpers.js";
+import { shouldRunIntegration, startPrivateIntegrationDb, insertUser, type IntegrationDb } from "./helpers.js";
 
 /**
  * Spec 03.3 §10 AC2 — every write path stamps `change_xid` through the trigger,

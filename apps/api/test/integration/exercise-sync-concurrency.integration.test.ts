@@ -4,7 +4,7 @@ import { uuidv7 } from "uuidv7";
 import type { ExerciseRepository } from "../../src/repositories/exercise.js";
 import { createExerciseRepository } from "../../src/repositories/exercise.prisma.js";
 import { parseSyncToken } from "../../src/repositories/sync-token.js";
-import { shouldRunIntegration, startPrivateIntegrationDb, type IntegrationDb, insertExercise, insertUser } from "./helpers.js";
+import { shouldRunIntegration, startPrivateIntegrationDb, insertExercise, insertUser, type IntegrationDb } from "./helpers.js";
 
 /**
  * Spec 03.3 §10 AC5 / AC6 — the regression tests for #23 / BL-1. Each interleaving

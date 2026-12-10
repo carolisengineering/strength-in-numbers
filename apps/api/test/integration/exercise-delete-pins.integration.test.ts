@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { uuidv7 } from "uuidv7";
 import { GENEROUS_LIMITS } from "../helpers/build-test-app.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
-import { shouldRunIntegration, startPrivateIntegrationDb, type AppIntegrationDb, utcDay } from "./helpers.js";
+import { shouldRunIntegration, startPrivateIntegrationDb, utcDay, type AppIntegrationDb } from "./helpers.js";
 import { makeIntegrationApp } from "./integration-app.js";
 import { insertExercise, logWorkout, TRUNCATE_ALL } from "./records-helpers.js";
 
