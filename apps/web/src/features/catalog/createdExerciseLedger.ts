@@ -28,7 +28,8 @@ function matchKey(name: string): string {
  * as long as its screen (refactor PR 9); it lives in the neutral `catalog/` folder because `hevy/` may not import
  * `routines/`. Each save keeps its own sequence around it: the limit check, the refresh, the create pacing and the
  * failures stay in the save. Each Save attempt carries its own `LedgerAttempt`, so two attempts never share a flag
- * (minor 920).
+ * (minor 920). Attempts still run one at a time (each save's latch): two at once could each miss what the other is
+ * creating.
  */
 export class CreatedExerciseLedger {
   readonly #created = new Map<string, CreatedExercise>();
@@ -49,12 +50,12 @@ export class CreatedExerciseLedger {
 
   /**
    * The exercise to use for `key` without creating one, or `undefined`. A first attempt resolves nothing: each key is
-   * resolved once, before its own create (minor 923). On a retry, an earlier create under the same name is reused
-   * while `index` still shows it (it may have been deleted elsewhere); otherwise a row of that name is found (an
-   * earlier response may have been lost) and recorded under `key`. A name with no letter or digit is found by its exact trimmed name only,
-   * and only a row that is its own (#444): neither in the list when the first attempt began nor held by another key,
-   * because the "already exists" and "same name twice" checks skip such names, so an older "???" or another card's
-   * "???" may be in the list. `name` is the name as the lifter or Hevy wrote it.
+   * resolved once, before its own create (minor 923). On a retry, an earlier create under the same name is reused while
+   * `index` still shows it (it may have been deleted elsewhere); otherwise a row of that name is found (an earlier
+   * response may have been lost) and recorded under `key`. A name with no letter or digit is found by its exact trimmed
+   * name only, and only a row that is its own (#444): neither in the list when the first attempt began nor held by
+   * another key, because the "already exists" and "same name twice" checks skip such names, so an older "???" or another
+   * card's "???" may be in the list. `name` is the name as the lifter or Hevy wrote it.
    */
   resolve(key: string, name: string, index: CatalogNameIndex, attempt: LedgerAttempt): string | undefined {
     if (!attempt.retry) return undefined;

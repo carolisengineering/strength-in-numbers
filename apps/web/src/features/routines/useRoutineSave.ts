@@ -33,7 +33,10 @@ export interface RoutineSaveInput {
   writing: boolean;
   /** After a write that landed while the editor is still mounted: disarm the leave guard and navigate. */
   onSaved: (saved: { id: string }) => void;
-  /** Called only when `onSaved` threw after a landed write: leave for the saved routine's page. Save stays latched (minor 1155). */
+  /**
+   * Called only when `onSaved` threw after a landed write: leave for the saved routine's page. Save stays latched
+   * (minor 1155).
+   */
   onSavedFallback: (saved: { id: string }) => void;
   /** The exercise's type now, for the body's rows (the editor's own lookup, minor 1020). */
   modalityOf: ModalityOf;
