@@ -739,3 +739,43 @@ describe("minor 1169 — sets cut lists a name once", () => {
     expect(notice(p, "sets-cut")).toEqual({ code: "sets-cut", names: ["Squat"] });
   });
 });
+
+describe("minor 1305 — only a section the workout had no exercises in is called empty", () => {
+  it("minor 1305: a section whose exercises all left the catalog leaves with their exercises", () => {
+    const p = plan(
+      {
+        sections: Array.from({ length: 9 }, (_, i) => ({ id: `s${i}`, name: `S${i}` })),
+        exercises: Array.from({ length: 9 }, (_, i) => ({ name: `E${i}`, section: `s${i}` })),
+      },
+      (id) => (id === "ex-E8" ? null : undefined),
+    );
+    expect(notice(p, "exercises-left-out")).toEqual({ code: "exercises-left-out", names: ["E8"] });
+    expect(notice(p, "sections-left-out")).toEqual({ code: "sections-left-out", count: 1, names: ["S8"] });
+  });
+
+  it("minor 1305: beside a truly empty one, each goes in its own list", () => {
+    const p = plan(
+      {
+        sections: Array.from({ length: 10 }, (_, i) => ({ id: `s${i}`, name: `S${i}` })),
+        exercises: Array.from({ length: 10 }, (_, i) => i)
+          .filter((i) => i !== 3)
+          .map((i) => ({ name: `E${i}`, section: `s${i}` })),
+      },
+      (id) => (id === "ex-E5" ? null : undefined),
+    );
+    expect(notice(p, "sections-left-out")).toEqual({ code: "sections-left-out", count: 2, names: ["S5"], emptyNames: ["S3"] });
+  });
+});
+
+describe("minor 1306 — sets cut compares names without case", () => {
+  it("minor 1306: 'Squat' and 'squat', each over 20 sets, are listed once", () => {
+    const sets22 = (n: number) => Array.from({ length: n }, () => ({}));
+    const p = plan({
+      exercises: [
+        { name: "Squat", exerciseId: "ex-s1", sets: sets22(22) },
+        { name: "squat", exerciseId: "ex-s2", sets: sets22(21) },
+      ],
+    });
+    expect(notice(p, "sets-cut")).toEqual({ code: "sets-cut", names: ["Squat"] });
+  });
+});

@@ -81,6 +81,11 @@ interface Segment {
   readonly made: boolean;
   /** A workout section with no surviving exercise: over 8 sections, these leave first (minor 839). */
   readonly empty: boolean;
+  /**
+   * The workout logged an exercise in it, even one that has since left the catalog. Over 8, only an empty section
+   * that wasn't is named as left with no exercises (minor 1305).
+   */
+  readonly logged: boolean;
 }
 
 interface Placed {
@@ -183,7 +188,7 @@ export function routinePlanFromWorkout(
       openRun = null;
       const made = segmentOf.get(sectionId);
       if (made === undefined) {
-        segment = { name: section.name, notes: section.notes, timer: section.timer, made: false, empty: false };
+        segment = { name: section.name, notes: section.notes, timer: section.timer, made: false, empty: false, logged: true };
         segments.push(segment);
         segmentOf.set(sectionId, segment);
         pieces.set(segment, 0);
@@ -196,7 +201,7 @@ export function routinePlanFromWorkout(
       segment = null;
     } else {
       if (openRun === null) {
-        openRun = { name: options.otherSectionName, notes: null, timer: null, made: true, empty: false };
+        openRun = { name: options.otherSectionName, notes: null, timer: null, made: true, empty: false, logged: true };
         segments.push(openRun);
       }
       segment = openRun;
@@ -209,13 +214,21 @@ export function routinePlanFromWorkout(
   // workout screen (`sectionSegments`) places it before the first later section instead; the two differ only when
   // sections were done out of position order, and the routine follows the owner's rule (pinned by a test).
   let anchor: Segment | null = null;
+  const loggedIn = new Set(exercises.map((e) => e.sectionId as string | null));
   for (const section of [...workout.sections].sort((a, b) => a.position - b.position)) {
     const used = segmentOf.get(section.id);
     if (used !== undefined) {
       anchor = used;
       continue;
     }
-    const empty: Segment = { name: section.name, notes: section.notes, timer: section.timer, made: false, empty: true };
+    const empty: Segment = {
+      name: section.name,
+      notes: section.notes,
+      timer: section.timer,
+      made: false,
+      empty: true,
+      logged: loggedIn.has(section.id),
+    };
     segments.splice(anchor === null ? 0 : segments.indexOf(anchor) + 1, 0, empty);
     anchor = empty;
   }
@@ -229,10 +242,12 @@ export function routinePlanFromWorkout(
   const keptSegments = segments.filter((s) => !dropped.has(s)).slice(0, ROUTINE_SECTIONS_MAX);
   const indexOf = new Map(keptSegments.map((s, i) => [s, i]));
   if (segments.length > ROUTINE_SECTIONS_MAX) {
-    // Minor 1167, owner ruling 2026-12-09: the empty ones (`dropped`, which also holds a section whose exercises all
-    // left) are named apart; `slice` only ever cuts sections with exercises, since every empty one drops first.
-    const empty = segments.filter((s) => dropped.has(s)).map((s) => s.name);
-    const withItems = segments.filter((s) => !indexOf.has(s) && !dropped.has(s)).map((s) => s.name);
+    // Minor 1167, owner ruling 2026-12-09: a section the workout had no exercises in is named apart. One whose
+    // exercises all left the catalog drops with the empty ones but is named with those that left with their
+    // exercises (minor 1305). `slice` only ever cuts sections with exercises, since every empty one drops first.
+    const isBare = (s: Segment) => dropped.has(s) && !s.logged;
+    const empty = segments.filter(isBare).map((s) => s.name);
+    const withItems = segments.filter((s) => !indexOf.has(s) && !isBare(s)).map((s) => s.name);
     found.set("sections-left-out", {
       code: "sections-left-out",
       count: empty.length + withItems.length,
@@ -248,11 +263,13 @@ export function routinePlanFromWorkout(
 
   // (6) One row per logged set, at most 20.
   // Minor 840: named as the editor's row shows it (the resolved copy's name), once per copy, and once per name
-  // (minor 1169).
+  // (minor 1169), compared trimmed and without case like routine names (minor 1306).
+  const nameKey = (name: string) => name.trim().toLowerCase();
   const setsCut: string[] = [];
   const cutIds = new Set<string>();
   for (const { exercise, resolved } of items) {
-    if (exercise.sets.length <= PLANNED_SETS_PER_ITEM_MAX || cutIds.has(resolved.id) || setsCut.includes(resolved.name)) continue;
+    if (exercise.sets.length <= PLANNED_SETS_PER_ITEM_MAX || cutIds.has(resolved.id)) continue;
+    if (setsCut.some((name) => nameKey(name) === nameKey(resolved.name))) continue;
     cutIds.add(resolved.id);
     setsCut.push(resolved.name);
   }
