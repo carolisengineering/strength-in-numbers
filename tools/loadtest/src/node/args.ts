@@ -80,7 +80,7 @@ export function parseArgs(argv: string[]): Command {
     else if (cmd === "run" && flag === "--push") {
       const v = value();
       push = Number(v);
-      if (!(push > 1)) throw new Error("--push needs a factor above 1 (for example 2 or 4)");
+      if (!(Number.isFinite(push) && push > 1)) throw new Error("--push needs a factor above 1 (for example 2 or 4)");
     } else if (cmd === "run" && flag === "--dry-run") dryRun = true;
     else if (cmd === "run" && flag === "--allow-unpassed-push") allowUnpassedPush = true;
     else if (cmd === "run" && flag === "--no-metrics-output") metricsOutput = false;

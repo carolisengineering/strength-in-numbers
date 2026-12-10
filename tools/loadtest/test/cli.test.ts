@@ -25,6 +25,10 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["run", "gym", "--target", "local", "--push", "2"])).toThrow(/--push/);
   });
 
+  it("minor 859: --push Infinity and 1e400 are refused before any setup", () => {
+    for (const v of ["Infinity", "1e400"]) expect(() => parseArgs(["run", "push", "--target", "local", "--push", v]), v).toThrow(/--push/);
+  });
+
   it("AC6 — an unknown target fails with the list", () => {
     expect(() => parseArgs(["run", "gym", "--target", "nowhere"])).toThrow('Unknown target "nowhere"; use one of local, staging, prod');
   });
