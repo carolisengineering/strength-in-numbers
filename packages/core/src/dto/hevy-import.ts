@@ -77,7 +77,8 @@ export const HEVY_ROUTINE_NOTICE_CODES = Object.freeze([
 ] as const);
 export type HevyRoutineNoticeCode = (typeof HEVY_ROUTINE_NOTICE_CODES)[number];
 
-/** Lives in `notices.ts` beside `CodeCounter` (minor 866); re-exported so its public name is unchanged. */
+// `CodeCount` lives in `notices.ts` beside `CodeCounter` (minor 866); re-exported so its public name is unchanged.
+// Its doc is there (minor 1316: a doc on this line would never show).
 export type { CodeCount } from "../notices.js";
 
 const measure = z.number().finite().nullable();

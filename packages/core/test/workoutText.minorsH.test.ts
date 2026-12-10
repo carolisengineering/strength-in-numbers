@@ -17,7 +17,7 @@ describe("10.4 AC69 — minor 562: a sets line's run closes at a label (owner de
     expect(range.items.map((i) => i.rows)).toEqual([null, null]);
   });
 
-  it("minor 601: a rounds range keeps its run through a label", () => {
+  it("minor 601: a rounds range keeps its run through a label (a guard: the captured unit reads as the old check did)", () => {
     const r = read(["Main", "3-4 Rounds", "Time cap: 12:00", "10 Burpees", "10 Push-ups"]);
     expect(r.items.map((i) => i.rows?.length)).toEqual([3, 3]);
     expect(new Set(r.items.map((i) => i.run)).size).toBe(1);
