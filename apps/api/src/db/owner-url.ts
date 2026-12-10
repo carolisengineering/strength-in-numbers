@@ -32,13 +32,29 @@ export function isLocalHost(hostname: string): boolean {
   return LOCAL_HOSTS.has(hostname);
 }
 
+/** Text with every secret replaced by `***` (minor 415: Prisma's own log lines use it too). */
+export function maskSecrets(text: string, secrets: readonly string[]): string {
+  let out = text;
+  // Longest first, so a whole URL goes before its password would break the match (scrubDatabaseUrl does the same).
+  for (const s of [...secrets].filter((x) => x.length > 0).sort((a, b) => b.length - a.length)) out = out.split(s).join("***");
+  return out;
+}
+
 /** An error's text with every secret replaced: the message of a failed connect or statement may quote either. */
 export function redacted(err: unknown, secrets: readonly string[]): string {
   const name = errorClass(err);
-  let message = err instanceof Error ? err.message : String(err);
-  // Longest first, so a whole URL goes before its password would break the match (scrubDatabaseUrl does the same).
-  for (const s of [...secrets].filter((x) => x.length > 0).sort((a, b) => b.length - a.length)) message = message.split(s).join("***");
+  const message = maskSecrets(err instanceof Error ? err.message : String(err), secrets);
   return `${name}: ${message.split("\n").filter((l) => l.trim() !== "").slice(-3).join(" ")}`;
+}
+
+/**
+ * A database URL's secrets: the URL as given and resolved, the password (raw and decoded), host and hostname. Not the
+ * user: masking a short login name by substring would mangle ordinary words (minor 415). Throws as `resolveDatabaseUrl`.
+ */
+export function secretsOf(rawUrl: string): string[] {
+  const url = resolveDatabaseUrl(rawUrl);
+  const parsed = new URL(url);
+  return [rawUrl, url, parsed.password, decodedOrRaw(parsed.password), parsed.host, parsed.hostname];
 }
 
 export type OwnerUrl =
@@ -58,9 +74,7 @@ export function resolveOwnerUrl(env: Record<string, string | undefined>): OwnerU
   if (!owner.ok) return owner;
   try {
     const url = resolveDatabaseUrl(owner.url);
-    const parsed = new URL(url);
-    const secrets = [owner.url, url, parsed.password, decodedOrRaw(parsed.password), parsed.host, parsed.hostname];
-    return { ok: true, url, hostname: parsed.hostname, secrets };
+    return { ok: true, url, hostname: new URL(url).hostname, secrets: secretsOf(owner.url) };
   } catch (err) {
     return {
       ok: false,

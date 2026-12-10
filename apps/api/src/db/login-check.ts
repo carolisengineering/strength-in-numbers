@@ -67,8 +67,7 @@ export class DatabaseMisconfiguredError extends ConfigError {
 
 /**
  * Gave up after the retries. One fixed line that keeps only Prisma's code, not its message, which names the host (Spec 15
- * §7). The client's own `log` option still prints a `prisma:error` line for each failed attempt, as it does for any
- * database error while the API runs.
+ * §7). Each failed attempt's own Prisma line goes through the API's logger masked (`prisma_error`, minor 415).
  */
 export class DatabaseUnreachableError extends ConfigError {
   constructor(seconds: number, detail: string) {

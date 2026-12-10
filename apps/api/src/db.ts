@@ -1,20 +1,42 @@
 import { PrismaClient } from "@prisma/client";
+import type { Logger } from "pino";
 import type { Config } from "./config.js";
 import type { PoolMetricsHandle, PoolMetricsSource } from "./telemetry/db-pool.js";
 import type { TelemetryHandle } from "./telemetry/sdk.js";
 
 import { resolveDatabaseUrl } from "./db/database-url.js";
+import { maskSecrets, secretsOf } from "./db/owner-url.js";
 
 /** Moved to `db/database-url.ts` (minor 416), which the owner-login module can import with no Prisma client. */
 export { resolveDatabaseUrl };
 
-/** A client for a raw `DATABASE_URL`: always through `resolveDatabaseUrl` (TLS + pool backfill), with the app's Prisma log levels. */
-export function prismaFor(databaseUrl: string): PrismaClient {
-  return new PrismaClient({ datasourceUrl: resolveDatabaseUrl(databaseUrl), log: ["warn", "error"] });
+/** Where Prisma's own warn and error lines go: the API's pino logger. */
+export type PrismaLogSink = Pick<Logger, "warn" | "error">;
+
+/**
+ * A client for a raw `DATABASE_URL`: always through `resolveDatabaseUrl` (TLS + pool backfill). The API passes its
+ * logger: Prisma's own warn and error lines go through pino, with the URL's secrets masked (minor 415); with no sink
+ * Prisma prints nothing of its own (the owner commands, minor 1123).
+ */
+export function prismaFor(databaseUrl: string, sink?: PrismaLogSink): PrismaClient {
+  const datasourceUrl = resolveDatabaseUrl(databaseUrl);
+  if (!sink) return new PrismaClient({ datasourceUrl });
+  const secrets = secretsOf(databaseUrl);
+  // Plan Note 2: `$on` is typed only on a client built with event-log options, so this one is built as a local first.
+  const client = new PrismaClient({
+    datasourceUrl,
+    log: [
+      { emit: "event", level: "warn" },
+      { emit: "event", level: "error" },
+    ],
+  });
+  client.$on("warn", (e) => sink.warn({ prisma_target: e.target, message: maskSecrets(e.message, secrets) }, "prisma_warn"));
+  client.$on("error", (e) => sink.error({ prisma_target: e.target, message: maskSecrets(e.message, secrets) }, "prisma_error"));
+  return client;
 }
 
-export function createPrisma(config: Config): PrismaClient {
-  return prismaFor(config.databaseUrl);
+export function createPrisma(config: Config, logger: PrismaLogSink): PrismaClient {
+  return prismaFor(config.databaseUrl, logger);
 }
 
 export async function checkDatabaseReady(prisma: PrismaClient): Promise<void> {

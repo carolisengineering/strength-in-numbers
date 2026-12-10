@@ -5,7 +5,7 @@ import { main as appRoleMain } from "../../src/db/app-role-cli.js";
 import { main as purgeMain } from "../../src/account/purge-cli.js";
 import { main as recordsMain } from "../../src/records/cli.js";
 import { main as seedMain } from "../../src/seed/cli.js";
-import { isLocalHost, ownerDatabaseUrl, OWNER_URL_MISSING, resolveOwnerUrl } from "../../src/db/owner-url.js";
+import { isLocalHost, maskSecrets, ownerDatabaseUrl, OWNER_URL_MISSING, resolveOwnerUrl, secretsOf } from "../../src/db/owner-url.js";
 
 /**
  * Spec 21.1 AC28 — maintenance commands use only `OWNER_DATABASE_URL`. After the switch `DATABASE_URL` is the restricted
@@ -133,5 +133,17 @@ describe("minor 416 (final review) — a password that isn't valid percent-encod
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.secrets).toContain("p%zz");
+  });
+});
+
+describe("minor 415 — secretsOf and maskSecrets", () => {
+  it("minor 415: secretsOf lists what resolveOwnerUrl does", () => {
+    const url = "postgresql://sin:p%40ss@db.example.test:5432/sin";
+    const owner = resolveOwnerUrl({ OWNER_DATABASE_URL: url });
+    expect(owner.ok && owner.secrets).toEqual(secretsOf(url));
+  });
+
+  it("minor 415: maskSecrets replaces the longest secret first", () => {
+    expect(maskSecrets("a host.x and host.x:5432", ["host.x", "host.x:5432"])).toBe("a *** and ***");
   });
 });
