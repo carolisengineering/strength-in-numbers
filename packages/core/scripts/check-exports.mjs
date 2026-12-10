@@ -269,7 +269,6 @@ const EXPECTED = [
   "isFurnitureLine",
   "cleanWorkoutText",
   "readWorkoutText",
-  "byCodeUnit",
   // Spec 10.7 AC45–AC48: the reader's timer rules
   "scoreKindOf",
   "sectionTimerOf",
@@ -279,6 +278,7 @@ const EXPECTED = [
   "matchExerciseName",
   "prepareCatalog",
   "PreparedCatalog",
+  "byCodeUnit",
   "guessModality",
   "IMPORT_NOTICE_ORDER",
   "cutNote",

@@ -84,17 +84,19 @@ describe("10.4 AC1 — total, linear, pure", () => {
     }
   });
   it("the reader's modules import only core files and carry no `message:`", () => {
-    // Minor 985: every reader file is scanned, so a new one in `workoutText/` can't be missed.
-    const readerFiles = readdirSync(join(SRC, "workoutText"))
+    // Minor 985: every reader file is scanned, so a new one in `workoutText/` can't be missed (minor 1311: in a subfolder too).
+    const readerFiles = readdirSync(join(SRC, "workoutText"), { recursive: true, encoding: "utf8" })
       .filter((f) => f.endsWith(".ts") && !f.endsWith(".d.ts"))
       .map((f) => `workoutText/${f}`);
     for (const f of ["workoutText.ts", "exerciseMatch.ts", "importPlan.ts", ...readerFiles]) {
       const src = readFileSync(join(SRC, f), "utf8");
       expect(src, f).not.toMatch(/\bmessage\s*:/);
-      // Minor 986: a side-effect or dynamic import counts too, and every path must resolve inside src.
-      for (const m of src.matchAll(/(?:\bfrom|\bimport)\s*\(?\s*["']([^"']+)["']/g)) {
-        expect(m[1], f).toMatch(/^\.\.?\//);
-        expect(resolve(dirname(join(SRC, f)), m[1]!).startsWith(SRC + sep), `${f}: ${m[1]}`).toBe(true);
+      // Minor 986: a side-effect or dynamic import counts too, and every path must resolve inside src (minor 1311: a
+      // dynamic import's backtick specifier too; only `import(` takes one, so a `from` in a comment never matches).
+      for (const m of src.matchAll(/(?:\bfrom|\bimport)\s*\(?\s*["']([^"']+)["']|\bimport\s*\(\s*`([^`]+)`/g)) {
+        const path = m[1] ?? m[2]!;
+        expect(path, f).toMatch(/^\.\.?\//);
+        expect(resolve(dirname(join(SRC, f)), path).startsWith(SRC + sep), `${f}: ${path}`).toBe(true);
       }
     }
     expect(findViolations(SRC)).toEqual([]);

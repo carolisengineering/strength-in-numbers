@@ -440,7 +440,8 @@ class WorkoutTextReader {
         this.#placed.push({ text: line, as: "note" });
         return;
       }
-      // Minor 990: the line's note goes to the section open when the line arrived (`#construct` never opens one).
+      // Minor 990: kept before `#construct`, so the line's note goes to the section open when the line arrived (only
+      // `#heading` opens one; minor 1313).
       const notes = this.#notes();
       const as = this.#construct(line);
       // AC68: a lead-in remembers where in the notes it would sit, so a note line kept between it and the scheme
