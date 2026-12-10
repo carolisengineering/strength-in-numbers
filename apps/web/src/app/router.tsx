@@ -131,8 +131,8 @@ export const routes: RouteObject[] = [
                   { path: "edit", element: <ImportEditRoute /> },
                 ],
               },
-              // Spec 17.12 AC25: a pathless group of exactly these three, so `workouts/:id`, `routines/new` and
-              // `routines/import/*` stay single columns; the static segments above still outrank `:id`.
+              // Spec 17.12 AC25: a pathless group of exactly these three, so `workouts/:id`, `workouts/:id/edit`,
+              // `routines/new` and `routines/import/*` stay single columns; the static segments above still outrank `:id`.
               {
                 element: <RoutinesPanes />,
                 children: [
