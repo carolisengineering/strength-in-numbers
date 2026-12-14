@@ -1,7 +1,8 @@
-import { useMemo, type Ref } from "react";
+import { useMemo, useState, type Ref } from "react";
 
 import { Button } from "../../../ui/Button";
 import { NavRow } from "../../../ui/NavRow";
+import { reportHevyError } from "../client/hevyErrors";
 import { HEVY_PATH } from "../paths";
 import { buildImportReport, downloadReport } from "./importReport";
 import type { ImportState } from "./importSession";
@@ -17,6 +18,7 @@ import {
   WRAP_UP_FAILED,
   FINISHING,
   notSentLine,
+  REPORT_DOWNLOAD_FAILED,
   RECORDS_UPDATED,
   ROUTINE_NOTES,
   ROUTINE_NOTICE_LABELS,
@@ -61,9 +63,18 @@ export function DoneStep({
   const routineLine = routinesDoneLine(count("created"), count("exists"), skipped, routines.length - count("created") - count("exists") - skipped);
   const finish = state.finish;
 
+  const [downloadFailed, setDownloadFailed] = useState(false);
+
   const download = () => {
     if (state.read === null) return;
-    downloadReport(buildImportReport({ ...final, workouts: state.read.workouts, unreadable: state.unreadable, routines, zone }));
+    setDownloadFailed(false);
+    try {
+      downloadReport(buildImportReport({ ...final, workouts: state.read.workouts, unreadable: state.unreadable, routines, zone }));
+    } catch (error) {
+      // The browser can refuse the save (a blocked download); the report can be built again on the next tap.
+      reportHevyError(error, { source: "hevy", op: "import-report" });
+      setDownloadFailed(true);
+    }
   };
 
   return (
@@ -114,6 +125,11 @@ export function DoneStep({
             </Button>
           </div>
         </div>
+      ) : null}
+      {downloadFailed ? (
+        <p className={styles.failure} role="alert">
+          {REPORT_DOWNLOAD_FAILED}
+        </p>
       ) : null}
       <div className={styles.actions}>
         <NavRow to={HISTORY_PATH}>{VIEW_HISTORY}</NavRow>

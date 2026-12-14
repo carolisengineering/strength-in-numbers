@@ -211,6 +211,8 @@ export const creatingRoutinesLine = (done: number, total: number) => `Creating r
 export const DONE_TITLE = "Done";
 export const VIEW_HISTORY = "View History";
 export const DOWNLOAD_REPORT = "Download report";
+/** Refactor 2 F §2.4 (Carol, 2026-12-13): the browser refused to save the report. */
+export const REPORT_DOWNLOAD_FAILED = "Couldn't download the report. Try again.";
 export const doneWorkoutsLine = (imported: number, linked: number, skipped: number) =>
   `${plural(imported, "workout", "workouts")} imported · ${formatHevyCount(linked)} linked to workouts you'd logged · ${formatHevyCount(skipped)} skipped`;
 // Plan copy.

@@ -3,8 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const saved = vi.hoisted(() => ({ blobs: [] as { blob: Blob; filename: string }[] }));
-vi.mock("../../account/saveBlob", () => ({ saveBlob: (blob: Blob, filename: string) => void saved.blobs.push({ blob, filename }) }));
+const saved = vi.hoisted(() => ({ blobs: [] as { blob: Blob; filename: string }[], blocked: false }));
+vi.mock("../../account/saveBlob", () => ({
+  saveBlob: (blob: Blob, filename: string) => {
+    if (saved.blocked) throw new Error("blocked");
+    saved.blobs.push({ blob, filename });
+  },
+}));
 
 import { API_BASE_URL, stubAccountEnv, unstubAccountEnv } from "../../../test/accountHarness";
 import { USER_ID, VALID_KEY, clearHevyKey, renderHevyScreen, setInstantPacing, userInfoOk } from "../../../test/hevyHarness";
@@ -13,6 +18,7 @@ import { hevyKeyStore } from "../keyStore";
 import { CHANGE_MARKERS, CHOOSE_MARKERS, DOWNLOAD_FAILED, MAPPING_OFFLINE, NO_MARKERS, markersLine, pairedCount } from "../messages";
 import { PAIRINGS_PATH } from "../paths";
 import { auth } from "../../../test/authStub";
+import { observability } from "../../../test/observabilityStub";
 import { cssRuleBody, readSource } from "../../../test/sourceScan";
 
 const MAPPING_URL = `${API_BASE_URL}/v1/hevy/mapping`;
@@ -88,6 +94,25 @@ describe("20.0 AC23 — a download whose re-read fails saves nothing (final revi
     server.use(http.get(MAPPING_URL, reply));
     await userEvent.click(screen.getByRole("button", { name: "Download file" }));
     await waitFor(() => expect(screen.getByTestId("hevy-mapping-status")).toHaveTextContent(sentence));
+    expect(saved.blobs).toEqual([]);
+  });
+});
+
+describe("refactor 2 F §2.4 — a download the browser blocks", () => {
+  afterEach(() => {
+    saved.blocked = false;
+  });
+
+  it("a blocked download says so and is reported (refactor 2 F §2.4)", async () => {
+    saved.blobs = [];
+    saved.blocked = true;
+    server.use(http.get(MAPPING_URL, () => HttpResponse.json({ pairs: [pair("A", "exercise", "0192a1b2-0000-7000-8000-000000000001")], sectionRules: [] })));
+    renderHevyScreen();
+    await screen.findByText(pairedCount(1));
+    await userEvent.click(screen.getByRole("button", { name: "Download file" }));
+    await waitFor(() => expect(screen.getByTestId("hevy-mapping-status")).toHaveTextContent(DOWNLOAD_FAILED));
+    expect(observability.reportError.mock.calls).toEqual([[expect.anything(), { source: "hevy-app", screen: "hevy", op: "file", thrown: "Error" }]]);
+    expect(screen.getByRole("button", { name: "Download file" })).toBeEnabled();
     expect(saved.blobs).toEqual([]);
   });
 });
