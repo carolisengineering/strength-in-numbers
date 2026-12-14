@@ -4,8 +4,15 @@ import { describe, expect, it, vi } from "vitest";
 vi.unmock("./reportError");
 vi.unmock("./track");
 
-import { reportError } from "./reportError";
+import * as described from "./describeError";
+import { installSender, reportError, type ErrorReport } from "./reportError";
 import { track } from "./track";
+
+// The real describer, wrapped so one test can make it throw.
+vi.mock("./describeError", async (importOriginal) => {
+  const real = await importOriginal<typeof described>();
+  return { ...real, describeError: vi.fn(real.describeError) };
+});
 
 /**
  * The seams are no-ops by design (Spec 04.1 §9); what matters is that they
@@ -28,5 +35,42 @@ describe("observability seams — reportError / track (Spec 04.1 §9)", () => {
   it("track accepts an event name with or without props and returns undefined", () => {
     expect(track("profile_saved")).toBeUndefined();
     expect(track("profile_saved", { fields: 2, ok: true, env: "test" })).toBeUndefined();
+  });
+});
+
+describe("refactor 2 PR 3a §3.1 — reportError describes before it sends", () => {
+  it("hands the sender the description and the context, never the error itself", () => {
+    const sent: ErrorReport[] = [];
+    installSender((report) => sent.push(report));
+    try {
+      expect(reportError(new Error("secret text"), { source: "app", op: "boundary-root" })).toBeUndefined();
+    } finally {
+      installSender(null);
+    }
+    expect(sent).toEqual([{ description: { thrown: "Error", frames: expect.any(String) }, context: { source: "app", op: "boundary-root" } }]);
+    expect(JSON.stringify(sent[0])).not.toContain("secret text");
+  });
+
+  it("installSender(null) restores the no-op", () => {
+    const fn = vi.fn();
+    installSender(fn);
+    installSender(null);
+    reportError(new Error("x"), { source: "app", op: "boundary-root" });
+    expect(fn).not.toHaveBeenCalled();
+  });
+
+  it("a describer or a sender that throws never makes reportError throw", () => {
+    vi.mocked(described.describeError).mockImplementationOnce(() => {
+      throw new Error("describe broke");
+    });
+    expect(() => reportError(new Error("x"), { source: "app", op: "boundary-root" })).not.toThrow();
+    installSender(() => {
+      throw new Error("send broke");
+    });
+    try {
+      expect(() => reportError(new Error("x"), { source: "app", op: "boundary-root" })).not.toThrow();
+    } finally {
+      installSender(null);
+    }
   });
 });
