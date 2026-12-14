@@ -1,4 +1,5 @@
 /** Small helpers the API used to write in place (refactor PR 1). None touches a SQL statement's text. */
+import { rawSqlState } from "./repositories/pg-errors.js";
 
 /** The `error_class` log field: the thrown value's class name, or its `typeof` when it has none. */
 export function errorClass(err: unknown): string {
@@ -20,4 +21,45 @@ export function groupBy<T>(rows: Iterable<T>, key: (row: T) => string): Map<stri
     else out.set(k, [row]);
   }
   return out;
+}
+
+/** A V8 call-frame line: `at`, an optional function name, a file path, `file://` URL or `node:` module, `:line:column`. */
+const FRAME_LINE = /^at (?:[\w$.<>[\] ]+ \()?(?:file:\/\/|node:|\/|[A-Za-z]:\\)[^\s()]*:\d+:\d+\)?$/;
+const MAX_FRAMES = 30;
+
+/** A Postgres SQLSTATE as a log field may carry it: five characters of `0–9A–Z` (refactor 2 PR 1 §3.2). */
+export const SQLSTATE = /^[0-9A-Z]{5}$/;
+
+/**
+ * Refactor 2 PR 1 §3.2: an error's call frames only, never its message. The header (`<name>: <message>`) is removed by
+ * its own length first, so a message that holds a line starting with `at ` (a Prisma raw-query message quotes Postgres
+ * text) can't pass as a frame; then only lines matching a strict V8 frame pattern are kept, at most 30. `undefined` when
+ * `err` isn't an `Error`, its stack doesn't start with its header, or no frame is left.
+ */
+export function callFrames(err: unknown): string | undefined {
+  if (!(err instanceof Error) || typeof err.stack !== "string") return undefined;
+  const header = `${err.name}: ${err.message}`;
+  if (!err.stack.startsWith(header)) return undefined;
+  const frames = err.stack
+    .slice(header.length)
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => FRAME_LINE.test(l))
+    .slice(0, MAX_FRAMES);
+  return frames.length > 0 ? frames.join("\n") : undefined;
+}
+
+/**
+ * Refactor 2 PR 1 §3.5: the fields an operator command's failure line may carry. Codes only, never the message: a Prisma
+ * raw-query message can quote row values. `code` is kept only when it is a Prisma `P…` code, `sqlstate` only when it is
+ * five characters of `0–9A–Z`.
+ */
+export function safeErrorFields(err: unknown): { error_class: string; code?: string; sqlstate?: string } {
+  const code = (err as { code?: unknown } | null | undefined)?.code;
+  const sqlstate = rawSqlState(err);
+  return {
+    error_class: errorClass(err),
+    ...(typeof code === "string" && /^[A-Z]\d{4}$/.test(code) ? { code } : {}),
+    ...(sqlstate !== null && SQLSTATE.test(sqlstate) ? { sqlstate } : {}),
+  };
 }

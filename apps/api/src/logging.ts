@@ -1,6 +1,8 @@
 import { trace, TraceFlags } from "@opentelemetry/api";
 import { pino, stdSerializers, type DestinationStream, type Logger, type LoggerOptions } from "pino";
 import type { Config } from "./config.js";
+import { rawSqlState } from "./repositories/pg-errors.js";
+import { callFrames, SQLSTATE } from "./util.js";
 
 /**
  * Root pino logger (Spec 01 §6.4, §7; issues #7, #11).
@@ -189,10 +191,15 @@ function stubFor(err: Error | ZodErrorLike, cause: unknown): Error | undefined {
   if (isPrismaError(err)) {
     const stub = new Error(`[redacted ${err.name}]`);
     stub.name = err.name;
-    stub.stack = `${err.name}: [redacted]`;
+    // Refactor 2 PR 1 §3.2: the call frames (never the message, which can quote row text) and the SQLSTATE, so a
+    // deadlock, a constraint violation and a timeout no longer all log as a bare `P2010`.
+    const frames = callFrames(err);
+    stub.stack = `${err.name}: [redacted]${frames === undefined ? "" : `\n${frames}`}`;
+    const sqlstate = rawSqlState(err);
     Object.assign(stub, {
       code: typeof err.code === "string" ? err.code : undefined,
       clientVersion: typeof err.clientVersion === "string" ? err.clientVersion : undefined,
+      ...(sqlstate !== null && SQLSTATE.test(sqlstate) ? { sqlstate } : {}),
       cause,
     });
     return stub;

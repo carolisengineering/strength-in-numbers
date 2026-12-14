@@ -10,7 +10,7 @@
  * Minor 416: the one place the maintenance commands read and resolve the owner URL, and the one safe-logging rule for it.
  */
 import { resolveDatabaseUrl } from "./database-url.js";
-import { errorClass } from "../util.js";
+import { callFrames, errorClass } from "../util.js";
 
 /** `scripts/owner-env.mjs` carries the same text; `owner-env.test.ts` pins them equal. */
 export const OWNER_URL_MISSING = "set OWNER_DATABASE_URL to the owner login; DATABASE_URL is the application login and cannot migrate";
@@ -49,15 +49,12 @@ export function redacted(err: unknown, secrets: readonly string[]): string {
 
 /**
  * An error's stack frames only, masked: where a code bug came from, without the message lines `redacted` already
- * reports (minor 1320). `undefined` when there is no stack.
+ * reports (minor 1320). `undefined` when there is no stack. The frames are `callFrames`'s (refactor 2 PR 1 §3.2): a line
+ * of the message that looks like a frame is never one.
  */
 export function stackFrames(err: unknown, secrets: readonly string[]): string | undefined {
-  if (!(err instanceof Error) || typeof err.stack !== "string") return undefined;
-  const frames = err.stack
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => l.startsWith("at "));
-  return frames.length > 0 ? maskSecrets(frames.join("\n"), secrets) : undefined;
+  const frames = callFrames(err);
+  return frames === undefined ? undefined : maskSecrets(frames, secrets);
 }
 
 /**

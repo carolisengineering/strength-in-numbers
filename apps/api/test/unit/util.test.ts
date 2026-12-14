@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { errorClass, groupBy, isoDate } from "../../src/util.js";
+import { callFrames, errorClass, groupBy, isoDate, safeErrorFields } from "../../src/util.js";
 
 /** Refactor PR 1 — the three small helpers the API wrote in place, now in one module. */
 describe("errorClass — the error_class log field", () => {
@@ -30,5 +30,79 @@ describe("groupBy — rows by key", () => {
 
   it("gives an empty map for no rows", () => {
     expect(groupBy([] as { k: string }[], (r) => r.k).size).toBe(0);
+  });
+});
+
+describe("refactor 2 PR 1 §3.2 — callFrames keeps only real call frames", () => {
+  it("a plain error gives `at ` lines only, never its message", () => {
+    const out = callFrames(new Error("boom"));
+    expect(out).toBeDefined();
+    for (const line of out!.split("\n")) expect(line).toMatch(/^at /);
+    expect(out).not.toContain("boom");
+  });
+
+  it("a forged frame line inside a multi-line message is dropped with the message", () => {
+    const err = new Error("line one\n    at evil (/x:1:1)\nline three");
+    const out = callFrames(err);
+    expect(out).toBeDefined();
+    expect(out).not.toContain("evil");
+    expect(out).not.toContain("line three");
+  });
+
+  it("a stack that doesn't start with `<name>: <message>` gives undefined", () => {
+    const err = new Error("boom");
+    err.stack = "something else\n    at real (/app/x.js:1:1)";
+    expect(callFrames(err)).toBeUndefined();
+  });
+
+  it("a non-Error gives undefined", () => {
+    expect(callFrames("boom")).toBeUndefined();
+    expect(callFrames({ stack: "Error: x\n    at a (/a.js:1:1)" })).toBeUndefined();
+  });
+
+  it("keeps at most 30 frames", () => {
+    const err = new Error("deep");
+    err.stack = `Error: deep\n${Array.from({ length: 50 }, (_, i) => `    at f${i} (/app/x.js:${i + 1}:1)`).join("\n")}`;
+    expect(callFrames(err)!.split("\n")).toHaveLength(30);
+  });
+
+  it("drops a line that only starts with `at ` but isn't a frame", () => {
+    const err = new Error("boom");
+    err.stack = "Error: boom\n    at real (/app/x.js:1:1)\n    at the end of the row someone@example.com\n    at node:internal/x:2:3";
+    expect(callFrames(err)).toBe("at real (/app/x.js:1:1)\nat node:internal/x:2:3");
+  });
+});
+
+describe("refactor 2 PR 1 §3.5 — safeErrorFields gives codes, never the message", () => {
+  class FakePrismaError extends Error {
+    code = "P2010";
+    meta: { code?: string; message?: string };
+    constructor(meta: { code?: string; message?: string }) {
+      super("Raw query failed: row text someone@example.com");
+      this.meta = meta;
+    }
+  }
+
+  it("a P2010 with a SQLSTATE gives class, code and sqlstate", () => {
+    const err = new FakePrismaError({ code: "40P01", message: "deadlock row text" });
+    const out = safeErrorFields(err);
+    expect(out).toEqual({ error_class: "FakePrismaError", code: "P2010", sqlstate: "40P01" });
+    expect(JSON.stringify(out)).not.toContain("someone@example.com");
+  });
+
+  it("a SQLSTATE that isn't a five-character code is left out", () => {
+    expect(safeErrorFields(new FakePrismaError({ code: "not a code!" }))).toEqual({ error_class: "FakePrismaError", code: "P2010" });
+  });
+
+  it("a plain TypeError gives its class only", () => {
+    const err = new TypeError("secret text");
+    const out = safeErrorFields(err);
+    expect(out).toEqual({ error_class: "TypeError" });
+    expect(JSON.stringify(out)).not.toContain("secret text");
+  });
+
+  it("a code that isn't a Prisma P-code is left out", () => {
+    const err = Object.assign(new Error("x"), { code: "ECONNREFUSED" });
+    expect(safeErrorFields(err)).toEqual({ error_class: "Error" });
   });
 });

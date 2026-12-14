@@ -154,6 +154,13 @@ describe("minor 415 — secretsOf and maskSecrets", () => {
     expect(stackFrames("not an error", [])).toBeUndefined();
   });
 
+  it("refactor 2 PR 1 §3.2: a forged frame line inside a multi-line message never reaches stackFrames", () => {
+    const err = new Error("Raw query failed\n    at evil (/x:1:1)\nrow text");
+    const out = stackFrames(err, []);
+    expect(out).toBeDefined();
+    expect(out).not.toContain("evil");
+  });
+
   it("minor 1319: the API's Prisma lines leave a local host unmasked, so ordinary words that contain it stay whole", () => {
     const secrets = logSecretsOf("postgresql://sin_app:local-pw-1@db:5432/sin");
     for (const host of ["db", "db:5432"]) expect(secrets, host).not.toContain(host);
