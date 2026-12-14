@@ -111,7 +111,8 @@ describe("refactor 2 F §2.4 — a download the browser blocks", () => {
     await screen.findByText(pairedCount(1));
     await userEvent.click(screen.getByRole("button", { name: "Download file" }));
     await waitFor(() => expect(screen.getByTestId("hevy-mapping-status")).toHaveTextContent(DOWNLOAD_FAILED));
-    expect(observability.reportError.mock.calls).toEqual([[expect.anything(), { source: "hevy-app", screen: "hevy", op: "file", thrown: "Error" }]]);
+    // Refactor 2 PR 3a §3.4: the browser's refusal goes out as itself under the screen's source.
+    expect(observability.reportError.mock.calls).toEqual([[expect.any(Error), { source: "hevy", op: "file" }]]);
     expect(screen.getByRole("button", { name: "Download file" })).toBeEnabled();
     expect(saved.blobs).toEqual([]);
   });

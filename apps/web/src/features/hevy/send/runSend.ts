@@ -12,7 +12,7 @@ import {
 import { ApiError } from "../../../api";
 import type { ApiClient } from "../../../api/client";
 import type { HevyClient } from "../client/hevyClient";
-import { HevyError, type HevyErrorKind } from "../client/hevyErrors";
+import { HevyError, hevyReportable, type HevyErrorKind } from "../client/hevyErrors";
 import { findHevyCopy, withSets } from "./findHevyCopy";
 import { HEVY_SEND_COPY, type SendNotice } from "./messages";
 
@@ -102,16 +102,7 @@ export function problemSentence(slug: string): string | null {
 
 const linkPath = (id: string) => `/v1/workouts/${id}/hevy-link`;
 const isNetwork = (e: unknown) => e instanceof ApiError && e.isNetworkError;
-const is4xx = (e: unknown) => e instanceof ApiError && e.status >= 400 && e.status < 500;
 const slugIs = (e: unknown, status: number, slug: string) => e instanceof ApiError && e.status === status && e.type === slug;
-/**
- * AC20: only failures that are not the network and not a `4xx` are reported — a Hevy `5xx` or an unreadable Hevy
- * reply (whatever its status), a SIN `5xx`, or anything unexpected.
- */
-function reportable(e: unknown): boolean {
-  if (e instanceof HevyError) return e.kind === "server" || e.kind === "unexpected_reply";
-  return !isNetwork(e) && !is4xx(e);
-}
 
 /** AC8 (and owner answer Q2): Hevy refused without writing — release the claim. */
 const DEFINITE: ReadonlySet<HevyErrorKind> = new Set(["rejected", "limit", "bad_key", "rate_limited"]);
@@ -157,7 +148,7 @@ async function sendOnce(intent: SendIntent, deps: SendDeps): Promise<SendOutcome
     // Minor 258: nothing touched the claim, so a follow-up is offered again as it was.
     const retry = holdsClaim(intent) ? { retry: intent } : {};
     if (isNetwork(err)) return { kind: "failed", reason: "network", ...retry };
-    if (reportable(err)) deps.report("begin", err);
+    if (hevyReportable(err)) deps.report("begin", err);
     return { kind: "failed", reason: err instanceof ApiError && err.status >= 500 ? "server" : "unknown", ...retry };
   }
 
@@ -175,7 +166,7 @@ async function sendOnce(intent: SendIntent, deps: SendDeps): Promise<SendOutcome
     if (slugIs(err, 409, "hevy-workout-not-finished")) return { kind: "refused", slug: "hevy-workout-not-finished" };
     if (err instanceof ApiError && err.status === 404) return { kind: "gone" };
     if (isNetwork(err)) return { kind: "failed", reason: "network" };
-    if (reportable(err)) deps.report("begin", err);
+    if (hevyReportable(err)) deps.report("begin", err);
     // Owner answer Q3: a SIN 429 made no claim; the generic sentence.
     return { kind: "failed", reason: err instanceof ApiError && err.status >= 500 ? "server" : "unknown" };
   }
@@ -225,7 +216,7 @@ async function check(deps: SendDeps, built: Built, fingerprint: string, sendIfAb
     const workout = built.body.workout;
     found = await findHevyCopy(deps.hevy, { startTime: workout.start_time, title: workout.title, exercisesWithSets: withSets(workout.exercises) });
   } catch (err) {
-    if (reportable(err)) deps.report("find-copy", err);
+    if (hevyReportable(err)) deps.report("find-copy", err);
     return { kind: "inconclusive", fingerprint };
   }
   if (found.kind === "found") return complete(deps, found.hevyWorkoutId, fingerprint, true, built.notices);
@@ -262,7 +253,7 @@ async function write(
       }
     }
     // AC9: network, a 5xx, an unreadable reply — Hevy may have written it. Keep the claim.
-    if (reportable(err)) deps.report(update ? "hevy-put" : "hevy-post", err);
+    if (hevyReportable(err)) deps.report(update ? "hevy-put" : "hevy-post", err);
     return { kind: "unsure", op, fingerprint: claim.fingerprint, hevyWorkoutId: update ? claim.hevyWorkoutId : null };
   }
   return complete(deps, hevyWorkoutId, claim.fingerprint, false, built.notices);
@@ -282,11 +273,11 @@ async function complete(deps: SendDeps, hevyWorkoutId: string, fingerprint: stri
       const retryable = err instanceof ApiError && (err.isNetworkError || err.status >= 500 || err.status === 429);
       if (!retryable) {
         // Hevy has the copy; only the record failed. Say so (and offer Try again), never "couldn't send".
-        if (reportable(err)) deps.report("complete", err);
+        if (hevyReportable(err)) deps.report("complete", err);
         return { kind: "unrecorded", hevyWorkoutId, fingerprint };
       }
       if (attempt >= COMPLETE_RETRY_WAITS_MS.length) {
-        if (reportable(err)) deps.report("complete", err);
+        if (hevyReportable(err)) deps.report("complete", err);
         return { kind: "unrecorded", hevyWorkoutId, fingerprint };
       }
       await deps.sleep(COMPLETE_RETRY_WAITS_MS[attempt]!);
@@ -299,6 +290,6 @@ async function release(deps: SendDeps): Promise<void> {
   try {
     await deps.api.delete(linkPath(deps.workoutId));
   } catch (err) {
-    if (reportable(err)) deps.report("release", err);
+    if (hevyReportable(err)) deps.report("release", err);
   }
 }

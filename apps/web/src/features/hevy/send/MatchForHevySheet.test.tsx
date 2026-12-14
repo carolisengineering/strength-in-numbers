@@ -653,22 +653,32 @@ describe("20.2 AC14, minor 1148 — a template read canceled elsewhere is not a 
 });
 
 describe("20.2 AC20, minor 1149 — the sheet's own pair saves report a failed PATCH", () => {
-  it("minor 1149: Continue's PATCH gets a 500: the sentence shows and one report goes out, as the ApiError", async () => {
+  async function continueFails(status: number) {
     const s = setup();
-    s.failPatch(500);
+    s.failPatch(status);
     const { sheet, user } = await openSheet();
     const card = within(sheet).getByRole("group", { name: "Row" });
     await user.click(within(card).getByRole("button", { name: "Pick a Hevy exercise" }));
     await user.click(await within(card).findByRole("button", { name: "Bent Over Row (Barbell) · Weight & reps" }));
     await user.click(within(sheet).getByRole("button", { name: "Continue" }));
     expect(await findSheetError()).toHaveTextContent(/\S/);
+  }
+
+  it("minor 1149: Continue's PATCH gets an unexpected 409: the sentence shows and one report goes out, as the ApiError", async () => {
+    await continueFails(409);
     expect(observability.reportError.mock.calls).toEqual([[expect.any(ApiError), { source: "hevy-send", op: "mapping-patch" }]]);
-    expect((observability.reportError.mock.calls[0]![0] as ApiError).status).toBe(500);
+    expect((observability.reportError.mock.calls[0]![0] as ApiError).status).toBe(409);
+  });
+
+  it("refactor 2 PR 3a §3.4: Continue's PATCH gets a 500: the sentence shows and nothing is reported", async () => {
+    await continueFails(500);
+    expect(observability.reportError).not.toHaveBeenCalled();
   });
 
   async function failedTook() {
     const s = setup({ calories: true });
-    s.failPatch(500);
+    // An unexpected status, so the failed save is reported (a 500 from this app's API is not: refactor 2 PR 3a §3.4).
+    s.failPatch(409);
     const view = await openSheet();
     const card = within(view.sheet).getByRole("group", { name: "Echo Bike" });
     await view.user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
@@ -678,7 +688,7 @@ describe("20.2 AC20, minor 1149 — the sheet's own pair saves report a failed P
     return { ...view, s, card };
   }
 
-  it("minor 1149: the created exercise's save gets a 500: one report, and the card shows nothing new", async () => {
+  it("minor 1149: the created exercise's save gets an unexpected 409: one report, and the card shows nothing new", async () => {
     const { card } = await failedTook();
     expect(observability.reportError.mock.calls[0]).toEqual([expect.any(ApiError), { source: "hevy-send", op: "mapping-patch" }]);
     expect(within(card).queryByRole("alert")).toBeNull();

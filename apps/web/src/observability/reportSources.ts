@@ -12,8 +12,6 @@ export const REPORT_SOURCES = [
   "exercises",
   "history",
   "hevy",
-  // The Hevy screens' stand-in source for the app's own fault (minor 1143); retired with `HevyAppFault` (§3.4).
-  "hevy-app",
   "hevy-import",
   "hevy-send",
   "progress",

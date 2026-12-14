@@ -37,48 +37,35 @@ export function hevyKindOf(err: unknown): HevyErrorKind {
   return err instanceof HevyError ? err.kind : "unexpected_reply";
 }
 
-/** The screen a Hevy report comes from: the key and mapping screens' `hevy`, the send sheet's `hevy-send` (minor 1151). */
-export type HevyReportSource = "hevy" | "hevy-send";
+/** The screen a Hevy report comes from: the key and mapping screens' `hevy`, the send sheet's `hevy-send` (minor 1151), the import's `hevy-import`. */
+export type HevyReportSource = "hevy" | "hevy-send" | "hevy-import";
 
 /**
- * The app's own fault on a Hevy screen (a `TypeError`, a parse that threw), reported in place of what was thrown: its
- * message is fixed text and it has no `cause`, so nothing the throw held reaches a report (minor 1143).
- */
-export class HevyAppFault extends Error {
-  constructor() {
-    super("App failure on a Hevy screen");
-    this.name = "HevyAppFault";
-  }
-}
-
-/** A thrown value's type, as a static tag: an `Error`'s plain-letter name (up to 40), else `Error` or `non-error`. */
-function thrownTag(err: unknown): string {
-  if (!(err instanceof Error)) return "non-error";
-  return /^[A-Za-z]{1,40}$/.test(err.name) ? err.name : "Error";
-}
-
-/**
- * The one place a Hevy screen calls `reportError`. An `ApiError` or a `HevyError` goes out as itself under its screen's
- * source; anything else is the app's own fault and goes out as a static `HevyAppFault` under `hevy-app`, tagged with
- * the screen, the op and the thrown type. A Hevy screen's throw can hold a request, and a request can hold the key, so
- * these reports stay stricter than `reportUnexpected` (minors 1142, 1143).
+ * The one place a Hevy screen calls `reportError`, under its screen's own source and op. `reportError` reduces every
+ * error to a safe description first (refactor 2 PR 3a §3.1), so the app's own throw goes out as itself: the static
+ * `HevyAppFault` stand-in that once kept a throw's request (and with it the key) out of a report is retired (§3.4).
  */
 export function reportHevyError(err: unknown, tags: { source: HevyReportSource; op: string }): void {
-  if (err instanceof ApiError || err instanceof HevyError) {
-    reportError(err, { source: tags.source, op: tags.op });
-    return;
-  }
-  reportError(new HevyAppFault(), { source: "hevy-app", screen: tags.source, op: tags.op, thrown: thrownTag(err) });
+  reportError(err, { source: tags.source, op: tags.op });
 }
 
 /**
- * §9: only the Hevy failures worth a look are reported (`server`, `unexpected_reply`), through `reportHevyError`, so
- * the app's own throw goes out as a static `HevyAppFault`. `source` is the screen's `HevyReportSource` (`hevy` by
- * default; the send sheet's `hevy-send`, minors 872, 1006, 1151).
+ * Refactor 2 PR 3a §3.4: the one rule for which Hevy-screen failures are reported. A `HevyError` only when it is
+ * Hevy's server fault or a reply the app can't read; never an `ApiError` (the network, a 4xx and a 5xx from this app's
+ * API are expected, Carol's call); anything else is the app's own fault and is reported.
+ */
+export function hevyReportable(err: unknown): boolean {
+  if (err instanceof HevyError) return err.kind === "server" || err.kind === "unexpected_reply";
+  return !(err instanceof ApiError);
+}
+
+/**
+ * §9: only the Hevy failures worth a look are reported (`server`, `unexpected_reply`, or the app's own throw), through
+ * `reportHevyError`. `source` is the screen's `HevyReportSource` (`hevy` by default; the send sheet's `hevy-send`,
+ * minors 872, 1006, 1151).
  */
 export function reportHevyFailure(err: unknown, op: string, source: HevyReportSource = "hevy"): void {
-  const kind = hevyKindOf(err);
-  if (kind === "unexpected_reply" || kind === "server") reportHevyError(err, { source, op });
+  if (hevyReportable(err)) reportHevyError(err, { source, op });
 }
 
 /** Hevy's error text for its custom-exercise cap (20.2 AC14); any other 403 is a key Hevy refused. */

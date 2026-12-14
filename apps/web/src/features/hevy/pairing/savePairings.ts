@@ -5,7 +5,7 @@ import type { CreatedExerciseLedger } from "../../catalog/createdExerciseLedger"
 import { EXERCISE_LIMIT_MESSAGE } from "../../catalog/fieldErrors";
 import { catalogNameIndex } from "../../catalog/nameIndex";
 import { classifyExerciseError } from "../../exercises/exerciseErrors";
-import { reportHevyError } from "../client/hevyErrors";
+import { hevyReportable, reportHevyError } from "../client/hevyErrors";
 import type { PairInput } from "../mapping/useMappingMutations";
 import { reportMappingFailure } from "../mapping/useMappingMutations";
 import { HEVY_COPY, MAPPING_OFFLINE, MAPPING_SAVE_FAILED, createFailed, mappingRateLimited } from "../messages";
@@ -39,10 +39,9 @@ function createFailure(error: unknown, name: string): SavePairingsResult {
   if (kind === "network") return { ok: false, message: MAPPING_OFFLINE, stage: "create" };
   if (kind === "limit") return { ok: false, message: EXERCISE_LIMIT_MESSAGE, stage: "create" };
   if (kind === "rate-limited") return { ok: false, message: mappingRateLimited(error instanceof ApiError ? error.retryAfterMs : null), stage: "create" };
-  // 873's rule, so a 5xx is reported too and the app's own throw goes out static (minor 1144); a 4xx the exercise
-  // errors don't name is not, as 20.0 §9's "non-network, non-4xx" says (final review).
-  const clientError = error instanceof ApiError && error.status >= 400 && error.status < 500;
-  if (kind === "server" || (kind === "unknown" && !clientError)) reportHevyError(error, { source: "hevy", op: "create-exercise" });
+  // Refactor 2 PR 3a §3.4: only what isn't an ApiError (the app's own throw) is reported; a 4xx the exercise errors
+  // don't name and a 5xx from this app's API are expected.
+  if (hevyReportable(error)) reportHevyError(error, { source: "hevy", op: "create-exercise" });
   return { ok: false, message: createFailed(name), stage: "create" };
 }
 

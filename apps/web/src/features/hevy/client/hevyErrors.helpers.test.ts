@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../../api";
 import { MAPPING_OFFLINE } from "../messages";
 import { mappingErrorMessage, reportMappingFailure } from "../mapping/useMappingMutations";
-import { HevyAppFault, HevyError, hevyKindOf, reportHevyError, reportHevyFailure, type HevyReportSource } from "./hevyErrors";
+import { describeError } from "../../../observability/describeError";
+import { HevyError, hevyKindOf, hevyReportable, reportHevyError, reportHevyFailure, type HevyReportSource } from "./hevyErrors";
 
 const { reported } = vi.hoisted(() => ({ reported: [] as unknown[][] }));
 vi.mock("../../../observability/reportError", () => ({ reportError: (...args: unknown[]) => void reported.push(args) }));
@@ -20,15 +21,16 @@ describe("hevyKindOf", () => {
 describe("reportHevyFailure", () => {
   beforeEach(() => void reported.splice(0));
 
-  it("reports a server or unexpected failure as a static-message HevyError, with the op", () => {
+  it("reports a server or unexpected failure, and the app's own throw, as itself with the op", () => {
     const server = new HevyError("server");
+    const parse = new Error("parse");
     reportHevyFailure(server, "verify");
-    reportHevyFailure(new Error("parse"), "templates");
-    expect(reported).toHaveLength(2);
-    expect(reported[0]).toEqual([server, { source: "hevy", op: "verify" }]);
-    // minor 1143: an app fault is a static HevyAppFault under hevy-app, naming its screen and the thrown type.
-    expect(reported[1]![0]).toBeInstanceOf(HevyAppFault);
-    expect(reported[1]![1]).toEqual({ source: "hevy-app", screen: "hevy", op: "templates", thrown: "Error" });
+    reportHevyFailure(parse, "templates");
+    // Refactor 2 PR 3a §3.4: the app's own throw goes out as itself under the screen's source (was a HevyAppFault).
+    expect(reported).toEqual([
+      [server, { source: "hevy", op: "verify" }],
+      [parse, { source: "hevy", op: "templates" }],
+    ]);
   });
 
   it("does not report an expected failure", () => {
@@ -38,12 +40,12 @@ describe("reportHevyFailure", () => {
     expect(reported).toEqual([]);
   });
 
-  it("minor 872: a source tags the report, and a thrown non-HevyError still goes out as a static-message HevyError", () => {
-    reportHevyFailure(new TypeError("Failed at https://api.hevyapp.com/v1/exercise_templates"), "create-template", "hevy-send");
-    // minor 1143: the static-message error is a HevyAppFault now, and the screen's source rides as `screen`.
-    expect(reported[0]![0]).toBeInstanceOf(HevyAppFault);
-    expect(reported[0]![1]).toEqual({ source: "hevy-app", screen: "hevy-send", op: "create-template", thrown: "TypeError" });
-    expect(JSON.stringify(reported[0])).not.toContain("hevyapp");
+  it("minor 872: a source tags the report, and what is sent of a thrown non-HevyError never holds its message", () => {
+    const thrown = new TypeError("Failed at https://api.hevyapp.com/v1/exercise_templates");
+    reportHevyFailure(thrown, "create-template", "hevy-send");
+    expect(reported).toEqual([[thrown, { source: "hevy-send", op: "create-template" }]]);
+    // Refactor 2 PR 3a §3.1: reportError sends describeError's description, which drops the message.
+    expect(JSON.stringify(describeError(thrown))).not.toContain("hevyapp");
   });
 });
 
@@ -52,9 +54,15 @@ describe("reportMappingFailure", () => {
   const api = (status: number) => new ApiError({ status, type: "about:blank", title: "t", requestId: "r", errors: [] });
 
   it("reports an unexpected failure once and returns the message the screen shows", () => {
-    const err = api(500);
+    const err = api(404);
     expect(reportMappingFailure(err, "mapping-patch")).toBe(mappingErrorMessage(err));
     expect(reported).toEqual([[err, { source: "hevy", op: "mapping-patch" }]]);
+  });
+
+  it("refactor 2 PR 3a §3.4: a 5xx from this app's API is expected: shown, not reported", () => {
+    const err = api(500);
+    expect(reportMappingFailure(err, "mapping-patch")).toBe(mappingErrorMessage(err));
+    expect(reported).toEqual([]);
   });
 
   it("does not report an expected failure (offline, 429, 422)", () => {
@@ -64,14 +72,14 @@ describe("reportMappingFailure", () => {
     expect(reported).toEqual([]);
   });
 
-  it("minor 873: passes the generic sentence through, and reports any non-ApiError as a static-message HevyError", () => {
+  it("minor 873: passes the generic sentence through, and reports any non-ApiError as itself", () => {
     expect(reportMappingFailure("odd", "mapping-patch", { generic: "Couldn't save." })).toBe("Couldn't save.");
-    reportMappingFailure(new TypeError("boom"), "mapping-put");
-    // minor 1143: each is a static HevyAppFault under hevy-app.
-    expect(reported[0]![0]).toBeInstanceOf(HevyAppFault);
-    expect(reported[0]![1]).toEqual({ source: "hevy-app", screen: "hevy", op: "mapping-patch", thrown: "non-error" });
-    expect(reported[1]![0]).toBeInstanceOf(HevyAppFault);
-    expect(reported[1]![1]).toEqual({ source: "hevy-app", screen: "hevy", op: "mapping-put", thrown: "TypeError" });
+    const boom = new TypeError("boom");
+    reportMappingFailure(boom, "mapping-put");
+    expect(reported).toEqual([
+      ["odd", { source: "hevy", op: "mapping-patch" }],
+      [boom, { source: "hevy", op: "mapping-put" }],
+    ]);
   });
 });
 
@@ -86,16 +94,14 @@ describe("minors 1142, 1143 — one report rule for the Hevy screens", () => {
     expect(reported[0]![1]).toEqual({ source: "hevy", op: "mapping-patch" });
   });
 
-  it("minor 1143: an app fault is a static HevyAppFault that names the thrown type and nothing it held", () => {
-    reportMappingFailure(new TypeError("planted-detail-1143"), "mapping-patch", { source: "hevy-send" });
-    expect(reported).toHaveLength(1);
-    const [err, tags] = reported[0] as [Error, Record<string, unknown>];
-    expect(err).toBeInstanceOf(HevyAppFault);
-    expect(err.message).toBe("App failure on a Hevy screen");
-    expect(err.name).toBe("HevyAppFault");
-    expect(err.cause).toBeUndefined();
-    expect(tags).toEqual({ source: "hevy-app", screen: "hevy-send", op: "mapping-patch", thrown: "TypeError" });
-    expect(JSON.stringify([err.message, err.stack ?? "", tags])).not.toContain("planted-detail-1143");
+  it("minor 1143: an app fault goes out under its screen's source, and what is sent names the thrown type and nothing it held", () => {
+    const thrown = new TypeError("planted-detail-1143");
+    reportMappingFailure(thrown, "mapping-patch", { source: "hevy-send" });
+    expect(reported).toEqual([[thrown, { source: "hevy-send", op: "mapping-patch" }]]);
+    // Refactor 2 PR 3a §3.1: the description, not the error, is what leaves the seam.
+    const description = describeError(thrown);
+    expect(description).toMatchObject({ thrown: "TypeError" });
+    expect(JSON.stringify(description)).not.toContain("planted-detail-1143");
   });
 
   it("minor 1143: an ApiError or a HevyError goes out as itself under its screen's source", () => {
@@ -119,7 +125,8 @@ describe("minors 1142, 1143 — one report rule for the Hevy screens", () => {
     ["ZodError", Object.assign(new Error("m"), { name: "ZodError" }), "ZodError"],
   ])("Review Focus 4: thrown is static whatever was thrown (%s)", (_label, value, expected) => {
     reportHevyError(value, { source: "hevy", op: "t" });
-    expect((reported[0]![1] as { thrown: string }).thrown).toBe(expected);
+    // Refactor 2 PR 3a §3.1: the thrown type is now the description's, from the same rule.
+    expect((describeError(reported[0]![0]) as { thrown: string }).thrown).toBe(expected);
   });
 });
 
@@ -132,9 +139,41 @@ describe("minor 1151 — a report's source is one of two literals", () => {
     // @ts-expect-error minor 1151: source is a HevyReportSource
     reportHevyFailure(new HevyError("server"), "verify", built);
     // @ts-expect-error minor 1151: source is a HevyReportSource
-    reportMappingFailure(api(500), "mapping-patch", { source: built });
+    reportMappingFailure(api(404), "mapping-patch", { source: built });
     const ok: HevyReportSource = "hevy-send";
     expect(ok).toBe("hevy-send");
     expect(reported).toHaveLength(2);
+  });
+});
+
+describe("refactor 2 PR 3a §3.4 — Hevy reports keep their screen's source and follow one rule", () => {
+  beforeEach(() => void reported.splice(0));
+
+  it("reportHevyError passes the error itself on, under the screen's source and op and nothing else", () => {
+    const thrown = new TypeError("x");
+    reportHevyError(thrown, { source: "hevy-send", op: "run" });
+    expect(reported).toEqual([[thrown, { source: "hevy-send", op: "run" }]]);
+  });
+
+  const api = (status: number) => new ApiError({ status, type: "about:blank", title: "t", requestId: "req-1" });
+
+  it.each<[string, unknown, boolean]>([
+    ["a HevyError of kind server", new HevyError("server"), true],
+    ["a HevyError of kind unexpected_reply", new HevyError("unexpected_reply"), true],
+    ["a TypeError", new TypeError("x"), true],
+    ["a thrown string", "boom", true],
+    ["a HevyError of kind bad_key", new HevyError("bad_key"), false],
+    ["a HevyError of kind rate_limited", new HevyError("rate_limited"), false],
+    ["a HevyError of kind rejected", new HevyError("rejected"), false],
+    ["a HevyError of kind limit", new HevyError("limit"), false],
+    ["a HevyError of kind not_found", new HevyError("not_found"), false],
+    ["a network ApiError", ApiError.network("req-1", new Error("down")), false],
+    ["a 404 ApiError", api(404), false],
+    ["a 422 ApiError", api(422), false],
+    ["a 429 ApiError", api(429), false],
+    ["a 500 ApiError (this app's own API)", api(500), false],
+    ["a 503 ApiError", api(503), false],
+  ])("hevyReportable: %s", (_label, error, expected) => {
+    expect(hevyReportable(error)).toBe(expected);
   });
 });

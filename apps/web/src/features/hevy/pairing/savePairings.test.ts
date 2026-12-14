@@ -7,7 +7,7 @@ import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
 import { CreatedExerciseLedger } from "../../catalog/createdExerciseLedger";
 import { EXERCISE_LIMIT_MESSAGE } from "../../catalog/fieldErrors";
 import type { PairInput } from "../mapping/useMappingMutations";
-import { HevyAppFault } from "../client/hevyErrors";
+import { describeError } from "../../../observability/describeError";
 import { HEVY_COPY, MAPPING_OFFLINE, MAPPING_SAVE_FAILED, createFailed, mappingRateLimited } from "../messages";
 import type { PairingDecision } from "./pairingCards";
 import { CREATE_GAP_MS, PAIR_BATCH_MAX, savePairings, type SavePairingsDeps } from "./savePairings";
@@ -265,13 +265,12 @@ describe("Minor 187 — a failed refresh is a result, not a throw", () => {
 describe("minor 1144 — a failed create is reported by the rule (20.0 §9)", () => {
   const failing = (error: unknown) => fakes({ onCreate: () => void (() => { throw error; })() });
 
-  it("minor 1144: a 500 on create is reported as the ApiError, tagged create-exercise", async () => {
+  it("refactor 2 PR 3a §3.4: a 500 on create is expected: the sentence shows, nothing is reported", async () => {
     const error = problem(500, "internal");
     const { deps } = failing(error);
     const out = await savePairings({ decisions: [create("A")], ledger: new CreatedExerciseLedger() }, deps);
     expect(out).toEqual({ ok: false, message: createFailed("New A"), stage: "create" });
-    expect(observability.reportError.mock.calls).toEqual([[error, { source: "hevy", op: "create-exercise" }]]);
-    expect(observability.reportError.mock.calls[0]![0]).toBe(error);
+    expect(observability.reportError).not.toHaveBeenCalled();
   });
 
   it("minor 1144: a planted key thrown as an Error message never reaches the report", async () => {
@@ -279,9 +278,9 @@ describe("minor 1144 — a failed create is reported by the rule (20.0 §9)", ()
     await savePairings({ decisions: [create("A")], ledger: new CreatedExerciseLedger() }, deps);
     expect(observability.reportError).toHaveBeenCalledTimes(1);
     const [err, tags] = observability.reportError.mock.calls[0] as [Error, Record<string, unknown>];
-    expect(err).toBeInstanceOf(HevyAppFault);
-    expect(tags).toEqual({ source: "hevy-app", screen: "hevy", op: "create-exercise", thrown: "Error" });
-    expect(JSON.stringify([err.message, err.stack ?? "", tags])).not.toContain("5ec7e7a1");
+    // Refactor 2 PR 3a §3.4: reported as itself under hevy; §3.1: what leaves the seam is its description.
+    expect(tags).toEqual({ source: "hevy", op: "create-exercise" });
+    expect(JSON.stringify([describeError(err), tags])).not.toContain("5ec7e7a1");
   });
 
   it("minor 1144: an expected failure is not reported", async () => {

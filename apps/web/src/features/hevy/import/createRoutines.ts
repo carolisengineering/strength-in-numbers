@@ -3,7 +3,7 @@ import { RoutineWriteSchema, type CodeCount, type HevyRoutine, type HevyRoutineN
 import { ApiError } from "../../../api";
 import { reportError } from "../../../observability/reportError";
 import { ROUTINE_GAP_MS } from "./constants";
-import { reportable } from "./reportable";
+import { hevyReportable } from "../client/hevyErrors";
 
 /**
  * Spec 20.1 AC23, §6.9: the routines Carol ticked, created after the finish, one at a time and no more than 20 a
@@ -34,7 +34,7 @@ const slug = (err: unknown) => (err instanceof ApiError ? err.type : null);
 function failureKind(err: unknown): RoutineOutcomeKind {
   if (err instanceof ApiError && err.status === 409 && err.type === "routine-name-taken") return "exists";
   if (err instanceof ApiError && err.status === 422) return "invalid";
-  if (reportable(err)) reportError(err, { source: "hevy-import", op: "routine" });
+  if (hevyReportable(err)) reportError(err, { source: "hevy-import", op: "routine" });
   return "failed";
 }
 

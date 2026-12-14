@@ -75,11 +75,12 @@ export function mappingErrorMessage(error: unknown, generic: string = MAPPING_SA
 }
 
 /**
- * A failed mapping write: report it when the failure is unexpected (`classifyMappingError` "other"), with static
- * tags, and return the sentence the screen shows (`mappingErrorMessage`). It reports through `reportHevyError`:
- * anything that isn't an `ApiError` or a `HevyError` is reported as a static `HevyAppFault` (minors 873, 1142, 1143).
+ * A failed mapping write: report it when the failure is unexpected (`classifyMappingError` "other", except a 5xx from
+ * this app's API, refactor 2 PR 3a §3.4), with static tags, and return the sentence the screen shows
+ * (`mappingErrorMessage`). It reports through `reportHevyError` (minors 873, 1142).
  */
 export function reportMappingFailure(err: unknown, op: string, options: { generic?: string; source?: HevyReportSource } = {}): string {
-  if (classifyMappingError(err) === "other") reportHevyError(err, { source: options.source ?? "hevy", op });
+  const server = err instanceof ApiError && err.status >= 500;
+  if (classifyMappingError(err) === "other" && !server) reportHevyError(err, { source: options.source ?? "hevy", op });
   return mappingErrorMessage(err, options.generic);
 }

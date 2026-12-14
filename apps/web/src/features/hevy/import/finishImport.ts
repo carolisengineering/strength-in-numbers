@@ -3,7 +3,7 @@ import type { HevyImportResult, HevyStatus } from "@sin/core";
 import { reportError } from "../../../observability/reportError";
 import type { HevyImportClient } from "./hevyImportClient";
 import { importLane } from "./importLane";
-import { reportable } from "./reportable";
+import { hevyReportable } from "../client/hevyErrors";
 
 /**
  * Spec 20.1 AC22, §6.8: the finish step, the only call that recomputes records. It queues on the lane, so it never
@@ -14,7 +14,7 @@ export async function finishImport(client: Pick<HevyImportClient, "finish">, sig
     await importLane.run(() => client.finish(signal));
     return "ok";
   } catch (err) {
-    if (reportable(err)) reportError(err, { source: "hevy-import", op: "finish" });
+    if (hevyReportable(err)) reportError(err, { source: "hevy-import", op: "finish" });
     return "failed";
   }
 }

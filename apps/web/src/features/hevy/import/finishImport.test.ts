@@ -52,13 +52,10 @@ describe("20.1 AC22 — finish", () => {
     expect(await finishImport(client)).toBe("ok");
   });
 
-  it("a 500 fails and is reported; a network error or a 4xx fails quietly", async () => {
+  it("refactor 2 PR 3a §3.4: a 500, a network error or a 4xx fails quietly", async () => {
     const { fake, client } = setup({ recordsStale: true });
-    fake.failSequence([500]);
+    fake.failSequence([500, "network", 409]);
     expect(await finishImport(client)).toBe("failed");
-    expect(observability.reportError).toHaveBeenCalledWith(expect.anything(), { source: "hevy-import", op: "finish" });
-    observability.reportError.mockReset();
-    fake.failSequence(["network", 409]);
     expect(await finishImport(client)).toBe("failed");
     expect(await finishImport(client)).toBe("failed");
     expect(observability.reportError).not.toHaveBeenCalled();
