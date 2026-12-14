@@ -32,7 +32,8 @@ export function setupSendScreen(
   // The mapping as the server holds it: a PATCH upserts (by Hevy template id) and the next read sees it.
   let mapping: HevyMapping = opts.mapping ?? fixture.mapping;
   const patches: unknown[] = [];
-  const patchFailures: number[] = [];
+  // A status answers a problem; "malformed" answers a 200 the app can't read (refactor 2 PR 3a final review).
+  const patchFailures: (number | "malformed")[] = [];
   // Minor 1099: a function is called once per template create, so each create can be held on its own.
   const holdTemplate = () => (typeof opts.holdTemplate === "function" ? opts.holdTemplate() : opts.holdTemplate);
   // Minor 486: not the owner answers the same 404 as the default handler (`msw/handlers.ts`), counted, so a test can
@@ -53,6 +54,7 @@ export function setupSendScreen(
       const body = (await request.json()) as { upsert?: HevyMapping["pairs"] };
       patches.push(body);
       const status = patchFailures.shift();
+      if (status === "malformed") return HttpResponse.json({ unexpected: true });
       if (status !== undefined) {
         return new HttpResponse(JSON.stringify({ type: `${PROBLEM_BASE}rate-limited`, title: "Too many", status }), {
           status,
@@ -68,7 +70,7 @@ export function setupSendScreen(
     ...hevyApiHandlers(hevy, { hold: (op) => (op === "create" ? opts.holdCreate : op === "template" ? holdTemplate() : undefined) }),
   );
   if (opts.key !== false) hevyKeyStore.set(USER_ID, VALID_KEY, { remember: true });
-  return { fake, link, hevy, detail, patches, failPatch: (status: number) => void patchFailures.push(status), statusReads: () => statusReads };
+  return { fake, link, hevy, detail, patches, failPatch: (status: number | "malformed") => void patchFailures.push(status), statusReads: () => statusReads };
 }
 
 export function cleanupSendScreen(): void {

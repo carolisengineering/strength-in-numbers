@@ -50,13 +50,15 @@ export function reportHevyError(err: unknown, tags: { source: HevyReportSource; 
 }
 
 /**
- * Refactor 2 PR 3a §3.4: the one rule for which Hevy-screen failures are reported. A `HevyError` only when it is
- * Hevy's server fault or a reply the app can't read; never an `ApiError` (the network, a 4xx and a 5xx from this app's
- * API are expected, Carol's call); anything else is the app's own fault and is reported.
+ * Refactor 2 PR 3a §3.4: the one rule for which Hevy-screen failures are reported, the send's. A `HevyError` only when
+ * it is Hevy's server fault or a reply the app can't read. An `ApiError` only when it is neither the network nor a 4xx
+ * or 5xx (the 5xx is Carol's call), so a reply from this app's API that the app can't read, or a request it couldn't
+ * build, is reported. Anything else is the app's own fault and is reported.
  */
 export function hevyReportable(err: unknown): boolean {
   if (err instanceof HevyError) return err.kind === "server" || err.kind === "unexpected_reply";
-  return !(err instanceof ApiError);
+  if (err instanceof ApiError) return !err.isNetworkError && err.status < 400;
+  return true;
 }
 
 /**

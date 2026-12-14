@@ -83,10 +83,14 @@ describe("20.0 AC17 — the card", () => {
 });
 
 describe("20.0 AC23 — a download whose re-read fails saves nothing (final review)", () => {
+  // Refactor 2 PR 3a final review: reported only by the Hevy screens' one rule (`hevyReportable`): the network and a
+  // 4xx or 5xx from this app's API are expected; a reply the app can't read is not.
   it.each([
-    ["offline", () => HttpResponse.error(), MAPPING_OFFLINE],
-    ["a 500", () => HttpResponse.json({ type: "x/internal", title: "t", status: 500, detail: "d", instance: "i" }, { status: 500, headers: { "content-type": "application/problem+json" } }), DOWNLOAD_FAILED],
-  ])("%s: no file, and the status line says why", async (_label, reply, sentence) => {
+    ["offline", () => HttpResponse.error(), MAPPING_OFFLINE, false],
+    ["a 500", () => HttpResponse.json({ type: "x/internal", title: "t", status: 500, detail: "d", instance: "i" }, { status: 500, headers: { "content-type": "application/problem+json" } }), DOWNLOAD_FAILED, false],
+    ["a 404", () => HttpResponse.json({ type: "x/not-found", title: "t", status: 404, detail: "d", instance: "i" }, { status: 404, headers: { "content-type": "application/problem+json" } }), DOWNLOAD_FAILED, false],
+    ["a reply the app can't read", () => HttpResponse.json({ unexpected: true }), DOWNLOAD_FAILED, true],
+  ])("%s: no file, and the status line says why", async (_label, reply, sentence, reported) => {
     saved.blobs = [];
     server.use(http.get(MAPPING_URL, () => HttpResponse.json({ pairs: [pair("A", "exercise", "0192a1b2-0000-7000-8000-000000000001")], sectionRules: [] }), { once: true }));
     renderHevyScreen();
@@ -95,6 +99,7 @@ describe("20.0 AC23 — a download whose re-read fails saves nothing (final revi
     await userEvent.click(screen.getByRole("button", { name: "Download file" }));
     await waitFor(() => expect(screen.getByTestId("hevy-mapping-status")).toHaveTextContent(sentence));
     expect(saved.blobs).toEqual([]);
+    expect(observability.reportError.mock.calls).toEqual(reported ? [[expect.any(Error), { source: "hevy", op: "file" }]] : []);
   });
 });
 

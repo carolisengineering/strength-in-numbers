@@ -54,9 +54,18 @@ describe("reportMappingFailure", () => {
   const api = (status: number) => new ApiError({ status, type: "about:blank", title: "t", requestId: "r", errors: [] });
 
   it("reports an unexpected failure once and returns the message the screen shows", () => {
-    const err = api(404);
+    // Refactor 2 PR 3a final review: a reply the app can't read is the unexpected ApiError (was a 404).
+    const err = ApiError.malformed(200, "r", "The server's response did not match the expected shape.");
     expect(reportMappingFailure(err, "mapping-patch")).toBe(mappingErrorMessage(err));
     expect(reported).toEqual([[err, { source: "hevy", op: "mapping-patch" }]]);
+  });
+
+  it("refactor 2 PR 3a final review: a 4xx from this app's API follows the send's rule: shown, not reported", () => {
+    for (const status of [401, 403, 404, 409]) {
+      const err = api(status);
+      expect(reportMappingFailure(err, "mapping-patch")).toBe(mappingErrorMessage(err));
+    }
+    expect(reported).toEqual([]);
   });
 
   it("refactor 2 PR 3a §3.4: a 5xx from this app's API is expected: shown, not reported", () => {
@@ -132,14 +141,13 @@ describe("minors 1142, 1143 — one report rule for the Hevy screens", () => {
 
 describe("minor 1151 — a report's source is one of two literals", () => {
   beforeEach(() => void reported.splice(0));
-  const api = (status: number) => new ApiError({ status, type: "about:blank", title: "t", requestId: "r", errors: [] });
 
   it("minor 1151: a built string is a type error", () => {
     const built: string = "hevy-send";
     // @ts-expect-error minor 1151: source is a HevyReportSource
     reportHevyFailure(new HevyError("server"), "verify", built);
     // @ts-expect-error minor 1151: source is a HevyReportSource
-    reportMappingFailure(api(404), "mapping-patch", { source: built });
+    reportMappingFailure(ApiError.malformed(200, "r", "x"), "mapping-patch", { source: built });
     const ok: HevyReportSource = "hevy-send";
     expect(ok).toBe("hevy-send");
     expect(reported).toHaveLength(2);
@@ -173,6 +181,11 @@ describe("refactor 2 PR 3a §3.4 — Hevy reports keep their screen's source and
     ["a 429 ApiError", api(429), false],
     ["a 500 ApiError (this app's own API)", api(500), false],
     ["a 503 ApiError", api(503), false],
+    ["a 401 ApiError", api(401), false],
+    ["a 409 ApiError", api(409), false],
+    // Refactor 2 PR 3a final review: the send's rule reports an ApiError that is neither the network nor a 4xx or 5xx.
+    ["a malformed 200 (a reply the app can't read)", ApiError.malformed(200, "req-1", "x"), true],
+    ["an unserializable request (the app's own bug)", ApiError.unserializable("req-1", new TypeError("cyclic")), true],
   ])("hevyReportable: %s", (_label, error, expected) => {
     expect(hevyReportable(error)).toBe(expected);
   });

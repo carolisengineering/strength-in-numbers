@@ -653,7 +653,7 @@ describe("20.2 AC14, minor 1148 — a template read canceled elsewhere is not a 
 });
 
 describe("20.2 AC20, minor 1149 — the sheet's own pair saves report a failed PATCH", () => {
-  async function continueFails(status: number) {
+  async function continueFails(status: number | "malformed") {
     const s = setup();
     s.failPatch(status);
     const { sheet, user } = await openSheet();
@@ -664,10 +664,15 @@ describe("20.2 AC20, minor 1149 — the sheet's own pair saves report a failed P
     expect(await findSheetError()).toHaveTextContent(/\S/);
   }
 
-  it("minor 1149: Continue's PATCH gets an unexpected 409: the sentence shows and one report goes out, as the ApiError", async () => {
-    await continueFails(409);
+  it("minor 1149: Continue's PATCH gets a reply the app can't read: the sentence shows and one report goes out, as the ApiError", async () => {
+    await continueFails("malformed");
     expect(observability.reportError.mock.calls).toEqual([[expect.any(ApiError), { source: "hevy-send", op: "mapping-patch" }]]);
-    expect((observability.reportError.mock.calls[0]![0] as ApiError).status).toBe(409);
+    expect((observability.reportError.mock.calls[0]![0] as ApiError).status).toBe(200);
+  });
+
+  it("refactor 2 PR 3a final review: Continue's PATCH gets a 409: the sentence shows and nothing is reported (no 4xx, the send's rule)", async () => {
+    await continueFails(409);
+    expect(observability.reportError).not.toHaveBeenCalled();
   });
 
   it("refactor 2 PR 3a §3.4: Continue's PATCH gets a 500: the sentence shows and nothing is reported", async () => {
@@ -677,8 +682,8 @@ describe("20.2 AC20, minor 1149 — the sheet's own pair saves report a failed P
 
   async function failedTook() {
     const s = setup({ calories: true });
-    // An unexpected status, so the failed save is reported (a 500 from this app's API is not: refactor 2 PR 3a §3.4).
-    s.failPatch(409);
+    // A reply the app can't read, so the failed save is reported (a 4xx or 5xx from this app's API is not: refactor 2 PR 3a).
+    s.failPatch("malformed");
     const view = await openSheet();
     const card = within(view.sheet).getByRole("group", { name: "Echo Bike" });
     await view.user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
@@ -688,7 +693,7 @@ describe("20.2 AC20, minor 1149 — the sheet's own pair saves report a failed P
     return { ...view, s, card };
   }
 
-  it("minor 1149: the created exercise's save gets an unexpected 409: one report, and the card shows nothing new", async () => {
+  it("minor 1149: the created exercise's save gets a reply the app can't read: one report, and the card shows nothing new", async () => {
     const { card } = await failedTook();
     expect(observability.reportError.mock.calls[0]).toEqual([expect.any(ApiError), { source: "hevy-send", op: "mapping-patch" }]);
     expect(within(card).queryByRole("alert")).toBeNull();
