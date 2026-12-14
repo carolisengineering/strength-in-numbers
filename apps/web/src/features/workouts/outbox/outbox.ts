@@ -408,17 +408,26 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     }
   }
 
+  /** As `landFinish` does (minor 626): the cloud has the op whatever its synced callback did, so a throw there is reported, never a failed send (refactor 2 F §2.3). */
+  function notify(run: () => void): void {
+    try {
+      run();
+    } catch (error) {
+      reportError(error, { source: "workout-outbox" });
+    }
+  }
+
   function succeed(op: Exclude<OutboxOp, FinishOp>, result: SetEntry | WorkoutExercise | WorkoutSection | null, gone = false): void {
     if (isSectionOp(op)) {
       // A timer entry needs no id mapping and emits no set_* event; the provider writes the section into the cache.
       set({ ops: state.ops.filter((o) => o.id !== op.id) });
-      deps.onSectionSynced?.(op, result as WorkoutSection | null, gone);
+      notify(() => deps.onSectionSynced?.(op, result as WorkoutSection | null, gone));
       return;
     }
     if (op.kind === "note") {
       // A note needs no id mapping and emits no set_* event (D13); the provider writes the server's copy into the cache.
       set({ ops: state.ops.filter((o) => o.id !== op.id) });
-      deps.onNoteSynced?.(op, result as WorkoutExercise | null);
+      notify(() => deps.onNoteSynced?.(op, result as WorkoutExercise | null));
       return;
     }
     const row = result as SetEntry | null;
@@ -429,7 +438,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     set({ ops: state.ops.filter((o) => o.id !== op.id), idMap });
     const ms = Date.now() - op.enqueuedAt;
     if (ms > DELAYED_MS) track("set_sync_delayed", { ms });
-    deps.onSynced?.(op, row);
+    notify(() => deps.onSynced?.(op, row));
   }
 
   /** Spec 06.7 AC3: the finish left by success. No set_* event (AC12); the provider's landing effects run before any waiter. */

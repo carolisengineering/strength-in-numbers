@@ -8,7 +8,7 @@ import { CreatedExerciseLedger } from "../../catalog/createdExerciseLedger";
 import { EXERCISE_LIMIT_MESSAGE } from "../../catalog/fieldErrors";
 import type { PairInput } from "../mapping/useMappingMutations";
 import { HevyAppFault } from "../client/hevyErrors";
-import { HEVY_COPY, MAPPING_SAVE_FAILED, createFailed, mappingRateLimited } from "../messages";
+import { HEVY_COPY, MAPPING_OFFLINE, MAPPING_SAVE_FAILED, createFailed, mappingRateLimited } from "../messages";
 import type { PairingDecision } from "./pairingCards";
 import { CREATE_GAP_MS, PAIR_BATCH_MAX, savePairings, type SavePairingsDeps } from "./savePairings";
 
@@ -40,6 +40,7 @@ function fakes(opts: { onCreate?: (input: CreateExercise, n: number) => void; vi
       now += ms;
     }),
     now: () => now,
+    isOnline: () => true,
   };
   return { deps, createdAt, patches };
 }
@@ -242,6 +243,20 @@ describe("Minor 187 — a failed refresh is a result, not a throw", () => {
     ledger.startAttempt([]);
     const out = await savePairings({ decisions: [create("A")], ledger }, deps);
     expect(out).toEqual({ ok: false, message: MAPPING_SAVE_FAILED, stage: "refresh" });
+    expect(deps.createCustom).not.toHaveBeenCalled();
+    expect(patches).toEqual([]);
+  });
+
+  it("on a retry made offline, a refresh that rejects says offline (refactor 2 F §2.2)", async () => {
+    const { deps, patches } = fakes();
+    deps.refresh = vi.fn(async () => {
+      throw new Error("catalog refresh failed");
+    });
+    deps.isOnline = () => false;
+    const ledger = new CreatedExerciseLedger();
+    ledger.startAttempt([]);
+    const out = await savePairings({ decisions: [create("A")], ledger }, deps);
+    expect(out).toEqual({ ok: false, message: MAPPING_OFFLINE, stage: "refresh" });
     expect(deps.createCustom).not.toHaveBeenCalled();
     expect(patches).toEqual([]);
   });

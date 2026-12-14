@@ -1,7 +1,8 @@
-import { useMemo, type Ref } from "react";
+import { useMemo, useState, type Ref } from "react";
 
 import { Button } from "../../../ui/Button";
 import { NavRow } from "../../../ui/NavRow";
+import { reportHevyError } from "../client/hevyErrors";
 import { HEVY_PATH } from "../paths";
 import { buildImportReport, downloadReport } from "./importReport";
 import type { ImportState } from "./importSession";
@@ -17,6 +18,7 @@ import {
   WRAP_UP_FAILED,
   FINISHING,
   notSentLine,
+  REPORT_DOWNLOAD_FAILED,
   RECORDS_UPDATED,
   ROUTINE_NOTES,
   ROUTINE_NOTICE_LABELS,
@@ -61,9 +63,19 @@ export function DoneStep({
   const routineLine = routinesDoneLine(count("created"), count("exists"), skipped, routines.length - count("created") - count("exists") - skipped);
   const finish = state.finish;
 
+  // The count of failed taps since the last good one: it keys the line, so a second failure is a new alert and is heard again.
+  const [downloadFailures, setDownloadFailures] = useState(0);
+
   const download = () => {
     if (state.read === null) return;
-    downloadReport(buildImportReport({ ...final, workouts: state.read.workouts, unreadable: state.unreadable, routines, zone }));
+    try {
+      downloadReport(buildImportReport({ ...final, workouts: state.read.workouts, unreadable: state.unreadable, routines, zone }));
+      setDownloadFailures(0);
+    } catch (error) {
+      // The browser can refuse the save (a blocked download); the report can be built again on the next tap.
+      reportHevyError(error, { source: "hevy", op: "import-report" });
+      setDownloadFailures((n) => n + 1);
+    }
   };
 
   return (
@@ -114,6 +126,11 @@ export function DoneStep({
             </Button>
           </div>
         </div>
+      ) : null}
+      {downloadFailures > 0 ? (
+        <p key={downloadFailures} className={styles.failure} role="alert">
+          {REPORT_DOWNLOAD_FAILED}
+        </p>
       ) : null}
       <div className={styles.actions}>
         <NavRow to={HISTORY_PATH}>{VIEW_HISTORY}</NavRow>

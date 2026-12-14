@@ -6,6 +6,7 @@ import { Button } from "../../../ui/Button";
 import { NavRow } from "../../../ui/NavRow";
 import { saveBlob } from "../../account/saveBlob";
 import { useCatalog } from "../../catalog/useCatalog";
+import { reportHevyError } from "../client/hevyErrors";
 import {
   CHANGE_MARKERS,
   CHOOSE_MARKERS,
@@ -57,7 +58,13 @@ export function MappingCard() {
       return announce(offline ? MAPPING_OFFLINE : DOWNLOAD_FAILED);
     }
     const names = new Map<string, string>(catalog.rows.map((row) => [row.id, row.name]));
-    saveBlob(mappingCsvBlob(fresh.data, (id) => names.get(id) ?? null), MAPPING_FILENAME);
+    try {
+      saveBlob(mappingCsvBlob(fresh.data, (id) => names.get(id) ?? null), MAPPING_FILENAME);
+    } catch (error) {
+      // The browser can refuse the save (a blocked download): say so, as for a failed read (refactor 2 F §2.4).
+      reportHevyError(error, { source: "hevy", op: "file" });
+      announce(DOWNLOAD_FAILED);
+    }
   }
 
   const pairs = mapping.data?.pairs ?? [];

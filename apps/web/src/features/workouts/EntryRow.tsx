@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent } from "react";
 import type { SetEntry, WorkoutExerciseDetail } from "@sin/core";
 
+import { reportError } from "../../observability/reportError";
 import { Button } from "../../ui/Button";
 import { useDraftPersistence, useRestoredDraft } from "./drafts/useDraftPersistence";
 import { DOUBLE_TAP_MS, LogActionContext, logLabel } from "./logAction";
@@ -170,13 +171,32 @@ export function EntryRow({ exercise, unitPreference, onGone, onLogged, logExtra,
     const wasExtra = nextPlanned(plannedSets, count).kind === "extra";
     editedSinceTap.current = false;
     try {
-      const set = await create.mutateAsync({
-        workoutExerciseId: exercise.id,
-        body: { ...parsed.body, isComplete: true, clientGeneratedId: draft.attemptKey },
-        modality: exercise.modalitySnapshot,
-        msToLog,
-        edited: edited.current,
-      });
+      let set: SetEntry;
+      try {
+        set = await create.mutateAsync({
+          workoutExerciseId: exercise.id,
+          body: { ...parsed.body, isComplete: true, clientGeneratedId: draft.attemptKey },
+          modality: exercise.modalitySnapshot,
+          msToLog,
+          edited: edited.current,
+        });
+      } catch (error) {
+        reportUnexpected("create-set", error);
+        const action = resolveFailure("create-set", error);
+        if (action.type === "gone") {
+          onGone(action.reason);
+        } else if (action.type === "fields") {
+          const { matched, unmatched } = splitSetFieldErrors(action.fieldErrors);
+          setServerErrors(matched);
+          if (unmatched.length > 0 || Object.keys(matched).length === 0) {
+            setFormError({ text: unmatched[0] ?? "Couldn't log set — check the values and try again" });
+          }
+        } else {
+          setFormError({ text: action.type === "retry" ? action.text : "Couldn't log set — try again" });
+        }
+        return;
+      }
+      // The set is saved: nothing from here on is a failed log (refactor 2 F §2.1).
       lastLoggedAt.current = Date.now();
       setLogCount((n) => n + 1);
       setAnnouncement(`Set ${set.setNumber} logged`);
@@ -193,20 +213,10 @@ export function EntryRow({ exercise, unitPreference, onGone, onLogged, logExtra,
         drafts.clear();
       }
       setSeededFor(seedKeyOf(count + 1, set)); // this row's own log: the prop will catch up, and must not re-seed
-      onLogged?.({ exerciseId: exercise.id, set, advance: !typedSinceTap, wasExtra, value: label.replace(/^Log /, "") }); // last (§6.5)
-    } catch (error) {
-      reportUnexpected("create-set", error);
-      const action = resolveFailure("create-set", error);
-      if (action.type === "gone") {
-        onGone(action.reason);
-      } else if (action.type === "fields") {
-        const { matched, unmatched } = splitSetFieldErrors(action.fieldErrors);
-        setServerErrors(matched);
-        if (unmatched.length > 0 || Object.keys(matched).length === 0) {
-          setFormError({ text: unmatched[0] ?? "Couldn't log set — check the values and try again" });
-        }
-      } else {
-        setFormError({ text: action.type === "retry" ? action.text : "Couldn't log set — try again" });
+      try {
+        onLogged?.({ exerciseId: exercise.id, set, advance: !typedSinceTap, wasExtra, value: label.replace(/^Log /, "") }); // last (§6.5)
+      } catch (error) {
+        reportError(error, { source: "workouts", op: "after-log" });
       }
     } finally {
       inFlight.current = false;

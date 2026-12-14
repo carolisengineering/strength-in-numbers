@@ -63,3 +63,52 @@ describe("06.7 AC14 — a finish removed mid-send runs no landing (minor 629)", 
     t.stop();
   });
 });
+
+describe("refactor 2 F §2.3 — a throw in a synced callback is reported as itself", () => {
+  const boom = () => {
+    throw new TypeError("boom");
+  };
+  const SET = { workoutId: "w", workoutExerciseId: "we" };
+  const createBody = (n: number) => ({ clientGeneratedId: `30000000-0000-4000-8000-00000000000${n}`, reps: 5, isComplete: true });
+
+  it("onSynced throws: the op is gone, nothing failed, one report", async () => {
+    const onFailed = vi.fn();
+    const t = setup({ onSynced: vi.fn(boom), onFailed });
+    t.outbox.enqueueCreate({ ...SET, body: createBody(1) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.createSet).toHaveBeenCalledOnce();
+    expect(t.outbox.getState().ops).toEqual([]);
+    expect(onFailed).not.toHaveBeenCalled();
+    expect(observability.reportError.mock.calls).toEqual([[expect.any(TypeError), { source: "workout-outbox" }]]);
+    t.stop();
+  });
+
+  it.each([
+    ["onNoteSynced", (t: ReturnType<typeof setup>) => t.outbox.enqueueNote({ ...SET, body: { notes: "slow" } })],
+    ["onSectionSynced", (t: ReturnType<typeof setup>) => t.outbox.enqueueRound({ workoutId: "w", sectionId: "s", round: 1, body: { seconds: 60 } })],
+  ])("%s throws: the op is gone, nothing failed, one report", async (name, enqueue) => {
+    const onFailed = vi.fn();
+    const rest = fakeClient({ setExerciseNote: vi.fn(async () => ({}) as never), putRoundTime: vi.fn(async () => ({}) as never) });
+    const t = setup({ rest, [name]: vi.fn(boom), onFailed });
+    expect(enqueue(t)).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.outbox.getState().ops).toEqual([]);
+    expect(onFailed).not.toHaveBeenCalled();
+    expect(observability.reportError.mock.calls).toEqual([[expect.any(TypeError), { source: "workout-outbox" }]]);
+    t.stop();
+  });
+
+  it("the next op is still sent", async () => {
+    const onSynced = vi.fn().mockImplementationOnce(boom);
+    const onFailed = vi.fn();
+    const t = setup({ onSynced, onFailed });
+    t.outbox.enqueueCreate({ ...SET, body: createBody(1) });
+    t.outbox.enqueueCreate({ ...SET, body: createBody(2) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.createSet).toHaveBeenCalledTimes(2);
+    expect(onSynced).toHaveBeenCalledTimes(2);
+    expect(onFailed).not.toHaveBeenCalled();
+    expect(t.outbox.getState().ops).toEqual([]);
+    t.stop();
+  });
+});

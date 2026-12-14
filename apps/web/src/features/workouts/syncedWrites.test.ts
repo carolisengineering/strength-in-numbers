@@ -2,6 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import type { WorkoutDetail } from "@sin/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { observability } from "../../test/observabilityStub";
 import { readSource } from "../../test/sourceScan";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
 import type { Outbox, OutboxState } from "./outbox/outbox";
@@ -189,5 +190,32 @@ describe("minor 909 — the provider file is a Fast Refresh boundary", () => {
     const source = readSource(import.meta.url, "./WorkoutClientProvider.tsx");
     const names = [...source.matchAll(/^export (?:async )?(?:function|const|let|class|interface|type) (\w+)/gm)].map((m) => m[1]);
     expect(names).toEqual(["WorkoutClientProviderProps", "WorkoutClientProvider"]);
+  });
+});
+
+describe("refactor 2 F §2.3 — a synced write that throws", () => {
+  it("a write that throws is reported, not an unhandled rejection", async () => {
+    const workout = makeWorkoutDetail();
+    const { queryClient } = setup(workout);
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      writeActiveAndReproject(
+        queryClient,
+        fakeOutbox(),
+        workout.id,
+        () => {
+          throw new TypeError("boom");
+        },
+        false,
+      );
+      await flush();
+      await flush();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
+    expect(observability.reportError.mock.calls).toEqual([[expect.any(TypeError), { source: "workout-outbox" }]]);
+    expect(unhandled).not.toHaveBeenCalled();
+    expect(queryClient.getQueryData<WorkoutDetail>(WORKOUT_KEYS.active)).toBe(workout);
   });
 });

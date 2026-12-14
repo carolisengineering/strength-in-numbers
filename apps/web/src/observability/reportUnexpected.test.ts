@@ -60,6 +60,7 @@ const SOURCE_OF_OP: Readonly<Record<string, string>> = {
   "load-workout": "workouts",
   "load-active": "workouts",
   // Minor 1065: the direct reportError calls in features/workouts/ that name an op (calls outside workouts aren't read).
+  "after-log": "workouts",
   "gone-path": "workouts",
   "landed-reads": "workouts",
   regroup: "workouts",
@@ -194,7 +195,7 @@ describe("minor 1065 — direct reportError calls in workouts name an op the tab
       .filter((s) => s.path.startsWith("features/workouts/") && s.path !== "features/workouts/reportUnexpected.ts")
       .map((s) => directReports(s.path, s.text));
     expect(results.flatMap((r) => r.problems)).toEqual([]);
-    expect([...new Set(results.flatMap((r) => r.ops))].sort()).toEqual(["gone-path", "landed-reads", "regroup", "regroup-stop"]);
+    expect([...new Set(results.flatMap((r) => r.ops))].sort()).toEqual(["after-log", "gone-path", "landed-reads", "regroup", "regroup-stop"]);
   });
 
   it("minor 1065: a wrapped call whose op isn't in the table is found", () => {
