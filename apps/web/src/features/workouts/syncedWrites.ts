@@ -4,6 +4,7 @@
  */
 import type { QueryClient } from "@tanstack/react-query";
 import type { SetEntry, WorkoutDetail, WorkoutExercise, WorkoutSection } from "@sin/core";
+import { reportError } from "../../observability/reportError";
 import { withExerciseNotes, withSection, withSectionCleared, withSetRemoved, withSetUpserted } from "./cache";
 import type { Outbox } from "./outbox/outbox";
 import type { NoteOp, OutboxOp, SectionOp } from "./outbox/ops";
@@ -25,12 +26,15 @@ export function writeActiveAndReproject(
   alsoReread: boolean,
 ): void {
   const interrupted = queryClient.isFetching({ queryKey: WORKOUT_KEYS.active }) > 0;
-  void queryClient.cancelQueries({ queryKey: WORKOUT_KEYS.active }).then(() => {
-    queryClient.setQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active, (d) =>
-      !d || d.id !== workoutId ? d : project(write(d), outbox.getState()).workout,
-    );
-    if (interrupted || alsoReread) void queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
-  });
+  void queryClient
+    .cancelQueries({ queryKey: WORKOUT_KEYS.active })
+    .then(() => {
+      queryClient.setQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active, (d) =>
+        !d || d.id !== workoutId ? d : project(write(d), outbox.getState()).workout,
+      );
+      if (interrupted || alsoReread) void queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
+    })
+    .catch((error: unknown) => reportError(error, { source: "workout-outbox" }));
 }
 
 /** Swap a synced op's local row for the server's, then re-overlay what is still queued (AC12). */
