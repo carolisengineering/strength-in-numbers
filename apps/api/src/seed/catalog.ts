@@ -74,8 +74,9 @@ export class SeedError extends Error {
   constructor(
     message: string,
     readonly catalogKey?: string,
+    options?: { cause?: unknown },
   ) {
-    super(message);
+    super(message, options);
     this.name = "SeedError";
   }
 }
@@ -100,13 +101,13 @@ async function readJsonArray<T>(
   try {
     raw = await readFile(path, "utf8");
   } catch (cause) {
-    throw new SeedError(`cannot read ${path}: ${(cause as Error).message}`);
+    throw new SeedError(`cannot read ${path}: ${(cause as Error).message}`, undefined, { cause });
   }
   let json: unknown;
   try {
     json = JSON.parse(raw);
   } catch (cause) {
-    throw new SeedError(`${file}: invalid JSON — ${(cause as Error).message}`);
+    throw new SeedError(`${file}: invalid JSON — ${(cause as Error).message}`, undefined, { cause });
   }
   const result = z.array(schema).safeParse(json);
   if (!result.success) {

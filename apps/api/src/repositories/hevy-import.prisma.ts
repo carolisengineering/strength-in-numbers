@@ -250,7 +250,8 @@ export function createHevyImportRepository(db: UserScopedDb | PrismaClient, seam
       );
     } catch (err) {
       if (err instanceof AlreadyLinkedSignal) return { kind: "already_linked" };
-      if (err instanceof RejectedSignal || isRejectedDbError(err)) return { kind: "rejected" };
+      if (err instanceof RejectedSignal) return { kind: "rejected" };
+      if (isRejectedDbError(err)) return { kind: "rejected", sqlstate: rawSqlState(err)! };
       throw err;
     }
     return { kind: "created", workoutId };
@@ -500,6 +501,8 @@ class HevyImportRun {
         return;
       }
       if (out.kind === "rejected") {
+        // Refactor 2 PR 1 §3.6: the code goes to the batch log's tally only; the answer is built from the kind alone.
+        if (out.sqlstate !== undefined) this.#tally.rejectedSqlstates[out.sqlstate] = (this.#tally.rejectedSqlstates[out.sqlstate] ?? 0) + 1;
         this.#answer(base, { outcome: "rejected" });
         return;
       }

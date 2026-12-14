@@ -13,7 +13,7 @@ import { pino } from "pino";
 import { resolveOwnerUrl } from "../db/owner-url.js";
 import { isRunDirectly, logOwnerRefusal, parseUserFlag, withOwnedClient } from "../cli-support.js";
 import { runPurge, type PurgeOptions } from "./purge.js";
-import { errorClass } from "../util.js";
+import { safeErrorFields } from "../util.js";
 
 const USAGE = "usage: [--confirm] [--user <id>] [--skip-grace]";
 
@@ -74,8 +74,8 @@ export async function main(
       const summary = await runPurge(prisma, log, args.options);
       return summary.failed > 0 || summary.targetMissed ? 1 : 0;
     } catch (err) {
-      // The class only: a Prisma connect/auth message can name the DB user and host.
-      log.error({ error_class: errorClass(err) }, "account purge failed");
+      // The class and codes only: a Prisma connect/auth message can name the DB user and host.
+      log.error(safeErrorFields(err), "account purge failed");
       return 1;
     }
   });

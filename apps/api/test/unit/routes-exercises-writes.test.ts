@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { buildTestApp, BEARER, BEARER_JSON } from "../helpers/build-test-app.js";
 import { FakeExerciseRepository, FakeUserRepository, fakeVerifier, makeUser } from "../helpers/fakes.js";
 import { InvalidTokenError } from "../../src/errors/app-error.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
 
 const validCreateBody = {
   name: "Cable Fly",
@@ -762,3 +763,23 @@ function makeExerciseRecordForGet() {
     updatedAt: new Date("2026-09-01T10:00:00.000Z"),
   };
 }
+
+describe("refactor 2 PR 1 §3.8 — custom exercise create and delete are logged", () => {
+  it("custom_exercise_created and custom_exercise_deleted at info, with the exercise and owner ids", async () => {
+    const { logger, lines } = capturingLogger();
+    const { app, repo } = await buildTestApp({ exerciseRepository: new FakeExerciseRepository(), logger });
+    const created = await app.inject({ method: "POST", url: "/v1/exercises", headers: BEARER_JSON, payload: validCreateBody });
+    expect(created.statusCode).toBe(201);
+    const id = (created.json() as { id: string }).id;
+    const owner = (await repo.findByAuthSub("auth0|user-123"))!.id;
+    expect(lines.filter((l) => l.msg === "custom_exercise_created")).toEqual([
+      expect.objectContaining({ level: 30, exercise_id: id, owner_user_id: owner }),
+    ]);
+
+    const deleted = await app.inject({ method: "DELETE", url: `/v1/exercises/${id}`, headers: BEARER });
+    expect(deleted.statusCode).toBe(204);
+    expect(lines.filter((l) => l.msg === "custom_exercise_deleted")).toEqual([
+      expect.objectContaining({ level: 30, exercise_id: id, owner_user_id: owner }),
+    ]);
+  });
+});

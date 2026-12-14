@@ -197,3 +197,45 @@ describe("19.1 AC35 — static messages and redaction", () => {
     for (const s of ["SECRET-ID", "SECRET-TITLE", "SECRET-NOTE"]) expect(text).not.toContain(s);
   });
 });
+
+describe("refactor 2 PR 1 §3.6 — a database-rejected import row is counted by its code", () => {
+  /** Answers the second workout `rejected` by a 23514, as the real run does: the code goes to the tally only. */
+  class SecondRejected extends FakeHevyImportRepository {
+    override async importBatch(userId: string, b: HevyImportBatch, now?: Date, tally?: HevyImportTally): Promise<HevyImportBatchRecord> {
+      const out = await super.importBatch(userId, b, now, tally);
+      const second = out.results[1]!;
+      out.results[1] = { ...second, outcome: "rejected", exerciseCount: 0, setCount: 0 };
+      tally!.outcomes.create = (tally!.outcomes.create ?? 0) - 1;
+      tally!.outcomes.rejected = 1;
+      tally!.setsCreated -= second.setCount;
+      tally!.rejectedSqlstates["23514"] = (tally!.rejectedSqlstates["23514"] ?? 0) + 1;
+      return { ...out, setsCreated: out.setsCreated - second.setCount };
+    }
+  }
+
+  const twoWorkouts = () => batch([workout(), workout({ hevyWorkoutId: "h-2" })]);
+
+  it("the response holds no code: byte-identical to a rejected result's", async () => {
+    const { app } = await setup({ hevyImportRepository: new SecondRejected() });
+    const res = await app.inject({ method: "POST", url: BATCH_URL, headers: AS_A, payload: twoWorkouts() });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toBe(
+      '{"dryRun":false,"results":[' +
+        '{"hevyWorkoutId":"b459cba5-cd6d-463c-abd6-54f8eafcadcb","outcome":"create","workoutId":null,"matchedWorkoutId":null,"unpaired":[],"drops":[],"notices":[],"exerciseCount":1,"setCount":1},' +
+        '{"hevyWorkoutId":"h-2","outcome":"rejected","workoutId":null,"matchedWorkoutId":null,"unpaired":[],"drops":[],"notices":[],"exerciseCount":0,"setCount":0}' +
+        "]}",
+    );
+  });
+
+  it("hevy_import_batch carries rejected_sqlstates", async () => {
+    const { app, lines } = await setup({ hevyImportRepository: new SecondRejected() });
+    await app.inject({ method: "POST", url: BATCH_URL, headers: AS_A, payload: twoWorkouts() });
+    expect(lines.find((l) => l.msg === "hevy_import_batch")).toMatchObject({ rejected_sqlstates: { "23514": 1 }, outcomes: { create: 1, rejected: 1 } });
+  });
+
+  it("a batch with no database rejection logs rejected_sqlstates: {}", async () => {
+    const { app, lines } = await setup();
+    await app.inject({ method: "POST", url: BATCH_URL, headers: AS_A, payload: batch() });
+    expect(lines.find((l) => l.msg === "hevy_import_batch")).toMatchObject({ rejected_sqlstates: {} });
+  });
+});

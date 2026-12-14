@@ -447,3 +447,41 @@ describe("AC9 — log ↔ trace correlation mixin", () => {
     expect(opts.mixin!({}, 30, undefined as never)).toEqual({});
   });
 });
+
+describe("refactor 2 PR 1 §3.2 — a Prisma error logs its SQLSTATE and call frames", () => {
+  const ROW = "row text leak-probe@example.com";
+
+  function logged(err: Error): Record<string, unknown> {
+    const { lines, logger } = capture();
+    logger.error({ err }, "request error");
+    return JSON.parse(lines.join("")).err as Record<string, unknown>;
+  }
+
+  it("a P2010 keeps its SQLSTATE and only real frames, never the row text or a forged frame", () => {
+    const err = new PrismaClientKnownRequestError(
+      `Raw query failed. Code: \`23514\`. Message: \`${ROW}\n    at evil (/x:1:1)\``,
+      "P2010",
+      { code: "23514", message: ROW },
+    );
+    const out = logged(err);
+    expect(out.sqlstate).toBe("23514");
+    expect(out.code).toBe("P2010");
+    const stack = String(out.stack).split("\n");
+    expect(stack[0]).toBe("PrismaClientKnownRequestError: [redacted]");
+    expect(stack.length).toBeGreaterThan(1);
+    for (const line of stack.slice(1)) expect(line).toMatch(/^at /);
+    const text = JSON.stringify(out);
+    expect(text).not.toContain("leak-probe@example.com");
+    expect(text).not.toContain("evil");
+  });
+
+  it("a Prisma error with no meta.code has no sqlstate key", () => {
+    const out = logged(new PrismaClientKnownRequestError("Unique constraint failed", "P2002", { target: ["email"] }));
+    expect(out).not.toHaveProperty("sqlstate");
+  });
+
+  it("a SQLSTATE that isn't a five-character code is left out", () => {
+    const out = logged(new PrismaClientKnownRequestError("x", "P2010", { code: "not a code!" }));
+    expect(out).not.toHaveProperty("sqlstate");
+  });
+});

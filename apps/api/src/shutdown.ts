@@ -37,6 +37,8 @@ export interface GracefulShutdownDeps {
   drainTimeoutMs?: number;
   /** Max time to wait for the telemetry flush (default 5 s); a hang never blocks exit. */
   telemetryTimeoutMs?: number;
+  /** True once the process has crashed (`process-fatal.ts`): every exit is then 1, a clean drain included. */
+  crashed?: () => boolean;
   /** Runs once, right before `prisma.$disconnect()`: stops the pool metrics, so a collection cut off by it isn't reported (minor 358). */
   beforeDisconnect?: () => void;
 }
@@ -44,7 +46,8 @@ export interface GracefulShutdownDeps {
 const DEFAULT_DRAIN_TIMEOUT_MS = 10_000;
 const DEFAULT_TELEMETRY_TIMEOUT_MS = 5_000;
 
-async function flushTelemetry(
+/** Spec 13.0 AC12: a bounded telemetry flush; a hang or a failure never blocks the exit. Also used by `process-fatal.ts`. */
+export async function flushTelemetry(
   telemetry: TelemetryFlusher,
   timeoutMs: number,
   logger: ShutdownLogger | undefined,
@@ -72,7 +75,9 @@ async function flushTelemetry(
 export function createGracefulShutdown(
   deps: GracefulShutdownDeps,
 ): (signal: NodeJS.Signals) => Promise<void> {
-  const exit = deps.exit ?? ((code: number) => process.exit(code));
+  const rawExit = deps.exit ?? ((code: number) => process.exit(code));
+  // Refactor 2 PR 1 review: a SIGTERM during a crash's flush must not report the crash as a clean exit.
+  const exit = (code: number): void => rawExit(deps.crashed?.() === true ? 1 : code);
   const drainTimeoutMs = deps.drainTimeoutMs ?? DEFAULT_DRAIN_TIMEOUT_MS;
   let draining = false;
 
@@ -83,6 +88,8 @@ export function createGracefulShutdown(
       return;
     }
     draining = true;
+    // Refactor 2 PR 1 §3.6: first, so a drain cut off by a kill still leaves a trace.
+    deps.logger?.info({ signal }, "shutdown_started");
 
     const flush = async (): Promise<void> => {
       if (!deps.telemetry) return;

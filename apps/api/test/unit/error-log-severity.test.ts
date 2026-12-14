@@ -13,6 +13,8 @@ import {
 } from "../../src/errors/app-error.js";
 import { registerErrorContract } from "../../src/errors/contract.js";
 import { capturingLogger } from "../helpers/capturing-logger.js";
+import { BEARER, buildTestApp } from "../helpers/build-test-app.js";
+import { fakeVerifier } from "../helpers/fakes.js";
 
 function appThrowing(err: Error) {
   const { logger, lines } = capturingLogger();
@@ -75,5 +77,23 @@ describe("#27 / BL-5 — a client error logs at info (a failed token check at wa
     expect(logged).toHaveLength(1);
     expect(logged[0]!.level).toBe(PINO_ERROR);
     expect(lines.some((l) => l.msg === "request rejected")).toBe(false);
+  });
+});
+
+describe("refactor 2 PR 1 §3.1 — the invalid-token warn is reached through the real auth hook", () => {
+  it("a token the verifier refuses logs one warn 'request rejected' with slug invalid-token", async () => {
+    const { logger, lines } = capturingLogger();
+    const { app } = await buildTestApp({
+      logger,
+      tokenVerifier: fakeVerifier(() => {
+        throw new InvalidTokenError("ERR_JWS_SIGNATURE_VERIFICATION_FAILED: signature verification failed");
+      }),
+    });
+    const res = await app.inject({ method: "GET", url: "/v1/me", headers: BEARER });
+    expect(res.statusCode).toBe(401);
+    const rejected = lines.filter((l) => l.msg === "request rejected");
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0]).toMatchObject({ level: PINO_WARN, slug: "invalid-token", status: 401 });
+    expect(lines.some((l) => l.level === PINO_ERROR)).toBe(false);
   });
 });

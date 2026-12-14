@@ -7,6 +7,7 @@ import type { PrismaClient } from "@prisma/client";
 import type { Logger } from "pino";
 import { toScoped, type RawClient, type UserScopedDb } from "../db/scoped.js";
 import { lockUserRecords, recomputeRecordsForRoots } from "../repositories/personal-record.prisma.js";
+import { safeErrorFields } from "../util.js";
 
 export interface RebuildSummary {
   users: number;
@@ -57,16 +58,25 @@ export async function rebuildRecords(
 
   let records = 0;
   for (const { user_id } of users) {
-    records += await scoped.as(user_id).$transaction(
-      async (tx) => {
-        await lockUserRecords(tx, user_id);
-        const { rootCount, recordCount } = await rebuildUserRecords(tx, user_id);
-        log.info({ user_id, root_count: rootCount, record_count: recordCount }, "records_rebuilt");
-        return recordCount;
-      },
-      // Prisma's interactive-transaction default is 5 s; a long history needs more (like the seed).
-      { timeout: 60_000 },
-    );
+    let counts: { rootCount: number; recordCount: number };
+    try {
+      counts = await scoped.as(user_id).$transaction(
+        async (tx) => {
+          await lockUserRecords(tx, user_id);
+          return rebuildUserRecords(tx, user_id);
+        },
+        // Prisma's interactive-transaction default is 5 s; a long history needs more (like the seed).
+        { timeout: 60_000 },
+      );
+    } catch (err) {
+      // Refactor 2 PR 1 §3.5: who failed and which error, by its codes (a message could quote row values). The run
+      // still stops here, as it did.
+      log.error({ user_id, ...safeErrorFields(err) }, "records_rebuild_failed");
+      throw err;
+    }
+    // After the commit, so a commit failure never leaves a success line.
+    log.info({ user_id, root_count: counts.rootCount, record_count: counts.recordCount }, "records_rebuilt");
+    records += counts.recordCount;
   }
   return { users: users.length, records };
 }

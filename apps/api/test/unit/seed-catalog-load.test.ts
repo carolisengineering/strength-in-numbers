@@ -160,4 +160,16 @@ describe("AC4 — seed input validation (no DB)", () => {
     await writeFile(join(broken, CATALOG_FILES.exercises), "[{");
     await expect(loadCatalog(broken)).rejects.toThrow(/invalid JSON/);
   });
+
+  it("refactor 2 PR 1 §3.7 — both SeedErrors keep the original error as their cause", async () => {
+    const dir = await writeCatalog({});
+    await rm(join(dir, CATALOG_FILES.equipment));
+    const missing = (await loadCatalog(dir).catch((e: unknown) => e)) as Error;
+    expect(missing.cause).toMatchObject({ code: "ENOENT" });
+
+    const broken = await writeCatalog({});
+    await writeFile(join(broken, CATALOG_FILES.exercises), "[{");
+    const invalid = (await loadCatalog(broken).catch((e: unknown) => e)) as Error;
+    expect(invalid.cause).toBeInstanceOf(SyntaxError);
+  });
 });

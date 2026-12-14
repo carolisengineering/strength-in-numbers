@@ -179,3 +179,48 @@ describe("minor 358 — pool metrics stop before the pool closes", () => {
     expect(exit).toHaveBeenCalledWith(0);
   });
 });
+
+describe("refactor 2 PR 1 §3.6 — shutdown_started is the first line", () => {
+  it("logs info shutdown_started { signal } first; a second signal logs no second one", async () => {
+    let releaseClose!: () => void;
+    const app = { close: vi.fn(() => new Promise<void>((resolve) => (releaseClose = resolve))) };
+    const prisma = { $disconnect: vi.fn(async () => {}) };
+    const exit = vi.fn<(code: number) => void>();
+    const calls: [string, unknown, string | undefined][] = [];
+    const logger = {
+      info: (obj: unknown, msg?: string) => calls.push(["info", obj, msg]),
+      warn: (obj: unknown, msg?: string) => calls.push(["warn", obj, msg]),
+      error: (obj: unknown, msg?: string) => calls.push(["error", obj, msg]),
+    };
+
+    const shutdown = createGracefulShutdown({ app, prisma, exit, logger, drainTimeoutMs: 10_000 });
+    const first = shutdown("SIGTERM");
+    expect(calls[0]).toEqual(["info", { signal: "SIGTERM" }, "shutdown_started"]);
+
+    await shutdown("SIGINT");
+    expect(calls.filter((c) => c[2] === "shutdown_started")).toHaveLength(1);
+    expect(calls.some((c) => c[2] === "second shutdown signal — forcing exit")).toBe(true);
+
+    releaseClose();
+    await first;
+  });
+});
+
+describe("refactor 2 PR 1 review — a shutdown during a crash exits 1", () => {
+  it("a clean drain still exits 1 once the process has crashed", async () => {
+    const app = { close: vi.fn(async () => {}) };
+    const prisma = { $disconnect: vi.fn(async () => {}) };
+    const exit = vi.fn<(code: number) => void>();
+    await createGracefulShutdown({ app, prisma, exit, crashed: () => true })("SIGTERM");
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(exit).not.toHaveBeenCalledWith(0);
+  });
+
+  it("without a crash a clean drain exits 0, as before", async () => {
+    const app = { close: vi.fn(async () => {}) };
+    const prisma = { $disconnect: vi.fn(async () => {}) };
+    const exit = vi.fn<(code: number) => void>();
+    await createGracefulShutdown({ app, prisma, exit, crashed: () => false })("SIGTERM");
+    expect(exit).toHaveBeenCalledWith(0);
+  });
+});

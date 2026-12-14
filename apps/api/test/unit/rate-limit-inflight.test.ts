@@ -147,3 +147,17 @@ describe("AC16 — L3 rejection log", () => {
     expect(typeof hit?.userId).toBe("string");
   });
 });
+
+describe("refactor 2 PR 1 §3.8 — inflight_underflow is logged", () => {
+  it("a release that would drive a count below zero logs a warn", () => {
+    const { logger, lines } = capturingLogger();
+    const counter = new InflightCounter(4);
+    const request = { user: { id: "u-1" }, log: logger } as unknown as FastifyRequest;
+    counter.acquire(request);
+    (counter as unknown as { counts: Map<string, number> }).counts.clear(); // the count is lost while the request is held
+    counter.release(request);
+    const underflow = lines.filter((l) => l.msg === "inflight_underflow");
+    expect(underflow).toHaveLength(1);
+    expect(underflow[0]).toMatchObject({ level: 40 });
+  });
+});

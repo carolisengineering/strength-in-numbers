@@ -22,6 +22,7 @@ import {
 import { WORKOUT_COLUMNS, WORKOUT_EXERCISE_COLUMNS } from "./workout-columns.js";
 import type { SetEntryRecord, WorkoutDetailRecord, WorkoutExerciseDetailRecord } from "./workout.js";
 import { groupBy } from "../util.js";
+import { InternalError } from "../errors/app-error.js";
 
 /**
  * Spec 11 §6.2 / D7 — one read-only REPEATABLE READ transaction, seven bulk
@@ -83,7 +84,7 @@ export function createAccountExportRepository(
           const hevy = clock!;
           // Minor 409: the same columns and mapper as every user read (`fromRow`), so the export and /me can't drift.
           const [user] = await tx.$queryRaw<UserDbRow[]>`SELECT ${USER_COLUMNS} FROM "user" WHERE id = ${userId}::uuid`;
-          if (user === undefined) throw new Error("account export: the user row is gone");
+          if (user === undefined) throw new InternalError("account export: the user row is gone");
           const exerciseRows = await tx.$queryRaw<ExerciseDbRow[]>`
             SELECT ${exerciseColumns()}
             FROM "exercise" WHERE owner_user_id = ${userId}::uuid
