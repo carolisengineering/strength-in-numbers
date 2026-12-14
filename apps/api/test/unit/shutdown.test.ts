@@ -199,7 +199,7 @@ describe("refactor 2 PR 1 §3.6 — shutdown_started is the first line", () => {
 
     await shutdown("SIGINT");
     expect(calls.filter((c) => c[2] === "shutdown_started")).toHaveLength(1);
-    expect(calls.some((c) => c[2] === "second shutdown signal — forcing exit")).toBe(true);
+    expect(calls.some((c) => c[2] === "shutdown_forced")).toBe(true);
 
     releaseClose();
     await first;

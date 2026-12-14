@@ -25,7 +25,7 @@ const ARGS: Record<string, unknown[]> = {
   ValidationError: [[]],
   ExerciseTypeLockedError: ["weight_reps", "bodyweight_reps"],
   WorkoutWouldBeEmptyError: ["w-1"],
-  NotReadyError: ["readiness check failed"],
+  NotReadyError: ["readiness_check_failed"],
 };
 const subclasses = Object.entries(errors as Record<string, unknown>).filter(
   (e): e is [string, AnyClass] => typeof e[1] === "function" && e[1] !== AppError && (e[1] as AnyClass).prototype instanceof AppError,

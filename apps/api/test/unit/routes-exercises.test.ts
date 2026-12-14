@@ -434,6 +434,6 @@ describe("GET /v1/exercises — 410 sync-token-expired (AC8)", () => {
     const hit = lines.find((l) => l.slug === "sync-token-expired");
     expect(hit).toBeDefined();
     expect(hit!.level).toBe(40); // pino "warn"
-    expect(lines.some((l) => l.level === 50 && l.msg === "request error")).toBe(false);
+    expect(lines.some((l) => l.level === 50 && l.msg === "request_error")).toBe(false);
   });
 });

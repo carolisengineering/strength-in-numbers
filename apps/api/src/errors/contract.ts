@@ -26,7 +26,7 @@ export function registerErrorContract(app: FastifyInstance): void {
       // healed client failing) comes from the /v1 cache policy, like every /v1
       // error (plugins/cache-policy.ts, #18).
       // warn + slug, so a real restore / client bug stands out from routine 4xx.
-      request.log.warn({ err, slug: err.slug }, "sync token expired");
+      request.log.warn({ err, slug: err.slug }, "sync_token_expired");
     } else if (err instanceof RateLimitedError) {
       // Spec 05.2 AC9 / AC16: expected traffic shaping, not a server fault.
       reply.header("retry-after", String(err.retryAfterSeconds));
@@ -41,15 +41,15 @@ export function registerErrorContract(app: FastifyInstance): void {
         request.log.error({ sqlstate: violation.sqlstate, table: violation.table, route: request.routeOptions.url ?? null }, "rls_violation");
       } else {
         // The route template (never the URL, which can hold ids) and the slug, so the line stands alone.
-        request.log.error({ err, route: request.routeOptions.url ?? null, slug: problem.slug }, "request error");
+        request.log.error({ err, route: request.routeOptions.url ?? null, slug: problem.slug }, "request_error");
       }
     } else {
       // #27 / BL-5: a 4xx is the client's mistake or ordinary traffic (a 404, a 409, a 422), so it logs at
       // info and an error-level line still means "look". A token that fails verification is the exception:
       // a broken Auth0 setup or a forged-token probe must stand out, so it is a warn (a missing token is not).
       const { slug, status } = problem;
-      if (slug === "invalid-token") request.log.warn({ err, slug, status }, "request rejected");
-      else request.log.info({ err, slug, status }, "request rejected");
+      if (slug === "invalid-token") request.log.warn({ err, slug, status }, "request_rejected");
+      else request.log.info({ err, slug, status }, "request_rejected");
     }
     problemResponse(reply, problem);
   });

@@ -107,8 +107,7 @@ describe("refactor 2 PR 2 — API log names", () => {
     expect(bad).toEqual([]);
   });
 
-  // Turned on by Task 4 (event-name messages).
-  it.fails("a fixed message is an event name", () => {
+  it("a fixed message is an event name", () => {
     const bad = calls
       .filter((c) => !FREE_TEXT_FILES.has(c.path) && c.message?.kind === "literal" && !EVENT_NAME.test(c.message.text))
       .map((c) => `${where(c)} ${c.message?.kind === "literal" ? c.message.text : ""}`);

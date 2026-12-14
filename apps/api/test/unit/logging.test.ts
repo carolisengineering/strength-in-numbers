@@ -53,7 +53,7 @@ describe("createLogger — PII redaction (#7)", () => {
       target: ["email"],
       email: EMAIL,
     });
-    logger.error({ err }, "request error");
+    logger.error({ err }, "request_error");
     const out = lines.join("");
     expect(out).not.toContain(EMAIL);
     // The parts that help debugging survive.
@@ -66,7 +66,7 @@ describe("createLogger — PII redaction (#7)", () => {
     const err = new PrismaClientValidationError(
       `Invalid \`prisma.user.update()\` invocation:\n{ data: { email: "${EMAIL}", displayName: "${NAME}" } }`,
     );
-    logger.error({ err }, "request error");
+    logger.error({ err }, "request_error");
     const out = lines.join("");
     expect(out).not.toContain(EMAIL);
     expect(out).not.toContain(NAME);
@@ -77,7 +77,7 @@ describe("createLogger — PII redaction (#7)", () => {
     const { lines, logger } = capture();
     const inner = new PrismaClientValidationError(`Argument email: "${EMAIL}"`);
     const err = new Error("profile update failed", { cause: inner });
-    logger.error({ err }, "request error");
+    logger.error({ err }, "request_error");
     const out = lines.join("");
     expect(out).not.toContain(EMAIL);
     expect(out).toContain("profile update failed");
@@ -87,7 +87,7 @@ describe("createLogger — PII redaction (#7)", () => {
     const { lines, logger } = capture();
     const inner = new PrismaClientValidationError(`Argument email: "${EMAIL}"`);
     const err = new AggregateError([inner, new Error("other")], "all failed");
-    logger.error({ err }, "request error");
+    logger.error({ err }, "request_error");
     const out = lines.join("");
     expect(out).not.toContain(EMAIL);
     expect(out).toContain("all failed");
@@ -98,7 +98,7 @@ describe("createLogger — PII redaction (#7)", () => {
     const { lines, logger } = capture();
     let err: Error = new PrismaClientValidationError(`Argument email: "${EMAIL}"`);
     for (let i = 0; i < 12; i++) err = new Error(`wrap ${i}`, { cause: err });
-    logger.error({ err }, "request error");
+    logger.error({ err }, "request_error");
     expect(lines.join("")).not.toContain(EMAIL);
   });
 
@@ -118,7 +118,7 @@ describe("createLogger — PII redaction (#7)", () => {
 
   it("still logs message and stack for an ordinary error (control)", () => {
     const { lines, logger } = capture();
-    logger.error({ err: new Error("connect ECONNREFUSED db:5432") }, "request error");
+    logger.error({ err: new Error("connect ECONNREFUSED db:5432") }, "request_error");
     const out = lines.join("");
     expect(out).toContain("connect ECONNREFUSED db:5432");
     expect(out).toMatch(/"stack":"Error: connect ECONNREFUSED/);
@@ -170,7 +170,7 @@ describe("createLogger — Zod issues in a logged error chain are scrubbed (#11)
 
   function logged(err: unknown): string {
     const { lines, logger } = capture();
-    logger.error({ err }, "request error");
+    logger.error({ err }, "request_error");
     return lines.join("");
   }
 
@@ -278,7 +278,7 @@ describe("createLogger — Zod issues in a logged error chain are scrubbed (#11)
 describe("createLogger — a request-validation error's `validation[]` and message are scrubbed (#57)", () => {
   function logged(err: unknown): string {
     const { lines, logger } = capture();
-    logger.error({ err }, "request error");
+    logger.error({ err }, "request_error");
     return lines.join("");
   }
 
@@ -374,7 +374,7 @@ describe("createLogger — a request-validation error's `validation[]` and messa
     expect(res.statusCode).toBe(422);
     const out = lines.join("");
     // A 422 is a client error, logged at info since #27 / BL-5; the scrub applies to it all the same.
-    expect(out).toContain("request rejected");
+    expect(out).toContain("request_rejected");
     expect(out).toContain('"instancePath":"/displayName","keyword":"too_big"');
     expect(out).toContain('"instancePath":"/email","keyword":"custom"');
     expect(out).not.toContain(NAME);
@@ -406,7 +406,7 @@ describe("error handler + real logger — end to end (#7)", () => {
     });
     expect(res.statusCode).toBe(500);
     const out = lines.join("");
-    expect(out).toContain("request error");
+    expect(out).toContain("request_error");
     expect(out).not.toContain(EMAIL);
     expect(out).not.toContain(NAME);
   });
@@ -433,7 +433,7 @@ describe("error handler + real logger — end to end (#7)", () => {
     expect(res.statusCode).toBe(500);
     expect(res.body).not.toContain(EMAIL);
     const out = lines.join("");
-    expect(out).toContain("request error");
+    expect(out).toContain("request_error");
     // Real requests carry `zod/v4/core`'s `$ZodError` (the provider parses with core).
     expect(out).toContain('"name":"$ZodError"');
     expect(out).toContain('"path":["email"]');
@@ -453,7 +453,7 @@ describe("refactor 2 PR 1 §3.2 — a Prisma error logs its SQLSTATE and call fr
 
   function logged(err: Error): Record<string, unknown> {
     const { lines, logger } = capture();
-    logger.error({ err }, "request error");
+    logger.error({ err }, "request_error");
     return JSON.parse(lines.join("")).err as Record<string, unknown>;
   }
 

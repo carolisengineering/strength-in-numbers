@@ -81,7 +81,7 @@ async function main(): Promise<void> {
   process.on("SIGINT", (s) => void shutdown(s));
 
   await app.listen({ port: config.port, host: "0.0.0.0" });
-  logger.info({ port: config.port, env: config.nodeEnv }, "api listening");
+  logger.info({ port: config.port, env: config.nodeEnv }, "api_listening");
 }
 
 main().catch((err: unknown) => {

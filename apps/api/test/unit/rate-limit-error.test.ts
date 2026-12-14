@@ -48,6 +48,6 @@ describe("AC16 — a rejection logs one warn rate_limited line, not the generic 
     const hits = lines.filter((l) => l.msg === "rate_limited");
     expect(hits).toHaveLength(1);
     expect(hits[0]).toMatchObject({ level: 40, layer: "user-rate", group: "sets" });
-    expect(lines.some((l) => l.msg === "request error")).toBe(false);
+    expect(lines.some((l) => l.msg === "request_error")).toBe(false);
   });
 });

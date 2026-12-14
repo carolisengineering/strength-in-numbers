@@ -39,11 +39,11 @@ describe("#27 / BL-5 — a client error logs at info (a failed token check at wa
     ["401 unauthenticated (no token)", new UnauthenticatedError(), 401, "unauthenticated"],
     ["403 account-deleted", new AccountDeletedError(), 403, "account-deleted"],
     ["400 bad-request", new BadRequestError(), 400, "bad-request"],
-  ])("%s → one info 'request rejected' line with slug and status, no error line", async (_label, err, status, slug) => {
+  ])("%s → one info 'request_rejected' line with slug and status, no error line", async (_label, err, status, slug) => {
     const { app, lines } = appThrowing(err);
     const res = await app.inject({ method: "GET", url: "/x" });
     expect(res.statusCode).toBe(status);
-    const rejected = lines.filter((l) => l.msg === "request rejected");
+    const rejected = lines.filter((l) => l.msg === "request_rejected");
     expect(rejected).toHaveLength(1);
     expect(rejected[0]).toMatchObject({ level: PINO_INFO, slug, status });
     expect(lines.some((l) => l.level === PINO_ERROR)).toBe(false);
@@ -53,7 +53,7 @@ describe("#27 / BL-5 — a client error logs at info (a failed token check at wa
     const { app, lines } = appThrowing(new InvalidTokenError("signature check failed"));
     const res = await app.inject({ method: "GET", url: "/x" });
     expect(res.statusCode).toBe(401);
-    const rejected = lines.filter((l) => l.msg === "request rejected");
+    const rejected = lines.filter((l) => l.msg === "request_rejected");
     expect(rejected).toHaveLength(1);
     expect(rejected[0]).toMatchObject({ level: PINO_WARN, slug: "invalid-token", status: 401 });
     expect(lines.some((l) => l.level === PINO_ERROR)).toBe(false);
@@ -69,19 +69,19 @@ describe("#27 / BL-5 — a client error logs at info (a failed token check at wa
   it.each([
     ["an InternalError", new InternalError()],
     ["a plain Error", new Error("boom")],
-  ])("%s (500) still logs at error as 'request error'", async (_label, err) => {
+  ])("%s (500) still logs at error as 'request_error'", async (_label, err) => {
     const { app, lines } = appThrowing(err);
     const res = await app.inject({ method: "GET", url: "/x" });
     expect(res.statusCode).toBe(500);
-    const logged = lines.filter((l) => l.msg === "request error");
+    const logged = lines.filter((l) => l.msg === "request_error");
     expect(logged).toHaveLength(1);
     expect(logged[0]!.level).toBe(PINO_ERROR);
-    expect(lines.some((l) => l.msg === "request rejected")).toBe(false);
+    expect(lines.some((l) => l.msg === "request_rejected")).toBe(false);
   });
 });
 
 describe("refactor 2 PR 1 §3.1 — the invalid-token warn is reached through the real auth hook", () => {
-  it("a token the verifier refuses logs one warn 'request rejected' with slug invalid-token", async () => {
+  it("a token the verifier refuses logs one warn 'request_rejected' with slug invalid-token", async () => {
     const { logger, lines } = capturingLogger();
     const { app } = await buildTestApp({
       logger,
@@ -91,7 +91,7 @@ describe("refactor 2 PR 1 §3.1 — the invalid-token warn is reached through th
     });
     const res = await app.inject({ method: "GET", url: "/v1/me", headers: BEARER });
     expect(res.statusCode).toBe(401);
-    const rejected = lines.filter((l) => l.msg === "request rejected");
+    const rejected = lines.filter((l) => l.msg === "request_rejected");
     expect(rejected).toHaveLength(1);
     expect(rejected[0]).toMatchObject({ level: PINO_WARN, slug: "invalid-token", status: 401 });
     expect(lines.some((l) => l.level === PINO_ERROR)).toBe(false);

@@ -62,7 +62,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
         skipped: summary.skipped,
         revision_timestamp: summary.revisionTimestamp,
       },
-      "catalog seed complete",
+      "catalog_seed_complete",
     );
     return 0;
   } catch (err) {
