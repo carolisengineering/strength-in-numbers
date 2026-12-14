@@ -1,7 +1,7 @@
 // apps/api/test/unit/log-names-scan.test.ts
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { logCallsIn, type LogCall } from "../../scripts/lib/log-calls.js";
+import { logCallsIn, missedLevelCalls, type LogCall } from "../../scripts/lib/log-calls.js";
 import { rel, srcFiles } from "./helpers/ts-program.js";
 
 const one = (code: string): LogCall => {
@@ -76,8 +76,8 @@ const FREE_TEXT_FILES = new Set([
   "src/telemetry/diag.ts",
 ]);
 
-/** Fields the request logger binds (and their old spellings): `reqId`, `user_id`, `client_ip`. */
-const BOUND_FIELDS = new Set(["user_id", "client_ip", "reqId", "request_id", "userId", "ip"]);
+/** Fields every request line already has (and their old spellings): `reqId`, `user_id`, `client_ip`, and the mixin's `trace_id` / `span_id`. */
+const BOUND_FIELDS = new Set(["user_id", "client_ip", "reqId", "trace_id", "span_id", "request_id", "userId", "ip"]);
 
 /** `path:key` — a request call that may pass a bound field, because the binding is absent there. */
 const BOUND_FIELD_EXCEPTIONS = new Set<string>([]);
@@ -95,11 +95,35 @@ const allCalls = (): LogCall[] => srcFiles().flatMap((f) => logCallsIn(rel(f), r
 const where = (c: LogCall) => `${c.path}:${c.line}`;
 const messageKey = (c: LogCall) => `${c.path}:${c.level}:${c.message?.kind === "literal" ? c.message.text : "?"}`;
 
+describe("refactor 2 PR 2 review — the reader misses no logger", () => {
+  it("a logger named sink is read (db.ts's Prisma lines, telemetry/diag.ts)", () => {
+    expect(one(`sink.warn({ prisma_target: t }, "prisma_warn");`)).toMatchObject({ receiver: "other", keys: ["prisma_target"] });
+  });
+
+  it("a level call on a receiver the reader doesn't know is reported, console excepted", () => {
+    expect(missedLevelCalls("src/x.ts", `out.warn({ a: 1 }, "e");\nconsole.error("x");\nlog.info("e");`)).toEqual([{ path: "src/x.ts", line: 1, receiver: "out" }]);
+  });
+
+  it("reply.log, a destructured log, a FastifyRequest or FastifyReply parameter, and union or indexed logger types are request loggers", () => {
+    expect(one(`reply.log.info({ a: 1 }, "e");`)).toMatchObject({ receiver: "request" });
+    expect(logCallsIn("src/x.ts", `const { log } = request;\nlog.info("e");`)).toEqual([expect.objectContaining({ receiver: "request" })]);
+    expect(logCallsIn("src/x.ts", `function h(r: FastifyRequest) { r.log.info("e"); }`)).toEqual([expect.objectContaining({ receiver: "request" })]);
+    expect(logCallsIn("src/x.ts", `function h(rep: FastifyReply) { rep.log.info("e"); }`)).toEqual([expect.objectContaining({ receiver: "request" })]);
+    expect(logCallsIn("src/x.ts", `function f(log: FastifyBaseLogger | undefined) { log?.info("e"); }`)).toEqual([expect.objectContaining({ receiver: "request" })]);
+    expect(logCallsIn("src/x.ts", `function f(l: FastifyRequest["log"]) { l.info("e"); }`)).toEqual([expect.objectContaining({ receiver: "request" })]);
+  });
+});
+
 describe("refactor 2 PR 2 — API log names", () => {
   const calls = allCalls();
 
   it("finds the log calls in src", () => {
     expect(calls.length).toBeGreaterThan(80);
+  });
+
+  it("every level call in src is on a logger the reader knows", () => {
+    const missed = srcFiles().flatMap((f) => missedLevelCalls(rel(f), readFileSync(f, "utf8"))).map((m) => `${m.path}:${m.line} ${m.receiver}`);
+    expect(missed).toEqual([]);
   });
 
   it("fields are snake_case", () => {

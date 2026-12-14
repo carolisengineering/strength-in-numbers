@@ -45,7 +45,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
         equipment: catalog.equipment.length,
         exercises: catalog.exercises.length,
       },
-      "catalog files validated",
+      "catalog_files_validated",
     );
 
     // #21: `prismaFor`, the one client factory (`records:rebuild` uses it too). Both commands build their client with no

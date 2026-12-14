@@ -395,7 +395,7 @@ from B4.
 pnpm --filter @sin/api run seed:catalog
 ```
 
-Expect two JSON log lines: `catalog files validated` (counts of muscle groups /
+Expect two JSON log lines: `catalog_files_validated` (counts of muscle groups /
 equipment / exercises) and `catalog_seed_complete` with a summary like
 `{"inserted":10,"updated":0,"retired":0,"unchanged":0,"skipped":0,…}`. A
 second run shows `"unchanged":10`.
