@@ -55,7 +55,6 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
       const setCount = s.workouts.reduce((n, w) => n + w.exercises.reduce((m, e) => m + e.sets.length, 0), 0);
       request.log.info(
         {
-          user_id: userId,
           exercise_count: body.exercises.length,
           routine_count: body.routines.length,
           workout_count: body.workouts.length,
@@ -84,7 +83,7 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
       const deletedAt = await deps.userRepository.markDeleted(userId);
       if (deletedAt === null) throw new AccountDeletedError("account deleted by a concurrent request");
       // D17: the one durable record of when the delete happened.
-      request.log.info({ user_id: userId }, "account_deleted");
+      request.log.info("account_deleted");
       reply.code(202);
       return {
         deletedAt: deletedAt.toISOString(),

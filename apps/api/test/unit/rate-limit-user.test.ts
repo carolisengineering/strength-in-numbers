@@ -123,13 +123,14 @@ describe("AC12 — an L2 429 exposes Retry-After to the browser", () => {
 });
 
 describe("AC16 — L2 rejection log names the user and group", () => {
-  it("warn rate_limited layer user-rate, group, userId; no ip", async () => {
+  it("warn rate_limited layer user-rate, group, the bound user_id; no ip", async () => {
     const { logger, lines } = capturingLogger();
     const { app } = await buildTestApp({ logger, tokenVerifier: verifier, rateLimits: limitsWith({ groups: { me: 0 } }) });
     await app.inject(call("PATCH", "/v1/me"));
     const hit = lines.find((l) => l.msg === "rate_limited");
     expect(hit).toMatchObject({ level: 40, layer: "user-rate", group: "me" });
-    expect(typeof hit?.userId).toBe("string");
+    const callerId = (await app.inject(call("GET", "/v1/me"))).json().id as string;
+    expect(hit?.user_id).toBe(callerId);
     expect(hit).not.toHaveProperty("ip");
   });
 });

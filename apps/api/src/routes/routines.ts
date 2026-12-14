@@ -39,8 +39,8 @@ const plannedSetCount = (r: RoutineRecord): number => r.items.reduce((n, it) => 
 const timedSectionCount = (r: RoutineRecord): number => r.sections.filter((s) => s.timer !== null).length;
 
 /** Spec 09.3 §9 — ids and counts only, once per read or create that removed ≥ 1 expired one-off. */
-function logOneOffsExpired(log: FastifyBaseLogger, userId: string, count: number): void {
-  log.info({ user_id: userId, routine_count: count }, "routine_one_offs_expired");
+function logOneOffsExpired(log: FastifyBaseLogger, count: number): void {
+  log.info({ routine_count: count }, "routine_one_offs_expired");
 }
 
 export function registerRoutineRoutes(app: FastifyInstance, deps: RoutineRouteDeps): void {
@@ -57,7 +57,7 @@ export function registerRoutineRoutes(app: FastifyInstance, deps: RoutineRouteDe
       const actingUserId = request.user!.id;
       const listed = await deps.routineRepository.list(actingUserId);
       const routines = listed.routines.map(toRoutineDto);
-      if (listed.swept > 0) logOneOffsExpired(request.log, actingUserId, listed.swept);
+      if (listed.swept > 0) logOneOffsExpired(request.log, listed.swept);
       // Hashed over the post-sweep document, so a sweep that removed rows never answers 304 (09.3 AC22).
       const etag = strongEtag("routines", JSON.stringify(routines));
       return revalidated(request, reply, etag, { routines });
@@ -92,11 +92,10 @@ export function registerRoutineRoutes(app: FastifyInstance, deps: RoutineRouteDe
       const actingUserId = request.user!.id;
       try {
         const { routine: created, swept } = await deps.routineRepository.create(actingUserId, request.body);
-        if (swept > 0) logOneOffsExpired(request.log, actingUserId, swept);
+        if (swept > 0) logOneOffsExpired(request.log, swept);
         request.log.info(
           {
             routine_id: created.id,
-            user_id: actingUserId,
             item_count: created.items.length,
             section_count: created.sections.length,
             timed_section_count: timedSectionCount(created),
@@ -109,7 +108,7 @@ export function registerRoutineRoutes(app: FastifyInstance, deps: RoutineRouteDe
         return toRoutineDto(created);
       } catch (err) {
         // §9: a product signal, not an alert.
-        if (err instanceof RoutineLimitError) request.log.info({ user_id: actingUserId }, "routine_limit_hit");
+        if (err instanceof RoutineLimitError) request.log.info("routine_limit_hit");
         throw err;
       }
     },
@@ -132,7 +131,6 @@ export function registerRoutineRoutes(app: FastifyInstance, deps: RoutineRouteDe
       request.log.info(
         {
           routine_id: updated.id,
-          user_id: actingUserId,
           item_count: updated.items.length,
           section_count: updated.sections.length,
           timed_section_count: timedSectionCount(updated),
@@ -154,7 +152,7 @@ export function registerRoutineRoutes(app: FastifyInstance, deps: RoutineRouteDe
     async (request, reply) => {
       const actingUserId = request.user!.id;
       const { changed } = await deps.routineRepository.keep(actingUserId, request.params.id);
-      request.log.info({ routine_id: request.params.id, user_id: actingUserId, changed }, "routine_kept");
+      request.log.info({ routine_id: request.params.id, changed }, "routine_kept");
       reply.code(204).send();
       return reply;
     },
@@ -169,7 +167,7 @@ export function registerRoutineRoutes(app: FastifyInstance, deps: RoutineRouteDe
     async (request, reply) => {
       const actingUserId = request.user!.id;
       await deps.routineRepository.delete(actingUserId, request.params.id);
-      request.log.info({ routine_id: request.params.id, user_id: actingUserId }, "routine_deleted");
+      request.log.info({ routine_id: request.params.id }, "routine_deleted");
       reply.code(204).send();
       return reply;
     },

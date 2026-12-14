@@ -39,7 +39,7 @@ describe("Spec 21.1 §9 — rls_violation", () => {
     const hits = lines.filter((l) => l.msg === "rls_violation");
     expect(hits).toHaveLength(1);
     expect(hits[0]).toMatchObject({ level: PINO_ERROR, sqlstate: "42501", table: "workout", route: "/v1/things/:id" });
-    expect(typeof hits[0]!.request_id).toBe("string");
+    expect(typeof hits[0]!.reqId).toBe("string");
     expect(lines.some((l) => l.msg === "request error")).toBe(false);
   });
 

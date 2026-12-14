@@ -1,7 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { NotFoundError, RateLimitedError, SyncTokenExpiredError } from "./app-error.js";
 import { normalizeError, problemResponse } from "./problem.js";
-import { clientAddress, type ClientIpSource } from "../plugins/rate-limit.js";
 import { rlsViolation } from "../repositories/pg-errors.js";
 
 /**
@@ -10,7 +9,7 @@ import { rlsViolation } from "../repositories/pg-errors.js";
  * scope so schema-validation errors raised there are rendered as problem+json
  * (Fastify does not always cascade a parent error handler into a child context).
  */
-export function registerErrorContract(app: FastifyInstance, opts: { clientIpSource?: ClientIpSource } = {}): void {
+export function registerErrorContract(app: FastifyInstance): void {
   app.setNotFoundHandler((request, reply) => {
     problemResponse(
       reply,
@@ -32,18 +31,14 @@ export function registerErrorContract(app: FastifyInstance, opts: { clientIpSour
       // Spec 05.2 AC9 / AC16: expected traffic shaping, not a server fault.
       reply.header("retry-after", String(err.retryAfterSeconds));
       const { layer, group } = err.source;
-      request.log.warn(
-        layer === "ip" || layer === "ip-docs"
-          ? { layer, ip: clientAddress(request, opts.clientIpSource) }
-          : { layer, group, userId: request.user?.id },
-        "rate_limited",
-      );
+      // The bound `client_ip` (every layer) and `user_id` (the user layers) name who was limited.
+      request.log.warn(layer === "ip" || layer === "ip-docs" ? { layer } : { layer, group }, "rate_limited");
     } else if (problem.status >= 500) {
       // Internal reason to the logs; the client only ever sees the generic body. A 42501 is a missing grant or a policy
       // refusing a row (Spec 21.1 §9): it gets its own line so a rollout step or a bug shows up by name.
       const violation = rlsViolation(err);
       if (violation !== null) {
-        request.log.error({ ...violation, route: request.routeOptions.url ?? null, request_id: request.id }, "rls_violation");
+        request.log.error({ ...violation, route: request.routeOptions.url ?? null }, "rls_violation");
       } else {
         request.log.error({ err }, "request error");
       }

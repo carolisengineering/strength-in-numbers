@@ -40,7 +40,6 @@ export function registerHevyImportRoutes(scope: FastifyInstance, deps: HevyImpor
       } finally {
         request.log.info(
           {
-            user_id: userId,
             dry_run: request.body.dryRun,
             workouts: tally.results,
             outcomes: tally.outcomes,
@@ -67,7 +66,7 @@ export function registerHevyImportRoutes(scope: FastifyInstance, deps: HevyImpor
       const userId = request.user!.id;
       const done = await repo.finishImport(userId);
       request.log.info(
-        { user_id: userId, recomputed: done.recomputed, root_count: done.rootCount, ms: Date.now() - started },
+        { recomputed: done.recomputed, root_count: done.rootCount, ms: Date.now() - started },
         "hevy_import_finished",
       );
       return done;

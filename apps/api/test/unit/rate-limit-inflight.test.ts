@@ -138,13 +138,14 @@ describe("AC8 — a client abort keeps the slot until the handler finishes (D13)
 });
 
 describe("AC16 — L3 rejection log", () => {
-  it("warn rate_limited layer user-inflight with userId", async () => {
+  it("warn rate_limited layer user-inflight with the bound user_id", async () => {
     const { logger, lines } = capturingLogger();
     const { app } = await buildTestApp({ logger, rateLimits: limitsWith({ inflight: 0 }) });
     await app.inject(patchMe);
     const hit = lines.find((l) => l.msg === "rate_limited");
     expect(hit).toMatchObject({ level: 40, layer: "user-inflight" });
-    expect(typeof hit?.userId).toBe("string");
+    const callerId = (await app.inject({ method: "GET", url: "/v1/me", headers: BEARER })).json().id as string;
+    expect(hit?.user_id).toBe(callerId);
   });
 });
 

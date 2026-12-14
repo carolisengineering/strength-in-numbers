@@ -117,8 +117,7 @@ describe("refactor 2 PR 2 — API log names", () => {
     expect(bad).toEqual([]);
   });
 
-  // Turned on by Task 2 (bound fields).
-  it.fails("a request's line doesn't repeat a bound field", () => {
+  it("a request's line doesn't repeat a bound field", () => {
     const bad = calls
       .filter((c) => c.receiver === "request")
       .flatMap((c) => (c.keys ?? []).filter((k) => BOUND_FIELDS.has(k) && !BOUND_FIELD_EXCEPTIONS.has(`${c.path}:${k}`)).map((k) => `${where(c)} ${k}`));

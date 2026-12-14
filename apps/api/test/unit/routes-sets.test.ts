@@ -197,6 +197,8 @@ describe("AC16 — set_created is the only set log line, and carries no measure 
     const res = await postSet(app, weId, { reps: 7, weight: 123.456, weightUnit: "kg", rpe: 9.5 });
     const created = lines.filter((l) => l.msg === "set_created");
     expect(created).toHaveLength(1);
+    const callerId = (await app.inject({ method: "GET", url: "/v1/me", headers: BEARER })).json().id as string;
+    expect(created[0]!.user_id).toBe(callerId);
     expect(created[0]).toMatchObject({
       set_id: res.json().id,
       workout_exercise_id: weId,

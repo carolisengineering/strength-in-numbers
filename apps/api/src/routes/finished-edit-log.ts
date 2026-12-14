@@ -24,12 +24,11 @@ export type FinishedEditKind =
   | "section_result_changed";
 
 /** `workout_edited`, after commit, iff the write ran in finished mode. */
-export function logFinishedEdit(log: FastifyBaseLogger, userId: string, edit: FinishedEditKind, finishedEdit: FinishedEdit | null): void {
+export function logFinishedEdit(log: FastifyBaseLogger, edit: FinishedEditKind, finishedEdit: FinishedEdit | null): void {
   if (finishedEdit === null) return;
   log.info(
     {
       workout_id: finishedEdit.workoutId,
-      user_id: userId,
       edit,
       records_recomputed: finishedEdit.recordsRecomputed,
       root_count: finishedEdit.rootCount,
@@ -42,12 +41,11 @@ export function logFinishedEdit(log: FastifyBaseLogger, userId: string, edit: Fi
 const DAY_MS = 86_400_000;
 
 /** §9 `workout_retimed`, after commit, iff the PATCH carried `startedAt` or `durationSeconds` (ids, enums and numbers only). */
-export function logRetimed(log: FastifyBaseLogger, userId: string, workoutId: string, retime: RetimeOutcome | null, now: Date): void {
+export function logRetimed(log: FastifyBaseLogger, workoutId: string, retime: RetimeOutcome | null, now: Date): void {
   if (retime === null) return;
   log.info(
     {
       workout_id: workoutId,
-      user_id: userId,
       was_finished: retime.wasFinished,
       start_shift_seconds: retime.startShiftSeconds,
       duration_seconds: retime.durationSeconds,
@@ -65,12 +63,12 @@ export function exerciseEditKind(moved: boolean, body: { supersetGroup?: unknown
 }
 
 /** Runs a delete; a refusal to empty a finished workout logs `workout_edit_refused` and still throws (the 409). */
-export async function withRefusalLogged<T>(log: FastifyBaseLogger, userId: string, run: () => Promise<T>): Promise<T> {
+export async function withRefusalLogged<T>(log: FastifyBaseLogger, run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
     if (error instanceof WorkoutWouldBeEmptyError) {
-      log.info({ workout_id: error.workoutId, user_id: userId, reason: "would_be_empty" }, "workout_edit_refused");
+      log.info({ workout_id: error.workoutId, reason: "would_be_empty" }, "workout_edit_refused");
     }
     throw error;
   }
