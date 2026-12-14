@@ -1,6 +1,7 @@
 import { trace, TraceFlags } from "@opentelemetry/api";
 import { pino, stdSerializers, type DestinationStream, type Logger, type LoggerOptions } from "pino";
 import type { Config } from "./config.js";
+import { InvalidTokenError } from "./errors/app-error.js";
 import { rawSqlState } from "./repositories/pg-errors.js";
 import { callFrames, SQLSTATE } from "./util.js";
 
@@ -233,7 +234,9 @@ function scrubErrorChain(err: unknown, depth = 0): unknown {
   if (!(err instanceof Error) && !isZodError(err)) return err;
   if (depth > MAX_CAUSE_DEPTH) return new Error("[redacted: cause chain too deep]");
 
-  const cause = scrubErrorChain(err.cause, depth + 1);
+  // Refactor 2 PR 1 §3.1: a failed token check is logged with its own message (built from jose's fixed text in
+  // `auth/verify.ts`) and never its cause, which could quote the token or a claim.
+  const cause = err instanceof InvalidTokenError ? undefined : scrubErrorChain(err.cause, depth + 1);
   const stub = stubFor(err, cause);
   if (stub !== undefined) return stub;
   // Only a Zod error can be a non-`Error` here, and it always got a stub.
