@@ -205,3 +205,22 @@ describe("refactor 2 PR 1 §3.6 — shutdown_started is the first line", () => {
     await first;
   });
 });
+
+describe("refactor 2 PR 1 review — a shutdown during a crash exits 1", () => {
+  it("a clean drain still exits 1 once the process has crashed", async () => {
+    const app = { close: vi.fn(async () => {}) };
+    const prisma = { $disconnect: vi.fn(async () => {}) };
+    const exit = vi.fn<(code: number) => void>();
+    await createGracefulShutdown({ app, prisma, exit, crashed: () => true })("SIGTERM");
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(exit).not.toHaveBeenCalledWith(0);
+  });
+
+  it("without a crash a clean drain exits 0, as before", async () => {
+    const app = { close: vi.fn(async () => {}) };
+    const prisma = { $disconnect: vi.fn(async () => {}) };
+    const exit = vi.fn<(code: number) => void>();
+    await createGracefulShutdown({ app, prisma, exit, crashed: () => false })("SIGTERM");
+    expect(exit).toHaveBeenCalledWith(0);
+  });
+});

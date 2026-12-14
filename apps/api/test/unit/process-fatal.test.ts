@@ -66,6 +66,38 @@ describe("refactor 2 PR 1 §3.3 — a crash leaves a line", () => {
     expect(exit).toHaveBeenCalledWith(1);
   });
 
+  it("onFatal runs once, before the flush, so the server stops taking requests while the line is flushed", async () => {
+    const { logger } = capturingLogger({ level: "trace" });
+    const order: string[] = [];
+    const exit = vi.fn<(code: number) => void>(() => void order.push("exit"));
+    let release!: () => void;
+    const telemetry = { shutdown: () => new Promise<void>((resolve) => (release = () => (order.push("flush"), resolve()))) };
+    const onFatal = vi.fn(() => void order.push("onFatal"));
+
+    const fatal = createFatalHandler({ logger, telemetry, exit, onFatal, telemetryTimeoutMs: 10_000 });
+    const first = fatal("uncaughtException", new Error("x"));
+    expect(order).toEqual(["onFatal"]);
+    await fatal("uncaughtException", new Error("again"));
+    release();
+    await first;
+    expect(onFatal).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(["onFatal", "exit", "flush", "exit"]);
+  });
+
+  it("an onFatal that throws still logs, flushes and exits 1", async () => {
+    const { logger, lines } = capturingLogger({ level: "trace" });
+    const exit = vi.fn<(code: number) => void>();
+    await createFatalHandler({
+      logger,
+      exit,
+      onFatal: () => {
+        throw new Error("server already closed");
+      },
+    })("uncaughtException", new Error("x"));
+    expect(lines.filter((l) => l.msg === "process_fatal")).toHaveLength(1);
+    expect(exit).toHaveBeenCalledWith(1);
+  });
+
   it("a telemetry flush that never settles still exits 1 after the timeout", async () => {
     vi.useFakeTimers();
     const { logger } = capturingLogger({ level: "trace" });
