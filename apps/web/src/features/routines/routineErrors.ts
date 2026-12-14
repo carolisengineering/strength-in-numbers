@@ -1,4 +1,5 @@
 import { ApiError, type ProblemFieldError } from "../../api";
+import { classifyApiError } from "../../api/classifyError";
 import type { Draft } from "./routineDraft";
 import { issueForPath, splitPath, type DraftIssue, type PlanKeys } from "./validateDraft";
 
@@ -45,34 +46,21 @@ function result(kind: RoutineErrorKind, error?: ApiError, retiredIndexes: readon
  * on title or detail text. Never throws. The start path keeps `classifyWorkoutError` (§5.6).
  */
 export function classifyRoutineError(error: unknown): ClassifiedRoutineError {
-  if (!(error instanceof ApiError)) return result("unknown");
-  if (error.isNetworkError) return result("network", error);
-  switch (error.status) {
-    case 401:
-      return result("unauthenticated", error);
-    case 404:
-      return result("not-found", error);
-    case 422:
-      return result("validation", error);
-    case 429:
-      return result("rate-limited", error);
-    case 409:
-      switch (error.type) {
-        case "routine-name-taken":
-          return result("name-taken", error);
-        case "routine-limit":
-          return result("limit", error);
-        case "exercise-retired": {
-          const indexes = error.errors.flatMap((e) => {
-            const match = RETIRED_PATH.exec(e.path);
-            return match ? [Number(match[1])] : [];
-          });
-          return result("retired", error, indexes);
-        }
-        default:
-          return result("unknown", error);
+  if (error instanceof ApiError && !error.isNetworkError && error.status === 409) {
+    switch (error.type) {
+      case "routine-name-taken":
+        return result("name-taken", error);
+      case "routine-limit":
+        return result("limit", error);
+      case "exercise-retired": {
+        const indexes = error.errors.flatMap((e) => {
+          const match = RETIRED_PATH.exec(e.path);
+          return match ? [Number(match[1])] : [];
+        });
+        return result("retired", error, indexes);
       }
-    default:
-      return error.status >= 500 ? result("server", error) : result("unknown", error);
+    }
   }
+  // Refactor 2 PR 3a §3.3: everything else is the shared kind.
+  return { ...classifyApiError(error), retiredIndexes: NONE };
 }

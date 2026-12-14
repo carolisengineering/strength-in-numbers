@@ -18,6 +18,8 @@ export type WorkoutErrorKind =
   | "validation"
   | "unauthenticated"
   | "network"
+  /** Refactor 2 PR 3a §3.3: the shared classifier's 429; no screen words it apart from `unknown`. */
+  | "rate-limited"
   | "server"
   | "unknown";
 
