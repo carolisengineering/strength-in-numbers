@@ -60,7 +60,7 @@ describe("06.7 AC10 — the outbox knows whether saved on this phone is true", (
     expect(outbox.getState().ops).toEqual([]);
     expect(outbox.getState().durable).toBe(false);
     expect(observability.reportError).toHaveBeenCalledTimes(1);
-    expect(observability.reportError.mock.calls[0]![1]).toEqual({ source: "workout-storage" });
+    expect(observability.reportError.mock.calls[0]![1]).toEqual({ source: "workout-storage", op: "write" });
   });
 
   it("durable is false while conflict is true (another tab wrote the file)", () => {

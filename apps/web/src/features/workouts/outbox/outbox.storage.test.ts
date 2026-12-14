@@ -105,7 +105,7 @@ describe("06.7 AC8 — outbox storage is per account", () => {
       expect(JSON.parse(inner.get(outboxKey("u1"))!).ops).toHaveLength(1);
       expect(inner.get(LEGACY_OUTBOX_FILE)).not.toBeNull();
       expect(observability.reportError).toHaveBeenCalledOnce();
-      expect(observability.reportError).toHaveBeenCalledWith(removeError, { source: "workout-storage" });
+      expect(observability.reportError).toHaveBeenCalledWith(removeError, { source: "workout-storage", op: "remove" });
       expect(outbox.getState().durable).toBe(false);
     });
 
@@ -160,7 +160,7 @@ describe("06.7 AC8 — outbox storage is per account", () => {
     expect(storage.get(outboxKey("u1"))).toBeNull();
     expect(storage.get(outboxKey("u2"))).toBe(other);
     expect(storage.get(LEGACY_OUTBOX_FILE)).toBe(legacy);
-    expect(observability.reportError).toHaveBeenCalledWith(expect.any(Error), { source: "workout-storage" });
+    expect(observability.reportError).toHaveBeenCalledWith(expect.any(Error), { source: "workout-storage", op: "read" });
   });
 
   it("a per-user file whose userId is someone else's loads nothing (a defensive check) and is left", () => {

@@ -62,7 +62,7 @@ describe("12 AC24 — hygiene and boundaries", () => {
     const source = stripTsComments(sourceOf("./useExportAccount.ts"));
     const calls = [...source.matchAll(/reportError\s*\(([^;]*);/g)].map((m) => m[1]!);
     expect(calls.length).toBeGreaterThan(0);
-    for (const call of calls) expect(call).toMatch(/^\s*error,\s*\{ source: "account-export" \}\)$/);
+    for (const call of calls) expect(call).toMatch(/^\s*error,\s*\{ source: "account-export", op: "save-file" \}\)$/);
     for (const path of ADDED) expect(stripTsComments(sourceOf(path)), path).not.toMatch(/\bconsole\./);
   });
 });

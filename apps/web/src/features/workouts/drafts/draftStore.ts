@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { DISTANCE_UNIT_VALUES, SET_TYPE_VALUES, WEIGHT_UNIT_VALUES } from "@sin/core";
 import { reportError } from "../../../observability/reportError";
+import type { StorageOp } from "../../../observability/reportSources";
 import type { StorageAdapter } from "../../../storage/storage";
 import { clearIfWorkout, StoredFile } from "../../../storage/storedFile";
 
@@ -52,7 +53,7 @@ export interface DraftStoreDeps {
   storage: StorageAdapter;
   userId: string;
   workoutId: string;
-  report?: (error: unknown) => void;
+  report?: (error: unknown, op: StorageOp) => void;
 }
 
 /**
@@ -62,12 +63,12 @@ export interface DraftStoreDeps {
  */
 export function createDraftStore(deps: DraftStoreDeps): DraftStore {
   const { storage, userId, workoutId } = deps;
-  const report = deps.report ?? ((error: unknown) => reportError(error, { source: "workout-drafts" }));
+  const report = deps.report ?? ((error: unknown, op: StorageOp) => reportError(error, { source: "workout-drafts", op }));
   let reported = false;
-  const reportOnce = (error: unknown) => {
+  const reportOnce = (error: unknown, op: StorageOp) => {
     if (reported) return;
     reported = true;
-    report(error);
+    report(error, op);
   };
 
   // A Map, not a plain object: a stored key such as "__proto__" is then just a key.
@@ -83,13 +84,13 @@ export function createDraftStore(deps: DraftStoreDeps): DraftStore {
   function load(): void {
     const read = file.read();
     if (read.kind === "blocked") {
-      reportOnce(read.error);
+      reportOnce(read.error, "read");
       return;
     }
     if (read.kind === "absent") return;
     if (read.kind === "unreadable") {
       // The read tried to remove it; a remove that threw is not reported: the value is not read again.
-      reportOnce(new Error("unreadable drafts"));
+      reportOnce(new Error("unreadable drafts"), "read");
       return;
     }
     // The normal stale case, so silent: another user, or a workout that is no longer this one.
@@ -109,7 +110,7 @@ export function createDraftStore(deps: DraftStoreDeps): DraftStore {
   function write(): void {
     clearTimer();
     const written = file.write(byExercise.size === 0 ? null : { v: 1, userId, workoutId, byExercise: Object.fromEntries(byExercise) });
-    if (!written.ok) reportOnce(written.error);
+    if (!written.ok) reportOnce(written.error, "write");
   }
 
   function schedule(): void {

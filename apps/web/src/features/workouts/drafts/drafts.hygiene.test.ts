@@ -35,7 +35,7 @@ describe("06.5 AC25 — hygiene scans", () => {
       const src = stripTsComments(files[p] ?? "");
       expect(src, p).not.toMatch(/\btrack\(|console\./);
       for (const call of src.matchAll(/reportError\(([^)]*)\)/g)) {
-        expect(call[1], p).toMatch(/^\s*error\s*,\s*\{\s*source:\s*"workout-drafts"\s*\}\s*$/);
+        expect(call[1], p).toMatch(/^\s*error\s*,\s*\{\s*source:\s*"workout-drafts",\s*op\s*\}\s*$/);
       }
     }
   });

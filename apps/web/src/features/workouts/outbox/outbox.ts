@@ -10,6 +10,7 @@ import type {
 } from "@sin/core";
 import { ApiError, newRequestId } from "../../../api";
 import { reportError } from "../../../observability/reportError";
+import type { StorageOp } from "../../../observability/reportSources";
 import { track } from "../../../observability/track";
 import { LEGACY_OUTBOX_FILE, outboxKey } from "../../../storage/clearUserData";
 import { watchExternalWrites, type StorageAdapter } from "../../../storage/storage";
@@ -218,10 +219,10 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
   const removedExercises = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | null = null;
 
-  const reportStorage = (error: unknown) => {
+  const reportStorage = (error: unknown, op: StorageOp) => {
     if (!storageOk) return;
     storageOk = false;
-    reportError(error, { source: "workout-storage" });
+    reportError(error, { source: "workout-storage", op });
   };
 
   const key = outboxKey(userId);
@@ -232,18 +233,18 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
   function readFile(file: StoredFile<ParsedOutbox, OutboxFileBody>): ParsedOutbox | "absent" | "bad" {
     const read = file.read();
     if (read.kind === "blocked") {
-      reportStorage(read.error);
+      reportStorage(read.error, "read");
       return "bad";
     }
     if (read.kind === "absent") return "absent";
     if (read.kind === "unreadable") {
       // The read tried to remove it; a remove that threw is not reported: the value is not read again.
-      reportError(new Error("unreadable outbox"), { source: "workout-storage" });
+      reportError(new Error("unreadable outbox"), { source: "workout-storage", op: "read" });
       return "bad";
     }
     // Spec 10.7 AC66: ops of a kind this bundle doesn't know are left out (the next persist drops them); said once,
     // statically — never their contents or how many.
-    if (read.value.skipped > 0) reportError(new Error("outbox ops of an unknown kind skipped"), { source: "workout-storage" });
+    if (read.value.skipped > 0) reportError(new Error("outbox ops of an unknown kind skipped"), { source: "workout-storage", op: "read" });
     return read.value;
   }
 
@@ -269,12 +270,12 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     if (legacy.ops.length > 0 || Object.keys(legacy.idMap).length > 0) {
       const written = ownFile.write({ v: 1, userId, ops: legacy.ops, idMap: legacy.idMap });
       if (!written.ok) {
-        reportStorage(written.error);
+        reportStorage(written.error, "write");
         return adopted;
       }
     }
     const dropped = legacyFile.write(null);
-    if (!dropped.ok) reportStorage(dropped.error);
+    if (!dropped.ok) reportStorage(dropped.error, "remove");
     return adopted;
   }
 
@@ -284,7 +285,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     if (!storageOk || state.conflict) return;
     const empty = state.ops.length === 0 && Object.keys(state.idMap).length === 0;
     const written = ownFile.write(empty ? null : { v: 1, userId, ops: state.ops, idMap: state.idMap });
-    if (!written.ok) reportStorage(written.error);
+    if (!written.ok) reportStorage(written.error, "write");
   }
 
   function set(next: Partial<OutboxState>, save = true): void {
@@ -314,7 +315,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
       // refusal, said to the caller (minor 613) and reported once.
       if (!refusedReported) {
         refusedReported = true;
-        reportError(new Error("outbox write refused: the workout is finishing"), { source: "workout-outbox" });
+        reportError(new Error("outbox write refused: the workout is finishing"), { source: "workout-outbox", op: "enqueue-refused" });
       }
       return false;
     }
@@ -413,7 +414,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     try {
       run();
     } catch (error) {
-      reportError(error, { source: "workout-outbox" });
+      reportError(error, { source: "workout-outbox", op: "synced-callback" });
     }
   }
 
@@ -455,7 +456,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
       deps.onFinishSynced?.(op, result);
     } catch (error) {
       // Minor 626: the cloud has it whatever the landing effects did; a throw must not strand the tap or the queue.
-      reportError(error, { source: "workout-outbox" });
+      reportError(error, { source: "workout-outbox", op: "finish-landing" });
     } finally {
       settleFinish(op.id, "landed");
     }

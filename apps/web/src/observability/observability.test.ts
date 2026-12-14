@@ -25,11 +25,12 @@ describe("observability seams — reportError / track (Spec 04.1 §9)", () => {
     expect(vi.isMockFunction(track)).toBe(false);
   });
 
-  it("reportError accepts any error with or without context and returns undefined", () => {
-    expect(reportError(new Error("boom"))).toBeUndefined();
-    expect(reportError("a string", { boundary: "root" })).toBeUndefined();
-    expect(reportError(undefined)).toBeUndefined();
-    expect(reportError(null, {})).toBeUndefined();
+  it("reportError accepts any error with a context and returns undefined", () => {
+    const context = { source: "app", op: "boundary-root" } as const;
+    expect(reportError(new Error("boom"), context)).toBeUndefined();
+    expect(reportError("a string", context)).toBeUndefined();
+    expect(reportError(undefined, context)).toBeUndefined();
+    expect(reportError(null, { ...context, path: "/v1/x" })).toBeUndefined();
   });
 
   it("track accepts an event name with or without props and returns undefined", () => {

@@ -9,6 +9,7 @@ import { observability } from "../test/observabilityStub";
 import { filesUnder } from "../test/sourceScan";
 import { callsNamed } from "../test/tsScan";
 import { reportUnexpected } from "./reportUnexpected";
+import { REPORT_SOURCES, REPORT_TAG_KEYS } from "./reportSources";
 
 const api = (status: number, slug = "about:blank") =>
   new ApiError({
@@ -45,7 +46,7 @@ describe("refactor PR 5 — reportUnexpected reports what the generic classifier
 });
 
 // The fix PR's (#392) operation-to-source table, now written at each call: every literal call names the source
-// that owns its operation.
+// that owns its operation. Refactor 2 PR 3a §3.2: it holds every op a report names, each under its one source.
 const SOURCE_OF_OP: Readonly<Record<string, string>> = {
   "load-history": "history",
   "load-records": "records",
@@ -65,6 +66,55 @@ const SOURCE_OF_OP: Readonly<Record<string, string>> = {
   "landed-reads": "workouts",
   regroup: "workouts",
   "regroup-stop": "workouts",
+  // Refactor 2 PR 3a §3.2: every other op a direct report names.
+  "boundary-root": "app",
+  "boundary-app": "app",
+  "parse-response": "api-schema",
+  "save-file": "account-export",
+  "parse-sync": "catalog-sync-schema",
+  "stale-cursor": "history",
+  "unknown-record-type": "records",
+  "unknown-record-unit": "records",
+  "apply-synced": "workout-outbox",
+  "enqueue-refused": "workout-outbox",
+  "synced-callback": "workout-outbox",
+  "finish-landing": "workout-outbox",
+  file: "hevy",
+  "import-report": "hevy",
+  finish: "hevy-import",
+  routine: "hevy-import",
+  summary: "hevy-import",
+  run: "hevy-import",
+  batch: "hevy-import",
+  "send-registry-listener": "hevy-send",
+  "send-refresh": "hevy-send",
+};
+
+/** Refactor 2 PR 3a §3.2: the ops more than one source names, each with the sources that may. */
+const SHARED_OPS: Readonly<Record<string, readonly string[]>> = {
+  read: ["workout-storage", "workout-rest", "workout-drafts", "catalog-storage", "hevy-import"],
+  write: ["workout-storage", "workout-rest", "workout-drafts", "catalog-storage"],
+  remove: ["workout-storage", "workout-drafts", "catalog-storage"],
+  "create-exercise": ["routine-import", "hevy"],
+};
+
+/**
+ * Refactor 2 PR 3a §3.2: the files whose report call passes its `source` or `op` (or the whole context) on from its own
+ * caller, each with where those values are fixed. Anything such a call writes as a literal is still checked; an entry
+ * with no such call left fails the scan.
+ */
+const FORWARDERS: Readonly<Record<string, string>> = {
+  "observability/reportUnexpected.ts": "the shared reporter; its callers' literals are read by reportCallsIn",
+  "features/workouts/reportUnexpected.ts": "the workouts reporter; op is its ReportOp union",
+  "features/routines/reportRoutine.ts": "the routines reporter; op is its RoutineReportOp union",
+  "features/hevy/client/hevyErrors.ts": "reportHevyError and reportHevyFailure pass their caller's source and op on",
+  "features/hevy/mapping/useMappingMutations.ts": "reportMappingFailure passes its caller's op (and an optional source) on",
+  "features/hevy/send/useSendToHevy.ts": "runSend's report(op, error); its ops are runSend's literals",
+  "features/workouts/outbox/outbox.ts": "reportStorage(error, op), op a StorageOp",
+  "features/workouts/outbox/landedStore.ts": "the default report(error, op), op a StorageOp",
+  "features/workouts/drafts/draftStore.ts": "the default report(error, op), op a StorageOp",
+  "features/workouts/restStore.ts": "the default report(error, op), op a StorageOp",
+  "features/catalog/catalogStore.ts": "guarded(op, …), op a StorageOp",
 };
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -72,36 +122,61 @@ const sources = filesUnder(SRC, /\.tsx?$/)
   .filter((p) => !/\.test\.tsx?$/.test(p) && !p.includes(`${join("src", "test")}/`))
   .map((p) => ({ path: relative(SRC, p), text: readFileSync(p, "utf8") }));
 
-/** A string-literal property's value, or null (a shorthand, a variable or a missing key). */
-function literalProperty(options: ts.ObjectLiteralExpression, key: string): { found: boolean; value: string | null } {
-  const property = options.properties.find((p) => p.name !== undefined && ts.isIdentifier(p.name) && p.name.text === key);
-  if (property === undefined) return { found: false, value: null };
-  return { found: true, value: ts.isPropertyAssignment(property) && ts.isStringLiteral(property.initializer) ? property.initializer.text : null };
-}
+const isLiteral = (node: ts.Expression): node is ts.StringLiteral | ts.NoSubstitutionTemplateLiteral =>
+  ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node);
+
+/** The table's answer for one literal pair. */
+const opAgrees = (source: string, op: string): boolean => SOURCE_OF_OP[op] === source || (SHARED_OPS[op]?.includes(source) ?? false);
 
 /**
- * Minor 1065: the direct `reportError(error, { source, op })` calls in one file, read with the TypeScript compiler, so a
- * wrapped call is read whole. A call with no `op` isn't the table's (a storage report) and is skipped; any other call
- * needs a literal `source` and `op` that `SOURCE_OF_OP` agrees with, and options that are an object literal. `problems`
- * holds `<path>:<line>: <source> <op>` for each call that fails.
+ * Minor 1065, widened by refactor 2 PR 3a §3.2: the `reportError(error, context)` and `reportHevyError(error, context)`
+ * calls in one file, read with the TypeScript compiler, so a wrapped call is read whole. Every call needs options that
+ * are an object literal, a literal `source` in `REPORT_SOURCES`, a literal `op` the tables agree with, and no other key
+ * but a `REPORT_TAG_KEYS` one. In a `FORWARDERS` file a non-literal source, op or context is passed on (`forwarded`
+ * counts them); its literals are still checked. `problems` holds `<path>:<line>: <what>` for each call that fails.
  */
-function directReports(path: string, code: string): { ops: string[]; problems: string[] } {
+function directReports(path: string, code: string): { ops: string[]; problems: string[]; forwarded: number } {
   const ops: string[] = [];
   const problems: string[] = [];
-  for (const { call, line } of callsNamed(path, code, ["reportError"])) {
+  let forwarded = 0;
+  const forwards = path in FORWARDERS;
+  for (const { call, line } of callsNamed(path, code, ["reportError", "reportHevyError"])) {
     if (!ts.isIdentifier(call.expression)) continue;
+    const at = `${path}:${line}`;
     const options = call.arguments[1];
     if (options === undefined || !ts.isObjectLiteralExpression(options)) {
-      problems.push(`${path}:${line}: options are not an object literal`);
+      if (forwards && options !== undefined) forwarded += 1;
+      else problems.push(`${at}: options are not an object literal`);
       continue;
     }
-    const op = literalProperty(options, "op");
-    if (!op.found) continue;
-    const source = literalProperty(options, "source").value;
-    if (op.value !== null) ops.push(op.value);
-    if (source === null || op.value === null || SOURCE_OF_OP[op.value] !== source) problems.push(`${path}:${line}: ${source ?? "?"} ${op.value ?? "?"}`);
+    let source: string | null = null;
+    let op: string | null = null;
+    let passedOn = false;
+    let hasOp = false;
+    for (const property of options.properties) {
+      const key = property.name !== undefined && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) ? property.name.text : null;
+      if (key === null) {
+        problems.push(`${at}: a spread or computed key`);
+        continue;
+      }
+      const value = ts.isPropertyAssignment(property) && isLiteral(property.initializer) ? property.initializer.text : null;
+      if (key === "source" || key === "op") {
+        if (key === "op") hasOp = true;
+        if (value === null) {
+          if (forwards) passedOn = true;
+          else problems.push(`${at}: ${key} is not a literal`);
+        } else if (key === "source") source = value;
+        else op = value;
+      } else if (!(REPORT_TAG_KEYS as readonly string[]).includes(key)) problems.push(`${at}: tag ${key} is not in REPORT_TAG_KEYS`);
+    }
+    if (passedOn) forwarded += 1;
+    if (!hasOp) problems.push(`${at}: no op`);
+    if (source !== null && !(REPORT_SOURCES as readonly string[]).includes(source)) problems.push(`${at}: source ${source} is not in REPORT_SOURCES`);
+    if (op !== null) ops.push(op);
+    if (source !== null && op !== null && !opAgrees(source, op)) problems.push(`${at}: ${source} ${op}`);
+    if (!passedOn && (source === null || op === null) && hasOp && !problems.some((p) => p.startsWith(at))) problems.push(`${at}: ${source ?? "?"} ${op ?? "?"}`);
   }
-  return { ops, problems };
+  return { ops, problems, forwarded };
 }
 
 interface ReportCall {
@@ -189,27 +264,62 @@ describe("minor 888 — a wrapped call is read, and an unread one is named", () 
   });
 });
 
-describe("minor 1065 — direct reportError calls in workouts name an op the table agrees with", () => {
-  it("minor 1065: every direct call with an op in features/workouts agrees with the table", () => {
-    const results = sources
-      .filter((s) => s.path.startsWith("features/workouts/") && s.path !== "features/workouts/reportUnexpected.ts")
-      .map((s) => directReports(s.path, s.text));
+describe("refactor 2 PR 3a §3.2 — every report call names a known source and an op the tables agree with", () => {
+  it("every reportError and reportHevyError call in src agrees with the tables", () => {
+    const results = sources.map((s) => ({ path: s.path, ...directReports(s.path, s.text) }));
     expect(results.flatMap((r) => r.problems)).toEqual([]);
-    expect([...new Set(results.flatMap((r) => r.ops))].sort()).toEqual(["after-log", "gone-path", "landed-reads", "regroup", "regroup-stop"]);
+    // Something from each corner was read, so a moved file can't make this pass on nothing.
+    const ops = new Set(results.flatMap((r) => r.ops));
+    for (const op of ["boundary-root", "after-log", "read", "apply-synced", "unknown-record-type", "file"]) expect(ops, op).toContain(op);
+  });
+
+  it("every FORWARDERS entry still passes something on", () => {
+    const stale = Object.keys(FORWARDERS).filter((path) => {
+      const file = sources.find((s) => s.path === path);
+      return file === undefined || directReports(path, file.text).forwarded === 0;
+    });
+    expect(stale).toEqual([]);
+  });
+
+  it("every op in the tables is named by some call or reporter", () => {
+    const text = sources.map((s) => s.text).join("\n");
+    const unused = [...Object.keys(SOURCE_OF_OP), ...Object.keys(SHARED_OPS)].filter((op) => !text.includes(`"${op}"`));
+    expect(unused).toEqual([]);
   });
 
   it("minor 1065: a wrapped call whose op isn't in the table is found", () => {
     const { problems } = directReports("x.ts", 'reportError(error, {\n  source: "workouts",\n  op: "new-op",\n});');
-    expect(problems).toHaveLength(1);
-    expect(problems[0]).toContain("new-op");
+    expect(problems).toEqual(["x.ts:1: workouts new-op"]);
   });
 
-  it("minor 1065: an op that isn't a literal, or a source the table disagrees with, is found", () => {
-    expect(directReports("x.ts", 'reportError(e, { source: "workouts", op });').problems).toHaveLength(1);
-    expect(directReports("x.ts", 'reportError(e, { source: "history", op: "load-workout" });').problems).toHaveLength(1);
+  it("review focus 5: a context built in a variable is named with its place", () => {
+    expect(directReports("x.ts", 'const tags = { source: "app", op: "boundary-root" };\nreportError(e, tags);').problems).toEqual([
+      "x.ts:2: options are not an object literal",
+    ]);
   });
 
-  it("minor 1065: a call with no op is not the table's", () => {
-    expect(directReports("x.ts", 'reportError(e, { source: "workout-storage" });')).toEqual({ ops: [], problems: [] });
+  it("an op or source that isn't a literal, or a source the table disagrees with, is found", () => {
+    expect(directReports("x.ts", 'reportError(e, { source: "workouts", op });').problems).toEqual(["x.ts:1: op is not a literal"]);
+    expect(directReports("x.ts", 'reportError(e, { source, op: "regroup" });').problems).toEqual(["x.ts:1: source is not a literal"]);
+    expect(directReports("x.ts", 'reportError(e, { source: "history", op: "load-workout" });').problems).toEqual(["x.ts:1: history load-workout"]);
+  });
+
+  it("a call with no op, an unknown source or an unknown tag is found", () => {
+    expect(directReports("x.ts", 'reportError(e, { source: "workout-storage" });').problems).toEqual(["x.ts:1: no op"]);
+    expect(directReports("x.ts", 'reportError(e, { source: "nowhere", op: "read" });').problems).toContain("x.ts:1: source nowhere is not in REPORT_SOURCES");
+    expect(directReports("x.ts", 'reportError(e, { source: "app", op: "boundary-root", userId: "u" });').problems).toEqual([
+      "x.ts:1: tag userId is not in REPORT_TAG_KEYS",
+    ]);
+  });
+
+  it("a shared op passes under each of its sources and no other", () => {
+    expect(directReports("x.ts", 'reportError(e, { source: "catalog-storage", op: "remove" });').problems).toEqual([]);
+    expect(directReports("x.ts", 'reportError(e, { source: "history", op: "read" });').problems).toEqual(["x.ts:1: history read"]);
+  });
+
+  it("in a FORWARDERS file a passed-on op is counted, and its literal source is still checked", () => {
+    const path = "features/workouts/reportUnexpected.ts";
+    expect(directReports(path, 'reportError(error, { source: "workouts", op });')).toEqual({ ops: [], problems: [], forwarded: 1 });
+    expect(directReports(path, 'reportError(error, { source: "nowhere", op });').problems).toEqual([`${path}:1: source nowhere is not in REPORT_SOURCES`]);
   });
 });

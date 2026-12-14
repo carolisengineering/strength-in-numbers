@@ -22,7 +22,7 @@ describe("17.1 AC51 — hygiene", () => {
       if (p !== "./restStore.ts") expect(src, p).not.toMatch(/reportError|reportUnexpected/);
     }
     const reports = [...stripTsComments(read("./restStore.ts")).matchAll(/reportError\(([^)]*)\)/g)].map((m) => m[1]);
-    expect(reports).toEqual(['error, { source: "workout-rest" }']);
+    expect(reports).toEqual(['error, { source: "workout-rest", op }']);
   });
   it("the key sits under an existing prefix and no module names browser storage", () => {
     expect(read("./restStore.ts")).toMatch(/"sin:workout:rest"/);

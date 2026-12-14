@@ -428,8 +428,9 @@ describe("Q15 — response validation is dev-hard, prod-warn", () => {
     expect(observability.reportError).toHaveBeenCalledTimes(1);
     expect(observability.reportError).toHaveBeenCalledWith(expect.any(Error), {
       source: "api-schema",
+      op: "parse-response",
       path: "/v1/me",
-      requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      request_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
     });
   });
 });

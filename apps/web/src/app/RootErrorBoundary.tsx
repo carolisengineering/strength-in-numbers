@@ -61,7 +61,7 @@ export function RootErrorBoundary() {
   useEffect(() => {
     if (reported.current === error) return;
     reported.current = error;
-    reportError(error, { boundary: "root" });
+    reportError(error, { source: "app", op: "boundary-root" });
   }, [error]);
 
   return <BrokenScreen />;
@@ -93,7 +93,7 @@ export class AppErrorBoundary extends Component<
   override componentDidCatch(error: unknown): void {
     // React calls this once per caught error; the `hasError` state keeps the
     // fallback mounted so a re-render cannot re-throw and re-report.
-    reportError(error, { boundary: "app" });
+    reportError(error, { source: "app", op: "boundary-app" });
   }
 
   override render(): ReactNode {

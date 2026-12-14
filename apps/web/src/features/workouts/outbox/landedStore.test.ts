@@ -88,7 +88,7 @@ describe("06.7 AC27 — the landed store (sin:workout:landed)", () => {
     expect(store.list()).toEqual([]);
     store.add(item("w1"));
     expect(report).toHaveBeenCalledOnce();
-    expect(report).toHaveBeenCalledWith(error);
+    expect(report).toHaveBeenCalledWith(error, "remove");
   });
 
   it("a storage failure is reported once with the workout-storage source, and never throws", () => {

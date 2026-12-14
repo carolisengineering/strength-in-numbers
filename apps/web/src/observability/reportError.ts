@@ -1,8 +1,9 @@
 import { describeError, type ErrorDescription } from "./describeError";
+import type { ReportSource } from "./reportSources";
 
 /**
- * Error-reporting seam (Spec 04.0 §9, shipped by Spec 04.1 §9). Callers pass the error and a small bag of **static**
- * string tags; never a token, `email`, `displayName`, or anything else user-identifying (DESIGN §8.1).
+ * Error-reporting seam (Spec 04.0 §9, shipped by Spec 04.1 §9). Callers pass the error and a `ReportContext` of
+ * **static** strings; never a token, `email`, `displayName`, or anything else user-identifying (DESIGN §8.1).
  *
  * Refactor 2 PR 3a §3.1: the error is reduced to a safe description (`describeError`) first, and only
  * `{ description, context }` goes on, to a sender that stays a no-op until Spec 13.1 installs one (`installSender`,
@@ -11,15 +12,17 @@ import { describeError, type ErrorDescription } from "./describeError";
  *
  * Kept React-free and DOM-free so the API client and a future React Native app can call it unchanged.
  */
-export type ErrorContext = Readonly<Record<string, string>>;
+/**
+ * Every report names the source that owns the failed operation and the operation (refactor 2 PR 3a §3.2); any other
+ * tag is one of `REPORT_TAG_KEYS`, with a static value. `observability/reportUnexpected.test.ts` checks every call.
+ */
+export type ReportContext = { readonly source: ReportSource; readonly op: string } & Readonly<Record<string, string>>;
 
 /** What a sender receives. */
 export interface ErrorReport {
   readonly description: ErrorDescription;
-  readonly context: ErrorContext;
+  readonly context: ReportContext;
 }
-
-const NO_CONTEXT: ErrorContext = Object.freeze({});
 
 // Intentionally empty until Spec 13.1 (refactor 2 PR 9).
 const noSend = (): void => {};
@@ -30,9 +33,9 @@ export function installSender(fn: ((report: ErrorReport) => void) | null): void 
   send = fn ?? noSend;
 }
 
-export function reportError(error: unknown, context?: ErrorContext): void {
+export function reportError(error: unknown, context: ReportContext): void {
   try {
-    send({ description: describeError(error), context: context ?? NO_CONTEXT });
+    send({ description: describeError(error), context });
   } catch {
     // A report must never become a second failure.
   }

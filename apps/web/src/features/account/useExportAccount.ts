@@ -70,7 +70,7 @@ export function useExportAccount(): ExportAccount {
           saveBlob(result.blob, result.filename);
           setState({ status: "saved", filename: result.filename });
         } catch (error) {
-          reportError(error, { source: "account-export" }); // static tag only: never the Blob, name or message
+          reportError(error, { source: "account-export", op: "save-file" }); // static tag only: never the Blob, name or message
           setState({ status: "error", error });
         }
       },
@@ -96,7 +96,7 @@ export function useExportAccount(): ExportAccount {
     try {
       saveBlob(current.blob, current.filename);
     } catch (error) {
-      reportError(error, { source: "account-export" });
+      reportError(error, { source: "account-export", op: "save-file" });
       setState({ status: "error", error });
     }
   }, []);

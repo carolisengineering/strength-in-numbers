@@ -10,6 +10,7 @@ import { z } from "zod";
 import type { ApiClient } from "../../api/client";
 import { isNotFound } from "../../api/notFound";
 import { reportError } from "../../observability/reportError";
+import type { StorageOp } from "../../observability/reportSources";
 import { track } from "../../observability/track";
 import type { StorageAdapter } from "../../storage/storage";
 import { classifySyncFailure, mergeCatalogRows, type SyncFailure } from "./catalogSync";
@@ -82,20 +83,20 @@ export function createCatalogStore(deps: CatalogStoreDeps): CatalogStore {
   // AC11 — after the first storage failure the store stops touching storage
   // and runs from memory for the rest of its life, reporting exactly once.
   let storageFailed = false;
-  function guarded<T>(operation: () => T, fallback: T): T {
+  function guarded<T>(op: StorageOp, operation: () => T, fallback: T): T {
     if (storageFailed) return fallback;
     try {
       return operation();
     } catch (error) {
       storageFailed = true;
-      reportError(error, { source: "catalog-storage" });
+      reportError(error, { source: "catalog-storage", op });
       return fallback;
     }
   }
 
   // AC13 — another user's data left by a logout that could not run, or an
   // orphaned older-version key.
-  guarded(() => {
+  guarded("remove", () => {
     for (const key of storage.keys()) {
       const owned = CATALOG_KEY_PREFIXES.some((prefix) => key.startsWith(prefix));
       if (owned && key !== CATALOG_KEY && key !== RECENTS_KEY) {
@@ -105,24 +106,24 @@ export function createCatalogStore(deps: CatalogStoreDeps): CatalogStore {
   }, undefined);
 
   function loadCatalog(): { rows: Exercise[]; syncToken: string | null } {
-    const raw = guarded(() => storage.get(CATALOG_KEY), null);
+    const raw = guarded("read", () => storage.get(CATALOG_KEY), null);
     if (raw === null) return { rows: [], syncToken: null };
     const parsed = StoredCatalogSchema.safeParse(parseJson(raw));
     if (parsed.success) {
       return { rows: parsed.data.rows, syncToken: parsed.data.syncToken };
     }
     // AC10 — corrupt or hand-edited: discard; the next refresh is a full pull.
-    guarded(() => storage.remove(CATALOG_KEY), undefined);
+    guarded("remove", () => storage.remove(CATALOG_KEY), undefined);
     track("catalog_reset", { reason: "corrupt" });
     return { rows: [], syncToken: null };
   }
 
   function loadRecents(): string[] {
-    const raw = guarded(() => storage.get(RECENTS_KEY), null);
+    const raw = guarded("read", () => storage.get(RECENTS_KEY), null);
     if (raw === null) return [];
     const parsed = StoredRecentsSchema.safeParse(parseJson(raw));
     if (parsed.success) return parsed.data.ids;
-    guarded(() => storage.remove(RECENTS_KEY), undefined);
+    guarded("remove", () => storage.remove(RECENTS_KEY), undefined);
     return [];
   }
 
@@ -142,7 +143,7 @@ export function createCatalogStore(deps: CatalogStoreDeps): CatalogStore {
   }
 
   function persistCatalog(): void {
-    guarded(() => {
+    guarded("write", () => {
       storage.set(
         CATALOG_KEY,
         JSON.stringify({ version: 1, rows: state.rows, syncToken: state.syncToken }),
@@ -151,7 +152,7 @@ export function createCatalogStore(deps: CatalogStoreDeps): CatalogStore {
   }
 
   function persistRecents(): void {
-    guarded(() => {
+    guarded("write", () => {
       storage.set(RECENTS_KEY, JSON.stringify({ version: 1, ids: state.recentIds }));
     }, undefined);
   }
@@ -173,7 +174,7 @@ export function createCatalogStore(deps: CatalogStoreDeps): CatalogStore {
     const parsed = ExercisesResponse.safeParse(body);
     if (!parsed.success) {
       // AC19 — a body we cannot trust is treated as a failed refresh.
-      reportError(parsed.error, { source: "catalog-sync-schema" });
+      reportError(parsed.error, { source: "catalog-sync-schema", op: "parse-sync" });
       return { kind: "transient" };
     }
     return {

@@ -237,7 +237,7 @@ describe("06.7 AC2 — at most one finish per workout, and it sends last", () =>
     expect(observability.reportError).toHaveBeenCalledTimes(1);
     const [error, context] = observability.reportError.mock.calls[0]!;
     expect((error as Error).message).toBe("outbox write refused: the workout is finishing");
-    expect(context).toEqual({ source: "workout-outbox" });
+    expect(context).toEqual({ source: "workout-outbox", op: "enqueue-refused" });
   });
 
   it("a write to a workout whose finish has failed is accepted (the lifter is fixing it)", () => {
