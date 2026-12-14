@@ -90,6 +90,18 @@ const SOURCE_OF_OP: Readonly<Record<string, string>> = {
   batch: "hevy-import",
   "send-registry-listener": "hevy-send",
   "send-refresh": "hevy-send",
+  // Refactor 2 PR 3a final review: the Hevy reporters' ops (hevyReports).
+  verify: "hevy",
+  templates: "hevy",
+  "mapping-put": "hevy",
+  "create-template": "hevy-send",
+  "check-template": "hevy-send",
+  begin: "hevy-send",
+  "find-copy": "hevy-send",
+  "hevy-post": "hevy-send",
+  "hevy-put": "hevy-send",
+  complete: "hevy-send",
+  release: "hevy-send",
   // Refactor 2 PR 3a §3.4: the literal ops the workouts and routines reporters' calls name.
   "create-set": "workouts",
   discard: "workouts",
@@ -114,23 +126,25 @@ const SHARED_OPS: Readonly<Record<string, readonly string[]>> = {
   remove: ["workout-storage", "workout-drafts", "catalog-storage"],
   "create-exercise": ["routine-import", "hevy"],
   finish: ["hevy-import", "workouts"],
+  "mapping-patch": ["hevy", "hevy-send"],
 };
 
 /**
  * Refactor 2 PR 3a §3.2: the files whose report call passes its `source` or `op` (or the whole context) on from its own
- * caller, each with where those values are fixed. Anything such a call writes as a literal is still checked; an entry
- * with no such call left fails the scan.
+ * caller, each with how many such calls it holds and where those values are fixed. Anything such a call writes as a
+ * literal is still checked, and a file whose count changes fails the scan, so a new call there can't pass unread (final
+ * review).
  */
-const FORWARDERS: Readonly<Record<string, string>> = {
-  "observability/makeReporter.ts": "every feature reporter (refactor 2 PR 3a §3.4); their calls are read by featureReports and reportCallsIn",
-  "features/hevy/client/hevyErrors.ts": "reportHevyError and reportHevyFailure pass their caller's source and op on",
-  "features/hevy/mapping/useMappingMutations.ts": "reportMappingFailure passes its caller's op (and an optional source) on",
-  "features/hevy/send/useSendToHevy.ts": "runSend's report(op, error); its ops are runSend's literals",
-  "features/workouts/outbox/outbox.ts": "reportStorage(error, op), op a StorageOp",
-  "features/workouts/outbox/landedStore.ts": "the default report(error, op), op a StorageOp",
-  "features/workouts/drafts/draftStore.ts": "the default report(error, op), op a StorageOp",
-  "features/workouts/restStore.ts": "the default report(error, op), op a StorageOp",
-  "features/catalog/catalogStore.ts": "guarded(op, …), op a StorageOp",
+const FORWARDERS: Readonly<Record<string, { passes: number; why: string }>> = {
+  "observability/makeReporter.ts": { passes: 1, why: "every feature reporter (refactor 2 PR 3a §3.4); their calls are read by featureReports and reportCallsIn" },
+  "features/hevy/client/hevyErrors.ts": { passes: 2, why: "reportHevyError and reportHevyFailure pass their caller's source and op on" },
+  "features/hevy/mapping/useMappingMutations.ts": { passes: 1, why: "reportMappingFailure passes its caller's op (and an optional source) on" },
+  "features/hevy/send/useSendToHevy.ts": { passes: 1, why: "runSend's report(op, error); its ops are runSend's literals" },
+  "features/workouts/outbox/outbox.ts": { passes: 1, why: "reportStorage(error, op), op a StorageOp" },
+  "features/workouts/outbox/landedStore.ts": { passes: 1, why: "the default report(error, op), op a StorageOp" },
+  "features/workouts/drafts/draftStore.ts": { passes: 1, why: "the default report(error, op), op a StorageOp" },
+  "features/workouts/restStore.ts": { passes: 1, why: "the default report(error, op), op a StorageOp" },
+  "features/catalog/catalogStore.ts": { passes: 1, why: "guarded(op, …), op a StorageOp" },
 };
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -231,6 +245,69 @@ function featureReports(path: string, code: string): { ops: string[]; problems: 
   return { ops, problems, typed };
 }
 
+/** A literal string, or each branch of a conditional of literal strings (`update ? "hevy-put" : "hevy-post"`); else null. */
+function literalOps(node: ts.Expression | undefined): string[] | null {
+  if (node === undefined) return null;
+  if (isLiteral(node)) return [node.text];
+  if (ts.isConditionalExpression(node)) {
+    const whenTrue = literalOps(node.whenTrue);
+    const whenFalse = literalOps(node.whenFalse);
+    return whenTrue && whenFalse ? [...whenTrue, ...whenFalse] : null;
+  }
+  return null;
+}
+
+/**
+ * Refactor 2 PR 3a final review: the Hevy reporters' calls in one file. `reportHevyFailure(err, op, source?)` and
+ * `reportMappingFailure(err, op, { source? })` report under `hevy` unless their call names another literal source, and
+ * runSend's `deps.report(op, err)` under `hevy-send` (`useSendToHevy.ts` fixes it). Each op must be a literal (or a
+ * conditional of literals) the tables agree with under that source.
+ */
+function hevyReports(path: string, code: string): { ops: string[]; problems: string[] } {
+  const ops: string[] = [];
+  const problems: string[] = [];
+  for (const { call, line } of callsNamed(path, code, ["reportHevyFailure", "reportMappingFailure", "report"])) {
+    const callee = call.expression;
+    const at = `${path}:${line}`;
+    let source = "hevy";
+    let opNode: ts.Expression | undefined;
+    if (ts.isIdentifier(callee) && callee.text === "reportHevyFailure") {
+      opNode = call.arguments[1];
+      const given = call.arguments[2];
+      if (given !== undefined) {
+        if (!isLiteral(given)) {
+          problems.push(`${at}: source is not a literal`);
+          continue;
+        }
+        source = given.text;
+      }
+    } else if (ts.isIdentifier(callee) && callee.text === "reportMappingFailure") {
+      opNode = call.arguments[1];
+      const options = call.arguments[2];
+      if (options !== undefined && ts.isObjectLiteralExpression(options)) {
+        for (const property of options.properties) {
+          if (!ts.isPropertyAssignment(property) || !ts.isIdentifier(property.name) || property.name.text !== "source") continue;
+          if (!isLiteral(property.initializer)) problems.push(`${at}: source is not a literal`);
+          else source = property.initializer.text;
+        }
+      } else if (options !== undefined) problems.push(`${at}: options are not an object literal`);
+    } else if (ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) && callee.expression.text === "deps") {
+      source = "hevy-send";
+      opNode = call.arguments[0];
+    } else continue;
+    const named = literalOps(opNode);
+    if (named === null) {
+      problems.push(`${at}: op is not a literal`);
+      continue;
+    }
+    for (const op of named) {
+      ops.push(op);
+      if (!opAgrees(source, op)) problems.push(`${at}: ${source} ${op}`);
+    }
+  }
+  return { ops, problems };
+}
+
 interface ReportCall {
   path: string;
   line: number;
@@ -250,7 +327,7 @@ function reportCallsIn(path: string, text: string, kind: "reporter" | "hook"): {
   const site = kind === "reporter" ? /\breportUnexpected\(/g : /\buseReportedFailure\(/g;
   const call =
     kind === "reporter"
-      ? /\breportUnexpected\(\s*"([a-z]+)",\s*("[a-z-]+"|\w+),/g
+      ? /\breportUnexpected\(\s*"([a-z]+)",\s*("[a-z-]+"),/g
       : /\buseReportedFailure\(\s*[\w.]+,\s*"([a-z]+)",\s*("[a-z-]+")\s*,?\s*\)/g;
   const read = [...text.matchAll(call)].map((m) => ({ path, line: lineAt(text, m.index), source: m[1]!, op: m[2]! }));
   const starts = new Set([...text.matchAll(call)].map((m) => m.index));
@@ -280,10 +357,14 @@ describe("refactor PRs 5 and 6a — each feature reports under its own source (m
     expect(calls.length).toBeGreaterThanOrEqual(10);
     // Every call was read: one with a non-literal source (or op, for the hook) is named here.
     expect(unread, "calls the scan counted but could not read").toEqual([]);
-    for (const { path, source, op } of calls) {
-      if (op.startsWith('"')) expect(SOURCE_OF_OP[op.slice(1, -1)], `${path} ${op}`).toBe(source);
-      else expect(source, `${path} ${op}`).toBe("exercises");
-    }
+    for (const { path, source, op } of calls) expect(SOURCE_OF_OP[op.slice(1, -1)], `${path} ${op}`).toBe(source);
+  });
+
+  it("refactor 2 PR 3a final review: a generic reporter call whose op isn't a literal is named, whatever its source", () => {
+    expect(reportCallsIn("x.ts", 'reportUnexpected("exercises", op, error);', "reporter")).toEqual({
+      read: [],
+      unread: ['x.ts:1: reportUnexpected("exercises", op, error);'],
+    });
   });
 
   it("the exercise mutations' ops are exercise ops", () => {
@@ -326,12 +407,14 @@ describe("refactor 2 PR 3a §3.2 — every report call names a known source and 
     for (const op of ["boundary-root", "after-log", "read", "apply-synced", "unknown-record-type", "file"]) expect(ops, op).toContain(op);
   });
 
-  it("every FORWARDERS entry still passes something on", () => {
-    const stale = Object.keys(FORWARDERS).filter((path) => {
-      const file = sources.find((s) => s.path === path);
-      return file === undefined || directReports(path, file.text).forwarded === 0;
-    });
-    expect(stale).toEqual([]);
+  it("every FORWARDERS file passes on exactly the calls its entry counts (none stale, none new and unread)", () => {
+    const counted = Object.fromEntries(
+      Object.keys(FORWARDERS).map((path) => {
+        const file = sources.find((s) => s.path === path);
+        return [path, file === undefined ? 0 : directReports(path, file.text).forwarded];
+      }),
+    );
+    expect(counted).toEqual(Object.fromEntries(Object.entries(FORWARDERS).map(([path, { passes }]) => [path, passes])));
   });
 
   it("every op in the tables is named by some call or reporter", () => {
@@ -365,6 +448,13 @@ describe("refactor 2 PR 3a §3.2 — every report call names a known source and 
     ]);
   });
 
+  it("refactor 2 PR 3a §3.4: the retired stand-in's screen and thrown tags are refused (the thrown type is the description's)", () => {
+    expect(directReports("x.ts", 'reportError(e, { source: "hevy", op: "file", screen: "hevy", thrown: "Error" });').problems).toEqual([
+      "x.ts:1: tag screen is not in REPORT_TAG_KEYS",
+      "x.ts:1: tag thrown is not in REPORT_TAG_KEYS",
+    ]);
+  });
+
   it("a shared op passes under each of its sources and no other", () => {
     expect(directReports("x.ts", 'reportError(e, { source: "catalog-storage", op: "remove" });').problems).toEqual([]);
     expect(directReports("x.ts", 'reportError(e, { source: "history", op: "read" });').problems).toEqual(["x.ts:1: history read"]);
@@ -374,6 +464,22 @@ describe("refactor 2 PR 3a §3.2 — every report call names a known source and 
     const path = "observability/makeReporter.ts";
     expect(directReports(path, 'reportError(error, { source: "workouts", op });')).toEqual({ ops: [], problems: [], forwarded: 1 });
     expect(directReports(path, 'reportError(error, { source: "nowhere", op });').problems).toEqual([`${path}:1: source nowhere is not in REPORT_SOURCES`]);
+  });
+});
+
+describe("refactor 2 PR 3a final review — the Hevy reporters' ops are read too", () => {
+  it("every reportHevyFailure, reportMappingFailure and runSend report names an op its source owns", () => {
+    const results = sources.map((s) => hevyReports(s.path, s.text));
+    expect(results.flatMap((r) => r.problems)).toEqual([]);
+    const ops = new Set(results.flatMap((r) => r.ops));
+    for (const op of ["verify", "mapping-patch", "check-template", "begin", "hevy-put", "hevy-post", "release"]) expect(ops, op).toContain(op);
+  });
+
+  it("an op that isn't a literal, or one its source doesn't own, is found", () => {
+    expect(hevyReports("x.ts", "reportHevyFailure(err, op);").problems).toEqual(["x.ts:1: op is not a literal"]);
+    expect(hevyReports("x.ts", 'reportMappingFailure(err, "verify", { source: "hevy-send" });').problems).toEqual(["x.ts:1: hevy-send verify"]);
+    expect(hevyReports("x.ts", 'reportHevyFailure(err, "begin");').problems).toEqual(["x.ts:1: hevy begin"]);
+    expect(hevyReports("x.ts", 'deps.report(update ? "hevy-put" : "verify", err);').problems).toEqual(["x.ts:1: hevy-send verify"]);
   });
 });
 
