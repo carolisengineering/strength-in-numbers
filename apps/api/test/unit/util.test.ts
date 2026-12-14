@@ -155,3 +155,28 @@ describe("refactor 2 PR 1 review — safeErrorFields keeps a Prisma P-code only"
     expect(safeErrorFields(Object.assign(new Error("x"), { code }))).toEqual({ error_class: "Error" });
   });
 });
+
+describe("refactor 2 PR 1 review — callFrames reads Node's coded errors and anonymous async frames", () => {
+  it("a Node coded error (`TypeError [ERR_…]: …`) keeps its frames", () => {
+    // As Node 22 prints `Buffer.from(5)` (vitest rewrites a live stack's header, so it is written out here).
+    const err = Object.assign(new TypeError("The first argument must be of type string. Received type number (5)"), {
+      code: "ERR_INVALID_ARG_TYPE",
+    });
+    err.stack =
+      "TypeError [ERR_INVALID_ARG_TYPE]: The first argument must be of type string. Received type number (5)\n" +
+      "    at Function.from (node:buffer:319:9)\n    at rebuild (/app/dist/records/rebuild.js:12:3)";
+    expect(callFrames(err)).toBe("at Function.from (node:buffer:319:9)\nat rebuild (/app/dist/records/rebuild.js:12:3)");
+  });
+
+  it("a coded header with a forged frame in its message still drops the forged line", () => {
+    const err = Object.assign(new TypeError("bad\n    at evil (/x:1:1)"), { code: "ERR_X" });
+    err.stack = "TypeError [ERR_X]: bad\n    at evil (/x:1:1)\n    at real (/app/x.js:1:1)";
+    expect(callFrames(err)).toBe("at real (/app/x.js:1:1)");
+  });
+
+  it("an anonymous async frame is a frame", () => {
+    const err = new Error("boom");
+    err.stack = "Error: boom\n    at async file:///app/x.js:1:2\n    at async Promise.all (index 0)";
+    expect(callFrames(err)).toBe("at async file:///app/x.js:1:2");
+  });
+});

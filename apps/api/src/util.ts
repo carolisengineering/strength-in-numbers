@@ -25,7 +25,7 @@ export function groupBy<T>(rows: Iterable<T>, key: (row: T) => string): Map<stri
 
 /** A V8 call-frame line: `at`, an optional function name, a file path, `file://` URL or `node:` module, `:line:column`. */
 const FRAME_LINE =
-  /^at (?:[\w$.<>#[\] -]+ \((?:file:\/\/|node:|\/|[A-Za-z]:\\)[^()]*:\d+:\d+\)|(?:file:\/\/|node:|\/|[A-Za-z]:\\)[^\s()]*:\d+:\d+)$/;
+  /^at (?:[\w$.<>#[\] -]+ \((?:file:\/\/|node:|\/|[A-Za-z]:\\)[^()]*:\d+:\d+\)|(?:async )?(?:file:\/\/|node:|\/|[A-Za-z]:\\)[^\s()]*:\d+:\d+)$/;
 const MAX_FRAMES = 30;
 
 /** A Postgres SQLSTATE as a log field may carry it: five characters of `0–9A–Z` (refactor 2 PR 1 §3.2). */
@@ -42,8 +42,12 @@ export function callFrames(err: unknown): string | undefined {
   if (!(err instanceof Error) || typeof err.stack !== "string") return undefined;
   // V8's own header rule: an empty name or an empty message leaves the other alone. A message changed after the stack
   // was first read is not seen here (the stack keeps the old text); no code path in the API does that.
-  const header = err.name === "" ? err.message : err.message === "" ? err.name : `${err.name}: ${err.message}`;
-  if (!err.stack.startsWith(header)) return undefined;
+  const plain = err.name === "" ? err.message : err.message === "" ? err.name : `${err.name}: ${err.message}`;
+  // Node's own coded errors put the code in the header: `TypeError [ERR_INVALID_ARG_TYPE]: …`.
+  const code = (err as { code?: unknown }).code;
+  const coded = typeof code === "string" ? `${err.name} [${code}]: ${err.message}` : undefined;
+  const header = err.stack.startsWith(plain) ? plain : coded !== undefined && err.stack.startsWith(coded) ? coded : undefined;
+  if (header === undefined) return undefined;
   const frames = err.stack
     .slice(header.length)
     .split("\n")
