@@ -8,17 +8,26 @@ import { warnIfRlsDisabled } from "./db/rls.js";
 import { createTokenVerifier } from "./auth/verify.js";
 import { createRepositories } from "./repositories/index.js";
 import { createGracefulShutdown } from "./shutdown.js";
-import { startupFailureMessage } from "./startup-failure.js";
+import { createFatalHandler } from "./process-fatal.js";
+import { reportStartupFailure } from "./startup-failure.js";
 import { getTelemetryHandle } from "./telemetry/handle.js";
 
 /**
  * Composition root (Spec 01 §6.4). Loads config fail-fast, wires the real
  * collaborators, installs signal handlers, and binds the port.
  */
+/** Set once the logger exists, so a later boot failure is also a log line (refactor 2 PR 1 §3.4). */
+let bootLogger: ReturnType<typeof createLogger> | undefined;
+
 async function main(): Promise<void> {
   const config = loadConfig(process.env);
 
   const logger = createLogger(config);
+  bootLogger = logger;
+  // Refactor 2 PR 1 §3.3: a crash leaves a scrubbed line and flushes telemetry instead of Node's plain-text printer.
+  const fatal = createFatalHandler({ logger, telemetry: getTelemetryHandle() });
+  process.on("unhandledRejection", (reason) => void fatal("unhandledRejection", reason));
+  process.on("uncaughtException", (err) => void fatal("uncaughtException", err));
 
   const prisma = createPrisma(config, logger);
   const poolMetrics = wirePoolMetrics(getTelemetryHandle(), prisma, config.databaseUrl); // Spec 13.3: only when telemetry is on
@@ -57,7 +66,8 @@ async function main(): Promise<void> {
 }
 
 main().catch((err: unknown) => {
-  // A ConfigError fails fast, before a port is bound (Spec 01 criterion 2).
-  process.stderr.write(startupFailureMessage(err));
+  // A ConfigError fails fast, before a port is bound (Spec 01 criterion 2); it comes before the logger, so it is the
+  // stderr line alone.
+  reportStartupFailure(err, bootLogger, (text) => process.stderr.write(text));
   process.exit(1);
 });

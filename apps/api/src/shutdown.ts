@@ -44,7 +44,8 @@ export interface GracefulShutdownDeps {
 const DEFAULT_DRAIN_TIMEOUT_MS = 10_000;
 const DEFAULT_TELEMETRY_TIMEOUT_MS = 5_000;
 
-async function flushTelemetry(
+/** Spec 13.0 AC12: a bounded telemetry flush; a hang or a failure never blocks the exit. Also used by `process-fatal.ts`. */
+export async function flushTelemetry(
   telemetry: TelemetryFlusher,
   timeoutMs: number,
   logger: ShutdownLogger | undefined,

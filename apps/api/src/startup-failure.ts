@@ -19,3 +19,16 @@ export function startupFailureMessage(err: unknown): string {
   }
   return out;
 }
+
+/**
+ * Refactor 2 PR 1 §3.4: `main`'s catch. When the failure came after the logger existed, it is also a `fatal`
+ * `startup_failed` line through the scrubbing logger; the stderr line (#119) is written either way.
+ */
+export function reportStartupFailure(
+  err: unknown,
+  logger: { fatal(obj: object, msg: string): void } | undefined,
+  write: (text: string) => void,
+): void {
+  logger?.fatal({ err }, "startup_failed");
+  write(startupFailureMessage(err));
+}
