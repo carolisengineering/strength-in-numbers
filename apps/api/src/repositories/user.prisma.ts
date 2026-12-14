@@ -9,6 +9,7 @@ import type {
   UserRecord,
   UserRepository,
 } from "./user.js";
+import { InternalError } from "../errors/app-error.js";
 
 /**
  * Prisma-backed UserRepository (Spec 01 §6.2, §6.3).
@@ -59,7 +60,7 @@ export function fromRow(row: UserDbRow): UserRecord {
 /** A model `update` threw (P2025) on a missing row; the raw statement returns none, so throw the same way (a 500). */
 function updated(rows: UserDbRow[], what: string): UserRecord {
   const row = rows[0];
-  if (!row) throw new Error(`${what}: user row not found`);
+  if (!row) throw new InternalError(`${what}: user row not found`);
   return fromRow(row);
 }
 
@@ -82,7 +83,7 @@ export function createUserRepository(db: UserScopedDb | PrismaClient): UserRepos
       `;
       const rows = await c.$queryRaw<UserDbRow[]>`SELECT ${USER_COLUMNS} FROM "user" WHERE auth_sub = ${input.authSub}`;
       if (!rows[0]) {
-        throw new Error("provision: user row missing after upsert + re-read");
+        throw new InternalError("provision: user row missing after upsert + re-read");
       }
       return { user: fromRow(rows[0]), isNewUser: inserted === 1 };
     },
