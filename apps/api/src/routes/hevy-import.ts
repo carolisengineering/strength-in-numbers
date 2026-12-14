@@ -46,6 +46,7 @@ export function registerHevyImportRoutes(scope: FastifyInstance, deps: HevyImpor
             outcomes: tally.outcomes,
             sets_created: tally.setsCreated,
             sets_dropped: tally.setsDropped,
+            rejected_sqlstates: tally.rejectedSqlstates,
             partial,
             ms: Date.now() - started,
           },

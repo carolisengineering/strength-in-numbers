@@ -16,8 +16,11 @@ export type WriteOutcome =
   | { kind: "created"; workoutId: string }
   /** `ON CONFLICT` on `hevy_link_hevy_id_key` returned no row: another write linked this Hevy id first. */
   | { kind: "already_linked" }
-  /** An invariant failed (the pure re-check, a retired exercise, an FK or CHECK); nothing was written. */
-  | { kind: "rejected" };
+  /**
+   * An invariant failed (the pure re-check, a retired exercise, an FK or CHECK); nothing was written. `sqlstate` is the
+   * Postgres code when the database refused the row, for the batch log only; the HTTP answer never carries it.
+   */
+  | { kind: "rejected"; sqlstate?: string };
 
 /** The write statements, in order; `match` fires at the start of the duplicate link's transaction, before its lock. */
 export type HevyImportWriteStep = "workout" | "sections" | "exercises" | "sets" | "link" | "match";
@@ -45,10 +48,12 @@ export interface HevyImportTally {
   setsCreated: number;
   setsDropped: number;
   outcomes: Partial<Record<HevyImportOutcome, number>>;
+  /** Refactor 2 PR 1 §3.6: rows the database refused (`23503` / `23514` / `22003`), counted by SQLSTATE. */
+  rejectedSqlstates: Record<string, number>;
 }
 
 export function emptyHevyImportTally(): HevyImportTally {
-  return { results: 0, setsCreated: 0, setsDropped: 0, outcomes: {} };
+  return { results: 0, setsCreated: 0, setsDropped: 0, outcomes: {}, rejectedSqlstates: {} };
 }
 
 export interface HevyImportRepository {

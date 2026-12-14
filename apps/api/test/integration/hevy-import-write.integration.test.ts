@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { translateHevyWorkout, WorkoutDetailSchema, type HevyImportWorkout, type ImportedWorkout } from "@sin/core";
 import { fingerprintSourceOf, hevyFingerprint } from "../../src/hevy/fingerprint.js";
 import { createHevyImportRepository, loadContext } from "../../src/repositories/hevy-import.prisma.js";
+import { emptyHevyImportTally } from "../../src/repositories/hevy-import.js";
 import { recordingClient } from "../helpers/recording-client.js";
 import { readWorkoutDetail } from "../../src/repositories/workout.prisma.js";
 import { GENEROUS_LIMITS, testConfig } from "../helpers/build-test-app.js";
@@ -198,7 +199,8 @@ describe.skipIf(!shouldRunIntegration())("Spec 19.1 — Hevy import write (real 
       const w = await translate(rich());
       w.exercises[0]!.sets[0]!.setType = "bogus" as never;
       const before = await rowCounts(db);
-      await expect(repo().writeImportedWorkout(U, "H-RICH", w)).resolves.toEqual({ kind: "rejected" });
+      // Refactor 2 PR 1 §3.6: a database refusal carries its code, for the batch log.
+      await expect(repo().writeImportedWorkout(U, "H-RICH", w)).resolves.toEqual({ kind: "rejected", sqlstate: "23514" });
       expect(await rowCounts(db)).toEqual(before);
     });
   });
@@ -248,6 +250,32 @@ describe.skipIf(!shouldRunIntegration())("Spec 19.1 — Hevy import write (real 
       const steps: string[] = [];
       await repo({ onWriteStep: (s) => void steps.push(s) }).writeImportedWorkout(U, "H-RICH", await translate(rich()));
       expect(steps).toEqual(["workout", "sections", "exercises", "sets", "link"]);
+    });
+  });
+
+  describe("refactor 2 PR 1 §3.6 — a database-rejected import row is counted by its code", () => {
+    /** A raw-query `P2010` as Prisma raises it, without importing the generated client's class. */
+    const rawFailure = (sqlstate: string) =>
+      Object.assign(new Error(`Raw query failed. Code: \`${sqlstate}\`.`), { name: "PrismaClientKnownRequestError", code: "P2010", meta: { code: sqlstate } });
+
+    it("the batch tally counts it; the result is the plain rejected result", async () => {
+      const tally = emptyHevyImportTally();
+      const failing = repo({
+        onWriteStep: (step) => {
+          if (step === "sets") throw rawFailure("23514");
+        },
+      });
+      const out = await failing.importBatch(U, { dryRun: false, workouts: [importWorkoutFixture({ hevyWorkoutId: "H-REJ" })] }, NOW, tally);
+      expect(out.results.map((r) => r.outcome)).toEqual(["rejected"]);
+      expect(out.results[0]).not.toHaveProperty("sqlstate");
+      expect(tally.rejectedSqlstates).toEqual({ "23514": 1 });
+      expect(tally.outcomes).toEqual({ rejected: 1 });
+    });
+
+    it("a batch with no database rejection leaves rejected_sqlstates empty", async () => {
+      const tally = emptyHevyImportTally();
+      await repo().importBatch(U, { dryRun: false, workouts: [importWorkoutFixture({ hevyWorkoutId: "H-OK" })] }, NOW, tally);
+      expect(tally.rejectedSqlstates).toEqual({});
     });
   });
 
