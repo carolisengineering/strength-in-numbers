@@ -974,10 +974,10 @@ POST   /hevy/import/finish        → { recomputed, rootCount }   # the one reco
 
   | The error is | The description |
   |---|---|
-  | an `ApiError` | `{ kind, status, slug, request_id }`: `kind` from `classifyApiError`; `slug` the problem type's last segment if it is under the app's problem base and plain lowercase words, else `other` (`about:blank` stays itself); `request_id` only if it looks like one |
+  | an `ApiError` | `{ kind, status, slug, request_id }`: `kind` from `classifyApiError`; `slug` the problem type's last segment if it is under the app's problem base and plain lowercase words, else `other` (`about:blank`, or an empty type, is `about:blank`); `request_id` only if it looks like one |
   | a `HevyError` | `{ thrown: "HevyError", hevy_kind }` |
   | a Zod error | `{ thrown: "ZodError", issue_count }`: no paths, no messages |
-  | any other `Error` | `{ thrown, frames }`: `thrown` the class name if it is 1–40 plain letters, else `Error`; `frames` the stack's call frames after the message header (removed by its own length), each matching `FRAME_PATTERN` (a URL with a `?` or `#` never does), at most 30 |
+  | any other `Error` | `{ thrown, frames }`: `thrown` the class name if it is a string of 1–40 plain letters, else `Error`; `frames` the stack's call frames after the message header (removed by its own length), each matching `FRAME_PATTERN` (a script file's URL, `.js` / `.mjs` / `.cjs` / `.jsx` / `.ts` / `.tsx`, with no `?` or `#`), at most 30; none when the name, message or stack isn't a string or the stack doesn't start with the header and a line break |
   | not an `Error` | `{ thrown: "non-error" }` |
 
   The context's `source` is one of `REPORT_SOURCES` and its other tags one of `REPORT_TAG_KEYS` (`observability/reportSources.ts`); `observability/reportUnexpected.test.ts` reads every report call in `apps/web/src` and checks both, and the op against its table.
