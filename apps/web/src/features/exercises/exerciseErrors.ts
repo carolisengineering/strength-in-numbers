@@ -1,4 +1,5 @@
 import { classifyApiError } from "../../api/classifyError";
+import { makeReporter } from "../../observability/makeReporter";
 import { ApiError } from "../../api/problem";
 import { EXERCISE_LIMIT_MESSAGE } from "../catalog/fieldErrors";
 import { EXERCISES_COPY } from "./messages";
@@ -34,6 +35,12 @@ export function classifyExerciseError(error: unknown): ExerciseErrorKind {
   const { kind } = classifyApiError(error);
   return kind === "not-found" ? "gone" : kind;
 }
+
+/** Report what the exercises feature did not predict: only an `unknown` kind (refactor 2 PR 3a §3.4). */
+export const reportExerciseUnexpected: (op: ExercisesOp, error: unknown) => void = makeReporter<ExercisesOp>(
+  "exercises",
+  (error) => classifyExerciseError(error) === "unknown",
+);
 
 /** The static text for a failure; `null` for `unauthenticated` (`onAuthLost` has started the logout). */
 export function exerciseErrorMessage(kind: ExerciseErrorKind, op: "update" | "fork" | "delete"): string | null {

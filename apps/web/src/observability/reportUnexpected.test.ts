@@ -81,13 +81,27 @@ const SOURCE_OF_OP: Readonly<Record<string, string>> = {
   "finish-landing": "workout-outbox",
   file: "hevy",
   "import-report": "hevy",
-  finish: "hevy-import",
   routine: "hevy-import",
   summary: "hevy-import",
   run: "hevy-import",
   batch: "hevy-import",
   "send-registry-listener": "hevy-send",
   "send-refresh": "hevy-send",
+  // Refactor 2 PR 3a §3.4: the literal ops the workouts and routines reporters' calls name.
+  "create-set": "workouts",
+  discard: "workouts",
+  "start-workout": "workouts",
+  "update-note": "workouts",
+  "update-details": "workouts",
+  "change-time": "workouts",
+  "log-result-edit": "workouts",
+  "keep-routine": "routines",
+  "delete-routine": "routines",
+  "load-routine": "routines",
+  "load-routines": "routines",
+  "save-routine": "routines",
+  "after-save": "routines",
+  "validate-draft": "routines",
 };
 
 /** Refactor 2 PR 3a §3.2: the ops more than one source names, each with the sources that may. */
@@ -96,6 +110,7 @@ const SHARED_OPS: Readonly<Record<string, readonly string[]>> = {
   write: ["workout-storage", "workout-rest", "workout-drafts", "catalog-storage"],
   remove: ["workout-storage", "workout-drafts", "catalog-storage"],
   "create-exercise": ["routine-import", "hevy"],
+  finish: ["hevy-import", "workouts"],
 };
 
 /**
@@ -104,9 +119,7 @@ const SHARED_OPS: Readonly<Record<string, readonly string[]>> = {
  * with no such call left fails the scan.
  */
 const FORWARDERS: Readonly<Record<string, string>> = {
-  "observability/reportUnexpected.ts": "the shared reporter; its callers' literals are read by reportCallsIn",
-  "features/workouts/reportUnexpected.ts": "the workouts reporter; op is its ReportOp union",
-  "features/routines/reportRoutine.ts": "the routines reporter; op is its RoutineReportOp union",
+  "observability/makeReporter.ts": "every feature reporter (refactor 2 PR 3a §3.4); their calls are read by featureReports and reportCallsIn",
   "features/hevy/client/hevyErrors.ts": "reportHevyError and reportHevyFailure pass their caller's source and op on",
   "features/hevy/mapping/useMappingMutations.ts": "reportMappingFailure passes its caller's op (and an optional source) on",
   "features/hevy/send/useSendToHevy.ts": "runSend's report(op, error); its ops are runSend's literals",
@@ -179,6 +192,42 @@ function directReports(path: string, code: string): { ops: string[]; problems: s
   return { ops, problems, forwarded };
 }
 
+/** Refactor 2 PR 3a §3.4: each feature reporter that takes `(op, error)`, with the source it reports under. */
+const FEATURE_REPORTERS: Readonly<Record<string, string>> = {
+  reportUnexpected: "workouts",
+  reportRoutineUnexpected: "routines",
+  reportExerciseUnexpected: "exercises",
+  reportIfUnknown: "exercises",
+};
+
+/**
+ * The feature reporters' calls in one file: a literal op must be the table's under the reporter's source; an op passed
+ * as a value (`op`, `REPORT_OP[op.kind]`) is the reporter's typed op union, counted in `typed`. The shared reporter's
+ * three-argument `reportUnexpected("source", op, error)` is `reportCallsIn`'s, so it is skipped here.
+ */
+function featureReports(path: string, code: string): { ops: string[]; problems: string[]; typed: number } {
+  const ops: string[] = [];
+  const problems: string[] = [];
+  let typed = 0;
+  for (const { call, line } of callsNamed(path, code, Object.keys(FEATURE_REPORTERS))) {
+    if (!ts.isIdentifier(call.expression)) continue;
+    const name = call.expression.text;
+    if (name === "reportUnexpected" && call.arguments.length !== 2) continue;
+    const first = call.arguments[0];
+    if (first === undefined) {
+      problems.push(`${path}:${line}: ${name} with no op`);
+      continue;
+    }
+    if (!isLiteral(first)) {
+      typed += 1;
+      continue;
+    }
+    ops.push(first.text);
+    if (!opAgrees(FEATURE_REPORTERS[name]!, first.text)) problems.push(`${path}:${line}: ${FEATURE_REPORTERS[name]} ${first.text}`);
+  }
+  return { ops, problems, typed };
+}
+
 interface ReportCall {
   path: string;
   line: number;
@@ -224,7 +273,8 @@ describe("refactor PRs 5 and 6a — each feature reports under its own source (m
     ];
     const calls = results.flatMap((r) => r.read);
     const unread = results.flatMap((r) => r.unread);
-    expect(calls.length).toBeGreaterThanOrEqual(12);
+    // Refactor 2 PR 3a §3.4: exercises' mutations and routines dialog now go through their own reporter (featureReports).
+    expect(calls.length).toBeGreaterThanOrEqual(10);
     // Every call was read: one with a non-literal source (or op, for the hook) is named here.
     expect(unread, "calls the scan counted but could not read").toEqual([]);
     for (const { path, source, op } of calls) {
@@ -318,8 +368,24 @@ describe("refactor 2 PR 3a §3.2 — every report call names a known source and 
   });
 
   it("in a FORWARDERS file a passed-on op is counted, and its literal source is still checked", () => {
-    const path = "features/workouts/reportUnexpected.ts";
+    const path = "observability/makeReporter.ts";
     expect(directReports(path, 'reportError(error, { source: "workouts", op });')).toEqual({ ops: [], problems: [], forwarded: 1 });
     expect(directReports(path, 'reportError(error, { source: "nowhere", op });').problems).toEqual([`${path}:1: source nowhere is not in REPORT_SOURCES`]);
+  });
+});
+
+describe("refactor 2 PR 3a §3.4 — the feature reporters' calls are read too", () => {
+  it("every literal op a workouts, routines or exercises reporter call names is its source's", () => {
+    const results = sources.map((s) => featureReports(s.path, s.text));
+    expect(results.flatMap((r) => r.problems)).toEqual([]);
+    const ops = new Set(results.flatMap((r) => r.ops));
+    for (const op of ["create-set", "save-routine", "update-exercise", "load-exercise-routines"]) expect(ops, op).toContain(op);
+    expect(results.reduce((n, r) => n + r.typed, 0)).toBeGreaterThan(0);
+  });
+
+  it("an op under the wrong reporter is found; the shared reporter's three-argument call is left to reportCallsIn", () => {
+    expect(featureReports("x.ts", 'reportRoutineUnexpected("create-set", error);').problems).toEqual(["x.ts:1: routines create-set"]);
+    expect(featureReports("x.ts", 'reportUnexpected("history", "load-history", error);')).toEqual({ ops: [], problems: [], typed: 0 });
+    expect(featureReports("x.ts", 'reportUnexpected(op, error);')).toEqual({ ops: [], problems: [], typed: 1 });
   });
 });
