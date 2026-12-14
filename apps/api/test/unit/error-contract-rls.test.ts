@@ -39,8 +39,8 @@ describe("Spec 21.1 §9 — rls_violation", () => {
     const hits = lines.filter((l) => l.msg === "rls_violation");
     expect(hits).toHaveLength(1);
     expect(hits[0]).toMatchObject({ level: PINO_ERROR, sqlstate: "42501", table: "workout", route: "/v1/things/:id" });
-    expect(typeof hits[0]!.request_id).toBe("string");
-    expect(lines.some((l) => l.msg === "request error")).toBe(false);
+    expect(typeof hits[0]!.reqId).toBe("string");
+    expect(lines.some((l) => l.msg === "request_error")).toBe(false);
   });
 
   it("a policy refusal names its quoted table too", async () => {
@@ -64,7 +64,7 @@ describe("Spec 21.1 §9 — rls_violation", () => {
     for (let i = 0; i < 6; i += 1) deep = new Error(`level ${i}`, { cause: deep });
     const { lines } = await run(deep);
     expect(lines.some((l) => l.msg === "rls_violation")).toBe(false);
-    expect(lines.some((l) => l.msg === "request error")).toBe(true);
+    expect(lines.some((l) => l.msg === "request_error")).toBe(true);
 
     const a = new Error("a") as Error & { cause?: unknown };
     a.cause = a;
@@ -72,9 +72,9 @@ describe("Spec 21.1 §9 — rls_violation", () => {
     expect(looped.res.statusCode).toBe(500);
   });
 
-  it("any other database error stays a plain request error", async () => {
+  it("any other database error stays a plain request_error line", async () => {
     const { lines } = await run(raw("23505", "Key (id)=(1) already exists."));
     expect(lines.some((l) => l.msg === "rls_violation")).toBe(false);
-    expect(lines.some((l) => l.msg === "request error")).toBe(true);
+    expect(lines.some((l) => l.msg === "request_error")).toBe(true);
   });
 });

@@ -41,11 +41,11 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
     log.info(
       {
         dir,
-        muscleGroups: catalog.muscleGroups.length,
+        muscle_groups: catalog.muscleGroups.length,
         equipment: catalog.equipment.length,
         exercises: catalog.exercises.length,
       },
-      "catalog files validated",
+      "catalog_files_validated",
     );
 
     // #21: `prismaFor`, the one client factory (`records:rebuild` uses it too). Both commands build their client with no
@@ -53,11 +53,21 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
     // already-resolved URL again changes nothing (each backfill is only-if-absent).
     prisma = prismaFor(databaseUrl);
     const summary = await seedCatalog(prisma, catalog, log);
-    log.info(summary, "catalog seed complete");
+    log.info(
+      {
+        inserted: summary.inserted,
+        updated: summary.updated,
+        retired: summary.retired,
+        unchanged: summary.unchanged,
+        skipped: summary.skipped,
+        revision_timestamp: summary.revisionTimestamp,
+      },
+      "catalog_seed_complete",
+    );
     return 0;
   } catch (err) {
     if (err instanceof SeedError) {
-      log.error({ catalogKey: err.catalogKey }, `seed aborted: ${err.message}`);
+      log.error({ catalog_key: err.catalogKey }, `seed aborted: ${err.message}`);
     } else {
       log.error({ stack: stackFrames(err, owner.secrets) }, `seed failed: ${redacted(err, owner.secrets)}`);
     }

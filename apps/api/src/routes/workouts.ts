@@ -102,7 +102,7 @@ export function registerWorkoutRoutes(app: FastifyInstance, deps: WorkoutRouteDe
       );
 
       if (created) {
-        request.log.info({ workout_id: workout.id, user_id: actingUserId }, "workout_started");
+        request.log.info({ workout_id: workout.id }, "workout_started");
         recordWorkoutStarted();
         if (request.body.routineId !== undefined) {
           // Spec 09 §9: ids and counts only.
@@ -110,7 +110,6 @@ export function registerWorkoutRoutes(app: FastifyInstance, deps: WorkoutRouteDe
             {
               workout_id: workout.id,
               routine_id: request.body.routineId,
-              user_id: actingUserId,
               item_count: copiedCount,
               planned_set_count: plannedSetCount,
               section_count: sectionCount,
@@ -181,7 +180,6 @@ export function registerWorkoutRoutes(app: FastifyInstance, deps: WorkoutRouteDe
         request.log.info(
           {
             workout_id: updated.id,
-            user_id: actingUserId,
             duration_seconds: durationSeconds,
             exercise_count: exerciseCount,
             record_count: newRecords.length,
@@ -194,8 +192,8 @@ export function registerWorkoutRoutes(app: FastifyInstance, deps: WorkoutRouteDe
         recordWorkoutFinished();
       }
       // Spec 07.0 §5: the finish summary rides on the PATCH response.
-      logFinishedEdit(request.log, actingUserId, "details_changed", finishedEdit);
-      logRetimed(request.log, actingUserId, updated.id, retime, new Date());
+      logFinishedEdit(request.log, "details_changed", finishedEdit);
+      logRetimed(request.log, updated.id, retime, new Date());
       const body: UpdatedWorkout = { ...toWorkoutDto(updated), newRecords: newRecords.map(toPersonalRecordDto) };
       return body;
     },
@@ -216,7 +214,6 @@ export function registerWorkoutRoutes(app: FastifyInstance, deps: WorkoutRouteDe
       request.log.info(
         {
           workout_id: request.params.id,
-          user_id: actingUserId,
           was_finished: wasFinished,
           exercise_count: exerciseCount,
         },
@@ -245,13 +242,12 @@ export function registerWorkoutRoutes(app: FastifyInstance, deps: WorkoutRouteDe
           workout_id: request.params.id,
           workout_exercise_id: created.id,
           exercise_id: created.exerciseId,
-          user_id: actingUserId,
           position: created.position,
           in_section: created.sectionId !== null,
         },
         "workout_exercise_added",
       );
-      logFinishedEdit(request.log, actingUserId, "exercise_added", created.finishedEdit);
+      logFinishedEdit(request.log, "exercise_added", created.finishedEdit);
       reply.code(201).header("location", `/v1/workout-exercises/${created.id}`);
       return toWorkoutExerciseDto(created);
     },
@@ -278,7 +274,6 @@ export function registerWorkoutRoutes(app: FastifyInstance, deps: WorkoutRouteDe
           {
             workout_id: updated.workoutId,
             workout_exercise_id: updated.id,
-            user_id: request.user!.id,
             to_section: updated.sectionId !== null,
             moved: updated.moved,
             left_superset: updated.leftSuperset,
@@ -286,7 +281,7 @@ export function registerWorkoutRoutes(app: FastifyInstance, deps: WorkoutRouteDe
           "workout_exercise_sectioned",
         );
       }
-      logFinishedEdit(request.log, request.user!.id, exerciseEditKind(updated.moved, request.body, updated.sectioned), updated.finishedEdit);
+      logFinishedEdit(request.log, exerciseEditKind(updated.moved, request.body, updated.sectioned), updated.finishedEdit);
       return toWorkoutExerciseDto(updated);
     },
   );
@@ -299,10 +294,10 @@ export function registerWorkoutRoutes(app: FastifyInstance, deps: WorkoutRouteDe
     },
     async (request, reply) => {
       const actingUserId = request.user!.id;
-      const { finishedEdit } = await withRefusalLogged(request.log, actingUserId, () =>
+      const { finishedEdit } = await withRefusalLogged(request.log, () =>
         deps.workoutRepository.deleteWorkoutExercise(actingUserId, request.params.id),
       );
-      logFinishedEdit(request.log, actingUserId, "exercise_removed", finishedEdit);
+      logFinishedEdit(request.log, "exercise_removed", finishedEdit);
       reply.code(204).send();
       return reply;
     },

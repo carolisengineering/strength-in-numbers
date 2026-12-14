@@ -54,14 +54,13 @@ export function registerSetRoutes(app: FastifyInstance, deps: SetRouteDeps): voi
         {
           set_id: set.id,
           workout_exercise_id: set.workoutExerciseId,
-          user_id: actingUserId,
           set_type: set.setType,
           modality_snapshot: modalitySnapshot,
         },
         "set_created",
       );
       recordSetLogged(modalitySnapshot);
-      logFinishedEdit(request.log, actingUserId, "set_added", finishedEdit);
+      logFinishedEdit(request.log, "set_added", finishedEdit);
       reply.code(201).header("location", `/v1/sets/${set.id}`);
       return toSetEntryDto(set);
     },
@@ -75,7 +74,7 @@ export function registerSetRoutes(app: FastifyInstance, deps: SetRouteDeps): voi
     },
     async (request) => {
       const { set, finishedEdit } = await deps.workoutRepository.updateSet(request.user!.id, request.params.id, request.body);
-      logFinishedEdit(request.log, request.user!.id, "set_changed", finishedEdit);
+      logFinishedEdit(request.log, "set_changed", finishedEdit);
       return toSetEntryDto(set);
     },
   );
@@ -88,10 +87,10 @@ export function registerSetRoutes(app: FastifyInstance, deps: SetRouteDeps): voi
     },
     async (request, reply) => {
       const actingUserId = request.user!.id;
-      const { finishedEdit } = await withRefusalLogged(request.log, actingUserId, () =>
+      const { finishedEdit } = await withRefusalLogged(request.log, () =>
         deps.workoutRepository.deleteSet(actingUserId, request.params.id),
       );
-      logFinishedEdit(request.log, actingUserId, "set_deleted", finishedEdit);
+      logFinishedEdit(request.log, "set_deleted", finishedEdit);
       reply.code(204).send();
       return reply;
     },

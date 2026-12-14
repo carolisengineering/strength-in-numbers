@@ -72,7 +72,7 @@ export function registerHealthRoutes(
     if (result.ok) {
       return { status: "ready" as const };
     }
-    request.log.warn({ err: result.error }, "readiness check failed");
+    request.log.warn({ err: result.error }, "readiness_check_failed");
     return problemResponse(reply, new NotReadyError("readiness check failed"));
   });
 }

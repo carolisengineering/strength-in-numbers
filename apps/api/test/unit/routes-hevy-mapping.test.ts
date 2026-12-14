@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { AS_A, buildHevyApp } from "../helpers/hevy-users.js";
+import { capturingLogger } from "../helpers/capturing-logger.js";
+import { AS_A, buildHevyApp, USER_A } from "../helpers/hevy-users.js";
 
 const EX = "0192a1b2-0000-7000-8000-000000000101";
 const pair = { hevyTemplateId: "T1", hevyTitle: "Bench", hevyType: "weight_reps", role: "exercise", exerciseId: EX, measureRule: null, exportAs: true };
@@ -28,5 +29,16 @@ describe("19.0 AC21 / AC22 / AC24 / AC33 — mapping route shapes and caching (f
     expect((await app.inject({ method: "PATCH", url: "/v1/hevy/mapping", headers: AS_A, payload: {} })).statusCode).toBe(422);
     const upsert = Array.from({ length: 201 }, (_, i) => ({ ...pair, hevyTemplateId: `T${i}` }));
     expect((await app.inject({ method: "PATCH", url: "/v1/hevy/mapping", headers: AS_A, payload: { upsert } })).statusCode).toBe(422);
+  });
+});
+
+describe("refactor 2 PR 2 — a Hevy route's line carries the bound user_id", () => {
+  it("PUT logs hevy_mapping_replaced with the caller's user_id", async () => {
+    const { logger, lines } = capturingLogger();
+    const { app } = await buildHevyApp({ logger });
+    await app.inject({ method: "PUT", url: "/v1/hevy/mapping", headers: AS_A, payload: { pairs: [pair], sectionRules: [] } });
+    const replaced = lines.filter((l) => l.msg === "hevy_mapping_replaced");
+    expect(replaced).toHaveLength(1);
+    expect(replaced[0]).toMatchObject({ user_id: USER_A, pairs: 1 });
   });
 });

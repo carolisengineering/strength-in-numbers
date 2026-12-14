@@ -89,14 +89,14 @@ describe("AC17 (#12) — /openapi.json is limited: L1 plus its own per-IP docs b
     expect((await app.inject(doc("203.0.113.1"))).statusCode).toBe(200);
   });
 
-  it("the rejection logs layer ip-docs with the IP, no user", async () => {
+  it("the rejection logs layer ip-docs with the bound client_ip, no user", async () => {
     const { logger, lines } = capturingLogger();
     const { app } = await buildTestApp({ logger, rateLimits: limitsWith({ docs: 1 }) });
     await app.inject(doc("203.0.113.1"));
     await app.inject(doc("203.0.113.1"));
     const hit = lines.find((l) => l.msg === "rate_limited");
-    expect(hit).toMatchObject({ level: 40, layer: "ip-docs", ip: "203.0.113.1" });
-    expect(hit).not.toHaveProperty("userId");
+    expect(hit).toMatchObject({ level: 40, layer: "ip-docs", client_ip: "203.0.113.1" });
+    expect(hit).not.toHaveProperty("user_id");
   });
 
   it("the docs limiter fails open too (AC10)", async () => {
@@ -175,14 +175,14 @@ describe("AC12 + Review focus 2/3 — CORS on a 429 and on preflights", () => {
 });
 
 describe("AC16 — L1 rejection log names the IP, not a user", () => {
-  it("warn rate_limited layer ip with ip, no userId, no token", async () => {
+  it("warn rate_limited layer ip with the bound client_ip, no user_id, no token", async () => {
     const { logger, lines } = capturingLogger();
     const { app } = await buildTestApp({ logger, rateLimits: limitsWith({ ip: 1 }) });
     await app.inject(me("203.0.113.1"));
     await app.inject(me("203.0.113.1"));
     const hit = lines.find((l) => l.msg === "rate_limited");
-    expect(hit).toMatchObject({ level: 40, layer: "ip", ip: "203.0.113.1" });
-    expect(hit).not.toHaveProperty("userId");
+    expect(hit).toMatchObject({ level: 40, layer: "ip", client_ip: "203.0.113.1" });
+    expect(hit).not.toHaveProperty("user_id");
     expect(JSON.stringify(lines)).not.toContain("test-token");
   });
 });

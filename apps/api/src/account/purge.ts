@@ -156,7 +156,8 @@ export async function runPurge(
         // D11: roll back this account, keep going. The class and codes, not the message
         // (a message could echo SQL parameters).
         summary.failed += 1;
-        log.error({ user_id: a.userId, ...safeErrorFields(err) }, "account_purge_failed");
+        const { error_class, code, sqlstate } = safeErrorFields(err);
+        log.error({ user_id: a.userId, error_class, code, sqlstate }, "account_purge_failed");
       }
     }
   }

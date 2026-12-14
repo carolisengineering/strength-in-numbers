@@ -62,8 +62,8 @@ describe.skipIf(!shouldRunIntegration())("Spec 21.1 AC39 — the kill switch (re
     const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
     try {
       const deadline = Date.now() + 30_000;
-      while (!out.includes("api listening")) {
-        if (Date.now() > deadline) throw new Error(`the API did not reach "api listening":\n${out}`);
+      while (!out.includes("api_listening")) {
+        if (Date.now() > deadline) throw new Error(`the API did not reach "api_listening":\n${out}`);
         await new Promise((r) => setTimeout(r, 100));
       }
       return out.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l) as Record<string, unknown>);
@@ -196,7 +196,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 21.1 AC39 — the kill switch (re
   }, 45_000);
 
   describe("Review Focus 4 — the boot warning", () => {
-    it("with RLS off, the server logs rls_disabled naming 19 tables and still reaches api listening", async () => {
+    it("with RLS off, the server logs rls_disabled naming 19 tables and still reaches api_listening", async () => {
       expect((await run(["disable"])).code).toBe(0);
       const lines = await bootLines();
       const warning = lines.find((l) => l.msg === "rls_disabled");
@@ -206,7 +206,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 21.1 AC39 — the kill switch (re
 
     it("with RLS on, there is no rls_disabled line", async () => {
       const lines = await bootLines();
-      expect(lines.some((l) => l.msg === "api listening")).toBe(true);
+      expect(lines.some((l) => l.msg === "api_listening")).toBe(true);
       expect(lines.some((l) => l.msg === "rls_disabled")).toBe(false);
     }, 45_000);
   });

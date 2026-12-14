@@ -89,7 +89,7 @@ export function registerHevyRoutes(app: FastifyInstance, deps: HevyRouteDeps): v
         const mapping = await repo.replaceMapping(request.user!.id, request.body);
         // AC37: counts only; never a Hevy title, a Hevy id or an exercise name.
         request.log.info(
-          { user_id: request.user!.id, pairs: mapping.pairs.length, section_rules: mapping.sectionRules.length },
+          { pairs: mapping.pairs.length, section_rules: mapping.sectionRules.length },
           "hevy_mapping_replaced",
         );
         return mapping;
@@ -106,7 +106,6 @@ export function registerHevyRoutes(app: FastifyInstance, deps: HevyRouteDeps): v
         const mapping = await repo.patchMapping(request.user!.id, request.body);
         request.log.info(
           {
-            user_id: request.user!.id,
             upserts: request.body.upsert?.length ?? 0,
             removals: request.body.remove?.length ?? 0,
             pairs: mapping.pairs.length,
@@ -132,7 +131,7 @@ export function registerHevyRoutes(app: FastifyInstance, deps: HevyRouteDeps): v
       async (request) => {
         const begun = await repo.beginLink(request.user!.id, request.params.id, { relink: request.body?.relink === true });
         // AC37: never a Hevy id.
-        request.log.info({ user_id: request.user!.id, mode: begun.mode, stale_claim: begun.staleClaim }, "hevy_link_begun");
+        request.log.info({ mode: begun.mode, stale_claim: begun.staleClaim }, "hevy_link_begun");
         return { mode: begun.mode, hevyWorkoutId: begun.hevyWorkoutId, staleClaim: begun.staleClaim, fingerprint: begun.fingerprint };
       },
     );
@@ -148,7 +147,7 @@ export function registerHevyRoutes(app: FastifyInstance, deps: HevyRouteDeps): v
       },
       async (request) => {
         const state = await repo.completeLink(request.user!.id, request.params.id, request.body);
-        request.log.info({ user_id: request.user!.id }, "hevy_link_completed");
+        request.log.info("hevy_link_completed");
         return state;
       },
     );
@@ -161,7 +160,7 @@ export function registerHevyRoutes(app: FastifyInstance, deps: HevyRouteDeps): v
       },
       async (request, reply) => {
         await repo.releaseLink(request.user!.id, request.params.id);
-        request.log.info({ user_id: request.user!.id }, "hevy_link_released");
+        request.log.info("hevy_link_released");
         reply.code(204).send();
         return reply;
       },

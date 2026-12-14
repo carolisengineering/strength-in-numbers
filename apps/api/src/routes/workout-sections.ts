@@ -46,14 +46,13 @@ export function registerWorkoutSectionRoutes(app: FastifyInstance, deps: Workout
         {
           workout_id: created.workoutId,
           section_id: created.id,
-          user_id: userId,
           section_count: created.sectionCount,
           has_notes: notes !== null,
           timer_format: created.timer?.format ?? null,
         },
         "workout_section_added",
       );
-      logFinishedEdit(request.log, userId, "section_added", created.finishedEdit);
+      logFinishedEdit(request.log, "section_added", created.finishedEdit);
       reply.code(201);
       return toWorkoutSectionDto(created);
     },
@@ -73,7 +72,6 @@ export function registerWorkoutSectionRoutes(app: FastifyInstance, deps: Workout
           {
             workout_id: updated.workoutId,
             section_id: updated.id,
-            user_id: userId,
             format: updated.timer?.format ?? null,
             cleared: updated.resultCleared,
           },
@@ -85,7 +83,6 @@ export function registerWorkoutSectionRoutes(app: FastifyInstance, deps: Workout
           {
             workout_id: updated.workoutId,
             section_id: updated.id,
-            user_id: userId,
             name_changed: updated.nameChanged,
             notes_changed: updated.notesChanged,
           },
@@ -93,7 +90,7 @@ export function registerWorkoutSectionRoutes(app: FastifyInstance, deps: Workout
         );
       }
       // One finished-edit line per request: a timer change outranks a name / note change (Spec 09.5 D21).
-      logFinishedEdit(request.log, userId, updated.timerChanged ? "section_timer_changed" : "section_changed", updated.finishedEdit);
+      logFinishedEdit(request.log, updated.timerChanged ? "section_timer_changed" : "section_changed", updated.finishedEdit);
       return toWorkoutSectionDto(updated);
     },
   );
@@ -108,10 +105,10 @@ export function registerWorkoutSectionRoutes(app: FastifyInstance, deps: Workout
       const userId = request.user!.id;
       const removed = await deps.workoutRepository.removeWorkoutSection(userId, request.params.id);
       request.log.info(
-        { workout_id: removed.workoutId, section_id: request.params.id, user_id: userId, exercise_count: removed.exerciseCount },
+        { workout_id: removed.workoutId, section_id: request.params.id, exercise_count: removed.exerciseCount },
         "workout_section_removed",
       );
-      logFinishedEdit(request.log, userId, "section_removed", removed.finishedEdit);
+      logFinishedEdit(request.log, "section_removed", removed.finishedEdit);
       reply.code(204).send();
       return reply;
     },
@@ -129,10 +126,10 @@ export function registerWorkoutSectionRoutes(app: FastifyInstance, deps: Workout
       const { id, round } = request.params;
       const saved = await deps.workoutRepository.setSectionRoundTime(userId, id, round, request.body.seconds);
       request.log.info(
-        { workout_id: saved.workoutId, section_id: saved.id, user_id: userId, round, changed: saved.changed },
+        { workout_id: saved.workoutId, section_id: saved.id, round, changed: saved.changed },
         "workout_section_round_set",
       );
-      logFinishedEdit(request.log, userId, "section_result_changed", saved.finishedEdit);
+      logFinishedEdit(request.log, "section_result_changed", saved.finishedEdit);
       return toWorkoutSectionDto(saved);
     },
   );
@@ -148,10 +145,10 @@ export function registerWorkoutSectionRoutes(app: FastifyInstance, deps: Workout
       const { id, round } = request.params;
       const cleared = await deps.workoutRepository.clearSectionRoundTime(userId, id, round);
       request.log.info(
-        { workout_id: cleared.workoutId, section_id: id, user_id: userId, round, removed: cleared.removed },
+        { workout_id: cleared.workoutId, section_id: id, round, removed: cleared.removed },
         "workout_section_round_cleared",
       );
-      logFinishedEdit(request.log, userId, "section_result_changed", cleared.finishedEdit);
+      logFinishedEdit(request.log, "section_result_changed", cleared.finishedEdit);
       reply.code(204).send();
       return reply;
     },
@@ -168,10 +165,10 @@ export function registerWorkoutSectionRoutes(app: FastifyInstance, deps: Workout
       const userId = request.user!.id;
       const saved = await deps.workoutRepository.setSectionResult(userId, request.params.id, request.body);
       request.log.info(
-        { workout_id: saved.workoutId, section_id: saved.id, user_id: userId, changed: saved.changed },
+        { workout_id: saved.workoutId, section_id: saved.id, changed: saved.changed },
         "workout_section_result_set",
       );
-      logFinishedEdit(request.log, userId, "section_result_changed", saved.finishedEdit);
+      logFinishedEdit(request.log, "section_result_changed", saved.finishedEdit);
       return toWorkoutSectionDto(saved);
     },
   );
@@ -186,10 +183,10 @@ export function registerWorkoutSectionRoutes(app: FastifyInstance, deps: Workout
       const userId = request.user!.id;
       const cleared = await deps.workoutRepository.clearSectionResult(userId, request.params.id);
       request.log.info(
-        { workout_id: cleared.workoutId, section_id: request.params.id, user_id: userId, removed: cleared.removed },
+        { workout_id: cleared.workoutId, section_id: request.params.id, removed: cleared.removed },
         "workout_section_result_cleared",
       );
-      logFinishedEdit(request.log, userId, "section_result_changed", cleared.finishedEdit);
+      logFinishedEdit(request.log, "section_result_changed", cleared.finishedEdit);
       reply.code(204).send();
       return reply;
     },

@@ -92,18 +92,18 @@ describe("refactor 2 PR 1 §3.1 — an auth failure answers exactly as before", 
 
 describe("refactor 2 PR 1 §3.1 — an auth failure is logged", () => {
   const EXPECTED: Record<string, { msg: string; level: number; slug?: string }> = {
-    "(a) no Authorization header": { msg: "request rejected", level: PINO_INFO, slug: "unauthenticated" },
-    "(b) a token that fails verification": { msg: "request rejected", level: PINO_WARN, slug: "invalid-token" },
-    "(c) the sign-in provider is unreachable": { msg: "request error", level: PINO_ERROR },
-    "(d) the user lookup fails": { msg: "request error", level: PINO_ERROR },
-    "(e) a deleted account": { msg: "request rejected", level: PINO_INFO, slug: "account-deleted" },
+    "(a) no Authorization header": { msg: "request_rejected", level: PINO_INFO, slug: "unauthenticated" },
+    "(b) a token that fails verification": { msg: "request_rejected", level: PINO_WARN, slug: "invalid-token" },
+    "(c) the sign-in provider is unreachable": { msg: "request_error", level: PINO_ERROR },
+    "(d) the user lookup fails": { msg: "request_error", level: PINO_ERROR },
+    "(e) a deleted account": { msg: "request_rejected", level: PINO_INFO, slug: "account-deleted" },
   };
 
   it.each(CASES)("$label", async (c) => {
     const { logger, lines } = capturingLogger();
     await run(c, logger);
     const want = EXPECTED[c.label]!;
-    const matching = lines.filter((l) => l.msg === "request rejected" || l.msg === "request error");
+    const matching = lines.filter((l) => l.msg === "request_rejected" || l.msg === "request_error");
     expect(matching).toHaveLength(1);
     expect(matching[0]).toMatchObject({ msg: want.msg, level: want.level, ...(want.slug === undefined ? {} : { slug: want.slug }) });
   });
@@ -119,7 +119,7 @@ describe("refactor 2 PR 1 §3.1 — an auth failure is logged", () => {
     );
     expect(res.statusCode).toBe(401);
     const text = raw.join("");
-    expect(text).toContain("request rejected");
+    expect(text).toContain("request_rejected");
     expect(text).not.toContain("SECRET");
     expect(text).not.toContain("someone@example.com");
   });

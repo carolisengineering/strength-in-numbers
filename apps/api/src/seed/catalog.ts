@@ -259,7 +259,7 @@ function planExerciseSeed(
 
     if (!row) {
       if (ex.retired) {
-        log.warn({ catalogKey: key }, `"${key}" is marked retired but was never seeded; skipped`);
+        log.warn({ catalog_key: key }, `"${key}" is marked retired but was never seeded; skipped`);
         return { kind: "skipped" };
       }
       return { kind: "insert", ex };
@@ -388,7 +388,7 @@ export async function seedCatalog(
       for (const row of dbRows) {
         if (!inFile.has(row.catalog_key)) {
           log.warn(
-            { catalogKey: row.catalog_key },
+            { catalog_key: row.catalog_key },
             `"${row.catalog_key}" exists in the database but not in ${CATALOG_FILES.exercises}; left as-is (mark it retired rather than dropping it)`,
           );
           summary.skipped += 1;

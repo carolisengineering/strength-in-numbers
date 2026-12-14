@@ -75,7 +75,8 @@ export async function main(
       return summary.failed > 0 || summary.targetMissed ? 1 : 0;
     } catch (err) {
       // The class and codes only: a Prisma connect/auth message can name the DB user and host.
-      log.error(safeErrorFields(err), "account purge failed");
+      const { error_class, code, sqlstate } = safeErrorFields(err);
+      log.error({ error_class, code, sqlstate }, "account purge failed");
       return 1;
     }
   });

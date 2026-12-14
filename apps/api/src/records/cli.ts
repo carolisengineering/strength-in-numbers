@@ -60,7 +60,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
     // already-resolved URL again changes nothing (each backfill is only-if-absent).
     prisma = prismaFor(databaseUrl);
     const summary = await rebuildRecords(prisma, log, { userId: args.userId });
-    log.info(summary, "records rebuild complete");
+    log.info({ users: summary.users, records: summary.records }, "records_rebuild_complete");
     return 0;
   } catch (err) {
     log.error({ stack: stackFrames(err, owner.secrets) }, `records rebuild failed: ${redacted(err, owner.secrets)}`);

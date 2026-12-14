@@ -130,7 +130,7 @@ describe("AC12 — telemetry flush on shutdown", () => {
     await createGracefulShutdown({ app, prisma, telemetry, logger, exit, telemetryTimeoutMs: 20 })("SIGTERM");
 
     expect(exit).toHaveBeenCalledWith(0);
-    expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ telemetryTimeoutMs: 20 }), expect.stringMatching(/telemetry/));
+    expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ telemetry_timeout_ms: 20 }), expect.stringMatching(/telemetry/));
   });
 
   it("a failing flush still exits 0 with a warn", async () => {
@@ -199,7 +199,7 @@ describe("refactor 2 PR 1 §3.6 — shutdown_started is the first line", () => {
 
     await shutdown("SIGINT");
     expect(calls.filter((c) => c[2] === "shutdown_started")).toHaveLength(1);
-    expect(calls.some((c) => c[2] === "second shutdown signal — forcing exit")).toBe(true);
+    expect(calls.some((c) => c[2] === "shutdown_forced")).toBe(true);
 
     releaseClose();
     await first;

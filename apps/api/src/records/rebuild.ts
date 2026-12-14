@@ -71,7 +71,8 @@ export async function rebuildRecords(
     } catch (err) {
       // Refactor 2 PR 1 §3.5: who failed and which error, by its codes (a message could quote row values). The run
       // still stops here, as it did.
-      log.error({ user_id, ...safeErrorFields(err) }, "records_rebuild_failed");
+      const { error_class, code, sqlstate } = safeErrorFields(err);
+      log.error({ user_id, error_class, code, sqlstate }, "records_rebuild_failed");
       throw err;
     }
     // After the commit, so a commit failure never leaves a success line.

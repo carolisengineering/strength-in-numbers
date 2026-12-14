@@ -953,6 +953,10 @@ POST   /hevy/import/finish        → { recomputed, rootCount }   # the one reco
   `records_rebuild_failed` and the purge failure lines name the user, the error
   class and its codes; `hevy_import_batch` counts database-rejected rows in
   `rejected_sqlstates`.
+- **Log names** (refactor 2 PR 2): A log line's fields are snake_case. A fixed message is a snake_case event name. A field the request logger already binds (`reqId`, `user_id`, `client_ip`, `trace_id`) is not passed again on a request's line. `reqId` and the messages Fastify writes itself ("incoming request", "request completed") keep Fastify's names. Free text for a person at a terminal (an operator command's usage or failure sentence, a seed warning, SDK text passed through) is allowed only in the files the scan lists. The scan is `apps/api/test/unit/log-names-scan.test.ts` (it reads
+  every log call in `apps/api/src` with the TypeScript compiler, `apps/api/scripts/lib/log-calls.ts`); its two
+  exception lists are `BOUND_FIELD_EXCEPTIONS` (a request line where the binding is absent) and `UNREADABLE_OK` (a
+  field object the scan can't read), each entry with its reason.
 - **Metrics + traces:** OpenTelemetry SDK in the API (Spec 13.0). Staging pushes
   both over OTLP to Grafana Cloud (free tier); locally Prometheus pulls
   `:9464/metrics` and traces go to a local Tempo, with Grafana over both

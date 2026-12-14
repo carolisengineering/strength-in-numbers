@@ -103,13 +103,13 @@ describe.skipIf(!shouldRunIntegration())("Spec 21.1 AC25 — the boot check runs
     const port = await freePort();
     const b = boot(noTls(db.appUrl), port);
     try {
-      await until(() => b.stdout().includes("api listening"), 30_000);
+      await until(() => b.stdout().includes("api_listening"), 30_000);
       const lines = b.stdout().split("\n").filter((l) => l.trim() !== "").map((l) => JSON.parse(l) as Record<string, unknown>);
       const checked = lines.findIndex((l) => l.msg === "db_login_checked");
-      const listening = lines.findIndex((l) => l.msg === "api listening");
+      const listening = lines.findIndex((l) => l.msg === "api_listening");
       expect(checked).toBeGreaterThanOrEqual(0);
       expect(checked).toBeLessThan(listening);
-      expect(lines[checked]).toMatchObject({ level: 30, role: "sin_app", superuser: false, bypassrls: false });
+      expect(lines[checked]).toMatchObject({ level: 30, role: "sin_app", superuser: false, bypassrls: false, owns_tables: false, member_of_bypass: [], row_security: true });
       const res = await fetch(`http://127.0.0.1:${port}/healthz`);
       expect(res.status).toBe(200);
     } finally {

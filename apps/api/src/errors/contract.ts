@@ -1,7 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { NotFoundError, RateLimitedError, SyncTokenExpiredError } from "./app-error.js";
 import { normalizeError, problemResponse } from "./problem.js";
-import { clientAddress, type ClientIpSource } from "../plugins/rate-limit.js";
 import { rlsViolation } from "../repositories/pg-errors.js";
 
 /**
@@ -10,7 +9,7 @@ import { rlsViolation } from "../repositories/pg-errors.js";
  * scope so schema-validation errors raised there are rendered as problem+json
  * (Fastify does not always cascade a parent error handler into a child context).
  */
-export function registerErrorContract(app: FastifyInstance, opts: { clientIpSource?: ClientIpSource } = {}): void {
+export function registerErrorContract(app: FastifyInstance): void {
   app.setNotFoundHandler((request, reply) => {
     problemResponse(
       reply,
@@ -27,33 +26,30 @@ export function registerErrorContract(app: FastifyInstance, opts: { clientIpSour
       // healed client failing) comes from the /v1 cache policy, like every /v1
       // error (plugins/cache-policy.ts, #18).
       // warn + slug, so a real restore / client bug stands out from routine 4xx.
-      request.log.warn({ err, slug: err.slug }, "sync token expired");
+      request.log.warn({ err, slug: err.slug }, "sync_token_expired");
     } else if (err instanceof RateLimitedError) {
       // Spec 05.2 AC9 / AC16: expected traffic shaping, not a server fault.
       reply.header("retry-after", String(err.retryAfterSeconds));
       const { layer, group } = err.source;
-      request.log.warn(
-        layer === "ip" || layer === "ip-docs"
-          ? { layer, ip: clientAddress(request, opts.clientIpSource) }
-          : { layer, group, userId: request.user?.id },
-        "rate_limited",
-      );
+      // The bound `client_ip` (every layer) and `user_id` (the user layers) name who was limited.
+      request.log.warn(layer === "ip" || layer === "ip-docs" ? { layer } : { layer, group }, "rate_limited");
     } else if (problem.status >= 500) {
       // Internal reason to the logs; the client only ever sees the generic body. A 42501 is a missing grant or a policy
       // refusing a row (Spec 21.1 §9): it gets its own line so a rollout step or a bug shows up by name.
       const violation = rlsViolation(err);
       if (violation !== null) {
-        request.log.error({ ...violation, route: request.routeOptions.url ?? null, request_id: request.id }, "rls_violation");
+        request.log.error({ sqlstate: violation.sqlstate, table: violation.table, route: request.routeOptions.url ?? null }, "rls_violation");
       } else {
-        request.log.error({ err }, "request error");
+        // The route template (never the URL, which can hold ids) and the slug, so the line stands alone.
+        request.log.error({ err, route: request.routeOptions.url ?? null, slug: problem.slug }, "request_error");
       }
     } else {
       // #27 / BL-5: a 4xx is the client's mistake or ordinary traffic (a 404, a 409, a 422), so it logs at
       // info and an error-level line still means "look". A token that fails verification is the exception:
       // a broken Auth0 setup or a forged-token probe must stand out, so it is a warn (a missing token is not).
       const { slug, status } = problem;
-      if (slug === "invalid-token") request.log.warn({ err, slug, status }, "request rejected");
-      else request.log.info({ err, slug, status }, "request rejected");
+      if (slug === "invalid-token") request.log.warn({ err, slug, status }, "request_rejected");
+      else request.log.info({ err, slug, status }, "request_rejected");
     }
     problemResponse(reply, problem);
   });

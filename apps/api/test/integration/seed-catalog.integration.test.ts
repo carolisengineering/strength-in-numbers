@@ -289,7 +289,7 @@ describe.skipIf(!shouldRunIntegration())("Catalog seed — integration (AC4)", (
     );
     expect(summary).toMatchObject({ inserted: 1, skipped: 1 });
     expect((await exerciseRows()).map((r) => r.catalog_key)).toEqual(["bench-press"]);
-    expect(warnings.some((w) => w.obj.catalogKey === "overhead-press")).toBe(true);
+    expect(warnings.some((w) => w.obj.catalog_key === "overhead-press")).toBe(true);
   });
 
   describe("Minor 286 — the seed locks the rows it will update, in id order, before any UPDATE", () => {
@@ -331,7 +331,7 @@ describe.skipIf(!shouldRunIntegration())("Catalog seed — integration (AC4)", (
     expect(summary).toMatchObject({ unchanged: 1, skipped: 1 });
     expect(await rowFor("overhead-press")).toEqual(before);
     expect(warnings).toEqual([
-      expect.objectContaining({ obj: { catalogKey: "overhead-press" } }),
+      expect.objectContaining({ obj: { catalog_key: "overhead-press" } }),
     ]);
   });
 

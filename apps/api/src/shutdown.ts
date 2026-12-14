@@ -63,10 +63,10 @@ export async function flushTelemetry(
       deadline,
     ]);
     if (outcome === "timeout") {
-      logger?.warn({ telemetryTimeoutMs: timeoutMs }, "telemetry flush timed out — exiting anyway");
+      logger?.warn({ telemetry_timeout_ms: timeoutMs }, "telemetry_flush_timed_out");
     }
   } catch (err) {
-    logger?.warn({ err }, "telemetry flush failed — exiting anyway");
+    logger?.warn({ err }, "telemetry_flush_failed");
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -83,7 +83,7 @@ export function createGracefulShutdown(
 
   return async (signal: NodeJS.Signals): Promise<void> => {
     if (draining) {
-      deps.logger?.warn({ signal }, "second shutdown signal — forcing exit");
+      deps.logger?.warn({ signal }, "shutdown_forced");
       exit(1);
       return;
     }
@@ -114,8 +114,8 @@ export function createGracefulShutdown(
 
       if (outcome === "timeout") {
         deps.logger?.error(
-          { signal, drainTimeoutMs },
-          "drain timed out — forcing exit",
+          { signal, drain_timeout_ms: drainTimeoutMs },
+          "shutdown_drain_timed_out",
         );
         // The spans of the requests that hung are the ones most worth keeping.
         await flush();
@@ -126,10 +126,10 @@ export function createGracefulShutdown(
       deps.beforeDisconnect?.();
       await deps.prisma.$disconnect();
       await flush();
-      deps.logger?.info({ signal }, "graceful shutdown complete");
+      deps.logger?.info({ signal }, "shutdown_complete");
       exit(0);
     } catch (err) {
-      deps.logger?.error({ err, signal }, "graceful shutdown failed");
+      deps.logger?.error({ err, signal }, "shutdown_failed");
       await flush();
       exit(1);
     } finally {

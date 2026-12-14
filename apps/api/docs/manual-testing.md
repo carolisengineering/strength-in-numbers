@@ -69,7 +69,7 @@ cp apps/api/.env.example apps/api/.env    # first time only
 pnpm --filter @sin/api dev                # auto-loads apps/api/.env
 ```
 
-Expected log line: `"api listening"` on port `8080`.
+Expected log line: `"api_listening"` on port `8080`.
 
 ---
 

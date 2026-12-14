@@ -87,7 +87,7 @@ builds inside it.
 - **Error contract** — `problemResponse(reply, error)` mapper + the `AppError` hierarchy (`UnauthenticatedError`, `InvalidTokenError`, `NotFoundError`, `ValidationError`, …).
 - **Typed config loader** — `config` object, validated; the pattern later specs extend with their own vars.
 - **App hardening defaults** — CORS (origin allowlist from `WEB_ORIGIN`), helmet headers, JSON body-size limit, all applied app-wide; later specs inherit them and only widen the CORS origin list or body limit if they must.
-- **Request context** — `request.id`, `request.log` (pino child with `request_id`, `user_id`).
+- **Request context** — `request.id`, `request.log` (pino child with `reqId`, `user_id`). *(Amended 2026-12-14, refactor 2 PR 2: the bound request id is Fastify's `reqId`, not `request_id`.)*
 - **`render.yaml`** — the blueprint later specs add services/jobs to.
 - Route conventions: `/v1` prefix for domain routes; health routes unversioned.
 
@@ -380,7 +380,7 @@ chain + hostname verification against the OS trust store (#8).
 ## 9. Observability
 
 - **Logs (pino JSON):** one request-summary line —
-  `method, path, status, duration_ms, request_id, user_id?, auth_result`. Boot log
+  `method, path, status, duration_ms, reqId, user_id?, auth_result` *(Amended 2026-12-14, refactor 2 PR 2: `reqId`, not `request_id`)*. Boot log
   lists resolved non-secret config. JWKS cache refreshes logged (`kid`, age).
 - **Metrics** (log-based counters acceptable until Spec 13):
   `http_requests_total{route,status}`, `http_request_duration_ms{route}`,

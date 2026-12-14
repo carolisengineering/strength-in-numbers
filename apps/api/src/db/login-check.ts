@@ -25,6 +25,19 @@ export interface LoginFacts {
   ms: number;
 }
 
+/** `db_login_checked`'s fields: the facts under snake_case names (the log naming rule, refactor 2 PR 2). */
+export function loginFactsLogFields(f: LoginFacts): Record<string, unknown> {
+  return {
+    role: f.role,
+    superuser: f.superuser,
+    bypassrls: f.bypassrls,
+    owns_tables: f.ownsTables,
+    member_of_bypass: f.memberOfBypass,
+    row_security: f.rowSecurity,
+    ms: f.ms,
+  };
+}
+
 export class UnsafeDatabaseLoginError extends ConfigError {
   readonly facts: LoginFacts;
   readonly reason: string;

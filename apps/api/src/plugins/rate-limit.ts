@@ -336,7 +336,7 @@ export class InflightCounter {
     if (id === undefined) return;
     this.held.delete(request);
     const n = (this.counts.get(id) ?? 0) - 1;
-    if (n < 0) request.log.warn({ userId: id }, "inflight_underflow");
+    if (n < 0) request.log.warn("inflight_underflow");
     if (n <= 0) this.counts.delete(id);
     else this.counts.set(id, n);
   }

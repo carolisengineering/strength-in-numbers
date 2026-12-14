@@ -395,8 +395,8 @@ from B4.
 pnpm --filter @sin/api run seed:catalog
 ```
 
-Expect two JSON log lines: `catalog files validated` (counts of muscle groups /
-equipment / exercises) and `catalog seed complete` with a summary like
+Expect two JSON log lines: `catalog_files_validated` (counts of muscle groups /
+equipment / exercises) and `catalog_seed_complete` with a summary like
 `{"inserted":10,"updated":0,"retired":0,"unchanged":0,"skipped":0,…}`. A
 second run shows `"unchanged":10`.
 
@@ -966,7 +966,7 @@ localise the problem). It's the same five assertions `scripts/smoke.ts` makes,
 run manually.
 
 **a. The deploy actually went live.** Render dashboard → `si-api` → **Events**
-shows `Deploy live`; **Logs** shows `{"msg":"api listening",...}` and **no**
+shows `Deploy live`; **Logs** shows `{"msg":"api_listening",...}` and **no**
 `Fatal startup error`. If you see a Prisma `did not initialize` / `libssl` crash,
 the built image predates the Dockerfile fixes (openssl + explicit
 `prisma generate`) — **Manual Deploy → Deploy latest commit**.
