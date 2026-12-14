@@ -106,3 +106,52 @@ describe("refactor 2 PR 1 §3.5 — safeErrorFields gives codes, never the messa
     expect(safeErrorFields(err)).toEqual({ error_class: "Error" });
   });
 });
+
+describe("refactor 2 PR 1 review — callFrames keeps every real V8 frame shape", () => {
+  it("a private method, a hyphenated name and a path with a space are frames", () => {
+    const err = new Error("boom");
+    err.stack = [
+      "Error: boom",
+      "    at #go (/app/dist/x.js:1:25)",
+      "    at R.#go (/app/dist/x.js:2:43)",
+      "    at a-b (/app/dist/x.js:5:29)",
+      "    at run (/Users/some one/app/x.js:7:1)",
+    ].join("\n");
+    expect(callFrames(err)).toBe(
+      "at #go (/app/dist/x.js:1:25)\nat R.#go (/app/dist/x.js:2:43)\nat a-b (/app/dist/x.js:5:29)\nat run (/Users/some one/app/x.js:7:1)",
+    );
+  });
+
+  it("a frame thrown from a real private method is kept", () => {
+    class R {
+      #go(): never {
+        throw new Error("x");
+      }
+      run(): void {
+        this.#go();
+      }
+    }
+    let err: unknown;
+    try {
+      new R().run();
+    } catch (e) {
+      err = e;
+    }
+    expect(callFrames(err)).toMatch(/^at (?:R\.)?#go /);
+  });
+
+  it("an empty message's header is the name alone, and an empty name's is the message alone (as V8 writes them)", () => {
+    const noMessage = new Error();
+    expect(callFrames(noMessage)).toMatch(/^at /);
+    const noName = new Error("m");
+    noName.name = "";
+    noName.stack = "m\n    at f (/app/x.js:1:1)";
+    expect(callFrames(noName)).toBe("at f (/app/x.js:1:1)");
+  });
+});
+
+describe("refactor 2 PR 1 review — safeErrorFields keeps a Prisma P-code only", () => {
+  it.each(["P0001", "F0000", "E1234"])("%s is not a Prisma error code", (code) => {
+    expect(safeErrorFields(Object.assign(new Error("x"), { code }))).toEqual({ error_class: "Error" });
+  });
+});

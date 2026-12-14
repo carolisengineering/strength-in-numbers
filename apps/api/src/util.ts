@@ -24,7 +24,8 @@ export function groupBy<T>(rows: Iterable<T>, key: (row: T) => string): Map<stri
 }
 
 /** A V8 call-frame line: `at`, an optional function name, a file path, `file://` URL or `node:` module, `:line:column`. */
-const FRAME_LINE = /^at (?:[\w$.<>[\] ]+ \()?(?:file:\/\/|node:|\/|[A-Za-z]:\\)[^\s()]*:\d+:\d+\)?$/;
+const FRAME_LINE =
+  /^at (?:[\w$.<>#[\] -]+ \((?:file:\/\/|node:|\/|[A-Za-z]:\\)[^()]*:\d+:\d+\)|(?:file:\/\/|node:|\/|[A-Za-z]:\\)[^\s()]*:\d+:\d+)$/;
 const MAX_FRAMES = 30;
 
 /** A Postgres SQLSTATE as a log field may carry it: five characters of `0–9A–Z` (refactor 2 PR 1 §3.2). */
@@ -34,11 +35,14 @@ export const SQLSTATE = /^[0-9A-Z]{5}$/;
  * Refactor 2 PR 1 §3.2: an error's call frames only, never its message. The header (`<name>: <message>`) is removed by
  * its own length first, so a message that holds a line starting with `at ` (a Prisma raw-query message quotes Postgres
  * text) can't pass as a frame; then only lines matching a strict V8 frame pattern are kept, at most 30. `undefined` when
- * `err` isn't an `Error`, its stack doesn't start with its header, or no frame is left.
+ * `err` isn't an `Error`, its stack doesn't start with its header, or no frame is left. The pattern also admits private
+ * (`#go`) and hyphenated names and paths with spaces; the header strip, not the pattern, is what keeps message text out.
  */
 export function callFrames(err: unknown): string | undefined {
   if (!(err instanceof Error) || typeof err.stack !== "string") return undefined;
-  const header = `${err.name}: ${err.message}`;
+  // V8's own header rule: an empty name or an empty message leaves the other alone. A message changed after the stack
+  // was first read is not seen here (the stack keeps the old text); no code path in the API does that.
+  const header = err.name === "" ? err.message : err.message === "" ? err.name : `${err.name}: ${err.message}`;
   if (!err.stack.startsWith(header)) return undefined;
   const frames = err.stack
     .slice(header.length)
@@ -59,7 +63,7 @@ export function safeErrorFields(err: unknown): { error_class: string; code?: str
   const sqlstate = rawSqlState(err);
   return {
     error_class: errorClass(err),
-    ...(typeof code === "string" && /^[A-Z]\d{4}$/.test(code) ? { code } : {}),
+    ...(typeof code === "string" && /^P[1-9]\d{3}$/.test(code) ? { code } : {}),
     ...(sqlstate !== null && SQLSTATE.test(sqlstate) ? { sqlstate } : {}),
   };
 }

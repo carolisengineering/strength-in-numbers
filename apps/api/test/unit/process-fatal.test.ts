@@ -51,6 +51,21 @@ describe("refactor 2 PR 1 §3.3 — a crash leaves a line", () => {
     expect(exit).toHaveBeenCalledWith(1);
   });
 
+  it("a non-Error reason is logged by its class only, never its value", async () => {
+    const raw: string[] = [];
+    const logger = createLogger(testConfig(), { write: (s: string) => raw.push(s) });
+    const exit = vi.fn<(code: number) => void>();
+
+    await createFatalHandler({ logger, exit })("unhandledRejection", { token: "eyJ.SECRET.sig", note: "someone@example.com" });
+
+    const line = JSON.parse(raw.join("")) as Record<string, unknown>;
+    expect(line).toMatchObject({ msg: "process_fatal", origin: "unhandledRejection", reason_class: "Object" });
+    expect(line).not.toHaveProperty("err");
+    expect(raw.join("")).not.toContain("SECRET");
+    expect(raw.join("")).not.toContain("someone@example.com");
+    expect(exit).toHaveBeenCalledWith(1);
+  });
+
   it("a telemetry flush that never settles still exits 1 after the timeout", async () => {
     vi.useFakeTimers();
     const { logger } = capturingLogger({ level: "trace" });

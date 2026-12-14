@@ -1,4 +1,5 @@
 import { flushTelemetry, type TelemetryFlusher } from "./shutdown.js";
+import { errorClass } from "./util.js";
 
 /**
  * Refactor 2 PR 1 §3.3: an unhandled rejection or an uncaught exception leaves one structured line through the
@@ -29,7 +30,9 @@ export function createFatalHandler(deps: FatalHandlerDeps): (origin: FatalOrigin
       return;
     }
     handling = true;
-    deps.logger.fatal({ err, origin }, "process_fatal");
+    // A rejection reason need not be an Error, and the `err` serializer passes a non-Error through as it is (it could be
+    // any value the app held), so that one is logged by its class alone.
+    deps.logger.fatal(err instanceof Error ? { err, origin } : { reason_class: errorClass(err), origin }, "process_fatal");
     if (deps.telemetry) {
       await flushTelemetry(deps.telemetry, deps.telemetryTimeoutMs ?? DEFAULT_TELEMETRY_TIMEOUT_MS, undefined);
     }

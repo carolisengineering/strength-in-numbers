@@ -137,7 +137,9 @@ function mapJoseError(err: unknown): AppErrorLike {
   // that can't be unambiguously matched to a key (`JWKSMultipleMatchingKeys`,
   // e.g. no `kid` during rotation) — is a bad token, not an outage.
   if (err instanceof joseErrors.JOSEError) {
-    return new InvalidTokenError(`${err.code}: ${err.message}`);
+    // Refactor 2 PR 1 §5: this message is logged. jose's texts are fixed except JOSENotSupported's, which can quote the
+    // token's own header (an unrecognized `crit` name, an `alg`), so that one is its code alone.
+    return new InvalidTokenError(err instanceof joseErrors.JOSENotSupported ? err.code : `${err.code}: ${err.message}`);
   }
   // A non-JOSE throw (fetch TypeError, ECONNREFUSED, DNS, abort) escaping the
   // remote-JWKS fetch means the key set was unreachable.

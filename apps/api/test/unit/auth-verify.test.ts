@@ -250,3 +250,15 @@ describe("createTokenVerifier — construction", () => {
     expect(typeof v.verify).toBe("function");
   });
 });
+
+describe("refactor 2 PR 1 §5 — a failed token check's message never holds the token's own text", () => {
+  it("an unrecognized crit extension is invalid-token whose message names no header value", async () => {
+    const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
+    const header = { alg: "RS256", kid: KID, crit: ["x-sender-text-probe"], "x-sender-text-probe": 1 };
+    const token = `${b64(header)}.${b64({ sub: "auth0|user-123" })}.${Buffer.from("sig").toString("base64url")}`;
+    const err = (await good().verify(token).catch((e: unknown) => e)) as Error;
+    expect(err).toBeInstanceOf(InvalidTokenError);
+    expect(err.message).not.toContain("x-sender-text-probe");
+    expect(err.message).toBe("ERR_JOSE_NOT_SUPPORTED");
+  });
+});
