@@ -9,6 +9,9 @@ import { observability } from "../test/observabilityStub";
 import { filesUnder } from "../test/sourceScan";
 import { callsNamed } from "../test/tsScan";
 import { reportUnexpected } from "./reportUnexpected";
+import { reportUnexpected as reportWorkoutUnexpected } from "../features/workouts/reportUnexpected";
+import { reportRoutineUnexpected } from "../features/routines/reportRoutine";
+import { reportExerciseUnexpected } from "../features/exercises/exerciseErrors";
 import { REPORT_SOURCES, REPORT_TAG_KEYS } from "./reportSources";
 
 const api = (status: number, slug = "about:blank") =>
@@ -387,5 +390,21 @@ describe("refactor 2 PR 3a §3.4 — the feature reporters' calls are read too",
     expect(featureReports("x.ts", 'reportRoutineUnexpected("create-set", error);').problems).toEqual(["x.ts:1: routines create-set"]);
     expect(featureReports("x.ts", 'reportUnexpected("history", "load-history", error);')).toEqual({ ops: [], problems: [], typed: 0 });
     expect(featureReports("x.ts", 'reportUnexpected(op, error);')).toEqual({ ops: [], problems: [], typed: 1 });
+  });
+});
+
+describe("refactor 2 PR 3a §6 — every reporter stays quiet for this app's 5xx", () => {
+  it.each([
+    ["the shared reporter", (e: unknown) => reportUnexpected("history", "load-history", e)],
+    ["the workouts reporter", (e: unknown) => reportWorkoutUnexpected("create-set", e)],
+    ["the routines reporter", (e: unknown) => reportRoutineUnexpected("save-routine", e)],
+    ["the exercises reporter", (e: unknown) => reportExerciseUnexpected("update-exercise", e)],
+  ])("%s, for a 500 and a 503", (_label, report) => {
+    report(api(500));
+    report(api(503));
+    expect(observability.reportError).not.toHaveBeenCalled();
+    // The same reporter still speaks for what nobody predicted, so the quiet above is the rule, not a dead reporter.
+    report(new TypeError("boom"));
+    expect(observability.reportError).toHaveBeenCalledTimes(1);
   });
 });
