@@ -181,7 +181,7 @@ describe("06.4 AC15 — a storage failure in the middle of an interleaving degra
     await expect(refreshing).resolves.toBeUndefined();
 
     expect(observability.reportError).toHaveBeenCalledTimes(1);
-    expect(observability.reportError).toHaveBeenCalledWith(expect.any(Error), { source: "catalog-storage" });
+    expect(observability.reportError).toHaveBeenCalledWith(expect.any(Error), { source: "catalog-storage", op: "write" });
     expect(store.getState().rows.map((r) => r.id).sort()).toEqual([squat.id, bench.id, created.id].sort());
     expect(store.getState().syncToken).toBe("1.101");
     expect(store.getState().recentIds[0]).toBe(created.id);

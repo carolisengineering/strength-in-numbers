@@ -48,14 +48,14 @@ describe("the shared auth and observability mocks", () => {
     auth.state.isLoading = true;
     auth.state.logout();
     track("profile_saved");
-    reportError(new Error("x"));
+    reportError(new Error("x"), { source: "app", op: "boundary-root" });
     leaveThrowers();
   });
 
   it("… are gone in the next", () => {
     startsFresh();
     auth.state.isAuthenticated = false;
-    reportError(undefined);
+    reportError(undefined, { source: "app", op: "boundary-root" });
     track("profile_saved");
     leaveThrowers();
   });

@@ -1,7 +1,7 @@
 import { ApiError, type ProblemFieldError } from "./problem";
 
 /** The kinds every feature shares. A 409 is `unknown` here: its slugs belong to the feature that sent the request. */
-export type ApiErrorKind = "not-found" | "validation" | "unauthenticated" | "network" | "server" | "unknown";
+export type ApiErrorKind = "not-found" | "validation" | "unauthenticated" | "network" | "rate-limited" | "server" | "unknown";
 
 export interface ClassifiedApiError {
   readonly kind: ApiErrorKind;
@@ -31,6 +31,8 @@ export function classifyApiError(error: unknown): ClassifiedApiError {
       return classified("not-found", error);
     case 422:
       return classified("validation", error);
+    case 429:
+      return classified("rate-limited", error);
     default:
       return classified(error.status >= 500 ? "server" : "unknown", error);
   }

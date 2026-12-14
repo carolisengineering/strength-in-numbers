@@ -2,6 +2,7 @@ import { z } from "zod";
 import { RoutineItemInputSchema } from "@sin/core";
 
 import { reportError } from "../../observability/reportError";
+import type { StorageOp } from "../../observability/reportSources";
 import type { StorageAdapter } from "../../storage/storage";
 import { clearIfWorkout, StoredFile } from "../../storage/storedFile";
 import { remainingSeconds, type RestTimer } from "./restTimer";
@@ -39,7 +40,7 @@ export interface RestStoreDeps {
   userId: string;
   workoutId: string;
   now?: () => number;
-  report?: (error: unknown) => void;
+  report?: (error: unknown, op: StorageOp) => void;
 }
 
 /**
@@ -50,12 +51,12 @@ export interface RestStoreDeps {
 export function createRestStore(deps: RestStoreDeps): RestStore {
   const { storage, userId, workoutId } = deps;
   const now = deps.now ?? Date.now;
-  const report = deps.report ?? ((error: unknown) => reportError(error, { source: "workout-rest" }));
+  const report = deps.report ?? ((error: unknown, op: StorageOp) => reportError(error, { source: "workout-rest", op }));
   let reported = false;
-  const reportOnce = (error: unknown) => {
+  const reportOnce = (error: unknown, op: StorageOp) => {
     if (reported) return;
     reported = true;
-    report(error);
+    report(error, op);
   };
   const listeners = new Set<() => void>();
   const file = new StoredFile(storage, REST_KEY, parseRestFile);
@@ -67,7 +68,7 @@ export function createRestStore(deps: RestStoreDeps): RestStore {
   function load(): RestTimer | null {
     const read = file.read();
     if (read.kind === "blocked") {
-      reportOnce(read.error);
+      reportOnce(read.error, "read");
       return null;
     }
     // Stale or tampered values are the normal case, so silent: unreadable (the read tried to remove it), another user,
@@ -90,7 +91,7 @@ export function createRestStore(deps: RestStoreDeps): RestStore {
 
   function persist(): void {
     const written = file.write(timer === null ? null : { v: 1, userId, workoutId, startedAt: timer.startedAt, durationS: timer.durationS });
-    if (!written.ok) reportOnce(written.error);
+    if (!written.ok) reportOnce(written.error, "write");
   }
 
   function emit(): void {

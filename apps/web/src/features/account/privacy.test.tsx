@@ -95,7 +95,7 @@ describe("12 AC24 — no export content, name or message text reaches track / re
     expect(observed(spies)).not.toContain("ZZ-secret");
     // The save failure is the only thing reported, with the static tag and nothing else.
     expect(seams.reportError).toHaveBeenCalledTimes(1);
-    expect(seams.reportError.mock.calls[0]![1]).toEqual({ source: "account-export" });
+    expect(seams.reportError.mock.calls[0]![1]).toEqual({ source: "account-export", op: "save-file" });
     expect(seams.track).not.toHaveBeenCalled();
   });
 

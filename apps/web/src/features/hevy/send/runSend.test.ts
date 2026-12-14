@@ -302,11 +302,11 @@ describe("20.2 AC20 — reporting", () => {
     expect(h.reports.map(([op]) => op)).toEqual(["hevy-post"]);
   });
 
-  it("complete is reported after its last retry on a 500", async () => {
+  it("refactor 2 PR 3a §3.4: complete failing a 500 after its last retry is this app's own 5xx, not reported", async () => {
     const h = harness();
     h.link.fail("complete", 500, 500, 500, 500);
     expect(kind(await h.run({ kind: "send" }))).toBe("unrecorded");
-    expect(h.reports.map(([op]) => op)).toEqual(["complete"]);
+    expect(h.reports).toEqual([]);
   });
 });
 
@@ -352,13 +352,16 @@ describe("20.2 Review Focus 3 — a workout with no title", () => {
 });
 
 describe("20.2 code review — reads and complete", () => {
-  it("a 404 reading the workout is gone; a 500 there is reported", async () => {
+  it("a 404 reading the workout is gone; a 500 there fails as server and is not reported (refactor 2 PR 3a §3.4)", async () => {
     const h = harness();
     const notFound = await h.run({ kind: "send" }, { getDetail: async () => Promise.reject(new ApiError({ status: 404, type: "x/not-found", title: "nf", requestId: "r" })) });
     expect(notFound).toEqual({ kind: "gone" });
     const boom = new ApiError({ status: 500, type: "x/internal", title: "boom", requestId: "r" });
     expect(await h.run({ kind: "send" }, { getMapping: async () => Promise.reject(boom) })).toEqual({ kind: "failed", reason: "server" });
-    expect(h.reports).toEqual([["begin", boom]]);
+    expect(h.reports).toEqual([]);
+    const thrown = new TypeError("boom");
+    await h.run({ kind: "send" }, { getMapping: async () => Promise.reject(thrown) });
+    expect(h.reports).toEqual([["begin", thrown]]);
   });
 
   it("a complete refused with another 4xx after Hevy wrote reads as unrecorded (the copy is in Hevy)", async () => {

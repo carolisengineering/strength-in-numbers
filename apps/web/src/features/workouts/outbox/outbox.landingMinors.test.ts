@@ -37,7 +37,7 @@ describe("06.7 AC14 — a throw in the landing effects can't strand the tap or t
     await vi.advanceTimersByTimeAsync(0);
     t.calls[0]!.resolve(updated());
     await expect(settled).resolves.toBe("landed");
-    expect(observability.reportError).toHaveBeenCalledWith(expect.any(Error), { source: "workout-outbox" });
+    expect(observability.reportError).toHaveBeenCalledWith(expect.any(Error), { source: "workout-outbox", op: "finish-landing" });
     // The queue goes on: another workout's set still sends.
     t.outbox.enqueueCreate({ workoutId: "w2", workoutExerciseId: "we", body: { clientGeneratedId: "30000000-0000-4000-8000-000000000001", reps: 5, isComplete: true } });
     await vi.advanceTimersByTimeAsync(0);
@@ -79,7 +79,7 @@ describe("refactor 2 F §2.3 — a throw in a synced callback is reported as its
     expect(t.createSet).toHaveBeenCalledOnce();
     expect(t.outbox.getState().ops).toEqual([]);
     expect(onFailed).not.toHaveBeenCalled();
-    expect(observability.reportError.mock.calls).toEqual([[expect.any(TypeError), { source: "workout-outbox" }]]);
+    expect(observability.reportError.mock.calls).toEqual([[expect.any(TypeError), { source: "workout-outbox", op: "synced-callback" }]]);
     t.stop();
   });
 
@@ -94,7 +94,7 @@ describe("refactor 2 F §2.3 — a throw in a synced callback is reported as its
     await vi.advanceTimersByTimeAsync(0);
     expect(t.outbox.getState().ops).toEqual([]);
     expect(onFailed).not.toHaveBeenCalled();
-    expect(observability.reportError.mock.calls).toEqual([[expect.any(TypeError), { source: "workout-outbox" }]]);
+    expect(observability.reportError.mock.calls).toEqual([[expect.any(TypeError), { source: "workout-outbox", op: "synced-callback" }]]);
     t.stop();
   });
 

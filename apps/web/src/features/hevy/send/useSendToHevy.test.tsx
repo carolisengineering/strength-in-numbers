@@ -23,7 +23,6 @@ import { useHevyLink } from "./useHevyLink";
 import { setSendSleepForTests, useSendRunner, useSendToHevy } from "./useSendToHevy";
 import { auth } from "../../../test/authStub";
 import { observability } from "../../../test/observabilityStub";
-import { HevyAppFault } from "../client/hevyErrors";
 
 const STATUS_OK = http.get(`${API_BASE_URL}/v1/hevy/status`, () => HttpResponse.json({ enabled: true, pairCount: 2, linkCount: 0, recordsStale: false }));
 
@@ -244,7 +243,7 @@ describe("minor 1014 — a link refresh that rejects still records the outcome (
 });
 
 describe("minor 1152 — a refresh that rejects after a send is reported", () => {
-  it("minor 1152: one report, a HevyAppFault under hevy-app with screen hevy-send and op send-refresh; the outcome still lands", async () => {
+  it("minor 1152: one report, the thrown error under hevy-send and op send-refresh; the outcome still lands", async () => {
     const s = setup();
     const { result } = renderHook(() => ({ link: useHevyLink(WORKOUT_ID), send: useSendToHevy(WORKOUT_ID) }), { wrapper: s.wrapper });
     await waitFor(() => expect(result.current.link.data?.state).toBe("none"));
@@ -256,7 +255,8 @@ describe("minor 1152 — a refresh that rejects after a send is reported", () =>
     expect(result.current.send.landed).toMatchObject({ outcome: { kind: "done" }, base: "none" });
     expect(result.current.send.pending).toBe(false);
     expect(observability.reportError.mock.calls).toEqual([
-      [expect.any(HevyAppFault), { source: "hevy-app", screen: "hevy-send", op: "send-refresh", thrown: "Error" }],
+      // Refactor 2 PR 3a §3.4: the error itself under the sheet's own source (was a HevyAppFault under hevy-app).
+      [expect.any(Error), { source: "hevy-send", op: "send-refresh" }],
     ]);
   });
 

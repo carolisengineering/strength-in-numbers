@@ -75,7 +75,8 @@ describe("AC8 — error boundary (Spec 04.1 §2 / §6.4)", () => {
 
     expect(observability.reportError).toHaveBeenCalledTimes(1);
     expect(observability.reportError).toHaveBeenCalledWith(BOOM, {
-      boundary: "root",
+      source: "app",
+      op: "boundary-root",
     });
   });
 
@@ -106,7 +107,8 @@ describe("AC8 — error boundary (Spec 04.1 §2 / §6.4)", () => {
     expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument();
     expect(observability.reportError).toHaveBeenCalledTimes(1);
     expect(observability.reportError).toHaveBeenCalledWith(BOOM, {
-      boundary: "app",
+      source: "app",
+      op: "boundary-app",
     });
   });
 

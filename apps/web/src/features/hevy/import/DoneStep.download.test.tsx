@@ -11,6 +11,7 @@ import { observability } from "../../../test/observabilityStub";
 import { DoneStep } from "./DoneStep";
 import { initialImportState, type ImportState } from "./importSession";
 import { DOWNLOAD_REPORT, REPORT_DOWNLOAD_FAILED } from "./messages";
+import { describeError } from "../../../observability/describeError";
 
 const DONE: ImportState = { ...initialImportState, step: "done", read: { workouts: [] } as unknown as ImportState["read"] };
 
@@ -44,8 +45,9 @@ describe("refactor 2 F §2.4 — a blocked report download", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(REPORT_DOWNLOAD_FAILED);
     expect(observability.reportError).toHaveBeenCalledTimes(1);
     const [fault, tags] = observability.reportError.mock.calls[0] as [Error, Record<string, unknown>];
-    expect(tags).toEqual({ source: "hevy-app", screen: "hevy", op: "import-report", thrown: "Error" });
-    expect(fault.message).not.toContain("blocked");
+    // Refactor 2 PR 3a §3.4: the thrown error goes out as itself under hevy; §3.1: its description drops the message.
+    expect(tags).toEqual({ source: "hevy", op: "import-report" });
+    expect(describeError(fault)).toEqual({ thrown: "Error", frames: expect.any(String) });
   });
 
   it("the next tap works and the line goes", async () => {

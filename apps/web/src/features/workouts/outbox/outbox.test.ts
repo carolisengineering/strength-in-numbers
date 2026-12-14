@@ -91,7 +91,7 @@ describe("06.2 AC7 — the outbox survives a reload", () => {
     }).not.toThrow();
     expect(outbox.getState().ops).toHaveLength(2);
     expect(observability.reportError).toHaveBeenCalledTimes(1);
-    expect(observability.reportError).toHaveBeenCalledWith(expect.anything(), { source: "workout-storage" });
+    expect(observability.reportError).toHaveBeenCalledWith(expect.anything(), { source: "workout-storage", op: "write" });
   });
 
   it("a storage read failure reports once and starts empty", () => {

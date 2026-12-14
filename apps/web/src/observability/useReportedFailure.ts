@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
 import { classifyApiError } from "../api/classifyError";
-import { reportUnexpected, type ReportSource } from "./reportUnexpected";
+import { reportUnexpected, type UnexpectedSource } from "./reportUnexpected";
 
 /**
  * A failed query's report and its request id, written once: reports `{ source, op }` through `reportUnexpected` each
@@ -10,7 +10,7 @@ import { reportUnexpected, type ReportSource } from "./reportUnexpected";
  */
 export function useReportedFailure(
   query: { readonly error: unknown },
-  source: ReportSource,
+  source: UnexpectedSource,
   op: string,
 ): { requestId: string | null } {
   const { error } = query;

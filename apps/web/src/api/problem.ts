@@ -79,6 +79,9 @@ export function parseProblem(
   };
 }
 
+/** The API's problem-type base (`apps/api/src/errors/problem.ts`'s `PROBLEM_BASE_URL`); a type under it is the app's own. */
+export const PROBLEM_BASE = "https://strengthinnumbers.app/problems/";
+
 /** A problem `type` URL → its slug (last path-ish segment). Spec 04.0 §6.4. */
 export function slugFromType(type: string): string {
   if (type === "" || type === "about:blank") return "about:blank";

@@ -144,7 +144,7 @@ describe("12 AC9 — failure copy and Try again", () => {
     renderSection();
     await userEvent.click(section().getByRole("button", { name: "Download my data" }));
     expect(await section().findByText("Couldn't prepare your data.")).toBeInTheDocument();
-    expect(reporter.reportError).toHaveBeenCalledWith(expect.any(Error), { source: "account-export" });
+    expect(reporter.reportError).toHaveBeenCalledWith(expect.any(Error), { source: "account-export", op: "save-file" });
   });
 });
 

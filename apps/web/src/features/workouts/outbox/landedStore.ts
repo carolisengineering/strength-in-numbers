@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { reportError } from "../../../observability/reportError";
+import type { StorageOp } from "../../../observability/reportSources";
 import type { StorageAdapter } from "../../../storage/storage";
 import { StoredFile } from "../../../storage/storedFile";
 
@@ -37,7 +38,7 @@ export interface LandedStore {
 export interface LandedStoreDeps {
   storage: StorageAdapter;
   userId: string;
-  report?: (error: unknown) => void;
+  report?: (error: unknown, op: StorageOp) => void;
 }
 
 /**
@@ -48,19 +49,19 @@ export interface LandedStoreDeps {
  * so another tab's entry is kept; after a failed write, this page load's entries stay in memory (minor 630).
  */
 export function createLandedStore({ storage, userId, report: reportDep }: LandedStoreDeps): LandedStore {
-  const report = reportDep ?? ((error: unknown) => reportError(error, { source: "workout-storage" }));
+  const report = reportDep ?? ((error: unknown, op: StorageOp) => reportError(error, { source: "workout-storage", op }));
   let reported = false;
-  const reportOnce = (error: unknown) => {
+  const reportOnce = (error: unknown, op: StorageOp) => {
     if (reported) return;
     reported = true;
-    report(error);
+    report(error, op);
   };
   const listeners = new Set<() => void>();
   const stored = new StoredFile(storage, LANDED_KEY, parseLandedFile);
 
   const drop = () => {
     const removed = stored.write(null);
-    if (!removed.ok) reportOnce(removed.error);
+    if (!removed.ok) reportOnce(removed.error, "remove");
   };
 
   /** The stored entries, or `null` when storage can't be read. */
@@ -68,13 +69,13 @@ export function createLandedStore({ storage, userId, report: reportDep }: Landed
     const result = stored.read();
     switch (result.kind) {
       case "blocked":
-        reportOnce(result.error);
+        reportOnce(result.error, "read");
         return null;
       case "absent":
         return [];
       case "unreadable":
         // The read tried to remove it; a remove that threw is reported once.
-        if (!result.removed) reportOnce(result.removeError);
+        if (!result.removed) reportOnce(result.removeError, "remove");
         return [];
       case "value":
         if (result.value.userId !== userId) {
@@ -114,7 +115,7 @@ export function createLandedStore({ storage, userId, report: reportDep }: Landed
       removedUnwritten.clear();
     } else {
       writable = false;
-      reportOnce(written.error);
+      reportOnce(written.error, "write");
     }
     for (const listener of [...listeners]) listener();
   }

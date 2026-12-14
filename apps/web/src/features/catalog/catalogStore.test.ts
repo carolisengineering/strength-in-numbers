@@ -155,6 +155,8 @@ describe("AC11 — a storage failure degrades to in-memory operation, once", () 
     expect(observability.reportError).toHaveBeenCalledTimes(1);
     expect(observability.reportError).toHaveBeenCalledWith(expect.any(Error), {
       source: "catalog-storage",
+      // The first failure is the start-up sweep of other users' keys (AC13), a remove.
+      op: "remove",
     });
   });
 
@@ -514,6 +516,7 @@ describe("AC19 — a transient failure keeps the cached state", () => {
     expect(observability.reportError).toHaveBeenCalledTimes(1);
     expect(observability.reportError).toHaveBeenCalledWith(expect.anything(), {
       source: "catalog-sync-schema",
+      op: "parse-sync",
     });
   });
 });

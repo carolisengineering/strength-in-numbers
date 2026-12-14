@@ -214,7 +214,7 @@ describe("refactor 2 F §2.3 — a synced write that throws", () => {
     } finally {
       process.off("unhandledRejection", unhandled);
     }
-    expect(observability.reportError.mock.calls).toEqual([[expect.any(TypeError), { source: "workout-outbox" }]]);
+    expect(observability.reportError.mock.calls).toEqual([[expect.any(TypeError), { source: "workout-outbox", op: "apply-synced" }]]);
     expect(unhandled).not.toHaveBeenCalled();
     expect(queryClient.getQueryData<WorkoutDetail>(WORKOUT_KEYS.active)).toBe(workout);
   });

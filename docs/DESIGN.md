@@ -968,6 +968,19 @@ POST   /hevy/import/finish        → { recomputed, rootCount }   # the one reco
   configured. No uptime check on staging (Render free sleeps; Spec 01.1 adds it
   for prod). Process CPU and DB-pool gauges (in use / waiting vs `connection_limit`) come from Prisma 6's deprecated `metrics` preview as a bridge to a driver adapter or Prisma 7 (Spec 13.3, BL-25). Load testing (Spec 16): k6 against local / staging / prod with Auth0 test accounts; runbook `docs/runbooks/load-testing.md`.
 - **Errors:** Sentry (or equivalent) on the web app and the API, releases tagged.
+- **Web reports** (refactor 2 PR 3a): A failure is reported when nobody predicted it: something that is not an `ApiError`, or a problem the feature has no sentence for. The network, a 401, a 404, a 429, a validation 422 and a 5xx from this app's API are expected. Each feature may add its own expected slugs, and routines report a 422 because their editor validates first. A Hevy failure is reported only when it is Hevy's server fault or a reply the app can't read. A report is `{ source, op }` plus what `describeError` makes of the error, and nothing else.
+
+  `apps/web/src/observability/describeError.ts` makes the description; nothing past it holds the error object, and a `cause` is never read:
+
+  | The error is | The description |
+  |---|---|
+  | an `ApiError` | `{ kind, status, slug, request_id }`: `kind` from `classifyApiError`; `slug` the problem type's last segment if it is under the app's problem base and plain lowercase words, else `other` (`about:blank`, or an empty type, is `about:blank`); `request_id` only if it looks like one |
+  | a `HevyError` | `{ thrown: "HevyError", hevy_kind }` |
+  | a Zod error | `{ thrown: "ZodError", issue_count }`: no paths, no messages |
+  | any other `Error` | `{ thrown, frames }`: `thrown` the class name if it is a string of 1–40 plain letters, else `Error`; `frames` the stack's call frames, at most 30, each on a script file's URL (`.js` / `.mjs` / `.cjs` / `.jsx` / `.ts` / `.tsx`, with no `?` or `#`): a V8 stack's after its message header (removed by its own length, and followed by a line break), each matching `FRAME_PATTERN`; a Safari or Firefox stack's (frames only, `name@url:line:col`) each matching `SAFARI_FRAME_PATTERN`, any other line dropped alone, and nothing when a line is a V8 `at` frame; a frame's function name has no free spaces, only the forms the browsers write (`async ` / `new `, `[as x]`, `module code`, `get x`); none when the name, message or stack isn't a string |
+  | not an `Error` | `{ thrown: "non-error" }` |
+
+  The context's `source` is one of `REPORT_SOURCES` and its other tags one of `REPORT_TAG_KEYS` (`observability/reportSources.ts`); `observability/reportUnexpected.test.ts` reads every report call in `apps/web/src` and checks both, and the op against its table.
 - **Product analytics:** privacy-respecting (PostHog — cloud free tier or
   self-hosted); event on `set_logged` with latency, never with health values in
   properties.

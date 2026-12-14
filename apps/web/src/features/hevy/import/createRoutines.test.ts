@@ -109,10 +109,16 @@ describe("20.1 AC23 — routines", () => {
     expect(observability.reportError).not.toHaveBeenCalled();
   });
 
-  it("a 500 is failed and reported", async () => {
+  it("refactor 2 PR 3a §3.4: a 500 is failed and, being this app's own 5xx, not reported", async () => {
     const h = harness(() => problem(500, "internal"));
     expect(kinds(await createRoutines([named("a", "A")], h.deps))).toEqual(["failed"]);
-    expect(observability.reportError).toHaveBeenCalledWith(expect.anything(), { source: "hevy-import", op: "routine" });
+    expect(observability.reportError).not.toHaveBeenCalled();
+  });
+
+  it("refactor 2 PR 3a §3.4: the app's own throw is failed and reported", async () => {
+    const h = harness(() => new TypeError("boom"));
+    expect(kinds(await createRoutines([named("a", "A")], h.deps))).toEqual(["failed"]);
+    expect(observability.reportError).toHaveBeenCalledWith(expect.any(TypeError), { source: "hevy-import", op: "routine" });
   });
 
   it("carries the translator's notices per routine", async () => {

@@ -1,12 +1,11 @@
 import type { Exercise, UpdateExercise } from "@sin/core";
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
-import { reportUnexpected } from "../../observability/reportUnexpected";
 import { track } from "../../observability/track";
 import { useCatalogStore } from "../catalog/CatalogProvider";
 import { PROGRESS_KEYS } from "../progress/queries";
 import { RECORDS_KEYS } from "../records/queries";
-import { classifyExerciseError, type ExercisesOp } from "./exerciseErrors";
+import { reportExerciseUnexpected, type ExercisesOp } from "./exerciseErrors";
 import { EXERCISE_KEYS } from "./keys";
 
 /**
@@ -19,9 +18,7 @@ export function applyExerciseCaches(queryClient: QueryClient, opts: { deletedId?
   if (opts.deletedId !== undefined) queryClient.removeQueries({ queryKey: EXERCISE_KEYS.routines(opts.deletedId) });
 }
 
-const reportIfUnknown = (op: ExercisesOp) => (error: unknown) => {
-  if (classifyExerciseError(error) === "unknown") reportUnexpected("exercises", op, error);
-};
+const reportIfUnknown = (op: ExercisesOp) => (error: unknown) => reportExerciseUnexpected(op, error);
 
 /*
  * Spec 18.2 AC33: online-only (D7) and never retried. `onSuccess` lives in the hook's options, so it still runs if

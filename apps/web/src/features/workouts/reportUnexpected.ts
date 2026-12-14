@@ -1,4 +1,4 @@
-import { reportError } from "../../observability/reportError";
+import { makeReporter } from "../../observability/makeReporter";
 import { classifyWorkoutError } from "./errors";
 import type { Operation } from "./sessionErrors";
 
@@ -14,8 +14,8 @@ export type ReportOp = Operation | "finish" | "update-details" | "change-time" |
  * real seam and the payload sanitizing. The workouts wrapper of `observability/reportUnexpected`: the same rule, with
  * the workout 409 slugs counted as expected, under the `workouts` source.
  */
-export function reportUnexpected(op: ReportOp, error: unknown): void {
-  if (classifyWorkoutError(error, { op }).kind !== "unknown") return;
-  reportError(error, { source: "workouts", op });
-}
+export const reportUnexpected: (op: ReportOp, error: unknown) => void = makeReporter<ReportOp>(
+  "workouts",
+  (error, op) => classifyWorkoutError(error, { op }).kind === "unknown",
+);
 

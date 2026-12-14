@@ -6,7 +6,7 @@ import { Button } from "../../../ui/Button";
 import { NavRow } from "../../../ui/NavRow";
 import { saveBlob } from "../../account/saveBlob";
 import { useCatalog } from "../../catalog/useCatalog";
-import { reportHevyError } from "../client/hevyErrors";
+import { hevyReportable, reportHevyError } from "../client/hevyErrors";
 import {
   CHANGE_MARKERS,
   CHOOSE_MARKERS,
@@ -54,7 +54,9 @@ export function MappingCard() {
     // A failed re-read keeps the old `data` in TanStack v5, so the status decides, never `data`.
     if (fresh.isError || fresh.data === undefined) {
       const offline = fresh.error instanceof ApiError && fresh.error.isNetworkError;
-      if (!offline) reportError(fresh.error ?? new Error("mapping download failed"), { source: "hevy", op: "file" });
+      // Refactor 2 PR 3a final review: the Hevy screens' one rule (no network, 4xx or 5xx from this app's API).
+      const failure: unknown = fresh.error ?? new Error("mapping download failed");
+      if (hevyReportable(failure)) reportError(failure, { source: "hevy", op: "file" });
       return announce(offline ? MAPPING_OFFLINE : DOWNLOAD_FAILED);
     }
     const names = new Map<string, string>(catalog.rows.map((row) => [row.id, row.name]));

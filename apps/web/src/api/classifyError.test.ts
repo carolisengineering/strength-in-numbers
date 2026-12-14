@@ -48,7 +48,8 @@ describe("refactor PR 5 — classifyApiError agrees with classifyWorkoutError on
       "server",
       "unknown",
       "unknown",
-      "unknown",
+      // Refactor 2 PR 3a §3.3: a 429 has its own kind.
+      "rate-limited",
       "unknown",
       "unknown",
       "unknown",

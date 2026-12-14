@@ -34,7 +34,7 @@ export function writeActiveAndReproject(
       );
       if (interrupted || alsoReread) void queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
     })
-    .catch((error: unknown) => reportError(error, { source: "workout-outbox" }));
+    .catch((error: unknown) => reportError(error, { source: "workout-outbox", op: "apply-synced" }));
 }
 
 /** Swap a synced op's local row for the server's, then re-overlay what is still queued (AC12). */

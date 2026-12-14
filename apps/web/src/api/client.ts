@@ -253,8 +253,9 @@ export function createApiClient(options: CreateApiClientOptions): ApiClient {
         // id-like segments are replaced so no per-user value reaches the seam.
         reportError(error, {
           source: "api-schema",
+          op: "parse-response",
           path: routeTemplate(path),
-          requestId,
+          request_id: requestId,
         });
         return data as T;
       }
