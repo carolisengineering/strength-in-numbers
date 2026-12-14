@@ -58,4 +58,15 @@ describe("refactor 2 F §2.4 — a blocked report download", () => {
     expect(saveBlob).toHaveBeenCalledTimes(2);
     expect(observability.reportError).toHaveBeenCalledTimes(1);
   });
+
+  it("a second blocked tap draws a new alert, so it is heard again", async () => {
+    saveBlob.mockImplementation(blocked);
+    const { tap } = setup();
+    await tap();
+    const first = screen.getByRole("alert");
+    await tap();
+    const second = screen.getByRole("alert");
+    expect(second).toHaveTextContent(REPORT_DOWNLOAD_FAILED);
+    expect(second).not.toBe(first);
+  });
 });

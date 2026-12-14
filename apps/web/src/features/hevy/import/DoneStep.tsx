@@ -63,17 +63,18 @@ export function DoneStep({
   const routineLine = routinesDoneLine(count("created"), count("exists"), skipped, routines.length - count("created") - count("exists") - skipped);
   const finish = state.finish;
 
-  const [downloadFailed, setDownloadFailed] = useState(false);
+  // The count of failed taps since the last good one: it keys the line, so a second failure is a new alert and is heard again.
+  const [downloadFailures, setDownloadFailures] = useState(0);
 
   const download = () => {
     if (state.read === null) return;
-    setDownloadFailed(false);
     try {
       downloadReport(buildImportReport({ ...final, workouts: state.read.workouts, unreadable: state.unreadable, routines, zone }));
+      setDownloadFailures(0);
     } catch (error) {
       // The browser can refuse the save (a blocked download); the report can be built again on the next tap.
       reportHevyError(error, { source: "hevy", op: "import-report" });
-      setDownloadFailed(true);
+      setDownloadFailures((n) => n + 1);
     }
   };
 
@@ -126,8 +127,8 @@ export function DoneStep({
           </div>
         </div>
       ) : null}
-      {downloadFailed ? (
-        <p className={styles.failure} role="alert">
+      {downloadFailures > 0 ? (
+        <p key={downloadFailures} className={styles.failure} role="alert">
           {REPORT_DOWNLOAD_FAILED}
         </p>
       ) : null}
