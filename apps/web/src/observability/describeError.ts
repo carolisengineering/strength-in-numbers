@@ -14,10 +14,11 @@ export type ErrorDescription =
   | { readonly thrown: "non-error" };
 
 /**
- * A V8 call frame: `at name (url:line:col)` or `at url:line:col`, the URL `http(s)://`, `file://` or a path, ending at
- * the first `?` or `#` (so a query string can't ride in a frame). Exported for Spec 13.1's sender.
+ * A V8 call frame: `at name (url:line:col)` or `at url:line:col`, the URL `http(s)://`, `file://` or a path naming a
+ * script file (`.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.tsx`), with no `?` or `#` (so a query string can't ride in a
+ * frame, and neither can a page or API URL with an id). Exported for Spec 13.1's sender.
  */
-export const FRAME_PATTERN = /^at (?:[\w$.<>[\] ]+ \()?(?:https?:\/\/|file:\/\/|\/)[^\s()?#]*:\d+:\d+\)?$/;
+export const FRAME_PATTERN = /^at (?:[\w$.<>[\] ]+ \()?(?:https?:\/\/|file:\/\/|\/)[^\s()?#]*\.(?:[mc]?js|jsx|tsx?):\d+:\d+\)?$/;
 
 const SLUG = /^[a-z0-9-]{1,60}$/;
 const REQUEST_ID = /^[A-Za-z0-9-]{8,64}$/;
@@ -28,7 +29,8 @@ const MAX_FRAMES = 30;
 const NON_ERROR = { thrown: "non-error" } as const;
 
 function slugOf(typeUrl: string): string {
-  if (typeUrl === "about:blank") return "about:blank";
+  // As the client's own `slugFromType` reads it: an empty type is about:blank.
+  if (typeUrl === "" || typeUrl === "about:blank") return "about:blank";
   if (!typeUrl.startsWith(PROBLEM_BASE)) return "other";
   const rest = typeUrl.slice(PROBLEM_BASE.length);
   return SLUG.test(rest) ? rest : "other";
@@ -36,14 +38,16 @@ function slugOf(typeUrl: string): string {
 
 /**
  * The stack's call frames: the header (`name: message`, or the one that is set) is removed by its own length, so a
- * line the message carries can't pass, then each line must match `FRAME_PATTERN`. Undefined when the stack doesn't
- * start with the header, or has no frame.
+ * line the message carries can't pass, then each line must match `FRAME_PATTERN`. Undefined when the name, message or
+ * stack isn't a string, the header is empty, or the stack doesn't start with the header followed by a line break (a
+ * message changed after the stack was made leaves a longer header there), or has no frame.
  */
 function framesOf(error: Error): string | undefined {
   const { stack, name, message } = error;
-  if (typeof stack !== "string") return undefined;
+  if (typeof stack !== "string" || typeof name !== "string" || typeof message !== "string") return undefined;
   const header = message === "" ? name : name === "" ? message : `${name}: ${message}`;
-  if (!stack.startsWith(header)) return undefined;
+  if (header === "" || !stack.startsWith(header)) return undefined;
+  if (stack.length > header.length && stack[header.length] !== "\n") return undefined;
   const frames = stack
     .slice(header.length)
     .split("\n")
@@ -67,7 +71,7 @@ export function describeError(error: unknown): ErrorDescription {
     if (name === "HevyError" && typeof kind === "string") return { thrown: "HevyError", hevy_kind: HEVY_KIND.test(kind) ? kind : "other" };
     const issues = (error as { issues?: unknown }).issues;
     if (name === "ZodError" && Array.isArray(issues)) return { thrown: "ZodError", issue_count: issues.length };
-    const thrown = CLASS_NAME.test(name) ? name : "Error";
+    const thrown = typeof name === "string" && CLASS_NAME.test(name) ? name : "Error";
     const frames = framesOf(error);
     return frames === undefined ? { thrown } : { thrown, frames };
   } catch {

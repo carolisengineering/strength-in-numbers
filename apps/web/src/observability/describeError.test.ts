@@ -126,3 +126,39 @@ describe("refactor 2 PR 3a §3.1 — describeError", () => {
     expect(describeError(hostile)).toEqual({ thrown: "non-error" });
   });
 });
+
+describe("refactor 2 PR 3a final review — the description holds up to errors changed after they were made", () => {
+  const TOKEN_FRAME = "    at f (https://h.example/TOKEN-1:1:2)";
+
+  it("a message cleared after the stack was made leaves no frame from the old message", () => {
+    const error = new Error(`boom\n${TOKEN_FRAME}`);
+    void error.stack; // V8 builds the stack text on first read
+    error.message = "";
+    expect(json(describeError(error))).not.toContain("TOKEN-1");
+  });
+
+  it("an error whose name and message are both empty has no frames", () => {
+    const error = Object.assign(new Error(`x\n${TOKEN_FRAME}`), { name: "", message: "" });
+    error.stack = `\n${TOKEN_FRAME}\n    at g (https://app.example/assets/index-abc.js:3:4)`;
+    expect(describeError(error)).toEqual({ thrown: "Error" });
+  });
+
+  it("a name that isn't a string is never the thrown type", () => {
+    const error = new Error("m");
+    Object.defineProperty(error, "name", { value: { secret: "s", toString: () => "Foo" } });
+    expect(describeError(error)).toMatchObject({ thrown: "Error" });
+    expect(json(describeError(error))).not.toContain("secret");
+  });
+
+  it("a frame must name a script file, so a page or API URL with an id can't ride in one", () => {
+    expect(FRAME_PATTERN.test("at f (https://app.example/assets/index-abc.js:1:2)")).toBe(true);
+    expect(FRAME_PATTERN.test("at https://app.example/src/features/x.tsx:10:4")).toBe(true);
+    expect(FRAME_PATTERN.test("at f (https://app.example/app/workouts/0192a1b2-0000-7000-8000-000000000001:1:2)")).toBe(false);
+    expect(FRAME_PATTERN.test("at https://app.example/users/alice@example.com:1:2")).toBe(false);
+  });
+
+  it("an empty problem type is about:blank, as the client's own slug reads it", () => {
+    const error = new ApiError({ status: 400, type: "", title: "x", requestId: RID });
+    expect(describeError(error)).toMatchObject({ slug: "about:blank" });
+  });
+});
