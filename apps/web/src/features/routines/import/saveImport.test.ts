@@ -204,6 +204,37 @@ describe("10.4 AC32 — failure and retry never create twice", () => {
     const f = fakeDeps({ failOn: "Hand Release Pushups", error: new ApiError({ status, type, title: "t", requestId: "req-x" }) });
     expect(await prepareImportBody({ body, draft, pending, ledger: newLedger(), atLimit: false }, f.deps)).toEqual({ ok: false, message, requestId });
     expect(f.calls).toEqual(["create:Hand Release Pushups"]);
+    // Refactor 2 PR 3a, minor 1333: each of these has its sentence, so none is reported.
+    expect(observability.reportError).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a 500", new ApiError({ status: 500, type: "about:blank", title: "t", requestId: "req-x" })],
+    ["a 404", new ApiError({ status: 404, type: "not-found", title: "t", requestId: "req-x" })],
+    ["the network", ApiError.network("req-x", new Error("down"))],
+    ["a 401", new ApiError({ status: 401, type: "about:blank", title: "t", requestId: "req-x" })],
+  ] as const)("refactor 2 PR 3a, minor 1333: %s is expected: its sentence, no report", async (_label, error) => {
+    const f = fakeDeps({ failOn: "Hand Release Pushups", error });
+    expect((await prepareImportBody({ body, draft, pending, ledger: newLedger(), atLimit: false }, f.deps)).ok).toBe(false);
+    expect(observability.reportError).not.toHaveBeenCalled();
+  });
+
+  it("refactor 2 PR 3a, minor 1333: an unexpected 4xx (a 403 with no known slug) is reported", async () => {
+    const error = new ApiError({ status: 403, type: "forbidden", title: "t", requestId: "req-x" });
+    const f = fakeDeps({ failOn: "Hand Release Pushups", error });
+    expect((await prepareImportBody({ body, draft, pending, ledger: newLedger(), atLimit: false }, f.deps)).ok).toBe(false);
+    expect(observability.reportError.mock.calls).toEqual([[error, { source: "routine-import", op: "create-exercise-import" }]]);
+  });
+
+  it("refactor 2 PR 3a, minor 1333: a reply the app can't read is shown with its request id and reported, with static tags only", async () => {
+    const error = ApiError.malformed(201, "req-x", "The server's response did not match the expected shape.", new Error("Hand Release Pushups"));
+    const f = fakeDeps({ failOn: "Hand Release Pushups", error });
+    expect(await prepareImportBody({ body, draft, pending, ledger: newLedger(), atLimit: false }, f.deps)).toEqual({
+      ok: false,
+      message: createFailed("Hand Release Pushups"),
+      requestId: "req-x",
+    });
+    expect(observability.reportError.mock.calls).toEqual([[error, { source: "routine-import", op: "create-exercise-import" }]]);
   });
 
   it("a non-ApiError is reported with static tags only", async () => {

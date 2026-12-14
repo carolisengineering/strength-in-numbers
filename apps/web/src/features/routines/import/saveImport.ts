@@ -42,6 +42,10 @@ function failureOf(error: unknown, name: string): PreparedBody {
     if (kind === "network") return { ok: false, message: OFFLINE_SAVE, requestId: null };
     if (kind === "limit") return { ok: false, message: EXERCISE_LIMIT_MESSAGE, requestId: null };
     if (kind === "rate-limited") return { ok: false, message: RATE_LIMITED, requestId: null };
+    // Minor 1333 (refactor 2 PR 3a): a failure the import has no sentence for (a reply it can't read, an unexpected
+    // 4xx: the classifier's `unknown`) is reported; every other kind (the network, a 401, a 404, a 422, a 429, a 5xx,
+    // the limit and the exercise slugs) is expected.
+    if (kind === "unknown") reportError(error, { source: "routine-import", op: "create-exercise-import" });
     return { ok: false, message: createFailed(name), requestId: error.requestId };
   }
   reportError(error, { source: "routine-import", op: "create-exercise" });

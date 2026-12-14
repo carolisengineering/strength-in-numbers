@@ -90,6 +90,8 @@ const SOURCE_OF_OP: Readonly<Record<string, string>> = {
   batch: "hevy-import",
   "send-registry-listener": "hevy-send",
   "send-refresh": "hevy-send",
+  // Minor 1333 (refactor 2 PR 3a): the routine import's create, an ApiError it has no sentence for.
+  "create-exercise-import": "routine-import",
   // Refactor 2 PR 3a final review: the Hevy reporters' ops (hevyReports).
   verify: "hevy",
   templates: "hevy",

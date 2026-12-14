@@ -96,8 +96,9 @@ describe("10.4 AC35 — the text stays text and stays here", () => {
       expand,
     );
     expect(seen).not.toContain("Zanzibar");
-    // The import reports only what isn't an ApiError (saveImport.test.ts holds that report to static tags), so neither failure is one.
-    expect(observability.reportError).not.toHaveBeenCalled();
+    // Minor 1333 (refactor 2 PR 3a): the 500 is expected and not reported; the reply the client cannot read is, once,
+    // with static tags only (saveImport.test.ts holds them).
+    expect(observability.reportError.mock.calls.map(([, context]) => context)).toEqual([{ source: "routine-import", op: "create-exercise-import" }]);
   });
 
   it("markup in a note renders as text", async () => {
