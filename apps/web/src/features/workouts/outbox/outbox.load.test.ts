@@ -100,7 +100,12 @@ describe("10.7 AC66 — the outbox reads one op at a time", () => {
     const { storage } = fileWithUnknown();
     make({ storage });
     expect(observability.reportError).toHaveBeenCalledTimes(1);
-    expect(observability.reportError).toHaveBeenCalledWith(expect.objectContaining({ message: "outbox ops of an unknown kind skipped" }), { source: "workout-storage", op: "read" });
+    expect(observability.reportError).toHaveBeenCalledWith(expect.objectContaining({ message: "outbox ops of an unknown kind skipped" }), {
+      source: "workout-storage",
+      op: "read",
+      // Refactor 2 PR 3a final review: the description drops the message, so the reason tells the two reads apart.
+      reason: "unknown-ops-skipped",
+    });
     const calls = JSON.stringify(observability.reportError.mock.calls, (_k, v: unknown) => (v instanceof Error ? { message: v.message } : v));
     expect(calls).not.toContain("s1");
     expect(calls).not.toContain("515");
@@ -130,7 +135,11 @@ describe("10.7 AC66 — the outbox reads one op at a time", () => {
       expect(make({ storage }).getState().ops).toEqual([]);
       expect(storage.get(outboxKey("u1"))).toBeNull();
       expect(observability.reportError).toHaveBeenCalledTimes(1);
-      expect(observability.reportError).toHaveBeenCalledWith(expect.objectContaining({ message: "unreadable outbox" }), { source: "workout-storage", op: "read" });
+      expect(observability.reportError).toHaveBeenCalledWith(expect.objectContaining({ message: "unreadable outbox" }), {
+        source: "workout-storage",
+        op: "read",
+        reason: "unreadable",
+      });
     });
   });
 

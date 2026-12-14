@@ -239,12 +239,15 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     if (read.kind === "absent") return "absent";
     if (read.kind === "unreadable") {
       // The read tried to remove it; a remove that threw is not reported: the value is not read again.
-      reportError(new Error("unreadable outbox"), { source: "workout-storage", op: "read" });
+      // Refactor 2 PR 3a final review: the description drops the message, so the reason tells the two reads apart.
+      reportError(new Error("unreadable outbox"), { source: "workout-storage", op: "read", reason: "unreadable" });
       return "bad";
     }
     // Spec 10.7 AC66: ops of a kind this bundle doesn't know are left out (the next persist drops them); said once,
     // statically — never their contents or how many.
-    if (read.value.skipped > 0) reportError(new Error("outbox ops of an unknown kind skipped"), { source: "workout-storage", op: "read" });
+    if (read.value.skipped > 0) {
+      reportError(new Error("outbox ops of an unknown kind skipped"), { source: "workout-storage", op: "read", reason: "unknown-ops-skipped" });
+    }
     return read.value;
   }
 

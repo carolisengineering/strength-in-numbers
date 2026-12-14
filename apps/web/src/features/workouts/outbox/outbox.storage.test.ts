@@ -160,7 +160,7 @@ describe("06.7 AC8 — outbox storage is per account", () => {
     expect(storage.get(outboxKey("u1"))).toBeNull();
     expect(storage.get(outboxKey("u2"))).toBe(other);
     expect(storage.get(LEGACY_OUTBOX_FILE)).toBe(legacy);
-    expect(observability.reportError).toHaveBeenCalledWith(expect.any(Error), { source: "workout-storage", op: "read" });
+    expect(observability.reportError).toHaveBeenCalledWith(expect.any(Error), { source: "workout-storage", op: "read", reason: "unreadable" });
   });
 
   it("a per-user file whose userId is someone else's loads nothing (a defensive check) and is left", () => {
