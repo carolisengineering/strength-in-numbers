@@ -63,7 +63,7 @@ export async function flushTelemetry(
       deadline,
     ]);
     if (outcome === "timeout") {
-      logger?.warn({ telemetryTimeoutMs: timeoutMs }, "telemetry flush timed out — exiting anyway");
+      logger?.warn({ telemetry_timeout_ms: timeoutMs }, "telemetry flush timed out — exiting anyway");
     }
   } catch (err) {
     logger?.warn({ err }, "telemetry flush failed — exiting anyway");
@@ -114,7 +114,7 @@ export function createGracefulShutdown(
 
       if (outcome === "timeout") {
         deps.logger?.error(
-          { signal, drainTimeoutMs },
+          { signal, drain_timeout_ms: drainTimeoutMs },
           "drain timed out — forcing exit",
         );
         // The spans of the requests that hung are the ones most worth keeping.

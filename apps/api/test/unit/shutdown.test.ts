@@ -130,7 +130,7 @@ describe("AC12 — telemetry flush on shutdown", () => {
     await createGracefulShutdown({ app, prisma, telemetry, logger, exit, telemetryTimeoutMs: 20 })("SIGTERM");
 
     expect(exit).toHaveBeenCalledWith(0);
-    expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ telemetryTimeoutMs: 20 }), expect.stringMatching(/telemetry/));
+    expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ telemetry_timeout_ms: 20 }), expect.stringMatching(/telemetry/));
   });
 
   it("a failing flush still exits 0 with a warn", async () => {

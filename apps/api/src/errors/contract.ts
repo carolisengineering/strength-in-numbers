@@ -38,9 +38,10 @@ export function registerErrorContract(app: FastifyInstance): void {
       // refusing a row (Spec 21.1 §9): it gets its own line so a rollout step or a bug shows up by name.
       const violation = rlsViolation(err);
       if (violation !== null) {
-        request.log.error({ ...violation, route: request.routeOptions.url ?? null }, "rls_violation");
+        request.log.error({ sqlstate: violation.sqlstate, table: violation.table, route: request.routeOptions.url ?? null }, "rls_violation");
       } else {
-        request.log.error({ err }, "request error");
+        // The route template (never the URL, which can hold ids) and the slug, so the line stands alone.
+        request.log.error({ err, route: request.routeOptions.url ?? null, slug: problem.slug }, "request error");
       }
     } else {
       // #27 / BL-5: a 4xx is the client's mistake or ordinary traffic (a 404, a 409, a 422), so it logs at

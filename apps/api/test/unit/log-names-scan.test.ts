@@ -83,7 +83,11 @@ const BOUND_FIELDS = new Set(["user_id", "client_ip", "reqId", "request_id", "us
 const BOUND_FIELD_EXCEPTIONS = new Set<string>([]);
 
 /** `path:level:message` (no line number, so an edit above it doesn't move it) — a call whose field object can't be read, each with its reason. */
-const UNREADABLE_OK = new Set<string>([]);
+const UNREADABLE_OK = new Set<string>([
+  // db_login_checked: loginFactsLogFields (src/db/login-check.ts) builds the literal; login-check.test.ts pins its keys.
+  "src/server.ts:info:db_login_checked",
+  "src/server.ts:error:db_login_checked",
+]);
 
 const EVENT_NAME = /^[a-z][a-z0-9_]*$/;
 
@@ -98,8 +102,7 @@ describe("refactor 2 PR 2 — API log names", () => {
     expect(calls.length).toBeGreaterThan(80);
   });
 
-  // Turned on by Task 3 (snake_case fields).
-  it.fails("fields are snake_case", () => {
+  it("fields are snake_case", () => {
     const bad = calls.flatMap((c) => (c.keys ?? []).filter((k) => k !== "err" && !EVENT_NAME.test(k)).map((k) => `${where(c)} ${k}`));
     expect(bad).toEqual([]);
   });
@@ -124,8 +127,7 @@ describe("refactor 2 PR 2 — API log names", () => {
     expect(bad).toEqual([]);
   });
 
-  // Turned on by Task 3 (readable field objects).
-  it.fails("every field object can be read", () => {
+  it("every field object can be read", () => {
     const bad = calls.filter((c) => c.keys === null && !FREE_TEXT_FILES.has(c.path) && !UNREADABLE_OK.has(messageKey(c))).map((c) => `${where(c)} ${c.level} ${c.message?.kind === "literal" ? c.message.text : "?"}`);
     expect(bad).toEqual([]);
   });

@@ -3,7 +3,7 @@ import { buildApp } from "./app.js";
 import { createLogger } from "./logging.js";
 import { createPrisma, checkDatabaseReady, wirePoolMetrics } from "./db.js";
 import { createScopedDb } from "./db/scoped.js";
-import { assertLoginCannotBypassRls, UnsafeDatabaseLoginError } from "./db/login-check.js";
+import { assertLoginCannotBypassRls, loginFactsLogFields, UnsafeDatabaseLoginError } from "./db/login-check.js";
 import { warnIfRlsDisabled } from "./db/rls.js";
 import { createTokenVerifier } from "./auth/verify.js";
 import { createRepositories } from "./repositories/index.js";
@@ -43,9 +43,9 @@ async function main(): Promise<void> {
   const poolMetrics = wirePoolMetrics(getTelemetryHandle(), prisma, config.databaseUrl); // Spec 13.3: only when telemetry is on
   // Spec 21.1 AC25: before anything can listen, refuse a login that could bypass row-level security. No opt-out.
   try {
-    logger.info(await assertLoginCannotBypassRls(prisma), "db_login_checked");
+    logger.info(loginFactsLogFields(await assertLoginCannotBypassRls(prisma)), "db_login_checked");
   } catch (err) {
-    if (err instanceof UnsafeDatabaseLoginError) logger.error(err.facts, "db_login_checked");
+    if (err instanceof UnsafeDatabaseLoginError) logger.error(loginFactsLogFields(err.facts), "db_login_checked");
     throw err;
   }
   // Spec 21.1: the boot check ignores whether RLS is on (D5), so a kill switch left off after an incident shows here.

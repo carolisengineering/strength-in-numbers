@@ -109,7 +109,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 21.1 AC25 — the boot check runs
       const listening = lines.findIndex((l) => l.msg === "api listening");
       expect(checked).toBeGreaterThanOrEqual(0);
       expect(checked).toBeLessThan(listening);
-      expect(lines[checked]).toMatchObject({ level: 30, role: "sin_app", superuser: false, bypassrls: false });
+      expect(lines[checked]).toMatchObject({ level: 30, role: "sin_app", superuser: false, bypassrls: false, owns_tables: false, member_of_bypass: [], row_security: true });
       const res = await fetch(`http://127.0.0.1:${port}/healthz`);
       expect(res.status).toBe(200);
     } finally {

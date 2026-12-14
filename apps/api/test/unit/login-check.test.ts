@@ -2,7 +2,7 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 import { ConfigError } from "../../src/config.js";
-import { assertLoginCannotBypassRls, DatabaseLoginRejectedError, DatabaseMisconfiguredError, DatabaseUnreachableError, UnsafeDatabaseLoginError } from "../../src/db/login-check.js";
+import { assertLoginCannotBypassRls, DatabaseLoginRejectedError, DatabaseMisconfiguredError, DatabaseUnreachableError, loginFactsLogFields, UnsafeDatabaseLoginError } from "../../src/db/login-check.js";
 import { startupFailureMessage } from "../../src/startup-failure.js";
 
 /** Spec 21.1 AC24, AC26 — the verdicts and the retry, with a fake client and a fake clock. */
@@ -215,4 +215,11 @@ describe("21.1 AC26 — minor 411: a missing database or a bad URL refuses at on
       expect(clock.sleeps).toEqual([]);
     });
   }
+});
+
+describe("refactor 2 PR 2 §4.1 — db_login_checked's fields are snake_case", () => {
+  it("loginFactsLogFields names every fact in snake_case and keeps the values", () => {
+    const fields = loginFactsLogFields({ role: "sin_app", superuser: false, bypassrls: false, ownsTables: true, memberOfBypass: ["neon_superuser"], rowSecurity: false, ms: 12 });
+    expect(fields).toEqual({ role: "sin_app", superuser: false, bypassrls: false, owns_tables: true, member_of_bypass: ["neon_superuser"], row_security: false, ms: 12 });
+  });
 });

@@ -97,3 +97,23 @@ describe("refactor 2 PR 1 §3.1 — the invalid-token warn is reached through th
     expect(lines.some((l) => l.level === PINO_ERROR)).toBe(false);
   });
 });
+
+describe("refactor 2 PR 2 §4.1 — a 5xx line stands alone", () => {
+  it("a plain Error logs one error line with the route template and the problem's slug, never the concrete URL", async () => {
+    const { logger, lines, raw } = capturingLogger();
+    const app = Fastify({ loggerInstance: logger });
+    registerErrorContract(app);
+    app.get("/things/:id", { schema: { hide: true } }, async () => {
+      throw new Error("boom");
+    });
+    const id = "0192a1b2-0000-7000-8000-00000000c0de";
+    const res = await app.inject({ method: "GET", url: `/things/${id}` });
+    expect(res.statusCode).toBe(500);
+    const errors = lines.filter((l) => l.level === PINO_ERROR);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatchObject({ route: "/things/:id", slug: "internal" });
+    const errorRaw = raw.filter((r) => JSON.parse(r).level === PINO_ERROR);
+    expect(errorRaw).toHaveLength(1);
+    expect(errorRaw[0]).not.toContain(id);
+  });
+});
