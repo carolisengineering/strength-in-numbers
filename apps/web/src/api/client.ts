@@ -243,7 +243,9 @@ export function createApiClient(options: CreateApiClientOptions): ApiClient {
       try {
         return schema.parse(data) as T;
       } catch (error) {
-        if (appEnv !== "production") throw error;
+        if (appEnv !== "production") {
+          throw ApiError.malformed(response.status, requestId, "The server's response did not match the expected shape.", error);
+        }
         console.warn(
           `[api] ${path} response failed schema validation; passing the raw body through (requestId=${requestId})`,
         );

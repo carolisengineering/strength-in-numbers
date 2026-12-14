@@ -80,7 +80,7 @@ describe("10.4 AC35 — the text stays text and stays here", () => {
     fake.failNext({ method: "POST", path: /^\/v1\/exercises$/ }, () => problemResponse(500, "about:blank"));
     await user.click(save());
     await waitFor(() => expect(save()).toBeEnabled());
-    // 2: the create answers with a body the client cannot read (a non-ApiError path)
+    // 2: the create answers with a body the client cannot read (outside production an ApiError with a Zod cause, refactor 2 F §2.5)
     server.use(http.post(`${API_BASE_URL}/v1/exercises`, () => HttpResponse.json({ unexpected: true }, { status: 201 }), { once: true }));
     await user.click(save());
     await waitFor(() => expect(save()).toBeEnabled());
@@ -96,7 +96,8 @@ describe("10.4 AC35 — the text stays text and stays here", () => {
       expand,
     );
     expect(seen).not.toContain("Zanzibar");
-    expect(observability.reportError).toHaveBeenCalledWith(expect.anything(), { source: "routine-import", op: "create-exercise" });
+    // The import reports only what isn't an ApiError (saveImport.test.ts holds that report to static tags), so neither failure is one.
+    expect(observability.reportError).not.toHaveBeenCalled();
   });
 
   it("markup in a note renders as text", async () => {

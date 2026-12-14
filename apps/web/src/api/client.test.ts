@@ -385,15 +385,30 @@ describe("Q15 — response validation is dev-hard, prod-warn", () => {
   const Me = z.object({ id: z.string() });
 
   it("throws on a schema mismatch when appEnv is not production", async () => {
+    let sentId: string | null = null;
     server.use(
-      http.get(`${BASE_URL}/v1/me`, () =>
-        HttpResponse.json({ wrong: true }, { status: 200 }),
-      ),
+      http.get(`${BASE_URL}/v1/me`, ({ request }) => {
+        sentId = request.headers.get("X-Request-Id");
+        return HttpResponse.json({ wrong: true }, { status: 200 });
+      }),
     );
 
-    await expect(makeClient("staging").get("/v1/me", Me)).rejects.toThrow(
-      /expected string/i,
-    );
+    // Refactor 2 F §2.5: an ApiError like every other failure of the client, so it carries the request id.
+    const error = await makeClient("staging")
+      .get("/v1/me", Me)
+      .then(
+        () => null,
+        (thrown: unknown) => thrown,
+      );
+    expect(error).toBeInstanceOf(ApiError);
+    const malformed = error as ApiError;
+    expect(malformed.status).toBe(200);
+    expect(malformed.title).toBe("Malformed response");
+    expect(sentId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(malformed.requestId).toBe(sentId);
+    expect(malformed.isNetworkError).toBe(false);
+    expect(malformed.cause).toBeInstanceOf(z.ZodError);
+    expect(observability.reportError).not.toHaveBeenCalled();
   });
 
   it("console.warns, reports via the reportError seam, and passes the raw body through when appEnv is production", async () => {
