@@ -7,7 +7,7 @@ import { catalogNameIndex } from "../../catalog/nameIndex";
 import { classifyExerciseError } from "../../exercises/exerciseErrors";
 import { reportHevyError } from "../client/hevyErrors";
 import type { PairInput } from "../mapping/useMappingMutations";
-import { classifyMappingError, reportMappingFailure } from "../mapping/useMappingMutations";
+import { reportMappingFailure } from "../mapping/useMappingMutations";
 import { HEVY_COPY, MAPPING_OFFLINE, MAPPING_SAVE_FAILED, createFailed, mappingRateLimited } from "../messages";
 import type { PairingDecision } from "./pairingCards";
 
@@ -29,6 +29,7 @@ export interface SavePairingsDeps {
   patchMapping(body: { upsert: PairInput[] }): Promise<HevyMapping>;
   sleep(ms: number, signal?: AbortSignal): Promise<void>;
   now(): number;
+  isOnline(): boolean;
 }
 
 export type SavePairingsResult = { ok: true; mapping: HevyMapping } | { ok: false; message: string; stage: "refresh" | "create" | "pairs" };
@@ -63,9 +64,10 @@ export async function savePairings(
   if (attempt.retry) {
     try {
       await deps.refresh(true);
-    } catch (error) {
-      // Minor 187: without a fresh list a retry could make an exercise twice; stop, and say so.
-      return { ok: false, message: classifyMappingError(error) === "offline" ? MAPPING_OFFLINE : MAPPING_SAVE_FAILED, stage: "refresh" };
+    } catch {
+      // Minor 187: without a fresh list a retry could make an exercise twice; stop, and say so. The refresh rejects
+      // with a plain Error whatever went wrong, so offline is read from the device (refactor 2 F §2.2).
+      return { ok: false, message: deps.isOnline() ? MAPPING_SAVE_FAILED : MAPPING_OFFLINE, stage: "refresh" };
     }
   }
   const index = catalogNameIndex(attempt.retry ? deps.visibleRows() : []);

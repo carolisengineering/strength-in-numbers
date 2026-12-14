@@ -1,4 +1,4 @@
-import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
@@ -37,7 +37,10 @@ beforeEach(() => {
   auth.state.getAccessTokenSilently = vi.fn().mockResolvedValue("test-token");
   server.use(...catalogHandlers([]));
 });
-afterEach(() => unstubAccountEnv());
+afterEach(() => {
+  onlineManager.setOnline(true);
+  unstubAccountEnv();
+});
 
 describe("Minor 187 — the deps hook", () => {
   it("patchMapping writes the reply into the mapping cache and re-reads the status (AC28)", async () => {
@@ -55,5 +58,14 @@ describe("Minor 187 — the deps hook", () => {
     server.use(http.get(`${API_BASE_URL}/v1/exercises`, () => HttpResponse.json({}, { status: 503 })));
     const { result } = renderHook(() => useSavePairingsDeps(), { wrapper: wrapperFor(makeQueryClient()) });
     await expect(result.current.refresh(true)).rejects.toThrow();
+  });
+
+  it("isOnline follows the online manager (refactor 2 F §2.2)", () => {
+    const { result } = renderHook(() => useSavePairingsDeps(), { wrapper: wrapperFor(makeQueryClient()) });
+    expect(result.current.isOnline()).toBe(true);
+    onlineManager.setOnline(false);
+    expect(result.current.isOnline()).toBe(false);
+    onlineManager.setOnline(true);
+    expect(result.current.isOnline()).toBe(true);
   });
 });

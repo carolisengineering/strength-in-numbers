@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query";
 import { useMemo } from "react";
 
 import { useCatalogStore } from "../../catalog/CatalogProvider";
@@ -27,6 +28,7 @@ export function useSavePairingsDeps(): SavePairingsDeps {
       patchMapping: (body) => patchMapping(body),
       sleep,
       now: () => Date.now(),
+      isOnline: () => onlineManager.isOnline(),
     }),
     [store, patchMapping],
   );
