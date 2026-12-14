@@ -56,6 +56,8 @@ export const authPlugin = fp<AuthPluginDeps>(
           setBindings?: (b: Record<string, unknown>) => void;
         }
       ).setBindings?.({ user_id: user.id });
+      // Refactor 2 PR 1 §3.6: the bound `user_id` is the line's only field; never the email.
+      if (isNewUser) request.log.info("user_provisioned");
     });
   },
   { name: "auth" },

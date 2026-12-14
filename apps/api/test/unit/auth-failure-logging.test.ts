@@ -124,3 +124,25 @@ describe("refactor 2 PR 1 §3.1 — an auth failure is logged", () => {
     expect(text).not.toContain("someone@example.com");
   });
 });
+
+describe("refactor 2 PR 1 §3.6 — user_provisioned is logged once, for a new user", () => {
+  it("the first request for a new subject logs user_provisioned with user_id and no email; the second logs none", async () => {
+    const { logger, lines } = capturingLogger();
+    const repo = new FakeUserRepository();
+    const { app } = await buildTestApp({
+      logger,
+      userRepository: repo,
+      tokenVerifier: fakeVerifier(() => authContext({ authSub: "auth0|new", email: "new-person@example.com" })),
+    });
+
+    await app.inject({ method: "GET", url: "/v1/me", headers: BEARER });
+    const first = lines.filter((l) => l.msg === "user_provisioned");
+    expect(first).toHaveLength(1);
+    expect(first[0]).toMatchObject({ level: PINO_INFO, user_id: expect.any(String) });
+    expect(first[0]).not.toHaveProperty("email");
+    expect(JSON.stringify(first[0])).not.toContain("new-person@example.com");
+
+    await app.inject({ method: "GET", url: "/v1/me", headers: BEARER });
+    expect(lines.filter((l) => l.msg === "user_provisioned")).toHaveLength(1);
+  });
+});

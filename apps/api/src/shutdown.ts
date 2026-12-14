@@ -83,6 +83,8 @@ export function createGracefulShutdown(
       return;
     }
     draining = true;
+    // Refactor 2 PR 1 §3.6: first, so a drain cut off by a kill still leaves a trace.
+    deps.logger?.info({ signal }, "shutdown_started");
 
     const flush = async (): Promise<void> => {
       if (!deps.telemetry) return;
