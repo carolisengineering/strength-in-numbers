@@ -944,7 +944,15 @@ POST   /hevy/import/finish        → { recomputed, rootCount }   # the one reco
 ### 8.1 Observability
 
 - **Logs:** structured JSON, one line per request, with a request id propagated
-  from the client (`X-Request-Id`).
+  from the client (`X-Request-Id`). Every failure leaves a line with codes and
+  never data (refactor 2 PR 1): an auth failure is logged by the shared error
+  handler like any other; a Prisma error carries its `sqlstate` and call frames
+  only; `process_fatal` (unhandled rejection or uncaught exception, then exit 1)
+  and `startup_failed` (a boot failure after the logger exists) go through the
+  scrubbing logger; `user_provisioned` and `shutdown_started` mark those events;
+  `records_rebuild_failed` and the purge failure lines name the user, the error
+  class and its codes; `hevy_import_batch` counts database-rejected rows in
+  `rejected_sqlstates`.
 - **Metrics + traces:** OpenTelemetry SDK in the API (Spec 13.0). Staging pushes
   both over OTLP to Grafana Cloud (free tier); locally Prometheus pulls
   `:9464/metrics` and traces go to a local Tempo, with Grafana over both
