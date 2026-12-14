@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { ApiError, PROBLEM_BASE } from "../api/problem";
 import { HevyError } from "../features/hevy/client/hevyErrors";
-import { describeError, FRAME_PATTERN } from "./describeError";
+import { describeError, FRAME_PATTERN, SAFARI_FRAME_PATTERN } from "./describeError";
 
 const RID = "0192a1b2-0000-7000-8000-00000000c0de";
 const json = (value: unknown): string => JSON.stringify(value);
@@ -160,5 +160,60 @@ describe("refactor 2 PR 3a final review — the description holds up to errors c
   it("an empty problem type is about:blank, as the client's own slug reads it", () => {
     const error = new ApiError({ status: 400, type: "", title: "x", requestId: RID });
     expect(describeError(error)).toMatchObject({ slug: "about:blank" });
+  });
+});
+
+describe("refactor 2 PR 3a, minor 1334 — Safari and Firefox stacks keep their script frames", () => {
+  const safari = (stack: string) => Object.assign(new Error("secret Hand Release Pushups"), { stack });
+
+  it("a Safari stack (frames only, fn@url:line:col) keeps each script frame", () => {
+    const error = safari(
+      "logSet@https://app.example/assets/index-abc.js:12:3456\n@https://app.example/assets/index-abc.js:3:4\nmodule code@https://app.example/assets/main-1f.js:1:2\n[native code]\nforEach@[native code]",
+    );
+    expect(describeError(error)).toEqual({
+      thrown: "Error",
+      frames: "logSet@https://app.example/assets/index-abc.js:12:3456\n@https://app.example/assets/index-abc.js:3:4\nmodule code@https://app.example/assets/main-1f.js:1:2",
+    });
+  });
+
+  it("a Firefox stack (nested names, a trailing line break) keeps each script frame", () => {
+    const error = safari("run/<@https://app.example/assets/index-abc.js:5:6\nrun@https://app.example/assets/index-abc.js:7:8\n");
+    expect(describeError(error)).toMatchObject({ frames: "run/<@https://app.example/assets/index-abc.js:5:6\nrun@https://app.example/assets/index-abc.js:7:8" });
+  });
+
+  it("a frame whose URL has a query, or isn't a script file, is dropped", () => {
+    const error = safari("f@https://app.example/assets/index-abc.js?token=TOKEN-2:1:2\ng@https://app.example/app/workouts/0192a1b2-0000-7000-8000-000000000001:3:4\nh@https://app.example/assets/index-abc.js:5:6");
+    expect(describeError(error)).toEqual({ thrown: "Error", frames: "h@https://app.example/assets/index-abc.js:5:6" });
+    expect(json(describeError(error))).not.toContain("TOKEN-2");
+  });
+
+  it("a line that isn't a frame is never kept, and the frames beside it are (an extension's frame, a planted line)", () => {
+    expect(describeError(safari("f@https://app.example/assets/index-abc.js:1:2\nHand Release Pushups"))).toEqual({
+      thrown: "Error",
+      frames: "f@https://app.example/assets/index-abc.js:1:2",
+    });
+    const withExtension = safari("f@webkit-masked-url://hidden/:1:2\neval code\ng@https://app.example/assets/index-abc.js:3:4");
+    expect(describeError(withExtension)).toEqual({ thrown: "Error", frames: "g@https://app.example/assets/index-abc.js:3:4" });
+  });
+
+  it("a V8 stack whose message changed after it was made keeps nothing", () => {
+    const error = safari("Error: secret\n    at f (https://app.example/assets/index-abc.js:1:2)\n    g@https://app.example/assets/index-abc.js:3:4");
+    expect(describeError(error)).toEqual({ thrown: "Error" });
+  });
+
+  it("review: a function name with free spaces is never a frame (a hand-written stack can't carry an exercise name)", () => {
+    expect(describeError(safari("Hand Release Pushups@https://app.example/assets/index-abc.js:1:2"))).toEqual({ thrown: "Error" });
+    expect(SAFARI_FRAME_PATTERN.test("module code@https://app.example/assets/main-1f.js:1:2")).toBe(true);
+    expect(SAFARI_FRAME_PATTERN.test("get value@https://app.example/assets/main-1f.js:1:2")).toBe(true);
+    expect(SAFARI_FRAME_PATTERN.test("EventListener.handleEvent*f@https://app.example/assets/main-1f.js:1:2")).toBe(true);
+  });
+
+  it("review: a V8 frame line a message planted is not kept once its message is shortened", () => {
+    const error = new Error("ok\n    at Hand Release Pushups (https://app.example/assets/index-abc.js:1:2)");
+    void error.stack;
+    error.message = "ok";
+    expect(json(describeError(error))).not.toContain("Hand");
+    expect(FRAME_PATTERN.test("at async Object.load [as run] (https://app.example/assets/index-abc.js:1:2)")).toBe(true);
+    expect(FRAME_PATTERN.test("at new Store (https://app.example/assets/index-abc.js:1:2)")).toBe(true);
   });
 });
