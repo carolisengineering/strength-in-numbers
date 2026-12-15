@@ -112,6 +112,8 @@ const SOURCE_OF_OP: Readonly<Record<string, string>> = {
   "update-details": "workouts",
   "change-time": "workouts",
   "log-result-edit": "workouts",
+  // Refactor 2 PR 3b §4.3: the live twin.
+  "log-result": "workouts",
   "keep-routine": "routines",
   "delete-routine": "routines",
   "load-routine": "routines",

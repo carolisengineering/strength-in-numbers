@@ -20,7 +20,7 @@ import { OutboxContext } from "./outbox/OutboxContext";
 import type { OutboxOp } from "./outbox/ops";
 import { createQueuedWorkoutClient } from "./outbox/queuedWorkoutClient";
 import { EditWorkoutClientContext, WORKOUT_KEYS, WorkoutClientContext } from "./queries";
-import { reportUnexpected } from "./reportUnexpected";
+import { reportRefusedFinish, reportUnexpected } from "./reportUnexpected";
 import { useLandedLeave } from "./useLandedLeave";
 import { applyNoteSynced, applySectionSynced, applySynced } from "./syncedWrites";
 import { createWorkoutClient } from "./workoutClient";
@@ -103,6 +103,8 @@ export function WorkoutClientProvider({ userId, storage, children }: WorkoutClie
         // by the read asked for here, or by any later one that lands from the server first (`watchLandedReads`, #411).
         if (op.kind === "delete" || op.kind === "create" || notFound) void queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
       },
+      // Refactor 2 PR 3b §4.3: a refused finish nobody predicted is reported; the screen shows it either way.
+      onFinishFailed: reportRefusedFinish,
       onDiscarded: (ops) => applyDiscarded(queryClient, ops),
       // Spec 06.7 AC14: the one place a finish's landing effects run.
       onFinishSynced: createFinishLanding({ queryClient, drafts, rest: restTimers, waiting: finishWaits, landed, viewing }),

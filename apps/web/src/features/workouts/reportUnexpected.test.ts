@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { ApiError } from "../../api";
-import { reportUnexpected, type ReportOp } from "./reportUnexpected";
+import type { FinishOp } from "./outbox/ops";
+import { reportRefusedFinish, reportUnexpected, type ReportOp } from "./reportUnexpected";
 import { observability } from "../../test/observabilityStub";
 
 const api = (status: number, slug = "about:blank") =>
@@ -74,5 +75,42 @@ describe("minor 540 — a timer mismatch is expected, not reported", () => {
     reportUnexpected("log-result-edit", error);
     expect(observability.reportError).toHaveBeenCalledTimes(1);
     expect(observability.reportError).toHaveBeenCalledWith(error, { source: "workouts", op: "log-result-edit" });
+  });
+});
+
+describe("refactor 2 PR 3b §4.3 — a refused finish is reported when nobody predicted it", () => {
+  const finishOp = (blockedBy?: string): FinishOp => ({
+    id: "finish-op",
+    kind: "finish",
+    workoutId: "w1",
+    userId: "u1",
+    status: "failed",
+    attempted: true,
+    attempts: 1,
+    nextAttemptAt: 0,
+    enqueuedAt: 0,
+    body: { endedAt: "2026-10-02T11:00:00.000Z" },
+    meta: { startedAt: "2026-10-02T10:00:00.000Z", exerciseCount: 1, setCount: 1, endedEarly: false, unloggedPlannedSets: 0, hadPlannedDuration: false },
+    failure: { status: 409, type: "something-new", requestId: "req-1", ...(blockedBy === undefined ? {} : { blockedBy }) },
+  });
+
+  it("reports a finish refused by its own answer under workouts / finish", () => {
+    const error = api(409, "something-new");
+    reportRefusedFinish(finishOp(), error);
+    expect(observability.reportError).toHaveBeenCalledWith(error, { source: "workouts", op: "finish" });
+  });
+
+  it("does not report a finish blocked by an earlier failed op: that op's own failure was reported (onFailed)", () => {
+    reportRefusedFinish(finishOp("create-op"), api(409, "something-new"));
+    expect(observability.reportError).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the finish's own 409 slug", api(409, "incomplete-working-sets")],
+    ["a 500", api(500)],
+    ["a network failure", ApiError.network("req-1", new TypeError("fetch failed"))],
+  ])("does not report %s", (_name, error) => {
+    reportRefusedFinish(finishOp(), error);
+    expect(observability.reportError).not.toHaveBeenCalled();
   });
 });
