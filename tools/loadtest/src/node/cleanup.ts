@@ -1,4 +1,5 @@
 import { unexpected, type Api } from "./api.ts";
+import { eachAccount } from "./each-account.ts";
 
 /**
  * Spec 16 AC15 — remove every workout of one load-test account through the API: the live one, then each page of
@@ -39,15 +40,9 @@ export async function cleanupAccount(api: Api): Promise<number> {
  * API's per-IP budget). Touches no account outside the list.
  */
 export async function cleanupAll(apis: Api[], opts: { pace: (i: number) => Promise<void> }): Promise<{ removed: number }> {
-  let removed = 0;
-  for (const [i, api] of apis.entries()) {
+  const counts = await eachAccount(apis, async (api, i) => {
     await opts.pace(i);
-    try {
-      removed += await cleanupAccount(api);
-    } catch (err) {
-      // By number only, as everywhere else in the tool.
-      throw new Error(`account #${i + 1}: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  }
-  return { removed };
+    return cleanupAccount(api);
+  });
+  return { removed: counts.reduce((sum, n) => sum + n, 0) };
 }

@@ -20,6 +20,7 @@ import { politeApis } from "./node/polite.ts";
 import { Redactor } from "./node/redact.ts";
 import { prodBaseUrl } from "./node/prod.ts";
 import { parseGymResult, remoteWriteFor, runLoad, type RunDeps, type StopSignal } from "./node/run.ts";
+import { eachAccount } from "./node/each-account.ts";
 import { ensureSeeded } from "./node/seed.ts";
 import { mgmtClient, setupAccounts } from "./node/setup-accounts.ts";
 import { auth0Tokens } from "./node/tokens-auth0.ts";
@@ -214,7 +215,7 @@ async function main(argv: string[]): Promise<number> {
     log(`cleanup removed ${removed} workouts from ${apis.length} accounts`);
     return 0;
   }
-  for (const api of apis) await ensureSeeded(api);
+  await eachAccount(apis, ensureSeeded);
   log(`seeded ${apis.length} accounts`);
   return 0;
 }

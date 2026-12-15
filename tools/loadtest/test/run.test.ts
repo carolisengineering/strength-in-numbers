@@ -5,6 +5,7 @@ import { gymGate, parseGymResult, remoteWriteFor, runLoad, type GymResult, type 
 import type { Api } from "../src/node/api.ts";
 import { runNonce } from "../src/plan/lifters.ts";
 import { summary } from "./k6-summary.ts";
+import { FakeApi } from "./fake-api.ts";
 
 const TOKEN = "eyJ-secret-token";
 
@@ -146,6 +147,18 @@ describe("AC16 — cleanup runs even when the run does not finish", () => {
     expect(kill).toHaveBeenCalledTimes(2);
     resolveExit({ code: null, signal: "SIGINT" });
     await done;
+  });
+});
+
+describe("refactor 2 PR 4a §2.2 / Review focus 4 — a seeding failure names the account and starts nothing", () => {
+  it("account #2's failed routines read rejects with its number, before k6 or the annotation", async () => {
+    const accounts = [new FakeApi(), new FakeApi(), new FakeApi()];
+    accounts[1]!.forced.set("GET /v1/routines", 500);
+    const { d } = deps({ apisFor: vi.fn(() => accounts) });
+    await expect(runLoad(gym, d)).rejects.toThrow(/^account #2: GET \/v1\/routines answered 500 \(request fake-\d+\)$/);
+    expect(accounts[2]!.calls).toEqual([]);
+    expect(d.spawnK6).not.toHaveBeenCalled();
+    expect(d.openAnnotation).not.toHaveBeenCalled();
   });
 });
 

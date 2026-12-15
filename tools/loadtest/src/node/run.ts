@@ -12,6 +12,7 @@ import { resolveTarget, type TargetName } from "../plan/targets.ts";
 import { accountIds } from "./accounts.ts";
 import type { Api } from "./api.ts";
 import type { RunCommand } from "./args.ts";
+import { eachAccount } from "./each-account.ts";
 import { ensureSeeded } from "./seed.ts";
 
 /**
@@ -194,8 +195,7 @@ export async function runLoad(cmd: RunCommand, deps: RunDeps): Promise<number> {
   const ids = accountIds(accounts);
   const tokens = await deps.tokens(ids, durationS(schedule) + meanSessionS(sets, cmd.push) + TOKEN_MARGIN_S);
   const apis = deps.apisFor(baseUrl, tokens);
-  const seeded: { routineId: string }[] = [];
-  for (const api of apis) seeded.push(await ensureSeeded(api));
+  const seeded = await eachAccount(apis, ensureSeeded);
 
   const start = deps.now();
   const stamp = start.toISOString().replace(/[:.]/g, "-");
