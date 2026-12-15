@@ -1,10 +1,12 @@
+import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { WorkoutDetail } from "@sin/core";
 import { ApiError } from "../../../api/problem";
 import { memoryStorageAdapter } from "../../../storage/storage";
 import { observability } from "../../../test/observabilityStub";
 import { makeWorkoutDetail } from "../../../test/workoutFixtures";
-import { fakeClient } from "../../../test/workoutHarness";
+import { fakeClient, makeQueryClient, wrapperWith } from "../../../test/workoutHarness";
+import { useSetExerciseNote } from "../useWorkoutMutations";
 import { createOutbox } from "./outbox";
 import { createQueuedWorkoutClient } from "./queuedWorkoutClient";
 
@@ -58,5 +60,28 @@ describe("refactor 2 PR 3b §4.4 — a note on the direct path that fails is rep
     vi.mocked(rest.setExerciseNote).mockRejectedValueOnce(failure);
     await expect(client.setExerciseNote("elsewhere", "x")).rejects.toBe(failure);
     expect(observability.reportError).not.toHaveBeenCalled();
+  });
+});
+
+describe("refactor 2 PR 3b-2 review — one failure, one report, through useSetExerciseNote", () => {
+  async function failThroughHook(failure: unknown) {
+    const { rest, client, setCache } = setup();
+    setCache(null);
+    vi.mocked(rest.setExerciseNote).mockRejectedValueOnce(failure);
+    const { result } = renderHook(() => useSetExerciseNote(), { wrapper: wrapperWith(makeQueryClient(), client) });
+    await act(async () => {
+      await result.current.mutateAsync({ id: "elsewhere", notes: "x" }).catch(() => {});
+    });
+    return observability.reportError.mock.calls.map(([, context]) => context);
+  }
+
+  it("a failure the workouts rule calls unknown is reported once, by the mutation, as update-note", async () => {
+    expect(await failThroughHook(new TypeError("odd"))).toEqual([{ source: "workouts", op: "update-note" }]);
+  });
+
+  it("a network failure is reported once, by the direct path, as update-note-lost", async () => {
+    expect(await failThroughHook(ApiError.network("req-1", new TypeError("fetch failed")))).toEqual([
+      { source: "workouts", op: "update-note-lost" },
+    ]);
   });
 });

@@ -95,6 +95,7 @@ export class DevicePreference<T> {
   /** Store the value (or remove the key); a refused write is held for this page view. Then tell every listener. */
   write(value: T): void {
     let formatted = false;
+    let storageRefused = false;
     try {
       const raw = this.codec.format(value);
       formatted = true;
@@ -103,7 +104,7 @@ export class DevicePreference<T> {
       this.held = null;
       this.stopWatchingHold();
     } catch {
-      if (formatted) this.refused("write");
+      storageRefused = formatted;
       this.held = { value };
       // Subscribers hear another tab through the instance's one watcher, which also stops this one, so a refused write
       // in a listener holds with a fresh watcher (minors 1089, 1136); this one only drops the hold, so nobody hears it
@@ -113,6 +114,8 @@ export class DevicePreference<T> {
         this.stopWatchingHold();
       });
     }
+    // Told after the hold is set, so a reporter can't change what the page holds or keep the listeners from hearing.
+    if (storageRefused) this.refused("write");
     for (const listener of [...this.listeners]) listener();
   }
 
@@ -146,7 +149,13 @@ export class DevicePreference<T> {
 
   private refused(op: "read" | "write"): void {
     if (this.refusalsTold.has(op)) return;
-    if (this.onRefused?.(op) === false) return;
+    let heard: boolean | void;
+    try {
+      heard = this.onRefused?.(op);
+    } catch {
+      return; // a reporter that throws is not heard: the next refusal tells it again
+    }
+    if (heard === false) return;
     this.refusalsTold.add(op);
   }
 

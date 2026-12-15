@@ -54,7 +54,7 @@ async function ensureOwner(c: Current): Promise<void> {
 /**
  * AC25's checks, in order; the fresh mapping only if the workout should be sent now, which the run then uses instead
  * of reading it again (minor 263; the run still reads the workout itself, right before its begin). A rejected read is
- * a silent no.
+ * a no that nothing shows; a Hevy-owned read's failure is reported by the Hevy rule (refactor 2 PR 3b §4.4).
  */
 async function shouldSend(workoutId: string, read: () => Current): Promise<SendReads | null> {
   // 1. First, so with it off nothing is read at all.
@@ -63,12 +63,17 @@ async function shouldSend(workoutId: string, read: () => Current): Promise<SendR
   if (read().hevy === null) return null;
   // 3. Online: offline there is no begin, so no claim shows "Sending to Hevy…" for two minutes.
   if (typeof navigator !== "undefined" && navigator.onLine === false) return null;
+  // The workout read's key is the workouts screens' too (the summary reports its failure as load-workout), so a
+  // failure there is theirs; only the Hevy-owned reads' are reported here (3b-2 review).
+  let hevyRead = true;
   try {
     // 4. The owner gate.
     await ensureOwner(read());
     const c = read();
     // 5. Fresh, and finished.
+    hevyRead = false;
     const detail = await c.queryClient.fetchQuery(workoutDetailOnce(c.queryClient, c.workouts, workoutId));
+    hevyRead = true;
     if (detail.endedAt === null) return null;
     // 6–7. Every exercise matched (O1: an unmatched one waits for the button).
     const mapping = await c.queryClient.fetchQuery({ ...hevyMappingQuery(c.api), ...once });
@@ -80,7 +85,7 @@ async function shouldSend(workoutId: string, read: () => Current): Promise<SendR
     // The section shows server truth; a 404 here is a workout deleted right after the finish. Only what the Hevy rule
     // reports is reported (refactor 2 PR 3b §4.4), through reportHevyError, which marks it: the section's mapping and
     // link reads watch the same keys and would otherwise report the same failure again.
-    if (hevyReportable(error)) reportHevyError(error, { source: "hevy-send", op: "auto-push-check" });
+    if (hevyRead && hevyReportable(error)) reportHevyError(error, { source: "hevy-send", op: "auto-push-check" });
     return null;
   }
 }
@@ -92,7 +97,7 @@ async function autoPush(workoutId: string, read: () => Current): Promise<void> {
     const reads = await shouldSend(workoutId, read);
     if (reads === null) return;
     // D6 / owner answer Q5: if a send lands between the link read and this begin, the run releases instead of updating.
-    // The outcome is the section's to show; anything the run itself throws stays silent here too.
+    // The outcome is the section's to show; a throw from the run shows nothing either, and is reported below.
     read()
       .runner(workoutId, { kind: "send" }, { createOnly: true, reads })
       .catch((error: unknown) => {

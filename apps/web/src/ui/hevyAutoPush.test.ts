@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { clearUserData, isUserDataKey } from "../storage/clearUserData";
 import { memoryStorageAdapter, type StorageAdapter } from "../storage/storage";
+import { observability } from "../test/observabilityStub";
 import { HEVY_AUTO_PUSH_KEY, isHevyAutoPushOn, resetHevyAutoPushForTests, setHevyAutoPush, useHevyAutoPushOn } from "./hevyAutoPush";
 
 const throwing: StorageAdapter = {
@@ -122,5 +123,24 @@ describe("minor 906 — a passed storage shares nothing with the device", () => 
     act(() => setHevyAutoPush(true, memoryStorageAdapter()));
     expect(result.current).toBe(false);
     expect(renders).toBe(before);
+  });
+});
+
+describe("refactor 2 PR 3b §4.4 — the device's refused write is reported once, named hevy-auto-push", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    resetHevyAutoPushForTests();
+    window.localStorage.clear();
+  });
+
+  it("one report under device-preference / write, with preference hevy-auto-push", () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+    setHevyAutoPush(true);
+    setHevyAutoPush(true);
+    expect(observability.reportError.mock.calls).toEqual([
+      [expect.any(Error), { source: "device-preference", op: "write", preference: "hevy-auto-push" }],
+    ]);
   });
 });

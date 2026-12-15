@@ -76,3 +76,18 @@ describe("refactor 2 PR 3b §4.4 — clearUserData hands a failure to onFailed",
     expect(onFailed).not.toHaveBeenCalled();
   });
 });
+
+describe("refactor 2 PR 3b-2 review — an onFailed that throws", () => {
+  it("is swallowed: clearUserData still returns normally (the logout path must complete)", () => {
+    const storage = { ...memoryStorageAdapter(), keys: () => {
+      throw new Error("keys refused");
+    } };
+    expect(() =>
+      clearUserData(storage, {
+        onFailed: () => {
+          throw new Error("reporter broke");
+        },
+      }),
+    ).not.toThrow();
+  });
+});

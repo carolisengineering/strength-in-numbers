@@ -403,6 +403,16 @@ describe("refactor 2 PR 3b §4.4 — auto-push's failures are reported under the
     expect(observability.reportError).not.toHaveBeenCalled();
   });
 
+  it("a workout read that fails is left to the workouts screens (the summary watches that key): not reported here (3b-2 review)", async () => {
+    const s = setupHook();
+    s.getById.mockRejectedValueOnce(new TypeError("odd"));
+    emitWorkoutFinished({ workoutId: WORKOUT_ID });
+    await waitFor(() => expect(s.getById).toHaveBeenCalled());
+    await settle();
+    expect(s.link.log).toEqual([]);
+    expect(observability.reportError).not.toHaveBeenCalled();
+  });
+
   it("a runner that rejects is reported as auto-push-run, and nothing surfaces", async () => {
     runFailure.error = new Error("run failed");
     setupHook();

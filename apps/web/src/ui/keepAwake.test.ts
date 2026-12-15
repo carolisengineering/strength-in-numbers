@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { clearUserData, isUserDataKey } from "../storage/clearUserData";
 import { memoryStorageAdapter, type StorageAdapter } from "../storage/storage";
+import { observability } from "../test/observabilityStub";
 import { KEEP_AWAKE_KEY, readKeepAwake, resetKeepAwakeForTests, setKeepAwake } from "./keepAwake";
 
 const throwing: StorageAdapter = {
@@ -111,5 +112,24 @@ describe("#108 — a choice the device's storage refuses holds for this page vie
       setKeepAwake(false, throwing);
       expect(added.mock.calls.filter(([type]) => type === "storage")).toHaveLength(0);
     });
+  });
+});
+
+describe("refactor 2 PR 3b §4.4 — the device's refused write is reported once, named keep-awake", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    resetKeepAwakeForTests();
+    window.localStorage.clear();
+  });
+
+  it("one report under device-preference / write, with preference keep-awake", () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+    setKeepAwake(false);
+    setKeepAwake(false);
+    expect(observability.reportError.mock.calls).toEqual([
+      [expect.any(Error), { source: "device-preference", op: "write", preference: "keep-awake" }],
+    ]);
   });
 });

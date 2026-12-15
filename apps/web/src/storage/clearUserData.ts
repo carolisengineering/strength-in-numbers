@@ -40,7 +40,12 @@ export function clearUserData(
       if (isUserDataKey(key) && !keep?.(key)) storage.remove(key);
     }
   } catch (error) {
-    // Usually storage is unavailable, so nothing was persisted; a key left behind could leak, so it is said.
-    onFailed?.(error);
+    // Usually storage is unavailable, so nothing was persisted; a key left behind could leak, so it is said. Its own
+    // throw is swallowed: the logout must still complete.
+    try {
+      onFailed?.(error);
+    } catch {
+      // nothing more to do
+    }
   }
 }

@@ -438,3 +438,35 @@ describe("refactor 2 PR 3b-2 review — a refusal nobody heard is told again", (
     expect(onRefused.mock.calls).toEqual([["read"], ["read"]]);
   });
 });
+
+describe("refactor 2 PR 3b-2 review — a codec's throw and a reporter's throw", () => {
+  it("a format that throws holds the value and is not a refused storage", () => {
+    const onRefused = vi.fn();
+    const odd: PreferenceCodec<boolean> = {
+      parse: (raw) => raw === "on",
+      format: () => {
+        throw new Error("odd");
+      },
+    };
+    const pref = new DevicePreference(KEY, odd, memoryStorageAdapter(), undefined, { onRefused });
+    pref.write(true);
+    expect(pref.read()).toBe(true);
+    expect(onRefused).not.toHaveBeenCalled();
+  });
+
+  it("an onRefused that throws: the value is still held and every listener still hears the write", () => {
+    const { adapter, fail } = throwingAdapter();
+    fail.set = true;
+    const pref = new DevicePreference(KEY, onOff, adapter, undefined, {
+      onRefused: () => {
+        throw new Error("reporter broke");
+      },
+    });
+    const listener = vi.fn();
+    const stop = pref.subscribe(listener);
+    expect(() => pref.write(true)).not.toThrow();
+    expect(pref.read()).toBe(true);
+    expect(listener).toHaveBeenCalledOnce();
+    stop();
+  });
+});
