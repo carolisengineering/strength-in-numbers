@@ -70,7 +70,7 @@ export function PublicEntry() {
     if (resuming && !redirected.current) {
       redirected.current = true;
       markResumeAttempted();
-      login(loginWithRedirect, returnTo);
+      void login(loginWithRedirect, returnTo);
     }
   }, [resuming, returnTo, loginWithRedirect]);
 

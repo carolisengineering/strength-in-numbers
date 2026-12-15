@@ -43,7 +43,12 @@ export function Landing({ returnTo }: LandingProps) {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
-    login(loginWithRedirect, returnTo);
+    // A redirect that couldn't start leaves the page here: Log in is usable again (refactor 2 PR 3b §4.5).
+    void login(loginWithRedirect, returnTo).then((started) => {
+      if (started) return;
+      inFlight.current = false;
+      setBusy(false);
+    });
   };
 
   return (

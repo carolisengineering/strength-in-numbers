@@ -246,3 +246,19 @@ describe("17.3 AC28 — one tab stop, nothing auto-focused", () => {
     expect(main.querySelector("[tabindex], [autofocus]")).toBeNull();
   });
 });
+
+describe("refactor 2 PR 3b §4.5 — Log in when the sign-in redirect can't start", () => {
+  it("the button is usable again, and a second tap calls loginWithRedirect again", async () => {
+    const user = userEvent.setup();
+    auth.loginWithRedirect = vi.fn().mockRejectedValue(new Error("redirect refused"));
+    renderLanding();
+    const button = screen.getByRole("button", { name: "Log in" });
+    await user.click(button);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(button).not.toHaveAttribute("aria-busy", "true");
+    await user.click(button);
+    expect(auth.loginWithRedirect).toHaveBeenCalledTimes(2);
+  });
+});
