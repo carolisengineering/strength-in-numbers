@@ -1,4 +1,5 @@
 import { reportError } from "../observability/reportError";
+import { authErrorCode } from "../auth/authErrorCode";
 import { filenameFromContentDisposition } from "./contentDisposition";
 import { ApiError, parseProblem, parseRetryAfter } from "./problem";
 import { newRequestId, REQUEST_ID_HEADER } from "./requestId";
@@ -115,6 +116,14 @@ export function isLostSession(cause: unknown, online: boolean = browserOnline())
 
 export function createApiClient(options: CreateApiClientOptions): ApiClient {
   const { baseUrl, appEnv, getToken, onAuthLost } = options;
+  // Refactor 2 PR 3b §4.3: a forced sign-out is reported once per client. `onAuthLost` unloads the page, and two
+  // requests can lose the session in the same tick (Review focus 4); the first one's report is the one that counts.
+  let lossReported = false;
+  const firstLoss = (): boolean => {
+    if (lossReported) return false;
+    lossReported = true;
+    return true;
+  };
 
   async function fetchOnce(
     url: string,
@@ -128,7 +137,8 @@ export function createApiClient(options: CreateApiClientOptions): ApiClient {
     } catch (cause) {
       if (!isLostSession(cause)) throw ApiError.network(requestId, cause);
       // No token — a lost session (cold cache `missing_refresh_token`, or a
-      // rotation-reuse failure). AC12.
+      // rotation-reuse failure). AC12. Reported first: the page unloads after `onAuthLost` (Spec 13.1 AC24).
+      if (firstLoss()) reportError(cause, { source: "auth", op: "token-lost", code: authErrorCode(cause) });
       onAuthLost();
       throw ApiError.sessionExpired(requestId, cause);
     }
@@ -209,6 +219,7 @@ export function createApiClient(options: CreateApiClientOptions): ApiClient {
       response = await fetchOnce(url, options_, requestId, true);
       if (response.status === 401) {
         const error = await readError(response, requestId);
+        if (firstLoss()) reportError(error, { source: "auth", op: "second-401", code: "other" });
         onAuthLost();
         throw error;
       }

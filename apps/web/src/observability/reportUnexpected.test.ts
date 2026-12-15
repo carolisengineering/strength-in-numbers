@@ -124,6 +124,11 @@ const SOURCE_OF_OP: Readonly<Record<string, string>> = {
   "update-me": "me",
   "delete-account": "account",
   "export-account": "account",
+  // Refactor 2 PR 3b §4.3: sign-in and sign-out.
+  "token-lost": "auth",
+  "second-401": "auth",
+  callback: "auth",
+  login: "auth",
   "keep-routine": "routines",
   "delete-routine": "routines",
   "load-routine": "routines",

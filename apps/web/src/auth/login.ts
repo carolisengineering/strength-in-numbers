@@ -1,6 +1,8 @@
 import type { RedirectLoginOptions } from "@auth0/auth0-react";
 
 import { getConfig } from "../config";
+import { reportError } from "../observability/reportError";
+import { authErrorCode } from "./authErrorCode";
 import { authRedirectUri } from "./Auth0ProviderWithNavigate";
 
 export type LoginWithRedirect = (
@@ -19,12 +21,18 @@ export function login(
   returnTo = "/app",
 ): void {
   const { VITE_AUTH0_AUDIENCE } = getConfig();
-  void loginWithRedirect({
-    appState: { returnTo },
-    authorizationParams: {
-      audience: VITE_AUTH0_AUDIENCE,
-      redirect_uri: authRedirectUri(),
-      scope: "openid profile email offline_access",
-    },
+  // `Promise.resolve`: a test's stub may return nothing; the SDK always returns a promise.
+  void Promise.resolve(
+    loginWithRedirect({
+      appState: { returnTo },
+      authorizationParams: {
+        audience: VITE_AUTH0_AUDIENCE,
+        redirect_uri: authRedirectUri(),
+        scope: "openid profile email offline_access",
+      },
+    }),
+  ).catch((cause: unknown) => {
+    // Refactor 2 PR 3b §4.3: the redirect couldn't start; reported with the allow-listed code only.
+    reportError(cause, { source: "auth", op: "login", code: authErrorCode(cause) });
   });
 }
