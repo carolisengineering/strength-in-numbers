@@ -1,5 +1,6 @@
 import type { Auth0ContextInterface } from "@auth0/auth0-react";
 
+import { reportError } from "../observability/reportError";
 import { clearUserData, isOutboxFile, LEGACY_OUTBOX_FILE, outboxKey } from "../storage/clearUserData";
 import { blockUserDataWrites, localStorageAdapter, type StorageAdapter } from "../storage/storage";
 
@@ -33,6 +34,6 @@ export function logoutAndClear(
   mode?: LogoutMode,
 ): void {
   blockUserDataWrites();
-  clearUserData(storage, { keep: keepFor(mode) });
+  clearUserData(storage, { keep: keepFor(mode), onFailed: (error) => reportError(error, { source: "user-data", op: "remove" }) });
   void auth0Logout({ logoutParams: { returnTo: window.location.origin } });
 }

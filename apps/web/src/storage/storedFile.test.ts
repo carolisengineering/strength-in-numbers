@@ -45,19 +45,21 @@ describe("refactor PR 7a — StoredFile.read", () => {
     expect(storage.get(KEY)).not.toBeNull();
   });
 
+  // Refactor 2 PR 3b §4.4: an unreadable file says why: `json` when JSON.parse threw, `refused` when the parse did.
   it.each([
-    ["not JSON", "{nope", parse],
-    ["a parse that returns null", JSON.stringify({ v: 2 }), parse],
+    ["not JSON", "{nope", parse, "json"],
+    ["a parse that returns null", JSON.stringify({ v: 2 }), parse, "refused"],
     [
       "a parse that throws",
       JSON.stringify({ v: 1, workoutId: "w1" }),
       () => {
         throw new TypeError("odd shape");
       },
+      "refused",
     ],
-  ] as const)("is unreadable for %s, and the key is gone", (_label, raw, parser) => {
+  ] as const)("is unreadable for %s, and the key is gone", (_label, raw, parser, reason) => {
     const storage = memoryStorageAdapter({ [KEY]: raw });
-    expect(new StoredFile<TestFile>(storage, KEY, parser).read()).toStrictEqual({ kind: "unreadable", removed: true });
+    expect(new StoredFile<TestFile>(storage, KEY, parser).read()).toStrictEqual({ kind: "unreadable", removed: true, reason });
     expect(storage.get(KEY)).toBeNull();
   });
 
@@ -67,7 +69,7 @@ describe("refactor PR 7a — StoredFile.read", () => {
     fail.remove = error;
     const file = new StoredFile(adapter, KEY, parse);
     expect(() => file.read()).not.toThrow();
-    expect(file.read()).toStrictEqual({ kind: "unreadable", removed: false, removeError: error });
+    expect(file.read()).toStrictEqual({ kind: "unreadable", removed: false, removeError: error, reason: "json" });
   });
 
   it("is blocked, holding the error, when get throws", () => {
@@ -81,7 +83,7 @@ describe("refactor PR 7a — StoredFile.read", () => {
 describe("minor 896 — a parse that returns undefined is refused like null", () => {
   it("minor 896: the read is unreadable, and the key is gone", () => {
     const storage = memoryStorageAdapter({ [KEY]: JSON.stringify({ v: 1, workoutId: "w1" }) });
-    expect(new StoredFile<TestFile | undefined>(storage, KEY, () => undefined).read()).toStrictEqual({ kind: "unreadable", removed: true });
+    expect(new StoredFile<TestFile | undefined>(storage, KEY, () => undefined).read()).toStrictEqual({ kind: "unreadable", removed: true, reason: "refused" });
     expect(storage.get(KEY)).toBeNull();
   });
 

@@ -153,9 +153,9 @@ const SOURCE_OF_OP: Readonly<Record<string, string>> = {
 
 /** Refactor 2 PR 3a §3.2: the ops more than one source names, each with the sources that may. */
 const SHARED_OPS: Readonly<Record<string, readonly string[]>> = {
-  read: ["workout-storage", "workout-rest", "workout-drafts", "catalog-storage", "hevy-import"],
-  write: ["workout-storage", "workout-rest", "workout-drafts", "catalog-storage"],
-  remove: ["workout-storage", "workout-drafts", "catalog-storage"],
+  read: ["workout-storage", "workout-rest", "workout-drafts", "catalog-storage", "hevy-import", "device-preference"],
+  write: ["workout-storage", "workout-rest", "workout-drafts", "catalog-storage", "device-preference"],
+  remove: ["workout-storage", "workout-drafts", "catalog-storage", "user-data"],
   "create-exercise": ["routine-import", "hevy", "exercises"],
   finish: ["hevy-import", "workouts"],
   "mapping-patch": ["hevy", "hevy-send"],
@@ -174,9 +174,13 @@ const FORWARDERS: Readonly<Record<string, { passes: number; why: string }>> = {
   "features/hevy/send/useSendToHevy.ts": { passes: 1, why: "runSend's report(op, error); its ops are runSend's literals" },
   "features/workouts/outbox/outbox.ts": { passes: 1, why: "reportStorage(error, op), op a StorageOp" },
   "features/workouts/outbox/landedStore.ts": { passes: 1, why: "the default report(error, op), op a StorageOp" },
-  "features/workouts/drafts/draftStore.ts": { passes: 1, why: "the default report(error, op), op a StorageOp" },
+  "features/workouts/drafts/draftStore.ts": { passes: 2, why: "the default report(error, op, reason?), op a StorageOp; reason StoredFile's, on an unreadable file" },
   "features/workouts/restStore.ts": { passes: 1, why: "the default report(error, op), op a StorageOp" },
   "features/catalog/catalogStore.ts": { passes: 1, why: "guarded(op, …), op a StorageOp" },
+  // Refactor 2 PR 3b §4.4: each device preference's onRefused(op), op "read" or "write" (DevicePreference's).
+  "ui/theme.ts": { passes: 1, why: "onRefused(op), op DevicePreference's read or write" },
+  "ui/keepAwake.ts": { passes: 1, why: "onRefused(op), op DevicePreference's read or write" },
+  "ui/hevyAutoPush.ts": { passes: 1, why: "onRefused(op), op DevicePreference's read or write" },
 };
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");

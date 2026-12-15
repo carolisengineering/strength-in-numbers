@@ -3,7 +3,7 @@ import { DISTANCE_UNIT_VALUES, SET_TYPE_VALUES, WEIGHT_UNIT_VALUES } from "@sin/
 import { reportError } from "../../../observability/reportError";
 import type { StorageOp } from "../../../observability/reportSources";
 import type { StorageAdapter } from "../../../storage/storage";
-import { clearIfWorkout, StoredFile } from "../../../storage/storedFile";
+import { clearIfWorkout, StoredFile, type UnreadableReason } from "../../../storage/storedFile";
 
 /** Under the existing `sin:workout:` prefix, so logout and a lost session already clear it (Spec 06.5 §4). */
 export const DRAFTS_KEY = "sin:workout:drafts";
@@ -53,7 +53,8 @@ export interface DraftStoreDeps {
   storage: StorageAdapter;
   userId: string;
   workoutId: string;
-  report?: (error: unknown, op: StorageOp) => void;
+  /** `reason` only for an unreadable file (refactor 2 PR 3b §4.4: StoredFile's `json` or `refused`). */
+  report?: (error: unknown, op: StorageOp, reason?: UnreadableReason) => void;
 }
 
 /**
@@ -63,12 +64,17 @@ export interface DraftStoreDeps {
  */
 export function createDraftStore(deps: DraftStoreDeps): DraftStore {
   const { storage, userId, workoutId } = deps;
-  const report = deps.report ?? ((error: unknown, op: StorageOp) => reportError(error, { source: "workout-drafts", op }));
+  const report =
+    deps.report ??
+    ((error: unknown, op: StorageOp, reason?: UnreadableReason) => {
+      if (reason === undefined) reportError(error, { source: "workout-drafts", op });
+      else reportError(error, { source: "workout-drafts", op, reason });
+    });
   let reported = false;
-  const reportOnce = (error: unknown, op: StorageOp) => {
+  const reportOnce = (error: unknown, op: StorageOp, reason?: UnreadableReason) => {
     if (reported) return;
     reported = true;
-    report(error, op);
+    report(error, op, reason);
   };
 
   // A Map, not a plain object: a stored key such as "__proto__" is then just a key.
@@ -90,7 +96,7 @@ export function createDraftStore(deps: DraftStoreDeps): DraftStore {
     if (read.kind === "absent") return;
     if (read.kind === "unreadable") {
       // The read tried to remove it; a remove that threw is not reported: the value is not read again.
-      reportOnce(new Error("unreadable drafts"), "read");
+      reportOnce(new Error("unreadable drafts"), "read", read.reason);
       return;
     }
     // The normal stale case, so silent: another user, or a workout that is no longer this one.

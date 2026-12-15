@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { clearUserData, isUserDataKey } from "./clearUserData";
 import { memoryStorageAdapter, type StorageAdapter } from "./storage";
@@ -45,5 +45,34 @@ describe("AC20 — clearUserData removes every user-scoped key", () => {
     expect(isUserDataKey("sin:recents:v1:u")).toBe(true);
     expect(isUserDataKey("sin:other")).toBe(false);
     expect(isUserDataKey("catalog")).toBe(false);
+  });
+});
+
+describe("refactor 2 PR 3b §4.4 — clearUserData hands a failure to onFailed", () => {
+  it("a keys() that throws: onFailed gets the error, and it still returns normally", () => {
+    const error = new Error("keys refused");
+    const storage = { ...memoryStorageAdapter(), keys: () => {
+      throw error;
+    } };
+    const onFailed = vi.fn();
+    expect(() => clearUserData(storage, { onFailed })).not.toThrow();
+    expect(onFailed.mock.calls).toEqual([[error]]);
+  });
+
+  it("a remove that throws: onFailed gets the error", () => {
+    const error = new Error("remove refused");
+    const inner = memoryStorageAdapter({ "sin:workout:drafts": "{}" });
+    const storage = { ...inner, keys: () => inner.keys(), remove: () => {
+      throw error;
+    } };
+    const onFailed = vi.fn();
+    clearUserData(storage, { onFailed });
+    expect(onFailed.mock.calls).toEqual([[error]]);
+  });
+
+  it("nothing failing: onFailed is not called", () => {
+    const onFailed = vi.fn();
+    clearUserData(memoryStorageAdapter({ "sin:workout:drafts": "{}" }), { onFailed });
+    expect(onFailed).not.toHaveBeenCalled();
   });
 });

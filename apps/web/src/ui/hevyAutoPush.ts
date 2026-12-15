@@ -1,5 +1,6 @@
 import type { StorageAdapter } from "../storage/storage";
-import { DevicePreference, type PreferenceCodec } from "./devicePreference";
+import { reportError } from "../observability/reportError";
+import { DevicePreference, onDevicePreferenceTestReset, type PreferenceCodec } from "./devicePreference";
 import { usePreference } from "./usePreference";
 
 /**
@@ -18,7 +19,10 @@ const codec: PreferenceCodec<boolean> = { parse: (raw) => raw === "on", format: 
  * of the choice (minor 264). A passed adapter gets a throwaway instance: it never reads or sets that hold, its write
  * tells no listener, and it hears no other tab (minor 901).
  */
-const device = new DevicePreference(HEVY_AUTO_PUSH_KEY, codec);
+// Refactor 2 PR 3b §4.4: the device's own storage refusing is reported once a page load (a passed adapter's never is).
+const device = new DevicePreference(HEVY_AUTO_PUSH_KEY, codec, undefined, undefined, {
+  onRefused: (op) => reportError(new Error("device preference refused"), { source: "device-preference", op, preference: "hevy-auto-push" }),
+});
 const instanceFor = (storage?: StorageAdapter): DevicePreference<boolean> =>
   storage === undefined ? device : new DevicePreference(HEVY_AUTO_PUSH_KEY, codec, storage);
 
@@ -36,6 +40,7 @@ export function setHevyAutoPush(on: boolean, storage?: StorageAdapter): void {
 export function resetHevyAutoPushForTests(): void {
   device.resetForTests();
 }
+onDevicePreferenceTestReset(resetHevyAutoPushForTests);
 
 /** The device's choice, following every change (the switch, and what the workout screen shows with it). */
 export function useHevyAutoPushOn(): boolean {
