@@ -4,12 +4,15 @@ import type { StorageAdapter } from "./storage";
 export type StoredRead<T> =
   | { kind: "absent" }
   | { kind: "value"; value: T }
-  /** Bad JSON, or a value the parse refused (null or undefined) or threw on; the read removed the key. */
-  | { kind: "unreadable"; removed: true }
+  /** Bad JSON (`json`), or a value the parse refused (null or undefined) or threw on (`refused`); the read removed the key. */
+  | { kind: "unreadable"; removed: true; reason: UnreadableReason }
   /** The same, but the remove threw: the bad value may still be stored. */
-  | { kind: "unreadable"; removed: false; removeError: unknown }
+  | { kind: "unreadable"; removed: false; removeError: unknown; reason: UnreadableReason }
   /** The storage read itself threw. */
   | { kind: "blocked"; error: unknown };
+
+/** Why a stored file was unreadable (refactor 2 PR 3b §4.4), a report's `reason` tag. */
+export type UnreadableReason = "json" | "refused";
 
 export type WriteResult = { ok: true } | { ok: false; error: unknown };
 
@@ -33,20 +36,27 @@ export class StoredFile<T, W = T> {
       return { kind: "blocked", error };
     }
     if (raw === null) return { kind: "absent" };
-    let value: T | null | undefined;
+    let json: unknown;
+    let value: T | null | undefined = null;
+    let reason: UnreadableReason = "refused";
     try {
-      value = this.parse(JSON.parse(raw));
+      json = JSON.parse(raw);
+      try {
+        value = this.parse(json);
+      } catch {
+        value = null;
+      }
     } catch {
-      value = null;
+      reason = "json";
     }
     // null or undefined is a refusal (minor 896).
     if (value != null) return { kind: "value", value };
     try {
       this.storage.remove(this.key);
     } catch (removeError) {
-      return { kind: "unreadable", removed: false, removeError };
+      return { kind: "unreadable", removed: false, removeError, reason };
     }
-    return { kind: "unreadable", removed: true };
+    return { kind: "unreadable", removed: true, reason };
   }
 
   /** `null` removes the key. */

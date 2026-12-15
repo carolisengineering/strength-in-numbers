@@ -25,6 +25,20 @@ import { HevyAutoPush, resetAutoPushState } from "./useHevyAutoPush";
 import { setSendSleepForTests } from "./useSendToHevy";
 import { auth } from "../../../test/authStub";
 import { observability } from "../../../test/observabilityStub";
+import { ApiError } from "../../../api/problem";
+
+// Refactor 2 PR 3b §4.4: a runner that rejects, for the one test that needs it; the real one otherwise.
+const runFailure = vi.hoisted(() => ({ error: null as Error | null }));
+vi.mock("./useSendToHevy", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./useSendToHevy")>();
+  return {
+    ...actual,
+    useSendRunner: () => {
+      const real = actual.useSendRunner();
+      return (...args: Parameters<typeof real>) => (runFailure.error ? Promise.reject(runFailure.error) : real(...args));
+    },
+  };
+});
 
 /** The hook alone, in the providers it needs: every request it makes is counted. */
 function setupHook(opts: { detail?: WorkoutDetail; mapping?: HevyMapping; owner?: boolean; key?: boolean; elements?: number } = {}) {
@@ -96,6 +110,7 @@ beforeEach(() => {
   setHevyAutoPush(true);
 });
 afterEach(() => {
+  runFailure.error = null;
   cleanup();
   resetAutoPushState();
   __resetFinishListeners();
@@ -196,7 +211,7 @@ describe("20.2 AC25 — preconditions", () => {
 
   it("a rejected read (the workout deleted right after the finish: 404) is silent", async () => {
     const s = setupHook();
-    s.getById.mockRejectedValueOnce(new Error("gone"));
+    s.getById.mockRejectedValueOnce(new ApiError({ status: 404, type: "not-found", title: "Not found", requestId: "req-1" }));
     emitWorkoutFinished({ workoutId: WORKOUT_ID });
     await waitFor(() => expect(s.getById).toHaveBeenCalled());
     await settle();
@@ -356,5 +371,53 @@ describe("#443 — auto-push turned off in another tab, with nothing Hevy mounte
     expect(s.getById).not.toHaveBeenCalled();
     expect(s.link.log).toEqual([]);
     expect(s.hevy.calls).toEqual([]);
+  });
+});
+
+describe("refactor 2 PR 3b §4.4 — auto-push's failures are reported under the Hevy rule", () => {
+  const ops = () => observability.reportError.mock.calls.map(([, c]) => c);
+
+  it("a check's read the app can't read is reported as auto-push-check, and nothing is sent", async () => {
+    const s = setupHook();
+    server.use(http.get(`${API_BASE_URL}/v1/hevy/mapping`, () => HttpResponse.json({ unexpected: true })));
+    emitWorkoutFinished({ workoutId: WORKOUT_ID });
+    await waitFor(() => expect(ops()).toEqual([{ source: "hevy-send", op: "auto-push-check" }]));
+    await settle();
+    expect(s.link.log).toEqual([]);
+  });
+
+  it("a check that meets the network is not reported", async () => {
+    const s = setupHook();
+    server.use(http.get(`${API_BASE_URL}/v1/hevy/mapping`, () => HttpResponse.error()));
+    emitWorkoutFinished({ workoutId: WORKOUT_ID });
+    await waitFor(() => expect(s.getById).toHaveBeenCalled());
+    await settle();
+    expect(observability.reportError).not.toHaveBeenCalled();
+  });
+
+  it("not the owner (status 404) is not reported", async () => {
+    const s = setupHook({ owner: false });
+    emitWorkoutFinished({ workoutId: WORKOUT_ID });
+    await waitFor(() => expect(s.n.status).toBe(1));
+    await settle();
+    expect(observability.reportError).not.toHaveBeenCalled();
+  });
+
+  it("a workout read that fails is left to the workouts screens (the summary watches that key): not reported here (3b-2 review)", async () => {
+    const s = setupHook();
+    s.getById.mockRejectedValueOnce(new TypeError("odd"));
+    emitWorkoutFinished({ workoutId: WORKOUT_ID });
+    await waitFor(() => expect(s.getById).toHaveBeenCalled());
+    await settle();
+    expect(s.link.log).toEqual([]);
+    expect(observability.reportError).not.toHaveBeenCalled();
+  });
+
+  it("a runner that rejects is reported as auto-push-run, and nothing surfaces", async () => {
+    runFailure.error = new Error("run failed");
+    setupHook();
+    emitWorkoutFinished({ workoutId: WORKOUT_ID });
+    await waitFor(() => expect(ops()).toEqual([{ source: "hevy-send", op: "auto-push-run" }]));
+    expect(observability.reportError.mock.calls[0]![0]).toBe(runFailure.error);
   });
 });

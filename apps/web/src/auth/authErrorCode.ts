@@ -15,6 +15,8 @@ export const AUTH_ERROR_CODES = [
   "timeout",
   "mfa_required",
   "state_mismatch",
+  // The SPA SDK's handleRedirectCallback when no sign-in transaction is stored (a stale or replayed /callback).
+  "missing_transaction",
 ] as const;
 
 export type AuthErrorCode = (typeof AUTH_ERROR_CODES)[number] | "other";

@@ -29,13 +29,23 @@ export const outboxKey = (userId: string): string => `${OUTBOX_FILE_PREFIX}${use
 /**
  * Remove every user-scoped key — for every user, not only the current one — except those `keep` keeps (Spec 06.7
  * AC9: a forced sign-out keeps unsent workout data). Never throws: it runs on the logout path, which must always complete.
+ * A failure goes to `onFailed` (refactor 2 PR 3b §4.4), whose caller reports it.
  */
-export function clearUserData(storage: StorageAdapter, { keep }: { keep?: (key: string) => boolean } = {}): void {
+export function clearUserData(
+  storage: StorageAdapter,
+  { keep, onFailed }: { keep?: (key: string) => boolean; onFailed?: (error: unknown) => void } = {},
+): void {
   try {
     for (const key of storage.keys()) {
       if (isUserDataKey(key) && !keep?.(key)) storage.remove(key);
     }
-  } catch {
-    // Storage is unavailable, so nothing was persisted and nothing can leak.
+  } catch (error) {
+    // Usually storage is unavailable, so nothing was persisted; a key left behind could leak, so it is said. Its own
+    // throw is swallowed: the logout must still complete.
+    try {
+      onFailed?.(error);
+    } catch {
+      // nothing more to do
+    }
   }
 }

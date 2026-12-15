@@ -25,12 +25,13 @@ describe("observability seams — reportError / track (Spec 04.1 §9)", () => {
     expect(vi.isMockFunction(track)).toBe(false);
   });
 
-  it("reportError accepts any error with a context and returns undefined", () => {
+  // Refactor 2 PR 3b-2 review: it returns whether a sender took the report; with none installed, false.
+  it("reportError accepts any error with a context and, with no sender installed, returns false", () => {
     const context = { source: "app", op: "boundary-root" } as const;
-    expect(reportError(new Error("boom"), context)).toBeUndefined();
-    expect(reportError("a string", context)).toBeUndefined();
-    expect(reportError(undefined, context)).toBeUndefined();
-    expect(reportError(null, { ...context, path: "/v1/x" })).toBeUndefined();
+    expect(reportError(new Error("boom"), context)).toBe(false);
+    expect(reportError("a string", context)).toBe(false);
+    expect(reportError(undefined, context)).toBe(false);
+    expect(reportError(null, { ...context, path: "/v1/x" })).toBe(false);
   });
 
   it("track accepts an event name with or without props and returns undefined", () => {
@@ -44,7 +45,7 @@ describe("refactor 2 PR 3a §3.1 — reportError describes before it sends", () 
     const sent: ErrorReport[] = [];
     installSender((report) => sent.push(report));
     try {
-      expect(reportError(new Error("secret text"), { source: "app", op: "boundary-root" })).toBeUndefined();
+      expect(reportError(new Error("secret text"), { source: "app", op: "boundary-root" })).toBe(true);
     } finally {
       installSender(null);
     }
@@ -70,6 +71,29 @@ describe("refactor 2 PR 3a §3.1 — reportError describes before it sends", () 
     });
     try {
       expect(() => reportError(new Error("x"), { source: "app", op: "boundary-root" })).not.toThrow();
+    } finally {
+      installSender(null);
+    }
+  });
+});
+
+describe("refactor 2 PR 3b-2 review — reportError says whether a sender took the report", () => {
+  it("false with no sender installed, true once one is", () => {
+    expect(reportError(new Error("x"), { source: "app", op: "boundary-root" })).toBe(false);
+    installSender(() => {});
+    try {
+      expect(reportError(new Error("x"), { source: "app", op: "boundary-root" })).toBe(true);
+    } finally {
+      installSender(null);
+    }
+  });
+
+  it("false when the sender throws", () => {
+    installSender(() => {
+      throw new Error("send failed");
+    });
+    try {
+      expect(reportError(new Error("x"), { source: "app", op: "boundary-root" })).toBe(false);
     } finally {
       installSender(null);
     }

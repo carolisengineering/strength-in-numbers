@@ -4,7 +4,7 @@ import type { FinishOp } from "./outbox/ops";
 import type { Operation } from "./sessionErrors";
 
 /** The write operations of §5.8 (and Spec 10.6's section writes) plus the start, all static names. A workout read reports through `observability/useReportedFailure` (refactor PR 6a), and other features report through `observability/reportUnexpected` with their own source. */
-export type ReportOp = Operation | "finish" | "update-details" | "change-time" | "start-workout" | "add-section" | "update-section" | "remove-section" | "set-section" | "log-result" | "log-result-edit";
+export type ReportOp = Operation | "finish" | "update-details" | "change-time" | "start-workout" | "add-section" | "update-section" | "remove-section" | "set-section" | "log-result" | "log-result-edit" | "after-undo" | "finish-listener";
 
 /**
  * Report a failure the lifter cannot act on and we did not predict (Spec 06.1 §9): an unrecognized

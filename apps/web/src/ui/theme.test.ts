@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { clearUserData, isUserDataKey } from "../storage/clearUserData";
 import { memoryStorageAdapter, type StorageAdapter } from "../storage/storage";
+import { observability } from "../test/observabilityStub";
 import {
   applyStoredTheme,
   followThemeAcrossTabs,
@@ -225,5 +226,29 @@ describe("minor 1088 — the theme follows another tab", () => {
     otherTabWrote();
 
     expect(html().dataset.theme).toBe("dark");
+  });
+});
+
+describe("refactor 2 PR 3b §4.4 — the device's refusal is reported once a page load", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    resetThemeForTests();
+    window.localStorage.clear();
+  });
+
+  it("a refused write is reported once under device-preference, with the preference's name", () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+    setThemePreference("dark");
+    setThemePreference("light");
+    expect(observability.reportError.mock.calls).toEqual([
+      [expect.any(Error), { source: "device-preference", op: "write", preference: "theme" }],
+    ]);
+  });
+
+  it("a passed adapter's refusal is not reported (it is never the device's own)", () => {
+    expect(readThemePreference(throwing)).toBe("system");
+    expect(observability.reportError).not.toHaveBeenCalled();
   });
 });

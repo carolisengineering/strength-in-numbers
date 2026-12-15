@@ -6,6 +6,32 @@ export interface PreferenceCodec<T> {
   format(value: T): string | null;
 }
 
+/**
+ * Refactor 2 PR 3b §4.4: told once per instance per op when the device's storage refuses a read or a write. A call
+ * that returns `false` wasn't heard (the theme's first read comes before any report sender), so the op is told again
+ * at its next refusal (3b-2 review).
+ */
+export interface DevicePreferenceOptions {
+  onRefused?: (op: "read" | "write") => boolean | void;
+}
+
+/** Each preference module's own test reset, registered when the module loads (refactor 2 PR 3b §4.4). */
+const testResets = new Set<() => void>();
+
+/**
+ * Register a preference module's test reset. The web test setup runs them all through `resetDevicePreferencesForTests`,
+ * so it imports only this file, never the modules themselves, which report a refusal: setup reaches no module it
+ * mocks (minor 959). A module a test file never loaded has nothing to reset.
+ */
+export function onDevicePreferenceTestReset(reset: () => void): void {
+  testResets.add(reset);
+}
+
+/** Run every registered preference reset (the web test setup, after each test). */
+export function resetDevicePreferencesForTests(): void {
+  for (const reset of testResets) reset();
+}
+
 /** The watch of an instance on a passed adapter: it hears no other tab (minor 901). */
 const watchNothing: typeof watchExternalWrites = () => () => {};
 
@@ -33,22 +59,34 @@ export class DevicePreference<T> {
   private readonly storage: StorageAdapter;
   /** How it hears another tab's write to its key; returns the stop. */
   private readonly watch: typeof watchExternalWrites;
+  private readonly onRefused: ((op: "read" | "write") => boolean | void) | undefined;
+  /** The ops whose refusal this instance has already told (refactor 2 PR 3b §4.4: once per page load). */
+  private readonly refusalsTold = new Set<"read" | "write">();
 
   constructor(
     private readonly key: string,
     private readonly codec: PreferenceCodec<T>,
     storage?: StorageAdapter,
     watch?: typeof watchExternalWrites,
+    { onRefused }: DevicePreferenceOptions = {},
   ) {
     this.storage = storage ?? localStorageAdapter();
     this.watch = watch ?? (storage === undefined ? watchExternalWrites : watchNothing);
+    this.onRefused = onRefused;
   }
 
   /** The held value, else the stored one; anything unreadable or unknown is the codec's default. Never throws. */
   read(): T {
     if (this.held !== null) return this.held.value;
+    let raw: string | null;
     try {
-      return this.codec.parse(this.storage.get(this.key));
+      raw = this.storage.get(this.key);
+    } catch {
+      this.refused("read");
+      return this.codec.parse(null);
+    }
+    try {
+      return this.codec.parse(raw);
     } catch {
       return this.codec.parse(null);
     }
@@ -56,13 +94,17 @@ export class DevicePreference<T> {
 
   /** Store the value (or remove the key); a refused write is held for this page view. Then tell every listener. */
   write(value: T): void {
+    let formatted = false;
+    let storageRefused = false;
     try {
       const raw = this.codec.format(value);
+      formatted = true;
       if (raw === null) this.storage.remove(this.key);
       else this.storage.set(this.key, raw);
       this.held = null;
       this.stopWatchingHold();
     } catch {
+      storageRefused = formatted;
       this.held = { value };
       // Subscribers hear another tab through the instance's one watcher, which also stops this one, so a refused write
       // in a listener holds with a fresh watcher (minors 1089, 1136); this one only drops the hold, so nobody hears it
@@ -72,6 +114,8 @@ export class DevicePreference<T> {
         this.stopWatchingHold();
       });
     }
+    // Told after the hold is set, so a reporter can't change what the page holds or keep the listeners from hearing.
+    if (storageRefused) this.refused("write");
     for (const listener of [...this.listeners]) listener();
   }
 
@@ -96,10 +140,23 @@ export class DevicePreference<T> {
     };
   }
 
-  /** Forget a held value, so one test file's refused write never reaches the next. */
+  /** Forget a held value and the refusals told, so one test file's refused write never reaches the next. */
   resetForTests(): void {
+    this.refusalsTold.clear();
     this.held = null;
     this.stopWatchingHold();
+  }
+
+  private refused(op: "read" | "write"): void {
+    if (this.refusalsTold.has(op)) return;
+    let heard: boolean | void;
+    try {
+      heard = this.onRefused?.(op);
+    } catch {
+      return; // a reporter that throws is not heard: the next refusal tells it again
+    }
+    if (heard === false) return;
+    this.refusalsTold.add(op);
   }
 
   private stopWatchingHold(): void {

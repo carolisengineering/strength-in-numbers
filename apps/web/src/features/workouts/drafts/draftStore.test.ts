@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { observability } from "../../../test/observabilityStub";
 import {
   blockUserDataWrites,
   localStorageAdapter,
@@ -279,5 +280,15 @@ describe("18.1 AC40 — a drafts file holding feet loads", () => {
     store.set(EX, { ...FIELDS, distance: "100", distanceUnit: "ft" });
     store.flush();
     expect(make(storage).store.get(EX)).toMatchObject({ distance: "100", distanceUnit: "ft" });
+  });
+});
+
+describe("refactor 2 PR 3b §4.4 — an unreadable drafts file says why", () => {
+  it.each([
+    ["malformed JSON", "{not json", "json"],
+    ["a wrong version", JSON.stringify({ v: 2 }), "refused"],
+  ])("%s is reported under workout-drafts / read with its reason", (_name, raw, reason) => {
+    createDraftStore({ storage: memoryStorageAdapter({ [DRAFTS_KEY]: raw }), userId: USER, workoutId: WORKOUT });
+    expect(observability.reportError.mock.calls).toEqual([[expect.any(Error), { source: "workout-drafts", op: "read", reason }]]);
   });
 });

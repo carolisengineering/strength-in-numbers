@@ -1,5 +1,6 @@
 import type { StorageAdapter } from "../storage/storage";
-import { DevicePreference, type PreferenceCodec } from "./devicePreference";
+import { reportError } from "../observability/reportError";
+import { DevicePreference, onDevicePreferenceTestReset, type PreferenceCodec } from "./devicePreference";
 
 /**
  * The Light / Dark / System preference (Spec 17.0 §6.1, D14, D15). React-free so `bootstrap()` can apply it
@@ -48,7 +49,10 @@ const codec: PreferenceCodec<ThemePreference> = {
  * view, so Profile shows the theme the page shows; a successful write clears it. A passed adapter gets a throwaway
  * instance, so it never reads or sets that hold (as `hevyAutoPush.ts`), and hears no other tab (minor 901).
  */
-const device = new DevicePreference(THEME_KEY, codec);
+// Refactor 2 PR 3b §4.4: the device's own storage refusing is reported once a page load (a passed adapter's never is).
+const device = new DevicePreference(THEME_KEY, codec, undefined, undefined, {
+  onRefused: (op) => reportError(new Error("device preference refused"), { source: "device-preference", op, preference: "theme" }),
+});
 const instanceFor = (storage?: StorageAdapter): DevicePreference<ThemePreference> =>
   storage === undefined ? device : new DevicePreference(THEME_KEY, codec, storage);
 
@@ -105,3 +109,4 @@ export function resetThemeForTests(): void {
   for (const stop of [...followers]) stop();
   device.resetForTests();
 }
+onDevicePreferenceTestReset(resetThemeForTests);

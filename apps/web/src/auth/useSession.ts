@@ -37,7 +37,7 @@ export function useSession(): Session {
   const { pathname, search } = useLocation();
 
   const login = useCallback(() => {
-    sharedLogin(loginWithRedirect, `${pathname}${search}`);
+    void sharedLogin(loginWithRedirect, `${pathname}${search}`);
   }, [loginWithRedirect, pathname, search]);
 
   // Spec 06.7 AC9: the deliberate sign-out clears this lifter's unsent workout file, never another person's.

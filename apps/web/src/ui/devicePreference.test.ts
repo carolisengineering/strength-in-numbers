@@ -386,3 +386,87 @@ describe("minor 1136 — subscribers share one watcher", () => {
     first();
   });
 });
+
+describe("refactor 2 PR 3b §4.4 — a refused storage is said once per instance per op", () => {
+  it("onRefused('read') once when get throws, however many reads follow; the value is the default as before", () => {
+    const { adapter, fail } = throwingAdapter();
+    fail.get = true;
+    const onRefused = vi.fn();
+    const pref = new DevicePreference(KEY, onOff, adapter, undefined, { onRefused });
+    expect(pref.read()).toBe(false);
+    expect(pref.read()).toBe(false);
+    expect(pref.read()).toBe(false);
+    expect(onRefused.mock.calls).toEqual([["read"]]);
+  });
+
+  it("onRefused('write') once when set throws; the value is held as before", () => {
+    const { adapter, fail } = throwingAdapter();
+    fail.set = true;
+    const onRefused = vi.fn();
+    const pref = new DevicePreference(KEY, onOff, adapter, undefined, { onRefused });
+    pref.write(true);
+    pref.write(true);
+    expect(pref.read()).toBe(true);
+    expect(onRefused.mock.calls).toEqual([["write"]]);
+  });
+
+  it("a codec that throws on what was read is not a refused storage", () => {
+    const onRefused = vi.fn();
+    const odd: PreferenceCodec<boolean> = {
+      parse: (raw) => {
+        if (raw !== null) throw new Error("odd");
+        return false;
+      },
+      format: (on) => (on ? "on" : null),
+    };
+    const pref = new DevicePreference(KEY, odd, memoryStorageAdapter({ [KEY]: "x" }), undefined, { onRefused });
+    expect(pref.read()).toBe(false);
+    expect(onRefused).not.toHaveBeenCalled();
+  });
+});
+
+describe("refactor 2 PR 3b-2 review — a refusal nobody heard is told again", () => {
+  it("onRefused returning false (no sender yet) leaves the op untold; the next refusal tells it again, once", () => {
+    const { adapter, fail } = throwingAdapter();
+    fail.get = true;
+    const heard = [false, true];
+    const onRefused = vi.fn(() => heard.shift());
+    const pref = new DevicePreference(KEY, onOff, adapter, undefined, { onRefused });
+    pref.read();
+    pref.read();
+    pref.read();
+    expect(onRefused.mock.calls).toEqual([["read"], ["read"]]);
+  });
+});
+
+describe("refactor 2 PR 3b-2 review — a codec's throw and a reporter's throw", () => {
+  it("a format that throws holds the value and is not a refused storage", () => {
+    const onRefused = vi.fn();
+    const odd: PreferenceCodec<boolean> = {
+      parse: (raw) => raw === "on",
+      format: () => {
+        throw new Error("odd");
+      },
+    };
+    const pref = new DevicePreference(KEY, odd, memoryStorageAdapter(), undefined, { onRefused });
+    pref.write(true);
+    expect(pref.read()).toBe(true);
+    expect(onRefused).not.toHaveBeenCalled();
+  });
+
+  it("an onRefused that throws: the value is still held and every listener still hears the write", () => {
+    const { adapter, fail } = throwingAdapter();
+    fail.set = true;
+    const pref = new DevicePreference(KEY, onOff, adapter, undefined, {
+      onRefused: () => {
+        throw new Error("reporter broke");
+      },
+    });
+    const listener = vi.fn();
+    const stop = pref.subscribe(listener);
+    expect(() => pref.write(true)).not.toThrow();
+    expect(pref.read()).toBe(true);
+    expect(listener).toHaveBeenCalledOnce();
+    stop();
+  });
+});

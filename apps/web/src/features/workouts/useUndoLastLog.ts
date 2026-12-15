@@ -3,6 +3,7 @@ import type { Modality, SetEntry, WorkoutExerciseDetail } from "@sin/core";
 
 import type { DraftRestore, LoggedEvent } from "./EntryRow";
 import type { IdMap, OutboxOp } from "./outbox/ops";
+import { reportUnexpected } from "./reportUnexpected";
 import type { RestStore } from "./restStore";
 import { offeredRow, undoAnnouncement, undoLine, undoPhase, type UndoOffer, type UndoPhase } from "./undoOffer";
 import { useDeleteSet } from "./useWorkoutMutations";
@@ -138,16 +139,21 @@ export function useUndoLastLog({
       setUndoing(null);
       return;
     }
-    setUndoing((current) => (current?.row === set ? { row: set, settled: true } : current));
-    if (offer.restStartedAt !== null && rest?.get()?.startedAt === offer.restStartedAt) rest.clear();
-    // Minor 767: a lifter who chose a card while the delete was out stays there, with that card's panel as they left
-    // it. The restore still waits on the undone card's draft.
-    if (choiceNow() === choiceAtTap) {
-      select(offer.exerciseId);
-      revealPanel(set);
+    // The set is deleted: nothing from here on is a failed Undo (refactor 2 PR 3b §4.4, as EntryRow's after-log).
+    try {
+      setUndoing((current) => (current?.row === set ? { row: set, settled: true } : current));
+      if (offer.restStartedAt !== null && rest?.get()?.startedAt === offer.restStartedAt) rest.clear();
+      // Minor 767: a lifter who chose a card while the delete was out stays there, with that card's panel as they left
+      // it. The restore still waits on the undone card's draft.
+      if (choiceNow() === choiceAtTap) {
+        select(offer.exerciseId);
+        revealPanel(set);
+      }
+      nextToken.current += 1;
+      setRestore({ token: nextToken.current, exerciseId: offer.exerciseId, set });
+    } catch (error) {
+      reportUnexpected("after-undo", error);
     }
-    nextToken.current += 1;
-    setRestore({ token: nextToken.current, exerciseId: offer.exerciseId, set });
   }
 
   // Minor 714: while an overlay is open, render nothing even before the effect above ends the offer, so a log landing

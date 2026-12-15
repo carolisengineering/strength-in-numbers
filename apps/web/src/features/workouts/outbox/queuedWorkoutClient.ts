@@ -1,4 +1,7 @@
 import type { SetEntry, WorkoutDetail, WorkoutSection } from "@sin/core";
+import { ApiError } from "../../../api/problem";
+import { reportError } from "../../../observability/reportError";
+import { classifyWorkoutError } from "../errors";
 import type { WorkoutClient } from "../workoutClient";
 import { FINISH_WAIT_MS, waitingFinishOf, withQueuedFinish } from "./finish";
 import type { Outbox } from "./outbox";
@@ -120,7 +123,21 @@ export function createQueuedWorkoutClient({ rest, outbox, cached, cachedDetail, 
 
     async setExerciseNote(id, notes) {
       const workout = cached();
-      if (!workout?.exercises.some((e) => e.id === id)) return rest.setExerciseNote(id, notes);
+      if (!workout?.exercises.some((e) => e.id === id)) {
+        try {
+          return await rest.setExerciseNote(id, notes);
+        } catch (error) {
+          // Refactor 2 PR 3b §4.4: off the outbox the note is gone if this fails, and no screen says so, so the kinds
+          // the workouts rule expects (the network included) are reported here, as lost; an unknown kind is left to
+          // `useSetExerciseNote`'s own `update-note` report, so one failure is one report (3b-2 review). A lost
+          // session is `onAuthLost`'s. The caller still sees the same rejection.
+          const expected = classifyWorkoutError(error, { op: "update-note" }).kind !== "unknown";
+          if (expected && !(error instanceof ApiError && error.isSessionExpired())) {
+            reportError(error, { source: "workouts", op: "update-note-lost" });
+          }
+          throw error;
+        }
+      }
       queued(outbox.enqueueNote({ workoutId: workout.id, workoutExerciseId: id, body: { notes } }));
       return view(workout).exercises.find((e) => e.id === id)!;
     },
