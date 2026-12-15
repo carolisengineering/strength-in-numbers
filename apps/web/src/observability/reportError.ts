@@ -33,10 +33,17 @@ export function installSender(fn: ((report: ErrorReport) => void) | null): void 
   send = fn ?? noSend;
 }
 
-export function reportError(error: unknown, context: ReportContext): void {
+/**
+ * Whether a sender took the report (refactor 2 PR 3b-2 review): `false` before one is installed, or when it threw, so
+ * a site that reports something once per page load (a device preference's refusal) can tell it again later.
+ */
+export function reportError(error: unknown, context: ReportContext): boolean {
+  if (send === noSend) return false;
   try {
     send({ description: describeError(error), context });
+    return true;
   } catch {
     // A report must never become a second failure.
+    return false;
   }
 }

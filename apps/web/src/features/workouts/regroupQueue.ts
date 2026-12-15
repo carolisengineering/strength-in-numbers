@@ -6,7 +6,9 @@ import { reportError } from "../../observability/reportError";
 import type { LayoutRow } from "./cache";
 
 /** Minor 1122: nobody awaits the stop step, so a throw from it is reported here. */
-const reportStop = (error: unknown): void => reportError(error, { source: "workouts", op: "regroup-stop" });
+const reportStop = (error: unknown): void => {
+  reportError(error, { source: "workouts", op: "regroup-stop" });
+};
 
 /**
  * Spec 10.8: the queue of regroup changes (moves, superset links) for one cached workout. A tap redraws the cache at

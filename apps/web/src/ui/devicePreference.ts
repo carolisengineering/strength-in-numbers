@@ -6,9 +6,13 @@ export interface PreferenceCodec<T> {
   format(value: T): string | null;
 }
 
-/** Refactor 2 PR 3b §4.4: told once per instance per op when the device's storage refuses a read or a write. */
+/**
+ * Refactor 2 PR 3b §4.4: told once per instance per op when the device's storage refuses a read or a write. A call
+ * that returns `false` wasn't heard (the theme's first read comes before any report sender), so the op is told again
+ * at its next refusal (3b-2 review).
+ */
 export interface DevicePreferenceOptions {
-  onRefused?: (op: "read" | "write") => void;
+  onRefused?: (op: "read" | "write") => boolean | void;
 }
 
 /** Each preference module's own test reset, registered when the module loads (refactor 2 PR 3b §4.4). */
@@ -55,7 +59,7 @@ export class DevicePreference<T> {
   private readonly storage: StorageAdapter;
   /** How it hears another tab's write to its key; returns the stop. */
   private readonly watch: typeof watchExternalWrites;
-  private readonly onRefused: ((op: "read" | "write") => void) | undefined;
+  private readonly onRefused: ((op: "read" | "write") => boolean | void) | undefined;
   /** The ops whose refusal this instance has already told (refactor 2 PR 3b §4.4: once per page load). */
   private readonly refusalsTold = new Set<"read" | "write">();
 
@@ -142,8 +146,8 @@ export class DevicePreference<T> {
 
   private refused(op: "read" | "write"): void {
     if (this.refusalsTold.has(op)) return;
+    if (this.onRefused?.(op) === false) return;
     this.refusalsTold.add(op);
-    this.onRefused?.(op);
   }
 
   private stopWatchingHold(): void {

@@ -424,3 +424,17 @@ describe("refactor 2 PR 3b §4.4 — a refused storage is said once per instance
     expect(onRefused).not.toHaveBeenCalled();
   });
 });
+
+describe("refactor 2 PR 3b-2 review — a refusal nobody heard is told again", () => {
+  it("onRefused returning false (no sender yet) leaves the op untold; the next refusal tells it again, once", () => {
+    const { adapter, fail } = throwingAdapter();
+    fail.get = true;
+    const heard = [false, true];
+    const onRefused = vi.fn(() => heard.shift());
+    const pref = new DevicePreference(KEY, onOff, adapter, undefined, { onRefused });
+    pref.read();
+    pref.read();
+    pref.read();
+    expect(onRefused.mock.calls).toEqual([["read"], ["read"]]);
+  });
+});

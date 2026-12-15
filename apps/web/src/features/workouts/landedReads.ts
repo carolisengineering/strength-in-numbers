@@ -28,7 +28,9 @@ export function watchLandedReads(queryClient: QueryClient, outbox: LandedReadsOu
     if (!matchQuery({ queryKey: WORKOUT_KEYS.active, exact: true }, event.query)) return;
     const read = event.query.state.data as WorkoutDetail | null | undefined;
     if (!read) return;
-    const report = (error: unknown): void => reportError(error, { source: "workouts", op: "landed-reads" });
+    const report = (error: unknown): void => {
+      reportError(error, { source: "workouts", op: "landed-reads" });
+    };
     let gone: readonly string[];
     try {
       gone = opsGoneFrom(read, outbox.getState());
