@@ -12,6 +12,7 @@ import { onWorkoutFinished } from "../../workouts/finishEvents";
 import { useWorkoutClient } from "../../workouts/queries";
 import type { WorkoutClient } from "../../workouts/workoutClient";
 import type { HevyClient } from "../client/hevyClient";
+import { hevyReportable, reportHevyError } from "../client/hevyErrors";
 import { HEVY_KEYS } from "../keys";
 import { hevyMappingQuery } from "../mapping/useHevyMapping";
 import { useHevyClient } from "../useHevyClient";
@@ -75,8 +76,11 @@ async function shouldSend(workoutId: string, read: () => Current): Promise<SendR
     // 8. Create only: never a workout already linked (or being sent).
     const link = await c.queryClient.fetchQuery({ ...hevyLinkQuery(c.api, workoutId), ...once });
     return link.state === "none" ? { mapping } : null;
-  } catch {
-    // The section shows server truth; a 404 here is a workout deleted right after the finish.
+  } catch (error) {
+    // The section shows server truth; a 404 here is a workout deleted right after the finish. Only what the Hevy rule
+    // reports is reported (refactor 2 PR 3b §4.4), through reportHevyError, which marks it: the section's mapping and
+    // link reads watch the same keys and would otherwise report the same failure again.
+    if (hevyReportable(error)) reportHevyError(error, { source: "hevy-send", op: "auto-push-check" });
     return null;
   }
 }
@@ -89,7 +93,12 @@ async function autoPush(workoutId: string, read: () => Current): Promise<void> {
     if (reads === null) return;
     // D6 / owner answer Q5: if a send lands between the link read and this begin, the run releases instead of updating.
     // The outcome is the section's to show; anything the run itself throws stays silent here too.
-    read().runner(workoutId, { kind: "send" }, { createOnly: true, reads }).catch(() => {});
+    read()
+      .runner(workoutId, { kind: "send" }, { createOnly: true, reads })
+      .catch((error: unknown) => {
+        // The run reports its own failures; a rejection here is one it didn't (refactor 2 PR 3b §4.4). Nothing surfaces.
+        if (hevyReportable(error)) reportHevyError(error, { source: "hevy-send", op: "auto-push-run" });
+      });
   } finally {
     checking.delete(workoutId);
   }

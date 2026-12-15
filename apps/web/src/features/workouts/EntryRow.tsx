@@ -196,23 +196,28 @@ export function EntryRow({ exercise, unitPreference, onGone, onLogged, logExtra,
         }
         return;
       }
-      // The set is saved: nothing from here on is a failed log (refactor 2 F §2.1).
-      lastLoggedAt.current = Date.now();
-      setLogCount((n) => n + 1);
-      setAnnouncement(`Set ${set.setNumber} logged`);
+      // The set is saved: nothing from here on is a failed log (refactor 2 F §2.1). A fault in the row's own steps is
+      // reported and `onLogged` still runs (minor 1332, refactor 2 PR 3b §4.4).
       const typedSinceTap = editedSinceTap.current;
-      if (typedSinceTap) {
-        // The next set is already being entered: keep it, and give it a fresh attempt key.
-        dispatch({ type: "rekey" });
-      } else {
-        dispatch({ type: "logged", set, plannedSets, sets: exercise.sets });
-        setTouched(new Set());
-        firstTouchAt.current = null;
-        edited.current = false;
-        setUntouched(true);
-        drafts.clear();
+      try {
+        lastLoggedAt.current = Date.now();
+        setLogCount((n) => n + 1);
+        setAnnouncement(`Set ${set.setNumber} logged`);
+        if (typedSinceTap) {
+          // The next set is already being entered: keep it, and give it a fresh attempt key.
+          dispatch({ type: "rekey" });
+        } else {
+          dispatch({ type: "logged", set, plannedSets, sets: exercise.sets });
+          setTouched(new Set());
+          firstTouchAt.current = null;
+          edited.current = false;
+          setUntouched(true);
+          drafts.clear();
+        }
+        setSeededFor(seedKeyOf(count + 1, set)); // this row's own log: the prop will catch up, and must not re-seed
+      } catch (error) {
+        reportError(error, { source: "workouts", op: "after-log" });
       }
-      setSeededFor(seedKeyOf(count + 1, set)); // this row's own log: the prop will catch up, and must not re-seed
       try {
         onLogged?.({ exerciseId: exercise.id, set, advance: !typedSinceTap, wasExtra, value: label.replace(/^Log /, "") }); // last (§6.5)
       } catch (error) {

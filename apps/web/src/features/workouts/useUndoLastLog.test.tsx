@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { WorkoutExerciseDetail } from "@sin/core";
 
+import { observability } from "../../test/observabilityStub";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
 import { deferred, fakeClient, makeQueryClient, wrapperWith } from "../../test/workoutHarness";
 import type { LoggedEvent } from "./EntryRow";
@@ -18,6 +19,7 @@ function setup(
     revealPanel?: () => void;
     choiceNow?: () => number;
     deleteSet?: () => Promise<void>;
+    onFailure?: (error: unknown) => void;
   } = {},
 ) {
   const first = makeSet({ setNumber: 1 });
@@ -42,7 +44,7 @@ function setup(
         focusLeavesWith: vi.fn(() => false),
         revealPanel,
         choiceNow,
-        onFailure: vi.fn(),
+        onFailure: options.onFailure ?? vi.fn(),
         announce: vi.fn(),
       });
       options.onRender?.(r);
@@ -169,5 +171,22 @@ describe("minor 432 — useUndoLastLog on its own", () => {
     expect(result.current.offer).toBeNull();
     rerender({ ...props, overlayOpen: false });
     expect(result.current.offer).toBeNull();
+  });
+});
+
+describe("refactor 2 PR 3b §4.4 — a fault after the Undo's delete landed", () => {
+  it("is reported as after-undo, is not a failed Undo, and the hook does not throw", async () => {
+    const onFailure = vi.fn();
+    const error = new TypeError("select failed");
+    const select = vi.fn(() => {
+      throw error;
+    });
+    const { result, first, event, tap } = setup({ select, onFailure });
+    act(() => result.current.offerFrom(event(first), EXERCISE, null));
+    act(() => result.current.undo(tap()));
+    await waitFor(() => expect(select).toHaveBeenCalled());
+    await waitFor(() => expect(observability.reportError).toHaveBeenCalled());
+    expect(observability.reportError.mock.calls).toEqual([[error, { source: "workouts", op: "after-undo" }]]);
+    expect(onFailure).not.toHaveBeenCalled();
   });
 });

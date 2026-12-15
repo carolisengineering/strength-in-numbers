@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { WorkoutDetail } from "@sin/core";
+import { ApiError } from "../../../api/problem";
 import { memoryStorageAdapter } from "../../../storage/storage";
+import { observability } from "../../../test/observabilityStub";
 import { makeWorkoutDetail } from "../../../test/workoutFixtures";
 import { fakeClient } from "../../../test/workoutHarness";
 import { createOutbox } from "./outbox";
@@ -36,5 +38,25 @@ describe("10.3 AC28 — QueuedWorkoutClient.setExerciseNote", () => {
     setCache(null);
     await client.setExerciseNote("elsewhere", "x");
     expect(rest.setExerciseNote).toHaveBeenCalledWith("elsewhere", "x");
+  });
+});
+
+describe("refactor 2 PR 3b §4.4 — a note on the direct path that fails is reported (Review focus 5)", () => {
+  it("a network failure is reported as update-note-lost, and the caller still sees the same rejection", async () => {
+    const { rest, client, setCache } = setup();
+    setCache(null);
+    const failure = ApiError.network("req-1", new TypeError("fetch failed"));
+    vi.mocked(rest.setExerciseNote).mockRejectedValueOnce(failure);
+    await expect(client.setExerciseNote("elsewhere", "x")).rejects.toBe(failure);
+    expect(observability.reportError.mock.calls).toEqual([[failure, { source: "workouts", op: "update-note-lost" }]]);
+  });
+
+  it("a lost session is not reported (onAuthLost has it)", async () => {
+    const { rest, client, setCache } = setup();
+    setCache(null);
+    const failure = ApiError.sessionExpired("req-1", new Error("login_required"));
+    vi.mocked(rest.setExerciseNote).mockRejectedValueOnce(failure);
+    await expect(client.setExerciseNote("elsewhere", "x")).rejects.toBe(failure);
+    expect(observability.reportError).not.toHaveBeenCalled();
   });
 });

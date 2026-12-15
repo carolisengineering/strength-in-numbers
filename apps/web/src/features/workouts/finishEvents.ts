@@ -1,3 +1,5 @@
+import { reportUnexpected } from "./reportUnexpected";
+
 /**
  * Spec 20.2 AC24: a tiny synchronous bus the finish emits to, after the caches are seeded. Hevy's auto-push listens;
  * the finish code never imports `features/hevy/`. A listener owns its errors: one that throws is swallowed here and
@@ -29,8 +31,9 @@ export function emitWorkoutFinished(e: WorkoutFinishedEvent): void {
   for (const listener of [...listeners]) {
     try {
       listener(e);
-    } catch {
-      // The listener's own failure; the finish has already succeeded.
+    } catch (error) {
+      // The listener's own failure; the finish has already succeeded. Reported (refactor 2 PR 3b §4.4), then the next.
+      reportUnexpected("finish-listener", error);
     }
   }
 }

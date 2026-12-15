@@ -68,6 +68,12 @@ const SOURCE_OF_OP: Readonly<Record<string, string>> = {
   "load-active": "workouts",
   // Minor 1065: the direct reportError calls in features/workouts/ that name an op (calls outside workouts aren't read).
   "after-log": "workouts",
+  // Refactor 2 PR 3b §4.4: failures nobody shows.
+  "update-note-lost": "workouts",
+  "after-undo": "workouts",
+  "finish-listener": "workouts",
+  "auto-push-check": "hevy-send",
+  "auto-push-run": "hevy-send",
   "gone-path": "workouts",
   "landed-reads": "workouts",
   regroup: "workouts",
