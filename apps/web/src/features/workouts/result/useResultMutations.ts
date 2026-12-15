@@ -2,9 +2,11 @@ import { useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { WorkoutDetail } from "@sin/core";
 import { track } from "../../../observability/track";
+import { isNetworkFailure } from "../outbox/classify";
 import { useOutbox } from "../outbox/OutboxContext";
 import { project } from "../outbox/project";
 import { useWorkoutClient, WORKOUT_KEYS } from "../queries";
+import { reportUnexpected } from "../reportUnexpected";
 import type { ResultWriter } from "./useResultActions";
 
 /**
@@ -29,6 +31,9 @@ export function useResultMutations(): ResultWriter {
             } else if (write.body !== null) await client.putResult(section.id, write.body);
             else await client.deleteResult(section.id);
           } catch (error) {
+            // Refactor 2 PR 3b §4.3, as the edit twin (`log-result-edit`): a timer mismatch is a workout kind, so the
+            // reporter skips it (minor 540).
+            if (!isNetworkFailure(error)) reportUnexpected("log-result", error);
             return { ok: false, failedAt: i, error };
           }
         }

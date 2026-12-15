@@ -1,5 +1,9 @@
 import { useAuth0 } from "@auth0/auth0-react";
+import { useEffect } from "react";
 import { Navigate, useSearchParams } from "react-router";
+
+import { reportError } from "../observability/reportError";
+import { authErrorCode } from "./authErrorCode";
 
 import { AuthError } from "../screens/AuthError";
 import { Spinner } from "../ui/Spinner";
@@ -20,6 +24,16 @@ export function Callback() {
   const [params] = useSearchParams();
   const errorParam = params.get("error");
 
+  // Refactor 2 PR 3b §4.3: a failed sign-in is reported once per failure (keyed on it, not on every render), with
+  // the Auth0 code only if it is on the allow-list; never the description, which a crafted link can fill. It waits for
+  // the SDK: `BootstrapGate` already holds this screen until then, but an `?error=` seen mid-load would otherwise be
+  // reported once alone and again with the SDK's error.
+  useEffect(() => {
+    if (isLoading) return;
+    if (error) reportError(error, { source: "auth", op: "callback", code: authErrorCode(error) });
+    else if (errorParam !== null) reportError(new SignInRefused(), { source: "auth", op: "callback", code: authErrorCode({ error: errorParam }) });
+  }, [isLoading, error, errorParam]);
+
   if (error || errorParam) {
     const description =
       error instanceof Error
@@ -33,4 +47,13 @@ export function Callback() {
   }
 
   return <Navigate to="/" replace />;
+}
+
+/** What a report says when the failure is only an `?error=` in the URL: no stack, and none of the URL's text. */
+class SignInRefused extends Error {
+  constructor() {
+    super("sign-in refused");
+    this.name = "SignInRefused";
+    this.stack = undefined;
+  }
 }

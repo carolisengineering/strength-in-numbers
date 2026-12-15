@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { server } from "../test/msw/server";
 import { observability } from "../test/observabilityStub";
-import { createApiClient, routeTemplate, type AppEnv } from "./client";
+import { createApiClient, resetSignOutReportForTests, routeTemplate, type AppEnv } from "./client";
 import { ApiError } from "./problem";
 
 const BASE_URL = "https://api.test";
@@ -14,6 +14,7 @@ let getToken: ReturnType<typeof vi.fn>;
 let onAuthLost: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  resetSignOutReportForTests();
   getToken = vi.fn().mockResolvedValue("tok-abc");
   onAuthLost = vi.fn();
 });
@@ -498,5 +499,51 @@ describe("minor 1063 — a patch aborted mid-flight", () => {
     const error = await result;
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).isNetworkError).toBe(true);
+  });
+});
+
+describe("refactor 2 PR 3b §4.3 — a forced sign-out is reported, once, before onAuthLost", () => {
+  const authReports = () => observability.reportError.mock.calls.filter(([, c]) => (c as { source: string }).source === "auth");
+  const unauthenticated = () =>
+    problemResponse({ type: "https://strengthinnumbers.app/problems/unauthenticated", title: "Unauthenticated", status: 401, instance: "rid" }, 401);
+
+  it("a lost session at the token step reports token-lost with the allow-listed code, before onAuthLost", async () => {
+    const cause = Object.assign(new Error("x"), { error: "invalid_grant" });
+    getToken.mockReset().mockRejectedValue(cause);
+    let reportedFirst = false;
+    onAuthLost.mockImplementation(() => {
+      reportedFirst = authReports().length === 1;
+    });
+    await makeClient().get("/v1/me").catch(() => undefined);
+    expect(authReports()).toEqual([[cause, { source: "auth", op: "token-lost", code: "invalid_grant" }]]);
+    expect(reportedFirst).toBe(true);
+  });
+
+  it("a second 401 after the forced refresh reports second-401 with the ApiError", async () => {
+    server.use(http.get(`${BASE_URL}/v1/me`, unauthenticated));
+    const error = await makeClient().get("/v1/me").catch((e: unknown) => e);
+    expect(authReports()).toEqual([[error, { source: "auth", op: "second-401", code: "other" }]]);
+  });
+
+  it("a token failure that is the network reports nothing", async () => {
+    getToken.mockReset().mockRejectedValue(new TypeError("fetch failed"));
+    await makeClient().get("/v1/me").catch(() => undefined);
+    expect(authReports()).toEqual([]);
+    expect(onAuthLost).not.toHaveBeenCalled();
+  });
+
+  it("two clients (useApi builds one per component) losing the session report once for the page (code review)", async () => {
+    getToken.mockReset().mockRejectedValue(Object.assign(new Error("x"), { error: "login_required" }));
+    await Promise.all([makeClient().get("/v1/me").catch(() => undefined), makeClient().get("/v1/routines").catch(() => undefined)]);
+    expect(onAuthLost).toHaveBeenCalledTimes(2);
+    expect(authReports()).toHaveLength(1);
+  });
+
+  it("two requests losing the session in the same tick report once (Review focus 4)", async () => {
+    getToken.mockReset().mockRejectedValue(Object.assign(new Error("x"), { error: "login_required" }));
+    const client = makeClient();
+    await Promise.all([client.get("/v1/me").catch(() => undefined), client.get("/v1/routines").catch(() => undefined)]);
+    expect(onAuthLost).toHaveBeenCalledTimes(2);
+    expect(authReports()).toHaveLength(1);
   });
 });

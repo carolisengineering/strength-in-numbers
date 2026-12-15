@@ -1,7 +1,9 @@
 import type { HevyTemplate } from "@sin/core";
 import { useQuery, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
 
+import { useReportedFailure } from "../../../observability/useReportedFailure";
 import type { HevyClient } from "../client/hevyClient";
+import { reportHevyReadFailure } from "../client/hevyErrors";
 import { listAll } from "../client/listAll";
 import { HEVY_KEYS } from "../keys";
 import { useHevyClient } from "../useHevyClient";
@@ -58,5 +60,8 @@ export function fetchHevyTemplates(queryClient: QueryClient, client: HevyClient)
 
 export function useHevyTemplates(): UseQueryResult<HevyTemplate[]> {
   const client = useHevyClient();
-  return useQuery({ ...hevyTemplatesQuery(client!), enabled: client !== null });
+  const query = useQuery({ ...hevyTemplatesQuery(client!), enabled: client !== null });
+  // Refactor 2 PR 3b §4.3: reported here, not in `hevyTemplatesQuery`, whose `fetchHevyTemplates` readers report their own.
+  useReportedFailure(query, "hevy", "load-templates", reportHevyReadFailure);
+  return query;
 }

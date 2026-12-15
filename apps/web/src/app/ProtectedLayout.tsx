@@ -4,12 +4,14 @@ import { AccountDeletedConfirmation } from "../features/account/AccountDeletedCo
 import { useAccountDeletion } from "../features/account/useDeleteAccount";
 import { CatalogProvider } from "../features/catalog/CatalogProvider";
 import { HevyAutoPush } from "../features/hevy/send/useHevyAutoPush";
+import { reportMeUnexpected } from "../features/me/reportMe";
 import { useMe } from "../features/me/useMe";
 import { HistoryRecordsClientProvider } from "../features/history/HistoryRecordsClientProvider";
 import { ProgressClientProvider } from "../features/progress/ProgressClientProvider";
 import { RoutineClientProvider } from "../features/routines/RoutineClientProvider";
 import { WorkoutClientProvider } from "../features/workouts/WorkoutClientProvider";
 import { AccountDeleted } from "../screens/AccountDeleted";
+import { useReportedFailure } from "../observability/useReportedFailure";
 import { RetryScreen } from "../screens/RetryScreen";
 import { Spinner } from "../ui/Spinner";
 import { AppShell } from "./AppShell";
@@ -34,6 +36,9 @@ import { AppShell } from "./AppShell";
 export function ProtectedLayout() {
   const deletion = useAccountDeletion();
   const query = useMe({ enabled: !deletion });
+  // Refactor 2 PR 3b §4.3: the gate is the one place the `me` read is consumed once; a 403 account-deleted is the
+  // gate's own answer, and the reporter skips it.
+  useReportedFailure(query, "me", "load-me", reportMeUnexpected);
 
   // Spec 12 D3: once the delete is accepted, render the confirmation INSTEAD of the providers below —
   // unmounting them is what actually stops catalog sync, the outbox drain and the read clients.

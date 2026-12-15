@@ -1,7 +1,6 @@
 import { useState } from "react";
 
 import { ApiError } from "../../../api";
-import { reportError } from "../../../observability/reportError";
 import { Button } from "../../../ui/Button";
 import { NavRow } from "../../../ui/NavRow";
 import { saveBlob } from "../../account/saveBlob";
@@ -56,7 +55,8 @@ export function MappingCard() {
       const offline = fresh.error instanceof ApiError && fresh.error.isNetworkError;
       // Refactor 2 PR 3a final review: the Hevy screens' one rule (no network, 4xx or 5xx from this app's API).
       const failure: unknown = fresh.error ?? new Error("mapping download failed");
-      if (hevyReportable(failure)) reportError(failure, { source: "hevy", op: "file" });
+      // Through `reportHevyError`, which marks the failure, so the mapping read's own report (refactor 2 PR 3b) skips it.
+      if (hevyReportable(failure)) reportHevyError(failure, { source: "hevy", op: "file" });
       return announce(offline ? MAPPING_OFFLINE : DOWNLOAD_FAILED);
     }
     const names = new Map<string, string>(catalog.rows.map((row) => [row.id, row.name]));

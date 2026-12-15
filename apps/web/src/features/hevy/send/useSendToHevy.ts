@@ -4,7 +4,6 @@ import type { HevyLinkState, HevyMapping } from "@sin/core";
 
 import type { ApiClient } from "../../../api/client";
 import { useApi } from "../../../auth/useApi";
-import { reportError } from "../../../observability/reportError";
 import { useCatalogStore } from "../../catalog/CatalogProvider";
 import type { CatalogStore } from "../../catalog/catalogStore";
 import { useWorkoutClient } from "../../workouts/queries";
@@ -78,7 +77,9 @@ export function sendMutationOptions(queryClient: QueryClient, ctx: SendContext, 
         hevy: ctx.hevy,
         api: ctx.api,
         sleep: (ms) => sendSleep(ms),
-        report: (op, error) => reportError(error, { source: "hevy-send", op }),
+        // Through reportHevyError, which marks the failure: a mapping or link read watching the same key then does not
+        // report it again (refactor 2 PR 3b-1 final review).
+        report: (op, error) => reportHevyError(error, { source: "hevy-send", op }),
         ...(leaveOut ? { leaveOut } : {}),
         ...(createOnly ? { createOnly } : {}),
       });

@@ -3,6 +3,7 @@ import { useMutation, useMutationState, useQueryClient } from "@tanstack/react-q
 
 import { useApi } from "../../auth/useApi";
 import { notifyIfAccountDeleted } from "./accountDeleted";
+import { reportAccountUnexpected } from "./reportAccount";
 
 export const ACCOUNT_DELETE_KEY = ["account", "delete"] as const;
 
@@ -31,6 +32,8 @@ export function useDeleteAccount() {
     mutationFn: () => api.delete("/v1/account", AccountDeletedResponseSchema),
     // Not awaited (unlike the export): a delete 403 is "done" either way (AC19), so the dialog need not stay busy for the `me` refetch.
     onError: (error) => {
+      // Refactor 2 PR 3b §4.3: the dialog shows the failure; one nobody predicted is reported too.
+      reportAccountUnexpected("delete-account", error);
       void notifyIfAccountDeleted(error, queryClient);
     },
   });

@@ -12,6 +12,9 @@ import { reportUnexpected } from "./reportUnexpected";
 import { reportUnexpected as reportWorkoutUnexpected } from "../features/workouts/reportUnexpected";
 import { reportRoutineUnexpected } from "../features/routines/reportRoutine";
 import { reportExerciseUnexpected } from "../features/exercises/exerciseErrors";
+import { reportAccountUnexpected } from "../features/account/reportAccount";
+import { reportHevyReadFailure, reportHevySendReadFailure } from "../features/hevy/client/hevyErrors";
+import { reportMeUnexpected } from "../features/me/reportMe";
 import { REPORT_SOURCES, REPORT_TAG_KEYS } from "./reportSources";
 
 const api = (status: number, slug = "about:blank") =>
@@ -112,6 +115,23 @@ const SOURCE_OF_OP: Readonly<Record<string, string>> = {
   "update-details": "workouts",
   "change-time": "workouts",
   "log-result-edit": "workouts",
+  // Refactor 2 PR 3b §4.3: the live twin.
+  "log-result": "workouts",
+  // Refactor 2 PR 3b §4.3: the Hevy reads (useReportedFailure with the Hevy read reporters).
+  "load-mapping": "hevy",
+  "load-templates": "hevy",
+  "load-hevy-user": "hevy",
+  "load-hevy-link": "hevy-send",
+  // Refactor 2 PR 3b §4.3: the me gate, Profile save, account delete and the export request.
+  "load-me": "me",
+  "update-me": "me",
+  "delete-account": "account",
+  "export-account": "account",
+  // Refactor 2 PR 3b §4.3: sign-in and sign-out.
+  "token-lost": "auth",
+  "second-401": "auth",
+  callback: "auth",
+  login: "auth",
   "keep-routine": "routines",
   "delete-routine": "routines",
   "load-routine": "routines",
@@ -119,6 +139,10 @@ const SOURCE_OF_OP: Readonly<Record<string, string>> = {
   "save-routine": "routines",
   "after-save": "routines",
   "validate-draft": "routines",
+  // Refactor 2 PR 3b §4.1: the window nets.
+  error: "window",
+  "unhandled-rejection": "window",
+  csp: "window",
 };
 
 /** Refactor 2 PR 3a §3.2: the ops more than one source names, each with the sources that may. */
@@ -126,7 +150,7 @@ const SHARED_OPS: Readonly<Record<string, readonly string[]>> = {
   read: ["workout-storage", "workout-rest", "workout-drafts", "catalog-storage", "hevy-import"],
   write: ["workout-storage", "workout-rest", "workout-drafts", "catalog-storage"],
   remove: ["workout-storage", "workout-drafts", "catalog-storage"],
-  "create-exercise": ["routine-import", "hevy"],
+  "create-exercise": ["routine-import", "hevy", "exercises"],
   finish: ["hevy-import", "workouts"],
   "mapping-patch": ["hevy", "hevy-send"],
 };
@@ -211,12 +235,23 @@ function directReports(path: string, code: string): { ops: string[]; problems: s
   return { ops, problems, forwarded };
 }
 
+/** Refactor 2 PR 3b §4.3: the feature reporters a `useReportedFailure` call may pass, with the source each reports under. */
+const HOOK_REPORTERS: Readonly<Record<string, string>> = {
+  reportRoutineUnexpected: "routines",
+  reportExerciseUnexpected: "exercises",
+  reportHevyReadFailure: "hevy",
+  reportHevySendReadFailure: "hevy-send",
+  reportMeUnexpected: "me",
+};
+
 /** Refactor 2 PR 3a §3.4: each feature reporter that takes `(op, error)`, with the source it reports under. */
 const FEATURE_REPORTERS: Readonly<Record<string, string>> = {
   reportUnexpected: "workouts",
   reportRoutineUnexpected: "routines",
   reportExerciseUnexpected: "exercises",
   reportIfUnknown: "exercises",
+  reportMeUnexpected: "me",
+  reportAccountUnexpected: "account",
 };
 
 /**
@@ -313,6 +348,8 @@ function hevyReports(path: string, code: string): { ops: string[]; problems: str
 interface ReportCall {
   path: string;
   line: number;
+  /** The hook's fourth argument, the feature reporter it reports through (refactor 2 PR 3b §4.3); absent for the rest. */
+  reporter?: string;
   source: string;
   op: string;
 }
@@ -330,8 +367,14 @@ function reportCallsIn(path: string, text: string, kind: "reporter" | "hook"): {
   const call =
     kind === "reporter"
       ? /\breportUnexpected\(\s*"([a-z]+)",\s*("[a-z-]+"),/g
-      : /\buseReportedFailure\(\s*[\w.]+,\s*"([a-z]+)",\s*("[a-z-]+")\s*,?\s*\)/g;
-  const read = [...text.matchAll(call)].map((m) => ({ path, line: lineAt(text, m.index), source: m[1]!, op: m[2]! }));
+      : /\buseReportedFailure\(\s*(?:[\w.]+|\{ \w+ \}),\s*"([a-z-]+)",\s*("[a-z-]+")\s*(?:,\s*(\w+)\s*)?,?\s*\)/g;
+  const read = [...text.matchAll(call)].map((m) => ({
+    path,
+    line: lineAt(text, m.index),
+    source: m[1]!,
+    op: m[2]!,
+    ...(m[3] === undefined ? {} : { reporter: m[3] }),
+  }));
   const starts = new Set([...text.matchAll(call)].map((m) => m.index));
   const unread = [...text.matchAll(site)]
     .filter((m) => !starts.has(m.index))
@@ -359,7 +402,18 @@ describe("refactor PRs 5 and 6a — each feature reports under its own source (m
     expect(calls.length).toBeGreaterThanOrEqual(10);
     // Every call was read: one with a non-literal source (or op, for the hook) is named here.
     expect(unread, "calls the scan counted but could not read").toEqual([]);
-    for (const { path, source, op } of calls) expect(SOURCE_OF_OP[op.slice(1, -1)], `${path} ${op}`).toBe(source);
+    for (const { path, source, op, reporter } of calls) {
+      expect(opAgrees(source, op.slice(1, -1)), `${path} ${source} ${op}`).toBe(true);
+      // Refactor 2 PR 3b §4.3: a hook call that passes a feature reporter names that reporter's own source.
+      if (reporter !== undefined) expect(HOOK_REPORTERS[reporter], `${path} ${reporter}`).toBe(source);
+    }
+  });
+
+  it("refactor 2 PR 3b §4.3: the hook's reporter argument is read, and its source checked", () => {
+    expect(reportCallsIn("x.ts", 'useReportedFailure({ error }, "routines", "load-routine", reportRoutineUnexpected);', "hook").read).toEqual([
+      { path: "x.ts", line: 1, source: "routines", op: '"load-routine"', reporter: "reportRoutineUnexpected" },
+    ]);
+    expect(HOOK_REPORTERS.reportRoutineUnexpected).toBe("routines");
   });
 
   it("refactor 2 PR 3a final review: a generic reporter call whose op isn't a literal is named, whatever its source", () => {
@@ -490,7 +544,8 @@ describe("refactor 2 PR 3a §3.4 — the feature reporters' calls are read too",
     const results = sources.map((s) => featureReports(s.path, s.text));
     expect(results.flatMap((r) => r.problems)).toEqual([]);
     const ops = new Set(results.flatMap((r) => r.ops));
-    for (const op of ["create-set", "save-routine", "update-exercise", "load-exercise-routines"]) expect(ops, op).toContain(op);
+    // Refactor 2 PR 3b §4.3: `load-exercise-routines` now reports through the hook, whose calls `reportCallsIn` reads.
+    for (const op of ["create-set", "save-routine", "update-exercise"]) expect(ops, op).toContain(op);
     expect(results.reduce((n, r) => n + r.typed, 0)).toBeGreaterThan(0);
   });
 
@@ -514,5 +569,27 @@ describe("refactor 2 PR 3a §6 — every reporter stays quiet for this app's 5xx
     // The same reporter still speaks for what nobody predicted, so the quiet above is the rule, not a dead reporter.
     report(new TypeError("boom"));
     expect(observability.reportError).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("refactor 2 PR 3b-1 final review — each reporter the scan lists reports under the source it is listed with", () => {
+  // The tables are written by hand; this holds them to the reporters, so a changed `makeReporter` source fails here.
+  // `reportIfUnknown` is a local wrapper of `reportExerciseUnexpected` (its own row reads that).
+  const REPORTERS: Readonly<Record<string, (op: string, error: unknown) => void>> = {
+    reportUnexpected: reportWorkoutUnexpected as (op: string, error: unknown) => void,
+    reportRoutineUnexpected: reportRoutineUnexpected as (op: string, error: unknown) => void,
+    reportExerciseUnexpected: reportExerciseUnexpected as (op: string, error: unknown) => void,
+    reportIfUnknown: reportExerciseUnexpected as (op: string, error: unknown) => void,
+    reportHevyReadFailure: reportHevyReadFailure as (op: string, error: unknown) => void,
+    reportHevySendReadFailure: reportHevySendReadFailure as (op: string, error: unknown) => void,
+    reportMeUnexpected: reportMeUnexpected as (op: string, error: unknown) => void,
+    reportAccountUnexpected: reportAccountUnexpected as (op: string, error: unknown) => void,
+  };
+
+  it.each(Object.entries({ ...FEATURE_REPORTERS, ...HOOK_REPORTERS }))("%s reports under %s", (name, source) => {
+    const report = REPORTERS[name];
+    expect(report, `${name} has no row here`).toBeDefined();
+    report!("an-op", new TypeError("boom")); // a fresh object: the Hevy reporters report each object once
+    expect(observability.reportError.mock.calls.map(([, c]) => (c as { source: string }).source)).toEqual([source]);
   });
 });

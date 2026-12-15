@@ -3,6 +3,8 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 
 import type { ApiClient } from "../../../api/client";
 import { useApi } from "../../../auth/useApi";
+import { useReportedFailure } from "../../../observability/useReportedFailure";
+import { reportHevySendReadFailure } from "../client/hevyErrors";
 import { HEVY_SEND_KEYS } from "../keys";
 import { useHevyEnabled } from "../useHevyStatus";
 
@@ -34,10 +36,13 @@ export const SENDING_RECHECK_MS = (HEVY_LINK_CLAIM_TTL_S + 1) * 1000;
 export function useHevyLink(workoutId: string, { enabled = true }: { enabled?: boolean } = {}): UseQueryResult<HevyLinkState> {
   const api = useApi();
   const owner = useHevyEnabled() === "on";
-  return useQuery({
+  const query = useQuery({
     ...hevyLinkQuery(api, workoutId),
     enabled: enabled && owner,
     refetchInterval: (query) => (query.state.data?.state === "sending" ? SENDING_RECHECK_MS : false),
     refetchOnWindowFocus: (query) => query.state.data?.state === "sending",
   });
+  // Refactor 2 PR 3b §4.3: reported here, not in `hevyLinkQuery`, whose `fetchQuery` callers report their own.
+  useReportedFailure(query, "hevy-send", "load-hevy-link", reportHevySendReadFailure);
+  return query;
 }

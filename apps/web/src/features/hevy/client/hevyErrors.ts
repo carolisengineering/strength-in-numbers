@@ -5,6 +5,7 @@
  */
 
 import { ApiError } from "../../../api";
+import { makeReporter } from "../../../observability/makeReporter";
 import { reportError } from "../../../observability/reportError";
 
 export type HevyErrorKind =
@@ -41,11 +42,27 @@ export function hevyKindOf(err: unknown): HevyErrorKind {
 export type HevyReportSource = "hevy" | "hevy-send" | "hevy-import";
 
 /**
+ * A read's failure object is shared by every screen showing that query, so each screen's hook sees the same object;
+ * it is reported once. A refetch that fails again is a new object and reports again.
+ */
+const reportedReads = new WeakSet<object>();
+
+function firstSight(err: unknown): boolean {
+  if (typeof err !== "object" || err === null) return true;
+  if (reportedReads.has(err)) return false;
+  reportedReads.add(err);
+  return true;
+}
+
+/**
  * The one place a Hevy screen calls `reportError`, under its screen's own source and op. `reportError` reduces every
  * error to a safe description first (refactor 2 PR 3a §3.1), so the app's own throw goes out as itself: the static
  * `HevyAppFault` stand-in that once kept a throw's request (and with it the key) out of a report is retired (§3.4).
  */
 export function reportHevyError(err: unknown, tags: { source: HevyReportSource; op: string }): void {
+  // Refactor 2 PR 3b §4.3: a screen that re-reads with `fetchQuery` (a download, Check Hevy) reports its own failure,
+  // and the query's hook then sees the same object; marking it here keeps the read from reporting it again.
+  firstSight(err);
   reportError(err, { source: tags.source, op: tags.op });
 }
 
@@ -69,6 +86,15 @@ export function hevyReportable(err: unknown): boolean {
 export function reportHevyFailure(err: unknown, op: string, source: HevyReportSource = "hevy"): void {
   if (hevyReportable(err)) reportHevyError(err, { source, op });
 }
+
+/** The ops of the Hevy reads that report through `useReportedFailure` (refactor 2 PR 3b §4.3). */
+export type HevyReadOp = "load-mapping" | "load-templates" | "load-hevy-user" | "load-hevy-link";
+
+/** Refactor 2 PR 3b §4.3: a Hevy read's failure (mapping, templates, user) under `hevy`, by the one rule, once. */
+export const reportHevyReadFailure = makeReporter<HevyReadOp>("hevy", (err) => hevyReportable(err) && firstSight(err));
+
+/** Refactor 2 PR 3b §4.3: a workout's link read under the send's `hevy-send`, by the one rule, once. */
+export const reportHevySendReadFailure = makeReporter<HevyReadOp>("hevy-send", (err) => hevyReportable(err) && firstSight(err));
 
 /** Hevy's error text for its custom-exercise cap (20.2 AC14); any other 403 is a key Hevy refused. */
 const CUSTOM_EXERCISE_LIMIT = "exceeds-custom-exercise-limit";
