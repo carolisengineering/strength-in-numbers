@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { server } from "../test/msw/server";
 import { observability } from "../test/observabilityStub";
-import { createApiClient, routeTemplate, type AppEnv } from "./client";
+import { createApiClient, resetSignOutReportForTests, routeTemplate, type AppEnv } from "./client";
 import { ApiError } from "./problem";
 
 const BASE_URL = "https://api.test";
@@ -14,6 +14,7 @@ let getToken: ReturnType<typeof vi.fn>;
 let onAuthLost: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  resetSignOutReportForTests();
   getToken = vi.fn().mockResolvedValue("tok-abc");
   onAuthLost = vi.fn();
 });
@@ -529,6 +530,13 @@ describe("refactor 2 PR 3b §4.3 — a forced sign-out is reported, once, before
     await makeClient().get("/v1/me").catch(() => undefined);
     expect(authReports()).toEqual([]);
     expect(onAuthLost).not.toHaveBeenCalled();
+  });
+
+  it("two clients (useApi builds one per component) losing the session report once for the page (code review)", async () => {
+    getToken.mockReset().mockRejectedValue(Object.assign(new Error("x"), { error: "login_required" }));
+    await Promise.all([makeClient().get("/v1/me").catch(() => undefined), makeClient().get("/v1/routines").catch(() => undefined)]);
+    expect(onAuthLost).toHaveBeenCalledTimes(2);
+    expect(authReports()).toHaveLength(1);
   });
 
   it("two requests losing the session in the same tick report once (Review focus 4)", async () => {

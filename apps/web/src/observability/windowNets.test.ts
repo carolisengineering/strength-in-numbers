@@ -47,6 +47,33 @@ describe("refactor 2 PR 3b §4.1 — window nets", () => {
     expect(context).toEqual({ source: "window", op: "error" });
   });
 
+  it("does not report Chrome's ResizeObserver loop notice, which is not a failure (code review)", () => {
+    window.dispatchEvent(new ErrorEvent("error", { message: "ResizeObserver loop completed with undelivered notifications." }));
+    window.dispatchEvent(new ErrorEvent("error", { message: "ResizeObserver loop limit exceeded" }));
+    expect(reports()).toEqual([]);
+  });
+
+  it("the notice does not count against the limit (code review)", () => {
+    for (let i = 0; i < WINDOW_REPORT_LIMIT + 5; i += 1) {
+      window.dispatchEvent(new ErrorEvent("error", { message: "ResizeObserver loop completed with undelivered notifications." }));
+    }
+    const error = new Error("real");
+    window.dispatchEvent(new ErrorEvent("error", { error }));
+    expect(reports()).toEqual([[error, { source: "window", op: "error" }]]);
+  });
+
+  it("a page's own throw null is not called a cross-origin error: a stack-less ErrorWithoutObject (final review)", () => {
+    window.dispatchEvent(new ErrorEvent("error", { error: null, message: "Uncaught null" }));
+    const [reported] = reports()[0] as [Error, unknown];
+    expect(reported.name).toBe("ErrorWithoutObject");
+    expect(reported.stack).toBeUndefined();
+  });
+
+  it("only Script error. becomes CrossOriginScriptError", () => {
+    window.dispatchEvent(new ErrorEvent("error", { message: "Script error." }));
+    expect((reports()[0]?.[0] as Error).name).toBe("CrossOriginScriptError");
+  });
+
   it("reports an unhandled rejection with its reason", () => {
     const reason = new Error("x");
     window.dispatchEvent(rejection(reason));
@@ -77,8 +104,18 @@ describe("refactor 2 PR 3b §4.1 — window nets", () => {
   });
 
   it.each([
+    ["chrome-extension://abcdefghijklmnop/inject.js", "chrome-extension"],
+    ["moz-extension://3f2a9c1e-0000-4000-8000-000000000000/x.js", "moz-extension"],
+    ["safari-web-extension://ABC-123/x.js", "safari-web-extension"],
+    ["ftp://files.example/a", "ftp"],
+  ])("a non-web blocked URI %j gives only its scheme, %s, never a per-install id (code review)", (blocked, expected) => {
+    window.dispatchEvent(violation("script-src", blocked));
+    expect(reports()[0]?.[1]).toMatchObject({ blocked_origin: expected });
+  });
+
+  it.each([
     ["not a url at all", "other"],
-    ["data:text/html,<script>x</script>", "other"],
+    ["data:text/html,<script>x</script>", "data"],
     ["", "other"],
     [undefined, "other"],
   ])("an unparsable or originless blocked URI %j becomes %s", (blocked, expected) => {

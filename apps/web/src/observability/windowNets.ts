@@ -16,6 +16,12 @@ export const WINDOW_REPORT_LIMIT = 20;
 /** A directive name as browsers write it (`script-src-elem`); anything else is `other`. */
 const DIRECTIVE = /^[a-z-]{1,40}$/;
 
+/** The browser's message for an error from a script on another origin, which carries no error object. */
+const SCRIPT_ERROR = /^Script error\.?$/;
+
+/** Chrome's notice that a ResizeObserver callback changed layout again: not a failure, and never reported. */
+const RESIZE_OBSERVER_LOOP = /^ResizeObserver loop /;
+
 /**
  * The browser's report for an error from a script on another origin carries no error object (the message is
  * "Script error."), so this stands in for it. It has no stack: its frames would be this file's, not the failure's.
@@ -24,6 +30,15 @@ class CrossOriginScriptError extends Error {
   constructor() {
     super("cross-origin script error");
     this.name = "CrossOriginScriptError";
+    this.stack = undefined;
+  }
+}
+
+/** Any other error event with no error object (a page's own `throw null`): named for what it is, with no stack. */
+class ErrorWithoutObject extends Error {
+  constructor() {
+    super("error without an object");
+    this.name = "ErrorWithoutObject";
     this.stack = undefined;
   }
 }
@@ -44,14 +59,18 @@ function directiveOf(value: unknown): string {
 
 /**
  * Where the blocked resource came from, never its path or query: a keyword the browser writes (`inline`, `eval`,
- * `data`, `blob`, `wasm-eval`) as it is; a URL's origin; anything else, an origin-less URL included, `other`.
+ * `data`, `blob`, `wasm-eval`) as it is; a web URL's origin; another URL's scheme only (`chrome-extension`,
+ * `moz-extension`, `data`), because an extension's host is an id per install that would name the user; anything
+ * else `other`.
  */
 function blockedOriginOf(value: unknown): string {
   if (typeof value !== "string") return "other";
   if (DIRECTIVE.test(value)) return value;
   try {
-    const { origin } = new URL(value);
-    return origin === "null" ? "other" : origin;
+    const { protocol, origin } = new URL(value);
+    if (protocol === "http:" || protocol === "https:") return origin === "null" ? "other" : origin;
+    const scheme = protocol.slice(0, -1);
+    return DIRECTIVE.test(scheme) ? scheme : "other";
   } catch {
     return "other";
   }
@@ -81,9 +100,12 @@ export function installWindowNets(target: Window): () => void {
   };
 
   const onError = (event: Event): void => {
+    const { error, message } = event as ErrorEvent;
+    // Checked before the limit, so the notice never uses it up (code review).
+    if (error == null && typeof message === "string" && RESIZE_OBSERVER_LOOP.test(message)) return;
     guarded(() => {
-      const error = (event as ErrorEvent).error;
-      reportError(error ?? new CrossOriginScriptError(), { source: "window", op: "error" });
+      const standIn = typeof message === "string" && SCRIPT_ERROR.test(message) ? new CrossOriginScriptError() : new ErrorWithoutObject();
+      reportError(error ?? standIn, { source: "window", op: "error" });
     });
   };
 

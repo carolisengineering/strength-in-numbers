@@ -8,7 +8,7 @@ import { CreatedExerciseLedger } from "../../catalog/createdExerciseLedger";
 import { useCatalog } from "../../catalog/useCatalog";
 import { ME_QUERY_KEY, useMe } from "../../me/useMe";
 import { applyImportedCaches } from "../../records/cache";
-import { HevyError } from "../client/hevyErrors";
+import { HevyError, reportHevyError } from "../client/hevyErrors";
 import { useHevyMapping } from "../mapping/useHevyMapping";
 import { fetchHevyTemplates } from "../mapping/useHevyTemplates";
 import { initialPairingCards, savePairings } from "../pairing";
@@ -100,13 +100,14 @@ export function useImportSession() {
         (err: unknown) => {
           if (reading.signal.aborted) return;
           if (err instanceof ReadStageError) {
-            if (err.cause.kind === "server") reportError(err.cause, { source: "hevy-import", op: "read" });
+            // Through reportHevyError, which marks the failure, so a template read watching the same key wouldn't repeat it.
+            if (err.cause.kind === "server") reportHevyError(err.cause, { source: "hevy-import", op: "read" });
             const cause = err.cause.kind === "network" ? "network" : "other";
             dispatch({ type: "readFailed", generation: gen, failure: { kind: "stage", stage: err.stage, cause, partial: err.partial } });
           } else if (err instanceof HevyError && err.kind === "bad_key") {
             dispatch({ type: "readFailed", generation: gen, failure: { kind: "bad_key" } });
           } else {
-            if (hevyReportable(err)) reportError(err, { source: "hevy-import", op: "read" });
+            if (hevyReportable(err)) reportHevyError(err, { source: "hevy-import", op: "read" });
             dispatch({ type: "readFailed", generation: gen, failure: { kind: "unexpected_reply" } });
           }
         },

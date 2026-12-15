@@ -12,6 +12,9 @@ import { reportUnexpected } from "./reportUnexpected";
 import { reportUnexpected as reportWorkoutUnexpected } from "../features/workouts/reportUnexpected";
 import { reportRoutineUnexpected } from "../features/routines/reportRoutine";
 import { reportExerciseUnexpected } from "../features/exercises/exerciseErrors";
+import { reportAccountUnexpected } from "../features/account/reportAccount";
+import { reportHevyReadFailure, reportHevySendReadFailure } from "../features/hevy/client/hevyErrors";
+import { reportMeUnexpected } from "../features/me/reportMe";
 import { REPORT_SOURCES, REPORT_TAG_KEYS } from "./reportSources";
 
 const api = (status: number, slug = "about:blank") =>
@@ -566,5 +569,27 @@ describe("refactor 2 PR 3a §6 — every reporter stays quiet for this app's 5xx
     // The same reporter still speaks for what nobody predicted, so the quiet above is the rule, not a dead reporter.
     report(new TypeError("boom"));
     expect(observability.reportError).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("refactor 2 PR 3b-1 final review — each reporter the scan lists reports under the source it is listed with", () => {
+  // The tables are written by hand; this holds them to the reporters, so a changed `makeReporter` source fails here.
+  // `reportIfUnknown` is a local wrapper of `reportExerciseUnexpected` (its own row reads that).
+  const REPORTERS: Readonly<Record<string, (op: string, error: unknown) => void>> = {
+    reportUnexpected: reportWorkoutUnexpected as (op: string, error: unknown) => void,
+    reportRoutineUnexpected: reportRoutineUnexpected as (op: string, error: unknown) => void,
+    reportExerciseUnexpected: reportExerciseUnexpected as (op: string, error: unknown) => void,
+    reportIfUnknown: reportExerciseUnexpected as (op: string, error: unknown) => void,
+    reportHevyReadFailure: reportHevyReadFailure as (op: string, error: unknown) => void,
+    reportHevySendReadFailure: reportHevySendReadFailure as (op: string, error: unknown) => void,
+    reportMeUnexpected: reportMeUnexpected as (op: string, error: unknown) => void,
+    reportAccountUnexpected: reportAccountUnexpected as (op: string, error: unknown) => void,
+  };
+
+  it.each(Object.entries({ ...FEATURE_REPORTERS, ...HOOK_REPORTERS }))("%s reports under %s", (name, source) => {
+    const report = REPORTERS[name];
+    expect(report, `${name} has no row here`).toBeDefined();
+    report!("an-op", new TypeError("boom")); // a fresh object: the Hevy reporters report each object once
+    expect(observability.reportError.mock.calls.map(([, c]) => (c as { source: string }).source)).toEqual([source]);
   });
 });

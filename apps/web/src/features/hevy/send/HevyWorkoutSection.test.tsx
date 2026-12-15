@@ -1,5 +1,6 @@
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { focusManager } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { focusManager, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -12,6 +13,7 @@ import { server } from "../../../test/msw/server";
 import { inTimeZone } from "../../../test/timeZone";
 import { renderApp } from "../../../test/workoutHarness";
 import { HEVY_KEYS } from "../keys";
+import { useHevyMapping } from "../mapping/useHevyMapping";
 import { hevyKeyStore } from "../keyStore";
 import { SENDING_RECHECK_MS } from "./useHevyLink";
 import type { SendOutcome } from "./runSend";
@@ -481,5 +483,37 @@ describe("minor 260 — another device's claim clears on this screen", () => {
     });
     expect(await within(await section()).findByText(/^Sent to Hevy · /)).toBeInTheDocument();
     focusManager.setFocused(undefined);
+  });
+});
+
+describe("refactor 2 PR 3b-1 final review — a mapping the send can't read is reported once", () => {
+  it("the send's begin report marks its failure, so a mapping read watching the same key does not report it again", async () => {
+    setupSendScreen(auth);
+    let reads = 0;
+    // Every read gets a 200 the app can't read.
+    server.use(
+      http.get(`${API_BASE_URL}/v1/hevy/mapping`, () => {
+        reads += 1;
+        return HttpResponse.json({ unexpected: true });
+      }),
+    );
+    const { queryClient } = renderApp(HISTORY);
+    // A mapping reader that stays mounted while the send runs (the section's own line unmounts once Send is tapped).
+    const watcher = renderHook(() => useHevyMapping(), {
+      wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    });
+    await waitFor(() => expect(watcher.result.current.isError).toBe(true));
+    const before = reads;
+    const begin = () => observability.reportError.mock.calls.filter(([, c]) => (c as { op: string }).op === "begin");
+    fireEvent.click(await sendButton());
+    await waitFor(() => expect(begin()).toHaveLength(1));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(reads).toBeGreaterThan(before);
+    const sendFailure = begin()[0]![0];
+    // The send's failure is the watcher's error now, and it was reported once, under the send's op.
+    expect(watcher.result.current.error).toBe(sendFailure);
+    expect(observability.reportError.mock.calls.filter(([error]) => error === sendFailure)).toHaveLength(1);
   });
 });

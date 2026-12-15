@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { describe, expect, it } from "vitest";
 
@@ -42,5 +43,26 @@ describe("refactor 2 PR 3b §4.3 — a failed sign-in at /callback is reported w
   it("a callback in flight or with nothing to exchange reports nothing", () => {
     renderAt("/callback?code=abc&state=xyz");
     expect(reports()).toEqual([]);
+  });
+});
+
+describe("refactor 2 PR 3b-1 code review — one failure, one report, even if rendered while the SDK loads", () => {
+  it("an ?error= seen while the SDK is still loading waits for the SDK's error, and reports it once", () => {
+    auth.state.isLoading = true;
+    let rerender!: () => void;
+    function Host() {
+      const [, setTick] = useState(0);
+      rerender = () => setTick((n) => n + 1);
+      return <Callback />;
+    }
+    const router = createMemoryRouter([{ path: "/callback", element: <Host /> }], { initialEntries: ["/callback?error=access_denied&state=xyz"] });
+    render(<RouterProvider router={router} />);
+    expect(reports()).toEqual([]);
+    const error = Object.assign(new Error("Access denied"), { error: "access_denied" });
+    auth.state.isLoading = false;
+    auth.state.error = error;
+    act(() => rerender());
+    act(() => rerender()); // a later render is not a new failure
+    expect(reports()).toEqual([[error, { source: "auth", op: "callback", code: "access_denied" }]]);
   });
 });

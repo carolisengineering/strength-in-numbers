@@ -25,11 +25,14 @@ export function Callback() {
   const errorParam = params.get("error");
 
   // Refactor 2 PR 3b §4.3: a failed sign-in is reported once per failure (keyed on it, not on every render), with
-  // the Auth0 code only if it is on the allow-list; never the description, which a crafted link can fill.
+  // the Auth0 code only if it is on the allow-list; never the description, which a crafted link can fill. It waits for
+  // the SDK: `BootstrapGate` already holds this screen until then, but an `?error=` seen mid-load would otherwise be
+  // reported once alone and again with the SDK's error.
   useEffect(() => {
+    if (isLoading) return;
     if (error) reportError(error, { source: "auth", op: "callback", code: authErrorCode(error) });
     else if (errorParam !== null) reportError(new SignInRefused(), { source: "auth", op: "callback", code: authErrorCode({ error: errorParam }) });
-  }, [error, errorParam]);
+  }, [isLoading, error, errorParam]);
 
   if (error || errorParam) {
     const description =

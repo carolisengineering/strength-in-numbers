@@ -114,16 +114,25 @@ export function isLostSession(cause: unknown, online: boolean = browserOnline())
 }
 
 
+/**
+ * Refactor 2 PR 3b §4.3: a forced sign-out is reported once per page load. `onAuthLost` unloads the page, and several
+ * requests can lose the session in the same tick (Review focus 4), each through its own client (`useApi` builds one
+ * per component); the first one's report is the one that counts.
+ */
+let lossReported = false;
+function firstLoss(): boolean {
+  if (lossReported) return false;
+  lossReported = true;
+  return true;
+}
+
+/** Test-only: a new page load. Each test file has its own module copy; `client.test.ts` resets it between tests. */
+export function resetSignOutReportForTests(): void {
+  lossReported = false;
+}
+
 export function createApiClient(options: CreateApiClientOptions): ApiClient {
   const { baseUrl, appEnv, getToken, onAuthLost } = options;
-  // Refactor 2 PR 3b §4.3: a forced sign-out is reported once per client. `onAuthLost` unloads the page, and two
-  // requests can lose the session in the same tick (Review focus 4); the first one's report is the one that counts.
-  let lossReported = false;
-  const firstLoss = (): boolean => {
-    if (lossReported) return false;
-    lossReported = true;
-    return true;
-  };
 
   async function fetchOnce(
     url: string,

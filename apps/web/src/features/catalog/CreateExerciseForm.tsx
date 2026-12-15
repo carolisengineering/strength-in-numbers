@@ -83,6 +83,7 @@ export function CreateExerciseForm({
       const created = await createCustom({ ...input, modality: input.modality });
       if (mounted.current) onCreated(created);
     } catch (error) {
+      // A failure after the sheet has gone is shown nowhere and not reported, as the export's (Spec 12 AC11).
       if (!mounted.current) return;
       setSaving(false);
       if (
