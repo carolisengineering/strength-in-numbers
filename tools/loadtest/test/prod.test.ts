@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { RunCommand } from "../src/node/args.ts";
 import { parseArgs } from "../src/node/args.ts";
 import { checkProdGuards, prodBaseUrl } from "../src/node/prod.ts";
+import { UsageError } from "../src/node/usage-error.ts";
 import { PROD_MAX_REQUESTS } from "../src/plan/constants.ts";
 
 const base: RunCommand = { cmd: "run", type: "gym", target: "prod", dryRun: false, push: 1, allowUnpassedPush: false, metricsOutput: true };
@@ -56,6 +57,10 @@ describe("Review Focus 5 — the prod base URL comes from infra/prod.tfvars", ()
     expect(() => prodBaseUrl(tfvars)).toThrow(
       "infra/prod.tfvars still has placeholders (REPLACE_ME_…); production isn't set up yet — runbook first-deploy.md Part F",
     );
+  });
+
+  it("refactor 2 PR 4a §2.4: placeholders are a setup mistake, a UsageError (exit 2)", () => {
+    expect(() => prodBaseUrl(tfvars)).toThrow(UsageError);
   });
 
   it("returns the Cloud Run origin once it is filled in", () => {

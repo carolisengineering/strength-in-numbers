@@ -22,6 +22,7 @@ import { prodBaseUrl } from "./node/prod.ts";
 import { parseGymResult, remoteWriteFor, runLoad, type RunDeps, type StopSignal } from "./node/run.ts";
 import { eachAccount } from "./node/each-account.ts";
 import { readSummaryFile } from "./node/summary-file.ts";
+import { exitCodeFor } from "./node/usage-error.ts";
 import { ensureSeeded } from "./node/seed.ts";
 import { mgmtClient, setupAccounts } from "./node/setup-accounts.ts";
 import { auth0Tokens } from "./node/tokens-auth0.ts";
@@ -221,6 +222,6 @@ main(process.argv.slice(2)).then(
     } catch {
       // A closed terminal (minor 591): the exit code still says it failed.
     }
-    process.exitCode = 1;
+    process.exitCode = exitCodeFor(err);
   },
 );

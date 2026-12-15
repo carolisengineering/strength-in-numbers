@@ -394,3 +394,10 @@ Load-test fixes before Task 7. 612 (filter the API panels by environment) moved 
 - **610** A static check pins `options.tags.target` in `k6/run.ts` (`purity.test.ts`).
 - **611** The Load test dashboard's "Load test runs" band matches tags `loadtest` and `$target`, so it follows the Target picked. Re-import `load-test.json`. The other dashboards still show every run.
 - **609** D9 and the runbook's push-gate list say `--hold-scale` "(other than 1)".
+
+### Refactor 2 PR 4a build notes (2026-12-15)
+
+- A usage error or missing configuration exits 2, like the other refusals (k6 missing, the prod guards, the push gate); 1 means the run ran and failed or did not finish (owner, 2026-12-13). A mistyped command, an unknown flag or target, a missing `.env.loadtest` or variable in it, and `infra/prod.tfvars` with placeholders are `UsageError`s (`src/node/usage-error.ts`).
+- A failed seed or cleanup request names its problem type (when it is one of the API's slugs) and the request id it was sent with, which the API logs: `GET /v1/routines answered 500 (internal-error, request loadtest-…)`. Never the reply's body, `title` or `detail`.
+- A seeding failure names the account by number (`account #2: …`), as cleanup does.
+- An unreadable k6 summary (unparsable or empty) logs `k6's summary file couldn't be read; the result is marked incomplete`; the result and exit code are as before.
