@@ -74,7 +74,7 @@ export class Secrets {
 
   get(name: SecretName): string {
     const value = this.#values.get(name);
-    if (value === undefined) throw new UsageError(`${name} was not loaded`);
+    if (value === undefined) throw new Error(`${name} was not loaded`);
     return value;
   }
 
