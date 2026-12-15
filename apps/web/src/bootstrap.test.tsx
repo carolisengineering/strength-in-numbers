@@ -170,3 +170,18 @@ describe("minor 1088 — bootstrap follows the theme across tabs", () => {
     expect(statements.slice(0, 3)).toEqual(["applyStoredTheme();", "startTextSize();", "followThemeAcrossTabs();"]);
   });
 });
+
+describe("refactor 2 PR 3b §4.1 — bootstrap installs the window nets before anything can fail", () => {
+  it("is the statement after followThemeAcrossTabs(); in bootstrap(), before the config is read and React mounts", () => {
+    const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "bootstrap.tsx"), "utf8");
+    const body = source.slice(source.indexOf("export function bootstrap"));
+    const statements = body
+      .split("\n")
+      .slice(1)
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith("//"));
+    expect(statements[3]).toBe("installWindowNets(window);");
+    expect(body.indexOf("installWindowNets(window);")).toBeLessThan(body.indexOf("getConfig()"));
+    expect(body.indexOf("installWindowNets(window);")).toBeLessThan(body.indexOf("createRoot("));
+  });
+});

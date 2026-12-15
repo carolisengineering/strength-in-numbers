@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
+import { installWindowNets } from "./observability/windowNets";
 import { startTextSize } from "./ui/textSize";
 import { applyStoredTheme, followThemeAcrossTabs } from "./ui/theme";
 
@@ -33,6 +34,9 @@ export function bootstrap(rootElement: HTMLElement): void {
   startTextSize();
   // Then follow another tab's theme for the page's life (minor 1088).
   followThemeAcrossTabs();
+  // Then the nets for errors React can't catch (refactor 2 PR 3b §4.1), before the config parse, so a boot failure is
+  // reported too. The three steps above are first because nothing may paint before the theme (Spec 17.0 AC23).
+  installWindowNets(window);
   try {
     getConfig();
   } catch (error) {

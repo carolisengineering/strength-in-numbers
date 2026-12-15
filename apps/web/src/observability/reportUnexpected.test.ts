@@ -119,6 +119,10 @@ const SOURCE_OF_OP: Readonly<Record<string, string>> = {
   "save-routine": "routines",
   "after-save": "routines",
   "validate-draft": "routines",
+  // Refactor 2 PR 3b §4.1: the window nets.
+  error: "window",
+  "unhandled-rejection": "window",
+  csp: "window",
 };
 
 /** Refactor 2 PR 3a §3.2: the ops more than one source names, each with the sources that may. */
