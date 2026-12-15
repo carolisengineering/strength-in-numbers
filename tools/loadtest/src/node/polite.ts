@@ -15,7 +15,8 @@ export interface PoliteOptions extends Clock {
 export function politeApis(apis: Api[], opts: PoliteOptions): Api[] {
   const pacer = new Pacer(opts.minIntervalMs, opts);
 
-  const polite = async <R extends { status: number; retryAfterS?: number }>(call: () => Promise<R>): Promise<R> => {
+  // The response given back is the last attempt's, its request id included (refactor 2 PR 4a).
+  const polite = async (call: () => Promise<ApiResponse>): Promise<ApiResponse> => {
     for (let attempt = 0; ; attempt += 1) {
       await pacer.turn();
       const res = await call();
@@ -27,9 +28,9 @@ export function politeApis(apis: Api[], opts: PoliteOptions): Api[] {
 
   return apis.map(
     (api): Api => ({
-      get: (path) => polite<ApiResponse>(() => api.get(path)),
-      post: (path, body) => polite<ApiResponse>(() => api.post(path, body)),
-      patch: (path, body) => polite<ApiResponse>(() => api.patch(path, body)),
+      get: (path) => polite(() => api.get(path)),
+      post: (path, body) => polite(() => api.post(path, body)),
+      patch: (path, body) => polite(() => api.patch(path, body)),
       del: (path) => polite(() => api.del(path)),
     }),
   );

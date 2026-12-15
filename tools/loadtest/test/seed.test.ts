@@ -41,6 +41,20 @@ describe("AC23 — seeding is idempotent", () => {
   });
 });
 
+describe("refactor 2 PR 4a §2.1 — a failed seeding request names its request id", () => {
+  it("a list that answers 500 rejects with the method, path, status and request id", async () => {
+    const api = new FakeApi();
+    api.forced.set("GET /v1/routines", 500);
+    await expect(ensureSeeded(api)).rejects.toThrow(/^GET \/v1\/routines answered 500 \(request fake-\d+\)$/);
+  });
+
+  it("a create that answers 503 says POST", async () => {
+    const api = new FakeApi();
+    api.forced.set("POST /v1/routines", 503);
+    await expect(ensureSeeded(api)).rejects.toThrow(/^POST \/v1\/routines answered 503 \(request fake-\d+\)$/);
+  });
+});
+
 describe("accounts", () => {
   it("are loadtest|001… with an example.test address (spec §7)", () => {
     expect(accountIds(3)).toEqual(["loadtest|001", "loadtest|002", "loadtest|003"]);

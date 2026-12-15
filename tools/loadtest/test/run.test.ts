@@ -18,11 +18,11 @@ function deps(overrides: Partial<RunDeps> = {}) {
   const api: Api = {
     get: async (path) =>
       path === "/v1/routines"
-        ? { status: 200, body: { routines: [{ id: "0190f6c2-2222-7000-8000-000000000001", name: "Load test — strength session" }] } }
-        : { status: 200, body: { commit: "abc123" } },
-    post: async () => ({ status: 201, body: {} }),
-    patch: async () => ({ status: 200, body: {} }),
-    del: async () => ({ status: 204 }),
+        ? { status: 200, body: { routines: [{ id: "0190f6c2-2222-7000-8000-000000000001", name: "Load test — strength session" }] }, requestId: "r-1" }
+        : { status: 200, body: { commit: "abc123" }, requestId: "r-1" },
+    post: async () => ({ status: 201, body: {}, requestId: "r-1" }),
+    patch: async () => ({ status: 200, body: {}, requestId: "r-1" }),
+    del: async () => ({ status: 204, body: undefined, requestId: "r-1" }),
   };
   const d: RunDeps = {
     spawnK6: vi.fn(() => ({ exited: Promise.resolve({ code: 0, signal: null }), kill: vi.fn() })),

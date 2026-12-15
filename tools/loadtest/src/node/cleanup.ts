@@ -1,4 +1,4 @@
-import type { Api } from "./api.ts";
+import { unexpected, type Api } from "./api.ts";
 
 /**
  * Spec 16 AC15 — remove every workout of one load-test account through the API: the live one, then each page of
@@ -11,8 +11,9 @@ export async function cleanupAccount(api: Api): Promise<number> {
   // removed, so the loop below would read the same page forever.
   const deleted = new Map<string, number>();
   const remove = async (id: string) => {
-    const { status } = await api.del(`/v1/workouts/${id}`);
-    if (status !== 204 && status !== 200 && status !== 404) throw new Error(`DELETE /v1/workouts/{id} answered ${status}`);
+    const res = await api.del(`/v1/workouts/${id}`);
+    const { status } = res;
+    if (status !== 204 && status !== 200 && status !== 404) throw unexpected("DELETE", "/v1/workouts/{id}", res);
     deleted.set(id, status);
     removed += 1;
   };
@@ -23,7 +24,7 @@ export async function cleanupAccount(api: Api): Promise<number> {
   // Deleting shifts later pages, so keep reading the first page until it comes back empty.
   for (;;) {
     const page = await api.get("/v1/workouts?limit=50");
-    if (page.status !== 200) throw new Error(`GET /v1/workouts answered ${page.status}`);
+    if (page.status !== 200) throw unexpected("GET", "/v1/workouts", page);
     const { items } = page.body as { items: { id: string }[]; next: string | null };
     if (items.length === 0) break;
     const stuck = items.find((w) => deleted.has(w.id));

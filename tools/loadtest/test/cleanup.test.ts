@@ -63,6 +63,18 @@ describe("minor 364 — cleanup stops when it makes no progress", () => {
     await expect(cleanupAll([accountWith(2, false), stuck], { pace: async () => {} })).rejects.toThrow(/^account #2: a workout is still listed after its delete answered 404$/);
   });
 
+  it("refactor 2 PR 4a §2.1: a delete answering 500 names the path template and the request id", async () => {
+    const api = accountWith(2, false);
+    api.forced.set("DELETE /v1/workouts/{id}", 500);
+    await expect(cleanupAccount(api)).rejects.toThrow(/^DELETE \/v1\/workouts\/\{id\} answered 500 \(request fake-\d+\)$/);
+  });
+
+  it("refactor 2 PR 4a §2.1: a history page answering 500 names its request id", async () => {
+    const api = accountWith(2, false);
+    api.forced.set("GET /v1/workouts", 500);
+    await expect(cleanupAccount(api)).rejects.toThrow(/^GET \/v1\/workouts answered 500 \(request fake-\d+\)$/);
+  });
+
   it("Review Focus 4: a 404 for a workout that really is gone doesn't trip the guard", async () => {
     const api = accountWith(3, false);
     api.goneOnDelete.add(id(2));

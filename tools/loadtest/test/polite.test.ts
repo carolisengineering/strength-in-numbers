@@ -11,7 +11,7 @@ function clock() {
 function scripted(responses: ApiResponse[], calledAt: number[], now: () => number): Api {
   const next = async () => {
     calledAt.push(now());
-    return responses.shift() ?? { status: 200, body: {} };
+    return responses.shift() ?? { status: 200, body: {}, requestId: "r-default" };
   };
   return { get: next, post: next, patch: next, del: next };
 }
@@ -30,7 +30,7 @@ describe("final review — the CLI's own requests stay under the API's per-IP li
   it("a 429 waits for Retry-After, then retries", async () => {
     const c = clock();
     const calledAt: number[] = [];
-    const [a] = politeApis([scripted([{ status: 429, body: {}, retryAfterS: 5 }, { status: 204, body: {} }], calledAt, c.now)], {
+    const [a] = politeApis([scripted([{ status: 429, body: {}, retryAfterS: 5, requestId: "r-1" }, { status: 204, body: {}, requestId: "r-2" }], calledAt, c.now)], {
       minIntervalMs: 200,
       maxRetries: 3,
       ...c,
@@ -42,9 +42,17 @@ describe("final review — the CLI's own requests stay under the API's per-IP li
   it("without Retry-After it waits a second; after maxRetries it gives back the 429", async () => {
     const c = clock();
     const calledAt: number[] = [];
-    const limited = Array.from({ length: 5 }, () => ({ status: 429, body: {} }));
+    const limited = Array.from({ length: 5 }, (_, i) => ({ status: 429, body: {}, requestId: `r-${i + 1}` }));
     const [a] = politeApis([scripted(limited, calledAt, c.now)], { minIntervalMs: 200, maxRetries: 2, ...c });
     expect((await a!.get("/v1/workouts?limit=50")).status).toBe(429);
     expect(calledAt).toEqual([0, 1000, 2000]);
+  });
+
+  it("refactor 2 PR 4a Review focus 3: the 429 given back after the retries carries the last attempt's request id", async () => {
+    const c = clock();
+    const limited = Array.from({ length: 5 }, (_, i) => ({ status: 429, body: {}, requestId: `r-${i + 1}` }));
+    const [a] = politeApis([scripted(limited, [], c.now)], { minIntervalMs: 200, maxRetries: 2, ...c });
+    const res = await a!.get("/v1/routines");
+    expect(res).toMatchObject({ status: 429, requestId: "r-3" });
   });
 });
