@@ -1,6 +1,6 @@
 import type { Exercise } from "@sin/core";
-import { useEffect } from "react";
 
+import { useReportedFailure } from "../../observability/useReportedFailure";
 import { Button } from "../../ui/Button";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { Spinner } from "../../ui/Spinner";
@@ -30,9 +30,7 @@ export function DeleteExerciseDialog({ open, row, busy, onCancel, onConfirm }: D
   const originName =
     row.forkedFromExerciseId === null ? undefined : (state.rows.find((r) => r.id === row.forkedFromExerciseId)?.name ?? null);
 
-  useEffect(() => {
-    if (routines.error) reportExerciseUnexpected("load-exercise-routines", routines.error);
-  }, [routines.error]);
+  useReportedFailure(routines, "exercises", "load-exercise-routines", reportExerciseUnexpected);
 
   const list = routines.data;
   let body;

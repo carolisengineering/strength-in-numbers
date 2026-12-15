@@ -2,6 +2,8 @@ import type { HevyUserInfo } from "@sin/core";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 
 import { useSession } from "../../auth/useSession";
+import { useReportedFailure } from "../../observability/useReportedFailure";
+import { reportHevyReadFailure } from "./client/hevyErrors";
 import { HEVY_KEYS } from "./keys";
 import { useHevyClient } from "./useHevyClient";
 
@@ -12,7 +14,7 @@ import { useHevyClient } from "./useHevyClient";
 export function useHevyUser(): UseQueryResult<HevyUserInfo> {
   const client = useHevyClient();
   const userId = useSession().user?.id ?? null;
-  return useQuery({
+  const query = useQuery({
     queryKey: HEVY_KEYS.user(userId),
     queryFn: ({ signal }) => client!.userInfo(signal),
     enabled: client !== null,
@@ -20,4 +22,7 @@ export function useHevyUser(): UseQueryResult<HevyUserInfo> {
     gcTime: 10 * 60_000,
     retry: false,
   });
+  // Refactor 2 PR 3b §4.3.
+  useReportedFailure(query, "hevy", "load-hevy-user", reportHevyReadFailure);
+  return query;
 }

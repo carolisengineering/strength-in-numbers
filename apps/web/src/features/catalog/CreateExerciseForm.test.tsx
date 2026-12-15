@@ -19,6 +19,7 @@ import {
   USER_ID,
 } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
+import { observability } from "../../test/observabilityStub";
 import { sheetBody, sheetRow } from "../../test/sheetHelpers";
 import { Sheet } from "../../ui/Sheet";
 import { useState } from "react";
@@ -374,5 +375,39 @@ describe("AC29 — create outcomes", () => {
     expect(screen.getByLabelText("Name")).toHaveValue("Zercher Curl");
     expect(saveButton()).toBeEnabled();
     expect(onCreated).not.toHaveBeenCalled();
+  });
+});
+
+describe("refactor 2 PR 3b §4.3 — a create failure nobody predicted is reported", () => {
+  const createReports = () => observability.reportError.mock.calls.filter(([, c]) => (c as { op: string }).op === "create-exercise");
+
+  it("a 418 (an unknown kind): the same sentence, and one report under exercises / create-exercise", async () => {
+    server.use(http.post(EXERCISES_URL, () => problem({ type: "about:blank", title: "t", status: 418 }, 418)));
+    const { user } = renderForm();
+    await user.click(screen.getByRole("radio", { name: "Duration" }));
+    await user.click(saveButton());
+    expect(await screen.findByText("Couldn't save. Try again.")).toBeInTheDocument();
+    expect(createReports()).toHaveLength(1);
+    expect(createReports()[0]![1]).toEqual({ source: "exercises", op: "create-exercise" });
+  });
+
+  it.each([
+    ["a 500", () => new HttpResponse(null, { status: 500 })],
+    ["a network failure", () => HttpResponse.error()],
+    [
+      "the limit",
+      () => problem({ type: "https://strengthinnumbers.app/problems/exercise-limit-reached", title: "t", status: 409 }, 409),
+    ],
+    [
+      "a validation 422",
+      () => problem({ type: "https://strengthinnumbers.app/problems/validation-error", title: "t", status: 422, errors: [{ path: "name", message: "bad" }] }, 422),
+    ],
+  ])("%s is not reported", async (_name, reply) => {
+    server.use(http.post(EXERCISES_URL, reply));
+    const { user } = renderForm();
+    await user.click(screen.getByRole("radio", { name: "Duration" }));
+    await user.click(saveButton());
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+    expect(createReports()).toEqual([]);
   });
 });

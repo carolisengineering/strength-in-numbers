@@ -25,6 +25,9 @@ export const REPORT_SOURCES = [
   "workouts",
   // Refactor 2 PR 3b §4.1: the window nets.
   "window",
+  // Refactor 2 PR 3b §4.3: the me gate and Profile save; the account delete and export request.
+  "me",
+  "account",
 ] as const;
 
 export type ReportSource = (typeof REPORT_SOURCES)[number];

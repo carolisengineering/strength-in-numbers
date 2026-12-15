@@ -6,6 +6,7 @@ import { useApi } from "../../auth/useApi";
 import { reportError } from "../../observability/reportError";
 import { isAccountDeleted, isSessionEnded, meTookOver, notifyIfAccountDeleted } from "./accountDeleted";
 import { EXPORT_FALLBACK_FILENAME } from "./messages";
+import { reportAccountUnexpected } from "./reportAccount";
 import { saveBlob } from "./saveBlob";
 
 export type ExportState =
@@ -76,6 +77,9 @@ export function useExportAccount(): ExportAccount {
       },
       onError: (error) => {
         if (abort.signal.aborted) return; // unmount: the client wraps AbortError in ApiError.network
+        // Refactor 2 PR 3b §4.3: here, not in the mutation's own onError, so a failure after the screen is gone is
+        // not reported (12 AC11). The reporter skips a 403 account-deleted and an ended session.
+        reportAccountUnexpected("export-account", error);
         // Neither shows a notice (AC10): an ended session is onAuthLost's, and a 403 account-deleted is
         // handled by invalidating `me` (D7; the layout swaps this screen out). The `me` refetch has already
         // answered here, so the 403 stays quiet only if that refetch confirmed the deletion or ended the

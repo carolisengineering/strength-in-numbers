@@ -1,5 +1,6 @@
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { Routine } from "@sin/core";
+import { useReportedFailure } from "../../observability/useReportedFailure";
 import { InlineNotice } from "../../ui/InlineNotice";
 import { Screen } from "../../ui/Screen";
 import { LOAD_ONE_FAILED } from "./messages";
@@ -35,9 +36,7 @@ export function RoutineLoader({
   children: (routine: Routine) => ReactNode;
 }) {
   const error = lookup.status === "error" ? lookup.error : null;
-  useEffect(() => {
-    if (error) reportRoutineUnexpected("load-routine", error);
-  }, [error]);
+  useReportedFailure({ error }, "routines", "load-routine", reportRoutineUnexpected);
   const statusProps = statusClassName === undefined ? {} : { className: statusClassName };
   if (lookup.status === "pending") return <LoadingRoutine title={title} {...statusProps} />;
   if (lookup.status === "not-found") return <RoutineGone />;

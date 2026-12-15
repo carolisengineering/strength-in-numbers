@@ -3,6 +3,8 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 
 import type { ApiClient } from "../../../api/client";
 import { useApi } from "../../../auth/useApi";
+import { useReportedFailure } from "../../../observability/useReportedFailure";
+import { reportHevyReadFailure } from "../client/hevyErrors";
 import { HEVY_KEYS } from "../keys";
 
 /**
@@ -20,5 +22,8 @@ export function hevyMappingQuery(api: Pick<ApiClient, "get">) {
 
 export function useHevyMapping(): UseQueryResult<HevyMapping> {
   const api = useApi();
-  return useQuery(hevyMappingQuery(api));
+  const query = useQuery(hevyMappingQuery(api));
+  // Refactor 2 PR 3b §4.3: reported here, not in `hevyMappingQuery`, whose `fetchQuery` callers report their own.
+  useReportedFailure(query, "hevy", "load-mapping", reportHevyReadFailure);
+  return query;
 }

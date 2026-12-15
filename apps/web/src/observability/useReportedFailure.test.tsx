@@ -1,5 +1,5 @@
 import { renderHook } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../api/problem";
 import { observability } from "../test/observabilityStub";
@@ -45,5 +45,29 @@ describe("refactor PR 6a — useReportedFailure", () => {
     const { result } = renderHook(() => useReportedFailure({ error: null }, "progress", "load-progress-list"));
     expect(observability.reportError).not.toHaveBeenCalled();
     expect(result.current).toEqual({ requestId: null });
+  });
+});
+
+describe("refactor 2 PR 3b §4.3 — useReportedFailure takes the feature's reporter", () => {
+  it("with a reporter, calls it once per new error object with (op, error) and not the shared reporter", () => {
+    const report = vi.fn();
+    const first = teapot("req-1");
+    const { rerender } = renderHook(({ e }) => useReportedFailure({ error: e }, "routines", "load-routine", report), {
+      initialProps: { e: first as unknown },
+    });
+    rerender({ e: first });
+    expect(report.mock.calls).toEqual([["load-routine", first]]);
+    const second = teapot("req-2");
+    rerender({ e: second });
+    expect(report.mock.calls).toEqual([
+      ["load-routine", first],
+      ["load-routine", second],
+    ]);
+    expect(observability.reportError).not.toHaveBeenCalled();
+  });
+
+  it("with a reporter, still returns the failure's request id", () => {
+    const { result } = renderHook(() => useReportedFailure({ error: teapot("req-9") }, "routines", "load-routine", vi.fn()));
+    expect(result.current).toEqual({ requestId: "req-9" });
   });
 });

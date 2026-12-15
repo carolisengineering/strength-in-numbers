@@ -2,6 +2,7 @@ import type { Equipment, Exercise, MuscleGroup } from "@sin/core";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { ApiError } from "../../api/problem";
+import { reportUnexpected } from "../../observability/reportUnexpected";
 import { Button } from "../../ui/Button";
 import { SheetActions, sheetError, type SheetError } from "../../ui/SheetActions";
 import { SAVE_OFF_INCOMPLETE, SAVE_OFF_NO_NAME, SAVE_OFF_NO_TYPE } from "./labels";
@@ -100,6 +101,8 @@ export function CreateExerciseForm({
         if (mapped.formError !== undefined) setFormError(sheetError(mapped.formError));
         return;
       }
+      // Refactor 2 PR 3b §4.3: the one branch with no sentence of its own; an unknown kind is reported too.
+      reportUnexpected("exercises", "create-exercise", error);
       setFormError(sheetError("Couldn't save. Try again."));
     }
   };

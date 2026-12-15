@@ -1,7 +1,8 @@
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import type { MouseEvent } from "react";
 import { Link } from "react-router";
 import { ROUTINES_PER_USER_MAX } from "@sin/core";
+import { useReportedFailure } from "../../observability/useReportedFailure";
 import { Button } from "../../ui/Button";
 import { InlineNotice } from "../../ui/InlineNotice";
 import { LinkRow } from "../../ui/LinkRow";
@@ -29,9 +30,7 @@ export function RoutinesSection() {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- Spec 10.5 AC4: read once per list data change, never on a timer
   const now = useMemo(() => Date.now(), [list]);
 
-  useEffect(() => {
-    if (routines.error) reportRoutineUnexpected("load-routines", routines.error);
-  }, [routines.error]);
+  useReportedFailure(routines, "routines", "load-routines", reportRoutineUnexpected);
 
   const requestId = routines.error ? classifyRoutineError(routines.error).requestId : null;
   const atLimit = list !== undefined && list.length >= ROUTINES_PER_USER_MAX;

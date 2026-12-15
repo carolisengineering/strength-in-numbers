@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { useApi } from "../../auth/useApi";
 import { track } from "../../observability/track";
+import { reportMeUnexpected } from "./reportMe";
 import { ME_QUERY_KEY } from "./useMe";
 
 /**
@@ -25,5 +26,7 @@ export function useUpdateMe() {
       queryClient.setQueryData(ME_QUERY_KEY, me);
       track("profile_saved");
     },
+    // Refactor 2 PR 3b §4.3: the form shows every failure; one nobody predicted is reported too.
+    onError: (error) => reportMeUnexpected("update-me", error),
   });
 }
