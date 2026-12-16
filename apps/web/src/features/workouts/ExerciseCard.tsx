@@ -149,8 +149,8 @@ export function ExerciseCard({
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [editing, setEditing] = useState<SetEntry | null>(null);
   // Spec 18.0 AC8: each opening of the Add set sheet is a new session (a new form, a new idempotency key).
-  const [addSession, setAddSession] = useState(0);
-  const [adding, setAdding] = useState(false);
+  const addSheet = useSheetSession();
+  const adding = addSheet.open;
   const setNote = useSetExerciseNote();
   const noteSheet = useSheetSession();
   const sheetOpen = editing !== null || adding || noteSheet.open;
@@ -312,10 +312,7 @@ export function ExerciseCard({
           <Button
             variant="secondary"
             aria-label={`Add set to ${exercise.exerciseNameSnapshot}`}
-            onClick={() => {
-              setAddSession((n) => n + 1);
-              setAdding(true);
-            }}
+            onClick={() => addSheet.show(true)}
           >
             Add set
           </Button>
@@ -348,13 +345,13 @@ export function ExerciseCard({
 
       <SetEditSheet
         set={editing}
-        adding={adding ? { session: addSession, workoutExerciseId: exercise.id, sets: exercise.sets } : null}
+        adding={adding ? { session: addSheet.sessionKey, workoutExerciseId: exercise.id, sets: exercise.sets } : null}
         modality={exercise.modalitySnapshot}
         exerciseName={exercise.exerciseNameSnapshot}
         unitPreference={unitPreference}
         onClose={() => {
           setEditing(null);
-          setAdding(false);
+          addSheet.hide();
         }}
         onGone={onGone}
       />

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { segmentChoice } from "../../../test/controls";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
@@ -280,6 +280,28 @@ describe("18.0 AC8 — add a set", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(within(card("Bench Press")).getAllByRole("listitem")).toHaveLength(3);
     expect(announcement()).toHaveTextContent("Set 3 added");
+  });
+});
+
+describe("refactor 2 PR 7 — the Add set sheet's session", () => {
+  it("typing survives the screen re-rendering while the sheet is open (a new read of the workout lands)", async () => {
+    const { user, queryClient } = open();
+    await ready();
+    await user.click(addSetButton("Bench Press"));
+    fireEvent.change(sheet("New set · Bench Press").getByLabelText("Reps"), { target: { value: "12" } });
+    await act(() => queryClient.refetchQueries());
+    expect(sheet("New set · Bench Press").getByLabelText("Reps")).toHaveValue("12");
+  });
+
+  it("closing and opening again starts a new form", async () => {
+    const { user } = open();
+    await ready();
+    await user.click(addSetButton("Bench Press"));
+    fireEvent.change(sheet("New set · Bench Press").getByLabelText("Reps"), { target: { value: "12" } });
+    await user.click(sheet("New set · Bench Press").getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(addSetButton("Bench Press"));
+    expect(sheet("New set · Bench Press").getByLabelText("Reps")).toHaveValue("5");
   });
 });
 
