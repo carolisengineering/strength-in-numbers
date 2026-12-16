@@ -14,6 +14,7 @@ import type { Api } from "./api.ts";
 import type { RunCommand } from "./args.ts";
 import { eachAccount } from "./each-account.ts";
 import { ensureSeeded } from "./seed.ts";
+import { StopController, type StopSignal } from "./stop.ts";
 
 /**
  * Spec 16 — one run, in order: estimate (stop here on --dry-run) → tokens → seed each account → k6 → in `finally`,
@@ -117,14 +118,8 @@ export function remoteWriteFor(target: TargetName, metrics: () => Secrets): Remo
   const s = metrics();
   return { url: s.get("GRAFANA_PROM_RW_URL"), username: s.get("GRAFANA_PROM_RW_USER"), password: s.get("GRAFANA_PROM_RW_TOKEN") };
 }
-/** What can stop a run: Ctrl-C, `kill` (SIGTERM) or a closed terminal (SIGHUP). */
-export type StopSignal = "SIGINT" | "SIGTERM" | "SIGHUP";
+export type { StopSignal };
 
-/** Minor 591: the exit code a run stopped by `kill` or a closed terminal ends with, once its result is written. */
-const STOP_EXIT: Readonly<Record<Exclude<StopSignal, "SIGINT">, number>> = { SIGTERM: 143, SIGHUP: 129 };
-
-/** SIGINTs closer together than this are one Ctrl-C (final review, 16B). */
-const SIGINT_REPEAT_MS = 2000;
 /** Tokens must outlive the run (Review Focus 2): the estimate plus half an hour. */
 const TOKEN_MARGIN_S = 1800;
 
@@ -216,70 +211,31 @@ export async function runLoad(cmd: RunCommand, deps: RunDeps): Promise<number> {
   }
   args.push(K6_SCRIPT);
 
-  // The stop handler, by phase. It registers before the annotation opens (minor 607), so a signal while it opens
-  // can't take Node's default and leave it open; it stays until the result is written and the annotation closed
-  // (final review), so a later signal still only says to wait.
-  // - Before k6 starts: the first signal stops the run there. k6 never starts, cleanup runs, no result is written, so a
-  //   signal during that cleanup says only that cleanup finishes on its own (minor 700).
-  // - While k6 runs: one Ctrl-C can reach the CLI several times (the terminal's process group, tsx's relay), and a
-  //   second SIGINT makes k6 abort without writing its summary. Forward one; a deliberate Ctrl-C after
-  //   SIGINT_REPEAT_MS aborts. Minor 591: a `kill` (SIGTERM) or a closed terminal (SIGHUP) takes the first Ctrl-C's
-  //   path but never sends k6 a second SIGINT: nobody is at the keyboard to mean it (one path, minor 608).
-  // - After k6 exited: cleanup always finishes (Node's default would leave accounts half cleaned and no result), so a
-  //   signal only says to wait, and the exit is the run's own (minor 606). A signal Node handles before it has seen
-  //   k6's exit (k6 has ended, its `exit` event not yet processed) is taken as stopping k6, so a complete run can exit
-  //   143 / 129. `exited` resolves on the child's own `exit` event and `k6Done` is set before any later signal is
-  //   handled, so the window is only that gap, which Node can't close (minor 702, accepted).
-  // A SIGTERM / SIGHUP that stopped the run (before or during k6) makes the exit 143 / 129.
-  let child: ReturnType<RunDeps["spawnK6"]> | undefined;
-  let k6Done = false;
-  let stoppedEarly = false;
-  let forwardedAt: number | undefined;
-  let toldToWait = false;
-  let stoppedBy: Exclude<StopSignal, "SIGINT"> | undefined;
-  const release = deps.onStop((signal) => {
-    if (k6Done) {
-      if (!toldToWait) deps.log(stoppedEarly ? "cleanup is running and finishes on its own" : "cleanup is running and finishes on its own; wait for the result");
-      toldToWait = true;
-      return;
-    }
-    if (signal !== "SIGINT") stoppedBy ??= signal;
-    if (!child) {
-      if (!stoppedEarly) deps.log(`stopping before k6 starts (${signal}); cleanup follows`);
-      stoppedEarly = true;
-      return;
-    }
-    const t = deps.now().getTime();
-    if (forwardedAt !== undefined && (signal !== "SIGINT" || t - forwardedAt < SIGINT_REPEAT_MS)) return;
-    if (forwardedAt === undefined) {
-      deps.log(
-        signal === "SIGINT"
-          ? "stopping k6 at the next safe point; Ctrl-C again after 2 s aborts it without a summary"
-          : `stopping k6 (${signal}); cleanup and the result follow`,
-      );
-    }
-    forwardedAt = t;
-    child.kill("SIGINT");
-  });
+  // The stop handler (StopController, which documents it by phase) registers before the annotation opens (minor 607),
+  // so a signal while it opens can't take Node's default and leave it open; it stays until the result is written and
+  // the annotation closed (final review), so a later signal still only says to wait.
+  const stop = new StopController({ now: deps.now, log: deps.log });
+  const release = deps.onStop(stop.handle);
   try {
     const annotation = await deps.openAnnotation({ target: target.name, type: cmd.type, startMs: start.getTime() });
     let endText = `load test: ${cmd.type} run on ${target.name} did not finish`;
     try {
-      if (stoppedEarly) {
+      if (stop.stoppedEarly) {
         endText = `load test: ${cmd.type} run on ${target.name} stopped before k6 started`;
-        k6Done = true;
+        stop.k6Finished();
         // No result file on this path, so the annotation is the record that outlives a closed terminal.
         if ((await cleanUp(deps, apis, target.name, accounts)) === "failed") endText += "; cleanup failed";
-        return stoppedBy ? STOP_EXIT[stoppedBy] : 1;
+        return stop.exitOverride ?? 1;
       }
       let summary: unknown;
       let cleanup: "done" | "failed";
       try {
-        child = deps.spawnK6(args, env);
+        const child = deps.spawnK6(args, env);
+        stop.attach(child);
         const exit = await child.exited;
         deps.log(`k6 exited (code ${exit.code ?? "none"}${exit.signal ? `, signal ${exit.signal}` : ""})`);
       } finally {
-        k6Done = true;
+        stop.k6Finished();
         cleanup = await cleanUp(deps, apis, target.name, accounts);
         summary = deps.readSummary(summaryPath);
       }
@@ -313,7 +269,7 @@ export async function runLoad(cmd: RunCommand, deps: RunDeps): Promise<number> {
       for (const line of table(steps)) deps.log(line);
       deps.log(r.sentence);
       endText = cmd.type === "gym" ? `${r.sentence} (N = ${r.n ?? "none"})` : r.sentence;
-      if (stoppedBy) return STOP_EXIT[stoppedBy];
+      if (stop.exitOverride !== undefined) return stop.exitOverride;
       return complete && cleanup === "done" ? 0 : 1;
     } finally {
       await deps.closeAnnotation(annotation, { endMs: deps.now().getTime(), text: endText });
