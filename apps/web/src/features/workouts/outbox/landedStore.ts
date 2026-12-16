@@ -3,6 +3,7 @@ import { reportError } from "../../../observability/reportError";
 import type { StorageOp } from "../../../observability/reportSources";
 import type { StorageAdapter } from "../../../storage/storage";
 import { StoredFile } from "../../../storage/storedFile";
+import { once } from "../once";
 
 /** Spec 06.7 §4: under the `sin:workout:` prefix, so every sign-out clears it. */
 export const LANDED_KEY = "sin:workout:landed";
@@ -50,12 +51,7 @@ export interface LandedStoreDeps {
  */
 export function createLandedStore({ storage, userId, report: reportDep }: LandedStoreDeps): LandedStore {
   const report = reportDep ?? ((error: unknown, op: StorageOp) => reportError(error, { source: "workout-storage", op }));
-  let reported = false;
-  const reportOnce = (error: unknown, op: StorageOp) => {
-    if (reported) return;
-    reported = true;
-    report(error, op);
-  };
+  const reportOnce = once(report);
   const listeners = new Set<() => void>();
   const stored = new StoredFile(storage, LANDED_KEY, parseLandedFile);
 

@@ -6,6 +6,7 @@ import type { StorageOp } from "../../observability/reportSources";
 import type { StorageAdapter } from "../../storage/storage";
 import { clearIfWorkout, StoredFile } from "../../storage/storedFile";
 import { remainingSeconds, type RestTimer } from "./restTimer";
+import { once } from "./once";
 
 /** Under the existing `sin:workout:` prefix, so logout and its write block already cover it (Spec 17.1 AC47, AC51). */
 export const REST_KEY = "sin:workout:rest";
@@ -52,12 +53,7 @@ export function createRestStore(deps: RestStoreDeps): RestStore {
   const { storage, userId, workoutId } = deps;
   const now = deps.now ?? Date.now;
   const report = deps.report ?? ((error: unknown, op: StorageOp) => reportError(error, { source: "workout-rest", op }));
-  let reported = false;
-  const reportOnce = (error: unknown, op: StorageOp) => {
-    if (reported) return;
-    reported = true;
-    report(error, op);
-  };
+  const reportOnce = once(report);
   const listeners = new Set<() => void>();
   const file = new StoredFile(storage, REST_KEY, parseRestFile);
 
