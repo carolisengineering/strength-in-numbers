@@ -70,11 +70,6 @@ const REGEX_AFTER_WORD = new Set(["return", "typeof", "case", "in", "of", "void"
 type ScanFrame = { kind: "template" } | { kind: "expr"; depth: number };
 
 /**
- * Block comments and `//` line comments. Comments only: strings, template text and regex literals are copied whole
- * (minor 945). A `//` after a colon in code is kept, for a URL in JSX text. A quote in JSX text can mislead the
- * reader up to its line's end, because a `"` or `'` string also ends at a newline.
- */
-/**
  * Refactor 2 PR 8a: a lookup's result, or a throw naming what was looked for when it missed (`null`, `undefined`, `""`
  * or an `indexOf`'s `-1`), so a check against a rule or marker that is gone can't pass on nothing.
  */
@@ -97,6 +92,11 @@ export function hasTapTarget(css: string | undefined, selector: string): boolean
   );
 }
 
+/**
+ * Block comments and `//` line comments. Comments only: strings, template text and regex literals are copied whole
+ * (minor 945). A `//` after a colon in code is kept, for a URL in JSX text. A quote in JSX text can mislead the
+ * reader up to its line's end, because a `"` or `'` string also ends at a newline.
+ */
 export function stripTsComments(source: string): string {
   const n = source.length;
   const frames: ScanFrame[] = []; // the open templates and `${…}` expressions, innermost last

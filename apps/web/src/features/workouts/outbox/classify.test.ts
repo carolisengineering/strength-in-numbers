@@ -5,7 +5,7 @@ import { apiError, blankProblem } from "../../../test/problems";
 
 const api = (status: number, slug = "about:blank") => slug === "about:blank" ? blankProblem(status, { requestId: "req-1" }) : apiError(status, slug, { requestId: "req-1" });
 const network = ApiError.network("req-2", new TypeError("Failed to fetch"));
-const badBody = blankProblem(0, { requestId: "r" });
+const badBody = ApiError.unserializable("r", undefined);
 
 describe("06.2 AC5 — one table classifies every outcome", () => {
   it.each([
