@@ -56,7 +56,7 @@ export function Landing({ returnTo }: LandingProps) {
       <p className={frontDoorStyles.line}>
         <span>Log your lifts.</span> <span>Count your progress.</span>
       </p>
-      <Button block busy={busy} className={frontDoorStyles.login} data-testid="landing-login" onClick={start}>
+      <Button block busy={busy} className={frontDoorStyles.action} data-testid="landing-login" onClick={start}>
         Log in
       </Button>
     </FrontDoor>

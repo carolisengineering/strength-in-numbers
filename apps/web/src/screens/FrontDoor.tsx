@@ -15,13 +15,13 @@ export interface FrontDoorProps {
 }
 
 /**
- * Class names for a front-door screen's children: the hairline line, the escape link, the login Button, and the
- * error screens' line and heading (minor 816).
+ * Class names for a front-door screen's children: the hairline line, the escape link, the primary action Button,
+ * and the error screens' line and heading (minor 816).
  */
 export const frontDoorStyles = {
   line: styles.line,
   control: styles.control,
-  login: styles.login,
+  action: styles.action,
   errorLine: styles.errorLine,
   errorHeading: styles.errorHeading,
 };

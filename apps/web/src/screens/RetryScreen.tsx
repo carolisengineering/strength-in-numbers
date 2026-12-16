@@ -1,5 +1,5 @@
 import { Button } from "../ui/Button";
-import { RequestId } from "../ui/InlineNotice";
+import { RequestId } from "../ui/RequestId";
 import { FrontDoor, frontDoorStyles } from "./FrontDoor";
 
 export interface RetryScreenProps {
@@ -22,7 +22,7 @@ export function RetryScreen({ onRetry, requestId }: RetryScreenProps) {
         <p>Check your connection and try again.</p>
         {requestId ? <RequestId id={requestId} testId="retry-request-id" /> : null}
       </div>
-      <Button block className={frontDoorStyles.login} onClick={onRetry}>
+      <Button block className={frontDoorStyles.action} onClick={onRetry}>
         Try again
       </Button>
     </FrontDoor>
