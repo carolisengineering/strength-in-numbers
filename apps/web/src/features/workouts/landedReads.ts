@@ -1,9 +1,8 @@
-import { matchQuery, type QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 
-import type { WorkoutDetail } from "@sin/core";
 import { reportError } from "../../observability/reportError";
+import { onActiveWorkoutRead } from "./onActiveWorkoutRead";
 import { opsGoneFrom, type OutboxOp } from "./outbox/ops";
-import { WORKOUT_KEYS } from "./queries";
 
 /** The part of the `Outbox` the watcher uses. */
 export interface LandedReadsOutbox {
@@ -23,10 +22,7 @@ export interface LandedReadsOutbox {
  * is guarded on its own (minor 1134), so one that throws never keeps the rest from going.
  */
 export function watchLandedReads(queryClient: QueryClient, outbox: LandedReadsOutbox): () => void {
-  return queryClient.getQueryCache().subscribe((event) => {
-    if (event.type !== "updated" || event.action.type !== "success" || event.action.manual) return;
-    if (!matchQuery({ queryKey: WORKOUT_KEYS.active, exact: true }, event.query)) return;
-    const read = event.query.state.data as WorkoutDetail | null | undefined;
+  return onActiveWorkoutRead(queryClient, (read) => {
     if (!read) return;
     const report = (error: unknown): void => {
       reportError(error, { source: "workouts", op: "landed-reads" });
