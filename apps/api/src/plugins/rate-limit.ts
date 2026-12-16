@@ -255,8 +255,7 @@ export async function registerRateLimits(
             await enforce(exportLimiter, request, { layer: "user-export" });
             return payload;
           };
-          const existingBudget = route.preParsing === undefined ? [] : [route.preParsing].flat();
-          route.preParsing = [...existingBudget, budget] as typeof route.preParsing;
+          appendHook(route, "preParsing", budget);
         }
         const methods = [route.method].flat();
         const group = route.config?.writeGroup;
@@ -282,13 +281,11 @@ export async function registerRateLimits(
           await enforce(limiter, request, { layer: "user-rate", group });
           return payload;
         };
-        const existing = route.preParsing === undefined ? [] : [route.preParsing].flat();
-        route.preParsing = [...existing, l2] as typeof route.preParsing;
+        appendHook(route, "preParsing", l2);
         // L3 in preHandler: only a request that passed L2 and validation, i.e.
         // one about to do real work, holds a slot.
         const l3 = async (request: FastifyRequest) => inflight.acquire(request);
-        const existingPre = route.preHandler === undefined ? [] : [route.preHandler].flat();
-        route.preHandler = [...existingPre, l3] as typeof route.preHandler;
+        appendHook(route, "preHandler", l3);
         // Release on this route only (reads never hold a slot). onResponse is a
         // backstop; a no-op once onSend released (per-request WeakMap).
         const release = async (request: FastifyRequest, _reply: unknown, payload: unknown) => {
@@ -298,10 +295,8 @@ export async function registerRateLimits(
         const backstop = async (request: FastifyRequest) => {
           inflight.release(request);
         };
-        const existingSend = route.onSend === undefined ? [] : [route.onSend].flat();
-        route.onSend = [...existingSend, release] as typeof route.onSend;
-        const existingResponse = route.onResponse === undefined ? [] : [route.onResponse].flat();
-        route.onResponse = [...existingResponse, backstop] as typeof route.onResponse;
+        appendHook(route, "onSend", release);
+        appendHook(route, "onResponse", backstop);
       });
     },
   };
@@ -315,6 +310,19 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
  * neither `onResponse` nor `onRequestAbort`, and releasing on the raw `close`
  * would free the slot while the handler still holds a pooled connection.
  */
+/**
+ * Appends `fn` to a route's `name` hook, after whatever the route already has there (none, one function or an
+ * array), keeping their order. Exported for its test.
+ */
+export function appendHook<K extends "preParsing" | "preHandler" | "onSend" | "onResponse">(
+  route: { [P in K]?: unknown },
+  name: K,
+  fn: unknown,
+): void {
+  const current = route[name];
+  route[name] = [...(current === undefined ? [] : [current].flat()), fn] as (typeof route)[K];
+}
+
 export class InflightCounter {
   private readonly counts = new Map<string, number>();
   private readonly held = new WeakMap<FastifyRequest, string>();

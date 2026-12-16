@@ -2,7 +2,7 @@ import http from "node:http";
 import type { FastifyRequest } from "fastify";
 import { uuidv7 } from "uuidv7";
 import { describe, expect, it, vi } from "vitest";
-import { InflightCounter } from "../../src/plugins/rate-limit.js";
+import { appendHook, InflightCounter } from "../../src/plugins/rate-limit.js";
 import { RateLimitedError } from "../../src/errors/app-error.js";
 import { buildTestApp, limitsWith, BEARER } from "../helpers/build-test-app.js";
 import { capturingLogger } from "../helpers/capturing-logger.js";
@@ -160,5 +160,40 @@ describe("refactor 2 PR 1 §3.8 — inflight_underflow is logged", () => {
     const underflow = lines.filter((l) => l.msg === "inflight_underflow");
     expect(underflow).toHaveLength(1);
     expect(underflow[0]).toMatchObject({ level: 40 });
+  });
+});
+
+describe("refactor 2 PR 5 §2.4 — appendHook keeps a route's own hooks first", () => {
+  const added = async () => {};
+
+  it("a route with no hook gets [added]", () => {
+    const route: { preHandler?: unknown } = {};
+    appendHook(route, "preHandler", added);
+    expect(route.preHandler).toEqual([added]);
+  });
+
+  it("a route with one hook (not an array) gets [existing, added]", () => {
+    const existing = async () => {};
+    const route: { onSend?: unknown } = { onSend: existing };
+    appendHook(route, "onSend", added);
+    expect(route.onSend).toEqual([existing, added]);
+  });
+
+  it("a route with an array of hooks gets [...existing, added], in order, in a new array", () => {
+    const a = async () => {};
+    const b = async () => {};
+    const before = [a, b];
+    const route: { preParsing?: unknown } = { preParsing: before };
+    appendHook(route, "preParsing", added);
+    expect(route.preParsing).toEqual([a, b, added]);
+    expect(before).toEqual([a, b]);
+  });
+
+  it("only the named hook changes", () => {
+    const other = async () => {};
+    const route: { onResponse?: unknown; onSend?: unknown } = { onSend: other };
+    appendHook(route, "onResponse", added);
+    expect(route.onSend).toBe(other);
+    expect(route.onResponse).toEqual([added]);
   });
 });
