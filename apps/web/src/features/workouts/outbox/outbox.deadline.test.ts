@@ -186,6 +186,21 @@ describe("06.7 AC5 — the REST write methods forward an optional signal to api.
   });
 });
 
+describe("refactor 2 PR 7 — a reply in the same tick as the deadline", () => {
+  it("loses: the deadline's timer is set before the send starts, so it fires first and the op goes back to queued", async () => {
+    const createSet = vi.fn(
+      () => new Promise<SetEntry>((resolve) => setTimeout(() => resolve(makeSet({ id: S1, clientGeneratedId: KEY })), SEND_TIMEOUT_MS)),
+    );
+    const h = hangingRest();
+    const outbox = make({ rest: { ...h.rest, createSet } });
+    outbox.start();
+    outbox.enqueueCreate({ workoutId: "w", workoutExerciseId: "we", body: body() });
+    await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS);
+    expect(createSet).toHaveBeenCalledTimes(1);
+    expect(outbox.getState().ops[0]).toMatchObject({ status: "queued", attempts: 1 });
+  });
+});
+
 describe("minor 618 — Retry now during a hung send", () => {
   it("the op goes as soon as the hung send gives up, with no backoff", async () => {
     const h = hangingRest();
