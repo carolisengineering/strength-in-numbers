@@ -1,26 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { pino } from "pino";
 import { uuidv7 } from "uuidv7";
 import { rebuildRecords, rebuildUserRecords } from "../../src/records/rebuild.js";
 import { lockUserRecords } from "../../src/repositories/personal-record.prisma.js";
 import { shouldRunIntegration, utcDay } from "./helpers.js";
 import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
-import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL, type RecordRow } from "./records-helpers.js";
+import { insertExercise, insertUser, logWorkout, recordShape, recordsOf, TRUNCATE_ALL } from "./records-helpers.js";
+import { SILENT_LOG } from "../helpers/silent-log.js";
 
 const day = utcDay(8, 10);
 const endOf = (d: number) => new Date(Date.UTC(2026, 8, d, 11)).toISOString();
-/** Comparable view of a row — a row's own id is not stable (D15). */
-const shape = (rows: RecordRow[]) =>
-  rows.map(({ exercise_id, record_type, value, previous_value, source_set_entry_id, workout_id }) => ({
-    exercise_id,
-    record_type,
-    value,
-    previous_value,
-    source_set_entry_id,
-    workout_id,
-  }));
-const silent = pino({ level: "silent" });
 
 describe.skipIf(!shouldRunIntegration())("AC22 — records:rebuild reproduces live state", () => {
   const db = useIntegrationDb({ truncate: TRUNCATE_ALL });
@@ -52,20 +41,20 @@ describe.skipIf(!shouldRunIntegration())("AC22 — records:rebuild reproduces li
   it("over a live-built database it changes nothing", async () => {
     const user = await insertUser(db);
     await liveHistory(user);
-    const before = shape(await recordsOf(db, user));
+    const before = recordShape(await recordsOf(db, user));
     // bench's heaviest, e1RM and set volume, the pull-ups' max reps, and since Spec 07.5 most reps at 95 kg (day 3's 8).
     expect(before).toHaveLength(5);
-    await rebuildRecords(db.prisma, silent, {});
-    expect(shape(await recordsOf(db, user))).toEqual(before);
+    await rebuildRecords(db.prisma, SILENT_LOG, {});
+    expect(recordShape(await recordsOf(db, user))).toEqual(before);
   });
 
   it("over an empty table it produces the live rows", async () => {
     const user = await insertUser(db);
     await liveHistory(user);
-    const live = shape(await recordsOf(db, user));
+    const live = recordShape(await recordsOf(db, user));
     await db.prisma.$executeRawUnsafe(`DELETE FROM "personal_record"`);
-    const summary = await rebuildRecords(db.prisma, silent, {});
-    expect(shape(await recordsOf(db, user))).toEqual(live);
+    const summary = await rebuildRecords(db.prisma, SILENT_LOG, {});
+    expect(recordShape(await recordsOf(db, user))).toEqual(live);
     expect(summary).toEqual({ users: 1, records: live.length });
   });
 
@@ -85,7 +74,7 @@ describe.skipIf(!shouldRunIntegration())("AC22 — records:rebuild reproduces li
       anySet.source_set_entry_id,
       anySet.workout_id,
     );
-    await rebuildRecords(db.prisma, silent, {});
+    await rebuildRecords(db.prisma, SILENT_LOG, {});
     expect((await recordsOf(db, user)).some((r) => r.exercise_id === orphanRoot)).toBe(false);
   });
 
@@ -95,19 +84,19 @@ describe.skipIf(!shouldRunIntegration())("AC22 — records:rebuild reproduces li
     await liveHistory(a);
     await liveHistory(b);
     await db.prisma.$executeRawUnsafe(`DELETE FROM "personal_record"`);
-    await rebuildRecords(db.prisma, silent, { userId: a });
+    await rebuildRecords(db.prisma, SILENT_LOG, { userId: a });
     expect((await recordsOf(db, a)).length).toBeGreaterThan(0);
     expect(await recordsOf(db, b)).toEqual([]);
-    await expect(rebuildRecords(db.prisma, silent, { userId: uuidv7() })).resolves.toEqual({ users: 0, records: 0 });
+    await expect(rebuildRecords(db.prisma, SILENT_LOG, { userId: uuidv7() })).resolves.toEqual({ users: 0, records: 0 });
   });
 
   it("a second run is a no-op", async () => {
     const user = await insertUser(db);
     await liveHistory(user);
-    await rebuildRecords(db.prisma, silent, {});
-    const once = shape(await recordsOf(db, user));
-    await rebuildRecords(db.prisma, silent, {});
-    expect(shape(await recordsOf(db, user))).toEqual(once);
+    await rebuildRecords(db.prisma, SILENT_LOG, {});
+    const once = recordShape(await recordsOf(db, user));
+    await rebuildRecords(db.prisma, SILENT_LOG, {});
+    expect(recordShape(await recordsOf(db, user))).toEqual(once);
   });
 
   it("takes the same per-user lock as the live path (a held lock blocks it)", async () => {
@@ -120,7 +109,7 @@ describe.skipIf(!shouldRunIntegration())("AC22 — records:rebuild reproduces li
       released = true;
     });
     await new Promise((r) => setTimeout(r, 100));
-    await rebuildRecords(db.prisma, silent, { userId: user });
+    await rebuildRecords(db.prisma, SILENT_LOG, { userId: user });
     expect(released).toBe(true);
     await holder;
   });
@@ -131,9 +120,9 @@ describe.skipIf(!shouldRunIntegration())("AC22 — records:rebuild reproduces li
       const other = await insertUser(db);
       await liveHistory(user);
       await liveHistory(other);
-      await rebuildRecords(db.prisma, silent, { userId: user });
-      const expected = shape(await recordsOf(db, user));
-      const otherBefore = shape(await recordsOf(db, other));
+      await rebuildRecords(db.prisma, SILENT_LOG, { userId: user });
+      const expected = recordShape(await recordsOf(db, user));
+      const otherBefore = recordShape(await recordsOf(db, other));
       await db.prisma.$executeRawUnsafe(`DELETE FROM "personal_record"`);
 
       const summary = await db.prisma.$transaction(async (tx) => {
@@ -141,7 +130,7 @@ describe.skipIf(!shouldRunIntegration())("AC22 — records:rebuild reproduces li
         return rebuildUserRecords(tx, user);
       });
 
-      expect(shape(await recordsOf(db, user))).toEqual(expected);
+      expect(recordShape(await recordsOf(db, user))).toEqual(expected);
       expect(summary).toEqual({ rootCount: 2, recordCount: expected.length });
       expect(otherBefore.length).toBeGreaterThan(0);
       expect(await recordsOf(db, other)).toEqual([]);

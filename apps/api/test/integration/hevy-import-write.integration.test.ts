@@ -1,6 +1,5 @@
 import { PrismaClient } from "@prisma/client";
 import type { FastifyInstance } from "fastify";
-import { pino } from "pino";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { translateHevyWorkout, WorkoutDetailSchema, type HevyImportWorkout, type ImportedWorkout } from "@sin/core";
 import { fingerprintSourceOf, hevyFingerprint } from "../../src/hevy/fingerprint.js";
@@ -14,6 +13,7 @@ import { insertExercise, insertUser, shouldRunIntegration, startIntegrationDb, t
 import { makeIntegrationApp } from "./integration-app.js";
 import { importWorkoutFixture, rowCounts, seedPairs } from "./hevy-import-helpers.js";
 import { logWorkout, TRUNCATE_ALL } from "./records-helpers.js";
+import { SILENT_LOG } from "../helpers/silent-log.js";
 
 const U = "0192a1b2-0000-7000-8000-0000000000aa";
 const AUTH = { authorization: "Bearer a" };
@@ -42,7 +42,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 19.1 — Hevy import write (real 
     app = await makeIntegrationApp(db, {
       verifier: fakeVerifier(() => authContext({ authSub: `auth0|${U}` })),
       rateLimits: GENEROUS_LIMITS,
-      logger: pino({ level: "silent" }),
+      logger: SILENT_LOG,
       config: { ...testConfig(), hevyEnabledUserIds: Object.freeze(new Set([U])) },
     });
   }, 180_000);

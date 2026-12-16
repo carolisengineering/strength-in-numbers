@@ -6,16 +6,12 @@ import { createPersonalRecordRepository, lockUserRecords, recomputeRecordsForRoo
 import { shouldRunIntegration, utcDay } from "./helpers.js";
 import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
-import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL, type RecordRow } from "./records-helpers.js";
+import { insertExercise, insertUser, logWorkout, recordShape, recordsOf, TRUNCATE_ALL } from "./records-helpers.js";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 const day = utcDay(8, 10); // Sept 2026, 10:00Z
-const shape = (rows: RecordRow[]) =>
-  rows.map(({ exercise_id, record_type, value, previous_value, source_set_entry_id, workout_id }) => ({
-    exercise_id, record_type, value, previous_value, source_set_entry_id, workout_id,
-  }));
 
 describe.skipIf(!shouldRunIntegration())("Spec 07.4 Phase B — Change Time on a finished workout", () => {
   const db = useIntegrationDb({ truncate: TRUNCATE_ALL });
@@ -28,9 +24,9 @@ describe.skipIf(!shouldRunIntegration())("Spec 07.4 Phase B — Change Time on a
     });
   }
   async function expectEqualsRebuild(userId: string, roots: string[]) {
-    const live = shape(await recordsOf(db, userId));
+    const live = recordShape(await recordsOf(db, userId));
     await rebuild(userId, roots);
-    expect(shape(await recordsOf(db, userId))).toEqual(live);
+    expect(recordShape(await recordsOf(db, userId))).toEqual(live);
   }
   const row = async (id: string) =>
     (await db.prisma.$queryRawUnsafe<{ started_at: Date; ended_at: Date; local_date: Date; planned_duration_s: number | null; updated_at: Date }[]>(

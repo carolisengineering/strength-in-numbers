@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { pino } from "pino";
 import { uuidv7 } from "uuidv7";
 import { createRoutineRepository } from "../../src/repositories/routine.prisma.js";
 import { rebuildRecords } from "../../src/records/rebuild.js";
@@ -9,6 +8,7 @@ import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, recordsOf, type RecordRow } from "./records-helpers.js";
 import { routineFixture, TRUNCATE_ROUTINES } from "./routine-helpers.js";
+import { SILENT_LOG } from "../helpers/silent-log.js";
 
 /**
  * Spec 09 §6.5 — start from a routine inside the idempotent start transaction:
@@ -185,7 +185,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 09 — POST /v1/workouts with rou
     const shape = (rows: RecordRow[]) => rows.map(({ record_type, value, previous_value }) => ({ record_type, value, previous_value }));
     expect(shape(live)).toEqual(shape(twin));
 
-    await rebuildRecords(db.prisma, pino({ level: "silent" }), { userId: u });
+    await rebuildRecords(db.prisma, SILENT_LOG, { userId: u });
     expect(shape(await recordsOf(db, u))).toEqual(shape(live));
   });
 

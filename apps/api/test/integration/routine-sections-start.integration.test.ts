@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { pino } from "pino";
 import { uuidv7 } from "uuidv7";
 import { RoutineWriteSchema } from "@sin/core";
 import { createRoutineRepository } from "../../src/repositories/routine.prisma.js";
@@ -11,6 +10,7 @@ import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, recordsOf, type RecordRow } from "./records-helpers.js";
 import { TRUNCATE_ROUTINES } from "./routine-helpers.js";
 import { assertSectionsConsistent } from "./section-helpers.js";
+import { SILENT_LOG } from "../helpers/silent-log.js";
 
 describe.skipIf(!shouldRunIntegration())("Spec 09.2 — start copies sections (real Postgres)", () => {
   const db = useIntegrationDb();
@@ -159,7 +159,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 09.2 — start copies sections (r
     const live = await run(u, withSections.id);
     expect(live.length).toBeGreaterThan(0);
     expect(shape(live)).toEqual(shape(await run(v, without.id)));
-    await rebuildRecords(db.prisma, pino({ level: "silent" }), { userId: u });
+    await rebuildRecords(db.prisma, SILENT_LOG, { userId: u });
     expect(shape(await recordsOf(db, u))).toEqual(shape(live));
   });
 

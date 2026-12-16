@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import type { FastifyInstance } from "fastify";
-import { pino } from "pino";
 import { uuidv7 } from "uuidv7";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { HevyImportWorkout } from "@sin/core";
@@ -12,12 +11,12 @@ import { ownerWorkoutRepo } from "./owner-repos.js";
 import { makeIntegrationApp } from "./integration-app.js";
 import { seedPairs } from "./hevy-import-helpers.js";
 import { logWorkout, recordsOf, TRUNCATE_ALL, type ExerciseSpec, type RecordRow } from "./records-helpers.js";
+import { SILENT_LOG } from "../helpers/silent-log.js";
 
 const A_ID = "0192a1b2-0000-7000-8000-0000000000aa";
 const B_ID = "0192a1b2-0000-7000-8000-0000000000bb";
 const AS_A = { authorization: "Bearer a" };
 const AS_B = { authorization: "Bearer b" };
-const silent = pino({ level: "silent" });
 const HISTORY = (JSON.parse(readFileSync(new URL("../fixtures/hevy/import-history.json", import.meta.url), "utf8")) as { workouts: HevyImportWorkout[] })
   .workouts;
 
@@ -37,7 +36,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 19.1 — Hevy import end to end (
     app = await makeIntegrationApp(db, {
       verifier: fakeVerifier((token) => authContext({ authSub: `auth0|${token === "a" ? A_ID : B_ID}` })),
       rateLimits: GENEROUS_LIMITS,
-      logger: silent,
+      logger: SILENT_LOG,
       config: { ...testConfig(), hevyEnabledUserIds: Object.freeze(new Set([A_ID])) },
     });
   }, 180_000);
@@ -152,7 +151,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 19.1 — Hevy import end to end (
     it("account:purge removes the imported workouts and links", async () => {
       await importAll();
       await db.prisma.$executeRawUnsafe(`UPDATE "user" SET deleted_at = now() - interval '60 days' WHERE id = $1::uuid`, A_ID);
-      const summary = await runPurge(db.prisma, silent, { confirm: true, skipGrace: true, userId: A_ID });
+      const summary = await runPurge(db.prisma, SILENT_LOG, { confirm: true, skipGrace: true, userId: A_ID });
       expect(summary).toMatchObject({ purged: 1, failed: 0 });
       const left = await db.prisma.$queryRawUnsafe<{ workouts: number; links: number; account: number }[]>(
         `SELECT (SELECT count(*) FROM workout WHERE user_id = $1::uuid)::int AS workouts,

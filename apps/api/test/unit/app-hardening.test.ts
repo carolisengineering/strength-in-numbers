@@ -1,5 +1,4 @@
 import { describe, it, expect } from "vitest";
-import { pino } from "pino";
 import { buildApp } from "../../src/app.js";
 import { BEARER, BEARER_JSON, buildTestApp, testConfig } from "../helpers/build-test-app.js";
 import {
@@ -14,12 +13,13 @@ import {
   FakeUserRepository,
   FakeWorkoutRepository,
 } from "../helpers/fakes.js";
+import { SILENT_LOG } from "../helpers/silent-log.js";
 
 describe("buildApp logger wiring", () => {
   it("accepts a pre-built pino instance (Fastify v5 loggerInstance)", async () => {
     const app = await buildApp({
       config: testConfig(),
-      logger: pino({ level: "silent" }),
+      logger: SILENT_LOG,
       checkReadiness: async () => {},
       tokenVerifier: fakeVerifier(() => authContext()),
       userRepository: new FakeUserRepository(),

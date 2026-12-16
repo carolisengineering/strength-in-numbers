@@ -1,5 +1,4 @@
 import type { FastifyInstance } from "fastify";
-import { pino } from "pino";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { HevyImportWorkout } from "@sin/core";
 import { rebuildRecords } from "../../src/records/rebuild.js";
@@ -10,21 +9,12 @@ import { insertExercise, insertUser, shouldRunIntegration, startIntegrationDb, t
 import { ownerWorkoutRepo } from "./owner-repos.js";
 import { makeIntegrationApp } from "./integration-app.js";
 import { importWorkoutFixture, rowCounts, seedPairs } from "./hevy-import-helpers.js";
-import { logWorkout, recordsOf, TRUNCATE_ALL, type RecordRow } from "./records-helpers.js";
+import { logWorkout, recordShape, recordsOf, TRUNCATE_ALL } from "./records-helpers.js";
+import { SILENT_LOG } from "../helpers/silent-log.js";
 
 const U = "0192a1b2-0000-7000-8000-0000000000aa";
 const AUTH = { authorization: "Bearer a" };
 const NOW = new Date("2026-10-28T12:00:00Z");
-const silent = pino({ level: "silent" });
-const shape = (rows: RecordRow[]) =>
-  rows.map(({ exercise_id, record_type, value, previous_value, source_set_entry_id, workout_id }) => ({
-    exercise_id,
-    record_type,
-    value,
-    previous_value,
-    source_set_entry_id,
-    workout_id,
-  }));
 
 /** Three Hevy sessions of bench, heavier each time, on separate days. */
 const history = (): HevyImportWorkout[] =>
@@ -56,7 +46,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 19.1 — Hevy import finish (real
     app = await makeIntegrationApp(db, {
       verifier: fakeVerifier(() => authContext({ authSub: `auth0|${U}` })),
       rateLimits: GENEROUS_LIMITS,
-      logger: silent,
+      logger: SILENT_LOG,
       config: { ...testConfig(), hevyEnabledUserIds: Object.freeze(new Set([U])) },
     });
   }, 180_000);
@@ -82,10 +72,10 @@ describe.skipIf(!shouldRunIntegration())("Spec 19.1 — Hevy import finish (real
       ?.records_stale ?? null;
   /** What a full `records:rebuild --user` writes over the same data. */
   async function fullRebuild() {
-    const mine = shape(await recordsOf(db, U));
+    const mine = recordShape(await recordsOf(db, U));
     await db.prisma.$executeRawUnsafe(`DELETE FROM "personal_record"`);
-    await rebuildRecords(db.prisma, silent, { userId: U });
-    const expected = shape(await recordsOf(db, U));
+    await rebuildRecords(db.prisma, SILENT_LOG, { userId: U });
+    const expected = recordShape(await recordsOf(db, U));
     return { mine, expected };
   }
 

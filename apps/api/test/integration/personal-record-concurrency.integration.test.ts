@@ -4,20 +4,10 @@ import { NotFoundError, WorkoutFinishedError, WorkoutWouldBeEmptyError } from ".
 import { shouldRunIntegration, utcDay } from "./helpers.js";
 import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
-import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL, type RecordRow } from "./records-helpers.js";
+import { insertExercise, insertUser, logWorkout, recordShape, recordsOf, TRUNCATE_ALL } from "./records-helpers.js";
 
 const day = utcDay(8, 10);
 const endOf = (d: number) => new Date(Date.UTC(2026, 8, d, 11)).toISOString();
-/** Comparable view of a row — a row's own id is not stable (D15). */
-const shape = (rows: RecordRow[]) =>
-  rows.map(({ exercise_id, record_type, value, previous_value, source_set_entry_id, workout_id }) => ({
-    exercise_id,
-    record_type,
-    value,
-    previous_value,
-    source_set_entry_id,
-    workout_id,
-  }));
 
 describe.skipIf(!shouldRunIntegration())("AC18 — concurrent PR writers equal a serial result, no deadlock", () => {
   const db = useIntegrationDb({ truncate: TRUNCATE_ALL });
@@ -26,12 +16,12 @@ describe.skipIf(!shouldRunIntegration())("AC18 — concurrent PR writers equal a
 
   /** Recompute everything from scratch in a separate transaction and compare. */
   async function expectEqualsRebuild(userId: string, roots: string[]) {
-    const live = shape(await recordsOf(db, userId));
+    const live = recordShape(await recordsOf(db, userId));
     await db.prisma.$transaction(async (tx) => {
       await lockUserRecords(tx, userId);
       await recomputeRecordsForRoots(tx, userId, roots);
     });
-    expect(shape(await recordsOf(db, userId))).toEqual(live);
+    expect(recordShape(await recordsOf(db, userId))).toEqual(live);
   }
 
   function expectNoDeadlock(results: PromiseSettledResult<unknown>[]) {
