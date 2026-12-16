@@ -38,6 +38,7 @@ import { useViewingSummary } from "./summaryViewing";
 import type { FinishOp } from "./outbox/ops";
 import { useWaitingFinish, type WaitingFinish } from "./useWaitingFinish";
 import { plural } from "../../ui/text";
+import { countSets } from "./countSets";
 
 /** Which nav section the summary was opened from (Spec 08.0 AC20): only the back link and the post-delete redirect differ. */
 export type SummarySection = "workouts" | "history";
@@ -145,7 +146,7 @@ function Summary({ workout, endedAt, section, finish }: { workout: WorkoutDetail
   }, []);
   const home = SECTION_HOME[section];
   const date = formatLocalDate(workout.localDate);
-  const setCount = workout.exercises.reduce((n, e) => n + e.sets.length, 0);
+  const setCount = countSets(workout.exercises);
   const segments = sectionSegments(supersetRows(workout.exercises), workout.sections);
 
   return (

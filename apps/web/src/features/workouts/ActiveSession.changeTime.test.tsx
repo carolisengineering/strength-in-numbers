@@ -202,6 +202,16 @@ describe("18.0 AC35 — a live save answered with a finished workout", () => {
   });
 });
 
+describe("refactor 2 PR 7 — the Change time sheet's session", () => {
+  it("typing survives the screen re-rendering while the sheet is open (a new read of the workout lands)", async () => {
+    const { user, queryClient } = await setup();
+    await user.click(changeTimeButton());
+    fireEvent.change(sheet().getByLabelText("Started at"), { target: { value: "07:00" } });
+    await act(() => queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active }));
+    expect(sheet().getByLabelText("Started at")).toHaveValue("07:00");
+  });
+});
+
 describe("18.0 AC30 — reopening the sheet starts from the stored values", () => {
   it("after a save the saved values show and Save time sends nothing; abandoned typing is dropped", async () => {
     const { user, fake } = await setup();

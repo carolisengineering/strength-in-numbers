@@ -5,7 +5,7 @@ import { reportError } from "../observability/reportError";
 import { authErrorCode } from "./authErrorCode";
 import { authRedirectUri } from "./Auth0ProviderWithNavigate";
 
-export type LoginWithRedirect = (
+type LoginWithRedirect = (
   options?: RedirectLoginOptions,
 ) => Promise<void>;
 

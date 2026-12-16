@@ -9,6 +9,7 @@ import { WORKOUT_KEYS, useWorkoutClient } from "./queries";
 import { rereadUntilLanded } from "./readGuard";
 import { regroupQueueFor, type ParkedFailure, type QueueHooks } from "./regroupQueue";
 import type { WorkoutClient, WorkoutExercisePatch } from "./workoutClient";
+import { useMountedRef } from "../../ui/useMountedRef";
 
 export const NO_FREE_GROUP_MESSAGE = "This workout has too many supersets";
 
@@ -94,13 +95,7 @@ export function useRegroup({ refresh = WORKOUT_KEYS.active, client, onDone }: Re
   const accepting = useSyncExternalStore(queue.subscribe, queue.accepts);
   const orphan = useSyncExternalStore(queue.subscribe, queue.parked);
   // Whether this screen is still there when a change it queued settles.
-  const alive = useRef(false);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
+  const alive = useMountedRef();
   // The latest options, read when the queue sends or stops (which may be after this screen has gone, AC11).
   const options = useRef({ refresh, onDone, sender });
   useEffect(() => {
@@ -152,7 +147,7 @@ export function useRegroup({ refresh = WORKOUT_KEYS.active, client, onDone }: Re
       if (result.status === "failed") return { ...result, plainMove };
       return result.status === "saved" ? { status: "done" } : result;
     },
-    [hooks, queryClient, queue],
+    [alive, hooks, queryClient, queue],
   );
 
   /** Why a tap can't start now, if it can't. After a failure the cache is not the server's state until the re-read lands. */

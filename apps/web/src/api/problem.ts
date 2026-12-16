@@ -105,9 +105,9 @@ export function parseRetryAfter(value: string | null): number | null {
 /** The title of the error a lost session (no token) rejects with; status 0, not a network error. */
 export const SESSION_EXPIRED_TITLE = "Session expired";
 /** The title of `ApiError.timedOut`, which `isTimedOut()` reads (minor 1059). */
-export const TIMED_OUT_TITLE = "Timed out";
+const TIMED_OUT_TITLE = "Timed out";
 
-export interface ApiErrorInit {
+interface ApiErrorInit {
   readonly status: number;
   readonly type: string;
   readonly title: string;

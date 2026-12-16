@@ -1,6 +1,6 @@
 import { lineageRootId, type Exercise } from "@sin/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 
 import { ApiError } from "../../api/problem";
 import { Button } from "../../ui/Button";
@@ -18,6 +18,7 @@ import { EXERCISE_KEYS } from "./keys";
 import { EXERCISES_COPY } from "./messages";
 import { useExerciseUsage } from "./usage";
 import { useUpdateExercise } from "./useExerciseMutations";
+import { useMountedRef } from "../../ui/useMountedRef";
 
 export interface EditExerciseSheetProps {
   open: boolean;
@@ -73,13 +74,7 @@ function EditForm({
     void refetch({ cancelRefetch: false });
   }, [refetch]);
 
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMountedRef();
 
   const knowledge: UsageKnowledge =
     usage.data !== undefined

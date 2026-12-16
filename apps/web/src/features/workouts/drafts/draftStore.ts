@@ -4,6 +4,7 @@ import { reportError } from "../../../observability/reportError";
 import type { StorageOp } from "../../../observability/reportSources";
 import type { StorageAdapter } from "../../../storage/storage";
 import { clearIfWorkout, StoredFile, type UnreadableReason } from "../../../storage/storedFile";
+import { once } from "../once";
 
 /** Under the existing `sin:workout:` prefix, so logout and a lost session already clear it (Spec 06.5 §4). */
 export const DRAFTS_KEY = "sin:workout:drafts";
@@ -70,12 +71,7 @@ export function createDraftStore(deps: DraftStoreDeps): DraftStore {
       if (reason === undefined) reportError(error, { source: "workout-drafts", op });
       else reportError(error, { source: "workout-drafts", op, reason });
     });
-  let reported = false;
-  const reportOnce = (error: unknown, op: StorageOp, reason?: UnreadableReason) => {
-    if (reported) return;
-    reported = true;
-    report(error, op, reason);
-  };
+  const reportOnce = once((error: unknown, op: StorageOp, reason?: UnreadableReason) => report(error, op, reason));
 
   // A Map, not a plain object: a stored key such as "__proto__" is then just a key.
   const byExercise = new Map<string, DraftFields>();

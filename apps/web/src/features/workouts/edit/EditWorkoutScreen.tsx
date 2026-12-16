@@ -62,6 +62,7 @@ import { resolveSectionFailure } from "../sections/resolveSectionFailure";
 import { useRevealMoved } from "../useRevealMoved";
 import type { Banner } from "../messages";
 import { useSheetSession } from "../../../ui/useSheetSession";
+import { countSets } from "../countSets";
 
 type StructureOp = Extract<EditOperation, "add-exercise" | "move-exercise" | "regroup" | "remove-exercise">;
 
@@ -174,7 +175,7 @@ function EditBody({
   const deleteLock = useRef(false);
   const workoutId = workout.id;
   const home = SECTION_HOME[section].to;
-  const setCount = workout.exercises.reduce((n, e) => n + e.sets.length, 0);
+  const setCount = countSets(workout.exercises);
 
   const report = useCallback(
     (outcome: EditOutcome) => {

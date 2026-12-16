@@ -4,6 +4,7 @@ import type { SessionOp, SessionPatch } from "@sin/core";
 import { ApiError } from "../../api";
 import { reportError } from "../../observability/reportError";
 import type { LayoutRow } from "./cache";
+import { withDeadline } from "./withDeadline";
 
 /** Minor 1122: nobody awaits the stop step, so a throw from it is reported here. */
 const reportStop = (error: unknown): void => {
@@ -92,15 +93,7 @@ interface Entry {
 
 /** #399, final review: resolves when `work` does, or after `REGROUP_SAVE_LIMIT_MS`, whichever is first. */
 async function upToLimit(work: Promise<void>): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const limit = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, REGROUP_SAVE_LIMIT_MS);
-  });
-  try {
-    await Promise.race([work, limit]);
-  } finally {
-    clearTimeout(timer);
-  }
+  await withDeadline(() => work, REGROUP_SAVE_LIMIT_MS, () => undefined);
 }
 
 /**
@@ -111,19 +104,15 @@ async function upToLimit(work: Promise<void>): Promise<void> {
  */
 async function sendWithLimit(hooks: QueueHooks, patch: SessionPatch): Promise<unknown> {
   const controller = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
+  return await withDeadline(
+    () => hooks.send(patch, controller.signal),
+    REGROUP_SAVE_LIMIT_MS,
+    () => {
       controller.abort();
       const cause = new Error("regroup save timed out");
-      reject(onlineManager.isOnline() ? ApiError.timedOut(cause) : ApiError.network("", cause));
-    }, REGROUP_SAVE_LIMIT_MS);
-  });
-  try {
-    return await Promise.race([hooks.send(patch, controller.signal), limit]);
-  } finally {
-    clearTimeout(timer);
-  }
+      throw onlineManager.isOnline() ? ApiError.timedOut(cause) : ApiError.network("", cause);
+    },
+  );
 }
 
 function createQueue(): RegroupQueue {

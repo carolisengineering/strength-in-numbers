@@ -325,6 +325,19 @@ describe("#399 — a save that never answers fails at REGROUP_SAVE_LIMIT_MS", ()
     expect(next.value).toEqual({ status: "saved" });
   });
 
+  it("refactor 2 PR 7: an answer in the same tick as the limit loses (the limit's timer is set before the send starts)", async () => {
+    const queue = regroupQueueFor(new QueryClient(), KEY);
+    const sameTick: QueueHooks = {
+      send: () => new Promise((resolve) => setTimeout(() => resolve({}), REGROUP_SAVE_LIMIT_MS)),
+      onStop: () => Promise.resolve(),
+    };
+    const only = watch(queue.enqueue({ patches: [at("a", 1)], op: move("a") }, sameTick));
+    await vi.advanceTimersByTimeAsync(REGROUP_SAVE_LIMIT_MS);
+    await settle();
+    expect(only.value).toMatchObject({ status: "failed", retry: at("a", 1) });
+    expect(((only.value as Extract<ChangeResult, { status: "failed" }>).error as ApiError).isTimedOut()).toBe(true);
+  });
+
   it("a late answer from the timed-out save changes nothing (Review Focus 5)", async () => {
     const queue = regroupQueueFor(new QueryClient(), KEY);
     const h = hooks();

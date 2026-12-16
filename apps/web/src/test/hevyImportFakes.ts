@@ -16,6 +16,7 @@ import { createApiClient } from "../api/client";
 import { API_BASE_URL } from "./accountHarness";
 import { PROBLEM_BASE } from "./problemBase";
 import { mulberry32 } from "./prng";
+import { countSets } from "../features/workouts/countSets";
 
 /**
  * Test-only (Spec 20.1): a fake Hevy for the import's reads, as MSW handlers on Hevy's origin (the real client goes
@@ -303,7 +304,7 @@ export function fakeImportApi(options: FakeImportOptions = {}) {
   }
 
   function resultFor(w: HevyImportWorkout, dryRun: boolean, claimed: Set<string>): HevyImportResult {
-    const sets = w.exercises.reduce((n, e) => n + e.sets.length, 0);
+    const sets = countSets(w.exercises);
     const base = { hevyWorkoutId: w.hevyWorkoutId, workoutId: null, matchedWorkoutId: null, unpaired: [] as string[], drops: options.dropsFor?.(w.hevyWorkoutId) ?? [], notices: [], exerciseCount: w.exercises.length, setCount: sets };
     const linked = links.get(w.hevyWorkoutId);
     if (linked) return { ...base, outcome: LINKED[linked] };

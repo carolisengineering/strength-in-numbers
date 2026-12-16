@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { matchQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
-import type { WorkoutDetail } from "@sin/core";
 
 import { InlineNotice } from "../../ui/InlineNotice";
 import { usePane } from "../../ui/paneContext";
 import { Screen } from "../../ui/Screen";
 import { Spinner } from "../../ui/Spinner";
 import { ActiveSession } from "./ActiveSession";
+import { onActiveWorkoutRead } from "./onActiveWorkoutRead";
 import { WORKOUT_KEYS, useActiveWorkout } from "./queries";
 import { RoutinesSection } from "../routines/RoutinesSection";
 import { StartWorkout } from "./StartWorkout";
@@ -139,11 +139,8 @@ export function WorkoutsScreen() {
   const [serverRead, setServerRead] = useState<{ at: number; id: string | null } | null>(null);
   useEffect(
     () =>
-      queryClient.getQueryCache().subscribe((event) => {
-        if (event.type !== "updated" || event.action.type !== "success" || event.action.manual) return;
-        if (!matchQuery({ queryKey: WORKOUT_KEYS.active, exact: true }, event.query)) return;
-        const read = event.query.state.data as WorkoutDetail | null | undefined;
-        setServerRead({ at: event.query.state.dataUpdatedAt, id: read?.id ?? null });
+      onActiveWorkoutRead(queryClient, (read, query) => {
+        setServerRead({ at: query.state.dataUpdatedAt, id: read?.id ?? null });
       }),
     [queryClient],
   );

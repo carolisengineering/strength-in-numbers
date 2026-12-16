@@ -1,5 +1,5 @@
 import type { Equipment, Exercise, MuscleGroup } from "@sin/core";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 
 import { ApiError } from "../../api/problem";
 import { reportUnexpected } from "../../observability/reportUnexpected";
@@ -16,6 +16,7 @@ import {
 } from "./ExerciseFields";
 import { EXERCISE_LIMIT_MESSAGE, mapExerciseFieldErrors } from "./fieldErrors";
 import { useCatalog } from "./useCatalog";
+import { useMountedRef } from "../../ui/useMountedRef";
 
 type FieldName = ExerciseFieldName;
 
@@ -55,13 +56,7 @@ export function CreateExerciseForm({
   // The sheet can close while a save is in flight. The POST still completes
   // (the row lands in the store), but a form that is gone must not report a
   // pick to a caller the user has already backed out of.
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMountedRef();
 
   const canSave = values.name.trim() !== "" && values.modality !== null;
   // Spec 17.13 AC13: a disabled Save says why, in the row's status line and as Save's description.

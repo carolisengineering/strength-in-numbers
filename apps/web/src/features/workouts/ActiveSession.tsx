@@ -8,6 +8,7 @@ import { track } from "../../observability/track";
 import { readKeepAwake } from "../../ui/keepAwake";
 import { Button } from "../../ui/Button";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
+import { useSheetSession } from "../../ui/useSheetSession";
 import { InlineNotice } from "../../ui/InlineNotice";
 import { Screen } from "../../ui/Screen";
 import { StatusAnnouncer, useStatusAnnouncer } from "../../ui/StatusAnnouncer";
@@ -89,6 +90,7 @@ import {
 import styles from "./ActiveSession.module.css";
 import { plural } from "../../ui/text";
 import { OFFLINE_TEXT, type Banner } from "./messages";
+import { countSets } from "./countSets";
 
 export interface ActiveSessionProps {
   workout: WorkoutDetail;
@@ -128,8 +130,8 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   const finish = useFinishWorkout();
   const discard = useDeleteWorkout();
   const retime = useChangeTime({ where: "live", client, cacheKey: WORKOUT_KEYS.active });
-  const [changeTimeOpen, setChangeTimeOpen] = useState(false);
-  const [changeTimeKey, setChangeTimeKey] = useState(0);
+  // The sheet stays mounted from the first render, keyed by its session, so each opening is a new form.
+  const changeTimeSheet = useSheetSession();
   const setWritePending = useIsSetWritePending();
   const drafts = useDraftStores();
   const restStores = useRestStores();
@@ -203,7 +205,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   const current = useCurrentExercise(rows);
   const { select: selectCurrent } = current;
   const unitPreference = useUnitPreference();
-  const totalSets = exercises.reduce((n, e) => n + e.sets.length, 0);
+  const totalSets = countSets(exercises);
   // Refactor PR 12b: the heading, moved-card, open-panel and after-log reveals, their effects in the order they had in
   // the screen.
   const { headingRefs, revealNext, makeCurrent, revealPanel, revealMoved } = useSessionReveal({
@@ -241,7 +243,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     const next = advanceAfterLog({ rows: freshRows, loggedId: exerciseId, wasExtra });
     // Minor 417: a tap on another card before the row lands drops the gate. Minor 710: only a tap does (the lifter's
     // choice count), so an advance that can't happen yet (an added exercise still loading) still reveals.
-    revealPanel({ kind: "count", sets: fresh.exercises.reduce((n, e) => n + e.sets.length, 0), choice: current.choiceNow() });
+    revealPanel({ kind: "count", sets: countSets(fresh.exercises), choice: current.choiceNow() });
     if (next === exerciseId) return;
     // Logged by Enter: focus sat in the panel that unmounts now, so hand it to the new card's heading. Logged from the
     // bar: the bar's button keeps it (AC29).
@@ -336,7 +338,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   const onOverlayChange = useCallback((open: boolean) => setOpenOverlays((n) => Math.max(0, n + (open ? 1 : -1))), []);
   // Spec 17.5 AC8: anything that takes the screen over ends the offer, one made while it is open included (minor 430).
   const overlayOpen =
-    pickerOpen || finishOpen || endEarlyOpen || discardOpen || changeTimeOpen || removing !== null || resultActions.sheet !== null || sectionActions.sheet !== null || openOverlays > 0;
+    pickerOpen || finishOpen || endEarlyOpen || discardOpen || changeTimeSheet.open || removing !== null || resultActions.sheet !== null || sectionActions.sheet !== null || openOverlays > 0;
   // Spec 17.5: the latest log's Undo, in the bar's status line.
   const undo = useUndoLastLog({
     exercises,
@@ -704,10 +706,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
             <Button
               variant="secondary"
               disabled={structureBusy}
-              onClick={() => {
-                setChangeTimeKey((k) => k + 1);
-                setChangeTimeOpen(true);
-              }}
+              onClick={() => changeTimeSheet.show(true)}
             >
               Change time
             </Button>
@@ -838,11 +837,11 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
       <SectionResultSheet actions={resultActions} />
       <ExercisePicker open={pickerOpen} onPick={(exercise) => void addExercise(exercise)} onClose={() => setPickerOpen(false)} />
       <ChangeTimeSheet
-        key={changeTimeKey}
-        open={changeTimeOpen}
+        key={changeTimeSheet.sessionKey}
+        open={changeTimeSheet.open}
         workout={workout}
         mutation={retime}
-        onClose={() => setChangeTimeOpen(false)}
+        onClose={changeTimeSheet.hide}
         onSaved={() => setAnnouncement(EDIT_COPY.timeChanged)}
         onVanished={() => gone(workout.id, "gone")}
       />

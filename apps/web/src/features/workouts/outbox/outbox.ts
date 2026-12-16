@@ -37,6 +37,7 @@ import {
   type SectionOp,
 } from "./ops";
 import { finishOpOf, waitingFinishOf } from "./finish";
+import { withDeadline } from "../withDeadline";
 
 // Minor 625: the key is spelled once, beside the prefix logout reads; re-exported for the outbox's tests.
 export { outboxKey } from "../../../storage/clearUserData";
@@ -397,19 +398,15 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
    */
   async function attempt<T>(run: (options: SendOptions) => Promise<T>): Promise<T> {
     const controller = new AbortController();
-    let deadline: ReturnType<typeof setTimeout> | undefined;
-    const timedOut = new Promise<never>((_, reject) => {
-      deadline = setTimeout(() => {
+    return await withDeadline(
+      () => run({ signal: controller.signal }),
+      SEND_TIMEOUT_MS,
+      () => {
         controller.abort();
         // Minor 622 (won't fix): a fresh id, not the sent one; nothing surfaces it. Carry the sent id through before showing it.
-        reject(ApiError.network(newRequestId(), new Error("outbox send timed out")));
-      }, SEND_TIMEOUT_MS);
-    });
-    try {
-      return await Promise.race([run({ signal: controller.signal }), timedOut]);
-    } finally {
-      clearTimeout(deadline);
-    }
+        throw ApiError.network(newRequestId(), new Error("outbox send timed out"));
+      },
+    );
   }
 
   /** As `landFinish` does (minor 626): the cloud has the op whatever its synced callback did, so a throw there is reported, never a failed send (refactor 2 F §2.3). */

@@ -19,7 +19,7 @@ export const AUTH_ERROR_CODES = [
   "missing_transaction",
 ] as const;
 
-export type AuthErrorCode = (typeof AUTH_ERROR_CODES)[number] | "other";
+type AuthErrorCode = (typeof AUTH_ERROR_CODES)[number] | "other";
 
 /** The `error` property of an Auth0 error if it is on the list, else `other`. */
 export function authErrorCode(cause: unknown): AuthErrorCode {
