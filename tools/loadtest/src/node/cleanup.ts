@@ -1,4 +1,5 @@
-import type { Api } from "./api.ts";
+import { unexpected, type Api } from "./api.ts";
+import { eachAccount } from "./each-account.ts";
 
 /**
  * Spec 16 AC15 — remove every workout of one load-test account through the API: the live one, then each page of
@@ -11,8 +12,9 @@ export async function cleanupAccount(api: Api): Promise<number> {
   // removed, so the loop below would read the same page forever.
   const deleted = new Map<string, number>();
   const remove = async (id: string) => {
-    const { status } = await api.del(`/v1/workouts/${id}`);
-    if (status !== 204 && status !== 200 && status !== 404) throw new Error(`DELETE /v1/workouts/{id} answered ${status}`);
+    const res = await api.del(`/v1/workouts/${id}`);
+    const { status } = res;
+    if (status !== 204 && status !== 200 && status !== 404) throw unexpected("DELETE", "/v1/workouts/{id}", res);
     deleted.set(id, status);
     removed += 1;
   };
@@ -23,7 +25,7 @@ export async function cleanupAccount(api: Api): Promise<number> {
   // Deleting shifts later pages, so keep reading the first page until it comes back empty.
   for (;;) {
     const page = await api.get("/v1/workouts?limit=50");
-    if (page.status !== 200) throw new Error(`GET /v1/workouts answered ${page.status}`);
+    if (page.status !== 200) throw unexpected("GET", "/v1/workouts", page);
     const { items } = page.body as { items: { id: string }[]; next: string | null };
     if (items.length === 0) break;
     const stuck = items.find((w) => deleted.has(w.id));
@@ -38,15 +40,9 @@ export async function cleanupAccount(api: Api): Promise<number> {
  * API's per-IP budget). Touches no account outside the list.
  */
 export async function cleanupAll(apis: Api[], opts: { pace: (i: number) => Promise<void> }): Promise<{ removed: number }> {
-  let removed = 0;
-  for (const [i, api] of apis.entries()) {
+  const counts = await eachAccount(apis, async (api, i) => {
     await opts.pace(i);
-    try {
-      removed += await cleanupAccount(api);
-    } catch (err) {
-      // By number only, as everywhere else in the tool.
-      throw new Error(`account #${i + 1}: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  }
-  return { removed };
+    return cleanupAccount(api);
+  });
+  return { removed: counts.reduce((sum, n) => sum + n, 0) };
 }

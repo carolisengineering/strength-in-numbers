@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseArgs } from "../src/node/args.ts";
+import { UsageError } from "../src/node/usage-error.ts";
 
 describe("parseArgs", () => {
   it("run gym on local, with defaults", () => {
@@ -53,5 +54,28 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["run", "sprint", "--target", "local"])).toThrow(/gym, push or burst/);
     expect(() => parseArgs(["run", "gym", "--target", "local", "--fast"])).toThrow(/--fast/);
     expect(() => parseArgs(["run", "gym", "--target", "local", "--lifters", "0"])).toThrow(/--lifters/);
+  });
+});
+
+describe("refactor 2 PR 4a §2.4 — a mistyped command is a UsageError (exit 2), with its message unchanged", () => {
+  it.each([
+    ["no run type", ["run"], /^run type must be gym, push or burst/],
+    ["an unknown flag", ["run", "gym", "--target", "local", "--nope"], /^unknown flag --nope/],
+    ["--push 1", ["run", "push", "--target", "local", "--push", "1"], /^--push needs a factor above 1/],
+    ["no command", [], /^usage: loadtest/],
+    ["no target", ["cleanup"], /^--target is required/],
+    ["an unknown target", ["seed", "--target", "nowhere"], /^Unknown target "nowhere"/],
+    ["a bad --lifters", ["seed", "--target", "local", "--lifters", "0"], /^--lifters needs a whole number/],
+    ["--steps off local", ["run", "gym", "--target", "staging", "--steps", "1"], /^--steps and --hold-scale are for local checks only/],
+    ["setup-accounts with an unknown flag", ["setup-accounts", "--nope"], /^unknown flag --nope/],
+  ])("%s", (_name, argv, message) => {
+    let thrown: unknown;
+    try {
+      parseArgs(argv);
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toBeInstanceOf(UsageError);
+    expect((thrown as Error).message).toMatch(message);
   });
 });

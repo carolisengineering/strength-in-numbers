@@ -6,6 +6,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
+import { UsageError } from "./usage-error.ts";
 
 export const ENV_FILE = fileURLToPath(new URL("../../.env.loadtest", import.meta.url));
 const ENV_LABEL = "tools/loadtest/.env.loadtest";
@@ -100,7 +101,7 @@ export function secretsFrom(values: Record<string, string>, need: readonly Secre
   const picked = new Map<SecretName, string>();
   for (const name of need) {
     const value = values[name];
-    if (value === undefined || value === "") throw new Error(`missing ${name} in ${ENV_LABEL}`);
+    if (value === undefined || value === "") throw new UsageError(`missing ${name} in ${ENV_LABEL}`);
     picked.set(name, value);
   }
   return new Secrets(picked);
@@ -108,7 +109,7 @@ export function secretsFrom(values: Record<string, string>, need: readonly Secre
 
 export function loadSecrets(path: string, need: readonly SecretName[]): Secrets {
   if (!existsSync(path)) {
-    throw new Error(`no ${ENV_LABEL}: copy tools/loadtest/.env.example and fill it in (runbook load-testing.md)`);
+    throw new UsageError(`no ${ENV_LABEL}: copy tools/loadtest/.env.example and fill it in (runbook load-testing.md)`);
   }
   return secretsFrom(parseEnvFile(readFileSync(path, "utf8")), need);
 }

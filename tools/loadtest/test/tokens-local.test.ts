@@ -36,7 +36,7 @@ describe("apiFor", () => {
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
     }) as unknown as typeof fetch;
     const api = apiFor("http://localhost:8080", "secret-token", fetchFn);
-    expect(await api.get("/v1/me")).toEqual({ status: 200, body: { ok: true } });
+    expect(await api.get("/v1/me")).toEqual({ status: 200, body: { ok: true }, requestId: expect.stringMatching(/^loadtest-/) });
     await api.del("/v1/workouts/x");
     expect(seen[0]!.get("authorization")).toBe("Bearer secret-token");
     const ids = seen.map((h) => h.get("x-request-id")!);

@@ -1,6 +1,16 @@
 import { GYM_STEPS } from "../plan/constants.ts";
 import { resolveTarget, type TargetName } from "../plan/targets.ts";
 import type { RunType } from "../plan/schedule.ts";
+import { UsageError } from "./usage-error.ts";
+
+/** An unknown `--target` is a mistyped command (exit 2); `src/plan/` stays free of the CLI's error class. */
+function targetOrUsage(name: string): ReturnType<typeof resolveTarget> {
+  try {
+    return resolveTarget(name);
+  } catch (err) {
+    throw new UsageError(err instanceof Error ? err.message : String(err));
+  }
+}
 
 /** Spec 16 §5 — `loadtest run <gym|push|burst> --target …`, `loadtest cleanup --target …`, `loadtest seed --target …`. */
 export interface RunCommand {
@@ -42,19 +52,19 @@ export const USAGE =
   "       loadtest setup-accounts [--count N] [--dry-run]";
 
 const positiveInt = (flag: string, v: string | undefined): number => {
-  if (v === undefined || !/^\d+$/.test(v) || Number(v) < 1) throw new Error(`${flag} needs a whole number of at least 1`);
+  if (v === undefined || !/^\d+$/.test(v) || Number(v) < 1) throw new UsageError(`${flag} needs a whole number of at least 1`);
   return Number(v);
 };
 
 export function parseArgs(argv: string[]): Command {
   const [cmd, ...rest] = argv;
   if (cmd === "setup-accounts") return parseSetup(rest);
-  if (cmd !== "run" && cmd !== "cleanup" && cmd !== "seed") throw new Error(USAGE);
+  if (cmd !== "run" && cmd !== "cleanup" && cmd !== "seed") throw new UsageError(USAGE);
 
   let type: RunType | undefined;
   if (cmd === "run") {
     const t = rest.shift();
-    if (t !== "gym" && t !== "push" && t !== "burst") throw new Error(`run type must be gym, push or burst\n${USAGE}`);
+    if (t !== "gym" && t !== "push" && t !== "burst") throw new UsageError(`run type must be gym, push or burst\n${USAGE}`);
     type = t;
   }
 
@@ -80,7 +90,7 @@ export function parseArgs(argv: string[]): Command {
     else if (cmd === "run" && flag === "--push") {
       const v = value();
       push = Number(v);
-      if (!(Number.isFinite(push) && push > 1)) throw new Error("--push needs a factor above 1 (for example 2 or 4)");
+      if (!(Number.isFinite(push) && push > 1)) throw new UsageError("--push needs a factor above 1 (for example 2 or 4)");
     } else if (cmd === "run" && flag === "--dry-run") dryRun = true;
     else if (cmd === "run" && flag === "--allow-unpassed-push") allowUnpassedPush = true;
     else if (cmd === "run" && flag === "--no-metrics-output") metricsOutput = false;
@@ -89,19 +99,19 @@ export function parseArgs(argv: string[]): Command {
     else if (cmd === "run" && flag === "--steps") steps = (value() ?? "").split(",").map((s) => positiveInt("--steps", s));
     else if (cmd === "run" && flag === "--hold-scale") {
       holdScale = Number(value());
-      if (!(holdScale > 0 && holdScale <= 1)) throw new Error("--hold-scale needs a number in (0, 1]");
-    } else throw new Error(`unknown flag ${flag}\n${USAGE}`);
+      if (!(holdScale > 0 && holdScale <= 1)) throw new UsageError("--hold-scale needs a number in (0, 1]");
+    } else throw new UsageError(`unknown flag ${flag}\n${USAGE}`);
   }
 
-  if (target === undefined) throw new Error(`--target is required\n${USAGE}`);
-  const resolved = resolveTarget(target);
+  if (target === undefined) throw new UsageError(`--target is required\n${USAGE}`);
+  const resolved = targetOrUsage(target);
 
   if (cmd !== "run") return lifters === undefined ? { cmd, target: resolved.name } : { cmd, target: resolved.name, lifters };
 
-  if (type === "push" && push === undefined) throw new Error("a push run needs --push <factor above 1>");
-  if (type !== "push" && push !== undefined) throw new Error(`--push only applies to a push run, not ${type}`);
+  if (type === "push" && push === undefined) throw new UsageError("a push run needs --push <factor above 1>");
+  if (type !== "push" && push !== undefined) throw new UsageError(`--push only applies to a push run, not ${type}`);
   if ((steps !== undefined || holdScale !== undefined) && resolved.name !== "local") {
-    throw new Error("--steps and --hold-scale are for local checks only");
+    throw new UsageError("--steps and --hold-scale are for local checks only");
   }
   return {
     cmd,
@@ -128,7 +138,7 @@ function parseSetup(rest: string[]): SetupCommand {
       count = positiveInt("--count", rest[i + 1]);
       i += 1;
     } else if (flag === "--dry-run") dryRun = true;
-    else throw new Error(`unknown flag ${flag}\n${USAGE}`);
+    else throw new UsageError(`unknown flag ${flag}\n${USAGE}`);
   }
   return { cmd: "setup-accounts", count, dryRun };
 }

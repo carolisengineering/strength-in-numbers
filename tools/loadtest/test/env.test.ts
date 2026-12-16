@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
 import { describe, expect, it } from "vitest";
+import { UsageError } from "../src/node/usage-error.ts";
 import {
   ANNOTATION_SECRETS,
   METRICS_SECRETS,
@@ -99,9 +100,16 @@ describe("AC22 — loadSecrets", () => {
     }
   });
 
+  it("refactor 2 PR 4a §2.4: a missing file and a missing variable are UsageErrors (exit 2)", () => {
+    expect(() => loadSecrets(join(tmpdir(), "no-such-dir-loadtest", ".env.loadtest"), ["AUTH0_DOMAIN"])).toThrow(UsageError);
+    expect(() => loadSecrets(envFile(""), ["AUTH0_DOMAIN"])).toThrow(UsageError);
+  });
+
   it("refuses to hand out a variable it was not asked to load", () => {
     const s = secretsFrom(FULL, ["AUTH0_DOMAIN"]);
     expect(() => s.get("LOADTEST_ACCOUNT_PASSWORD")).toThrow("LOADTEST_ACCOUNT_PASSWORD was not loaded");
+    // Refactor 2 PR 4a reviews: a programming error, not a setup mistake, so it exits 1, never 2 ("nothing ran").
+    expect(() => s.get("LOADTEST_ACCOUNT_PASSWORD")).not.toThrow(UsageError);
   });
 });
 

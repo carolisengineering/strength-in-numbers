@@ -5,10 +5,11 @@
 import { placeholderIds, prodOrigins } from "../../../../apps/web/scripts/lib/prod-ids.mjs";
 import { PROD_MAX_REQUESTS } from "../plan/constants.ts";
 import type { RunCommand } from "./args.ts";
+import { UsageError } from "./usage-error.ts";
 
 export function prodBaseUrl(tfvarsText: string): string {
   if (placeholderIds(tfvarsText).length > 0) {
-    throw new Error(
+    throw new UsageError(
       "infra/prod.tfvars still has placeholders (REPLACE_ME_…); production isn't set up yet — runbook first-deploy.md Part F",
     );
   }

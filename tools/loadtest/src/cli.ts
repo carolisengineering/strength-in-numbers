@@ -5,7 +5,7 @@
  * lifter.
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GYM_STEPS } from "./plan/constants.ts";
@@ -20,6 +20,9 @@ import { politeApis } from "./node/polite.ts";
 import { Redactor } from "./node/redact.ts";
 import { prodBaseUrl } from "./node/prod.ts";
 import { parseGymResult, remoteWriteFor, runLoad, type RunDeps, type StopSignal } from "./node/run.ts";
+import { eachAccount } from "./node/each-account.ts";
+import { readSummaryFile } from "./node/summary-file.ts";
+import { exitCodeFor } from "./node/usage-error.ts";
 import { ensureSeeded } from "./node/seed.ts";
 import { mgmtClient, setupAccounts } from "./node/setup-accounts.ts";
 import { auth0Tokens } from "./node/tokens-auth0.ts";
@@ -146,17 +149,7 @@ function realDeps(target: Target): RunDeps {
       writeFileSync(join(RESULTS_DIR, name), `${redactor.apply(JSON.stringify(body, null, 2))}\n`);
       log(`result: tools/loadtest/results/${name}`);
     },
-    readSummary: (path) => {
-      const file = join(RESULTS_DIR, path);
-      if (!existsSync(file)) return undefined;
-      try {
-        return JSON.parse(readFileSync(file, "utf8"));
-      } catch {
-        return undefined;
-      } finally {
-        rmSync(file, { force: true });
-      }
-    },
+    readSummary: (path) => readSummaryFile(join(RESULTS_DIR, path), log),
     latestGymResult: (target) => {
       const newest = readdirSync(RESULTS_DIR)
         .filter((f) => f.endsWith(`-${target}-gym.json`))
@@ -214,7 +207,7 @@ async function main(argv: string[]): Promise<number> {
     log(`cleanup removed ${removed} workouts from ${apis.length} accounts`);
     return 0;
   }
-  for (const api of apis) await ensureSeeded(api);
+  await eachAccount(apis, ensureSeeded);
   log(`seeded ${apis.length} accounts`);
   return 0;
 }
@@ -229,6 +222,6 @@ main(process.argv.slice(2)).then(
     } catch {
       // A closed terminal (minor 591): the exit code still says it failed.
     }
-    process.exitCode = 1;
+    process.exitCode = exitCodeFor(err);
   },
 );
