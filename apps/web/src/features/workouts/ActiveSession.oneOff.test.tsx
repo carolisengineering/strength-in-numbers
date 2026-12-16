@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PlannedSet } from "@sin/core";
 import { catalog } from "../../test/routineFixtures";
-import { discardWorkout, finishButton } from "../../test/sessionHelpers";
+import { discardWorkout, finishButton, activeReads } from "../../test/sessionHelpers";
 import { makeRoutine, makeRoutineItem, makeSet, makeWorkoutDetail, routineId, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
@@ -212,11 +212,10 @@ describe("10.5 AC12 — Keep on the preview updates a live workout's dialog", ()
   it("the active workout is refreshed at once, and its dialog shows no line", async () => {
     const { fake, user } = await setup({ path: `/app/workouts/routines/${cls.id}` });
     const button = await screen.findByRole("button", { name: KEEP_AS_ROUTINE });
-    const activeReads = () => fake.countOf("GET", "/v1/workouts/active");
-    const before = activeReads();
+    const before = activeReads(fake);
     await user.click(button);
     await screen.findByText("Kept in your routines.");
-    await waitFor(() => expect(activeReads()).toBeGreaterThan(before));
+    await waitFor(() => expect(activeReads(fake)).toBeGreaterThan(before));
     await user.click(screen.getByRole("link", { name: "Go to your workout" }));
     await screen.findByRole("heading", { name: "Workout" });
     await user.click(finishButton());

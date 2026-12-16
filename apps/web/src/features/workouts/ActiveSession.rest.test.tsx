@@ -8,7 +8,7 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
-import { card, discardWorkout, makeCurrent, optionsButton } from "../../test/sessionHelpers";
+import { card, discardWorkout, makeCurrent, optionsButton, setPosts } from "../../test/sessionHelpers";
 import { type ExerciseSpec } from "../../test/workoutFixtures";
 import { problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, renderApp, startLiveSession } from "../../test/workoutHarness";
@@ -46,7 +46,6 @@ function setup(exercises: ExerciseSpec[]) {
 type Fake = WorkoutFake;
 type User = ReturnType<typeof renderApp>["user"];
 const bar = () => within(screen.getByTestId("session-bar")).getByRole("button", { name: /^Log / });
-const setPosts = (fake: Fake) => fake.requestsTo("POST", /\/sets$/);
 const finishes = (fake: Fake) => fake.requestsTo("PATCH", /\/v1\/workouts\//);
 /** One log from the bar, waited on as ActiveSession.bar.test.tsx does; then past the 600 ms double-tap window. */
 async function logOnce(user: User, fake: Fake) {

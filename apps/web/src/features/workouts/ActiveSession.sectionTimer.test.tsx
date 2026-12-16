@@ -13,6 +13,7 @@ import { cleanupApp, deferred, startLiveSession } from "../../test/workoutHarnes
 import { stubOnline } from "../../test/onlineStub";
 import { auth } from "../../test/authStub";
 import { observability } from "../../test/observabilityStub";
+import { sheet } from "../../test/sheetHelpers";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -35,7 +36,6 @@ function setup(opts: WorkoutDetailOptions) {
 }
 type Setup = Awaited<ReturnType<typeof setup>>;
 
-const sheet = (name: string) => within(screen.getByRole("dialog", { name }));
 const announcement = () => screen.getByTestId("session-announcement");
 const sectionWrites = (fake: Setup["fake"]) =>
   fake.requests.filter((r) => (r.method === "PATCH" || r.method === "POST") && /\/v1\/(workout-sections\/|workouts\/[^/]+\/sections$)/.test(r.path));

@@ -1,5 +1,8 @@
 import type { queries} from "@testing-library/react";
-import { waitFor, within, type BoundFunctions } from "@testing-library/react";
+import { screen, waitFor, within, type BoundFunctions } from "@testing-library/react";
+
+/** The open dialog with that name, for queries inside it (refactor 2 PR 8a: was a one-liner in 13 files). */
+export const sheet = (name: string | RegExp): BoundFunctions<typeof queries> => within(screen.getByRole("dialog", { name }));
 
 /**
  * Spec 17.10: the open sheet's bottom action row (danger, dismiss, primary). Vitest processes no CSS Modules

@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { type ExerciseSpec } from "../../test/workoutFixtures";
 import { type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
-import { card, logButton, makeCurrent } from "../../test/sessionHelpers";
+import { card, logButton, makeCurrent, setPosts } from "../../test/sessionHelpers";
 import { WORKOUT_KEYS } from "./queries";
 import { stubOnline } from "../../test/onlineStub";
 import { auth } from "../../test/authStub";
@@ -27,7 +27,6 @@ const HOLD: ExerciseSpec = { modality: "weight_duration", name: "Hold" };
 function setup(exercises: ExerciseSpec[] = [BIKE, CARRY, HOLD]) {
   return startLiveSession(auth, { exercises });
 }
-const setPosts = (fake: Fake) => fake.requestsTo("POST", /\/sets$/);
 const field = (name: string, label: string) => within(card(name)).getByLabelText(label);
 const measureKeys = (body: unknown) =>
   Object.keys(body as object).filter((k) => !["setType", "clientGeneratedId", "isComplete"].includes(k)).sort();

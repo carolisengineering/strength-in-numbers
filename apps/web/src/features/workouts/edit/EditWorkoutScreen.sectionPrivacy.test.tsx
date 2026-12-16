@@ -7,6 +7,7 @@ import { createWorkoutFake, problemResponse } from "../../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../../test/workoutHarness";
 import { auth } from "../../../test/authStub";
 import { observability } from "../../../test/observabilityStub";
+import { sheet } from "../../../test/sheetHelpers";
 
 const NAME = "ZebraEditQx";
 const NOTE = "NoteEditQx";
@@ -20,7 +21,6 @@ afterEach(() => {
   cleanupApp();
 });
 
-const sheet = (name: string) => within(screen.getByRole("dialog", { name }));
 const announced = () => screen.getByTestId("edit-announcement");
 const leaked = () =>
   JSON.stringify([observability.track.mock.calls, observability.reportError.mock.calls.map((c) => c[1]), ...consoles.map((s) => s.mock.calls.map((c) => c.map(String)))]);

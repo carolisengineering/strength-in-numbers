@@ -14,7 +14,7 @@ import { server } from "../../test/msw/server";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, renderApp, startLiveSession } from "../../test/workoutHarness";
-import { card, deleteSetIn, logButton, makeCurrent, openSetOptions, optionsButton, restBetweenSets } from "../../test/sessionHelpers";
+import { card, deleteSetIn, logButton, makeCurrent, openSetOptions, optionsButton, restBetweenSets, setPosts } from "../../test/sessionHelpers";
 import { DRAFTS_KEY } from "./drafts/draftStore";
 import { findIncompleteWorkingSets } from "./incomplete";
 import { WORKOUT_KEYS } from "./queries";
@@ -38,7 +38,6 @@ const PLAN = [planned("warmup", 10, 60), planned("working", 8, 80), planned("wor
 function setup(exercises: ExerciseSpec[], unitPreference: "kg" | "lb" = "kg") {
   return startLiveSession(auth, { exercises, unitPreference });
 }
-const setPosts = (fake: WorkoutFake) => fake.requestsTo("POST", /\/sets$/);
 const field = (name: string, label: string) => within(card(name)).getByLabelText(label);
 const MORE = () => within(card("Bench")).getByRole("button", { name: /^More set options for / });
 const logged = (n: number, o: Record<string, unknown> = {}) => makeSet({ setNumber: n, ...o });

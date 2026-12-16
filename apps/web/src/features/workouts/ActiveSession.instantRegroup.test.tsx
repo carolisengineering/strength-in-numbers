@@ -8,7 +8,7 @@ import { server } from "../../test/msw/server";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, renderApp, startLiveSession } from "../../test/workoutHarness";
-import { card as cardByName, changeTimeButton, finishButton, linkToggle, logButton, makeCurrent, optionsButton, showLinks } from "../../test/sessionHelpers";
+import { card as cardByName, changeTimeButton, finishButton, linkToggle, logButton, makeCurrent, optionsButton, showLinks, activeReads } from "../../test/sessionHelpers";
 import { auth } from "../../test/authStub";
 import { observability } from "../../test/observabilityStub";
 import { EDIT_COPY } from "./edit/editCopy";
@@ -64,7 +64,6 @@ const patches = (fake: Fake) =>
   fake.requests
     .filter((r) => r.method === "PATCH" && r.path.startsWith("/v1/workout-exercises/"))
     .map((r) => [nameOf(fake, decodeURIComponent(r.path.split("/").pop()!)), r.body]);
-const activeReads = (fake: Fake) => fake.countOf("GET", "/v1/workouts/active");
 const storedOrder = (fake: Fake) => fake.state.active!.exercises.map((e) => e.exerciseNameSnapshot);
 const label = (name: string) => new RegExp(`^${name}(,|$)`);
 const card = (name: string) => cardByName(label(name));

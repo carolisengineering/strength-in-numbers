@@ -11,6 +11,7 @@ import { cleanupApp, prepareApp, renderApp } from "../../../test/workoutHarness"
 import { stubOnline } from "../../../test/onlineStub";
 import { auth } from "../../../test/authStub";
 import { observability } from "../../../test/observabilityStub";
+import { sheet } from "../../../test/sheetHelpers";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -40,7 +41,6 @@ async function openEdit(opts: WorkoutDetailOptions, fakeOptions: Partial<Workout
 }
 type Opened = Awaited<ReturnType<typeof openEdit>>;
 
-const sheet = (name: string) => within(screen.getByRole("dialog", { name }));
 const groupPatches = (fake: Opened["fake"]) =>
   fake.requests.filter((r) => r.method === "PATCH" && r.path.startsWith("/v1/workout-exercises/") && typeof r.body === "object" && r.body !== null && "supersetGroup" in r.body);
 const groupsIn = (fake: Opened["fake"], id: string, sectionName: string) => {

@@ -7,6 +7,7 @@ import { createWorkoutFake, problemResponse } from "../../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../../test/workoutHarness";
 import { addSetButton, card } from "../../../test/sessionHelpers";
 import { auth } from "../../../test/authStub";
+import { sheet } from "../../../test/sheetHelpers";
 
 afterEach(() => cleanupApp());
 
@@ -18,7 +19,6 @@ function open(exercises: ExerciseSpec[], unitPreference: "kg" | "lb" = "kg") {
   return { fake, ...renderApp(`/app/history/${workout.id}/edit`) };
 }
 const ready = () => screen.findByRole("heading", { level: 1, name: "Edit workout" });
-const sheet = (name: RegExp | string) => within(screen.getByRole("dialog", { name }));
 
 describe("17.8 AC16 — edit screen", () => {
   it("the set sheet and the add-set form use the steppers, named with the exercise", async () => {

@@ -11,7 +11,7 @@ import type { Modality } from "@sin/core";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, fakeClient, makeQueryClient, prepareApp, renderApp, wrapperWith } from "../../test/workoutHarness";
-import { deleteSetIn } from "../../test/sessionHelpers";
+import { deleteSetIn, activeReads } from "../../test/sessionHelpers";
 import { sheetBody, sheetErrorRegion, sheetRow } from "../../test/sheetHelpers";
 import { auth } from "../../test/authStub";
 import { SetEditSheet } from "./SetEditSheet";
@@ -38,8 +38,6 @@ const setRow = (text: RegExp) => within(card()).getByRole("button", { name: text
 const dialog = () => screen.getByRole("dialog", { name: /^Set \d · X$/ });
 const requests = (fake: WorkoutFake, method: string) =>
   fake.requests.filter((r) => r.method === method);
-const activeReads = (fake: WorkoutFake) =>
-  fake.requests.filter((r) => r.method === "GET" && r.path === "/v1/workouts/active").length;
 
 describe("17.8 AC16 — the sheet has steppers", () => {
   const openFirstRow = async (user: Awaited<ReturnType<typeof setup>>["user"]) => {

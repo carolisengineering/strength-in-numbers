@@ -8,17 +8,15 @@ import type { WorkoutDetail } from "@sin/core";
 
 import { API_BASE_URL } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
-import { discardWorkout, optionsButton } from "../../test/sessionHelpers";
+import { discardWorkout, optionsButton, activeReads } from "../../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
-import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
+import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { auth } from "../../test/authStub";
 import { WORKOUT_KEYS } from "./queries";
 import { GONE_NOTICE, RESUMED_NOTICE } from "./WorkoutsScreen";
 
 const ACTIVE_URL = `${API_BASE_URL}/v1/workouts/active`;
-const activeReads = (fake: WorkoutFake) =>
-  fake.requests.filter((r) => r.method === "GET" && r.path === "/v1/workouts/active").length;
 
 afterEach(() => {
   focusManager.setFocused(undefined);

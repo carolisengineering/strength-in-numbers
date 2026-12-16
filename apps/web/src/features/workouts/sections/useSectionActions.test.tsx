@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect, useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -6,7 +6,7 @@ import { WorkoutExerciseSchema, WorkoutSectionSchema, type WorkoutDetail, type W
 
 import { ApiError } from "../../../api";
 import { makeWorkoutDetail } from "../../../test/workoutFixtures";
-import { sheetErrorText } from "../../../test/sheetHelpers";
+import { sheetErrorText, sheet } from "../../../test/sheetHelpers";
 import { deferred, fakeClient, makeQueryClient, wrapperWith } from "../../../test/workoutHarness";
 import { WORKOUT_KEYS } from "../queries";
 import type { WorkoutClient } from "../workoutClient";
@@ -85,7 +85,6 @@ function setup(overrides: Partial<WorkoutClient> = {}, workout: WorkoutDetail = 
   const rerender = (next: WorkoutDetail) => view.rerender(<Host workout={next} deps={deps} lock={lock} expose={expose} />);
   return { user: userEvent.setup(), qc, invalidate, deps, lock, order, workout, rerender, actions: () => actions };
 }
-const sheet = (name: string) => within(screen.getByRole("dialog", { name }));
 
 describe("10.6 AC6 — add", () => {
   it("one POST with { name }; the sheet closes; one announcement; focus on Add section", async () => {

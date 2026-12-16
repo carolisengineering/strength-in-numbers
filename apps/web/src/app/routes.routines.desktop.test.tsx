@@ -14,7 +14,7 @@ import { GONE_TITLE } from "../features/workouts/messages";
 import { outboxKey } from "../features/workouts/outbox/outbox";
 import { localStorageAdapter } from "../storage/storage";
 import { API_BASE_URL, USER_ID } from "../test/catalogHarness";
-import { optionsButton } from "../test/sessionHelpers";
+import { optionsButton, activeReads } from "../test/sessionHelpers";
 import { auth } from "../test/authStub";
 
 afterEach(() => {
@@ -461,7 +461,6 @@ const PHONE_PREVIEW = ["/v1/workouts/active"];
 const PHONE_EDIT: string[] = [];
 
 describe("minor 669 — the list pane's Workouts screen doesn't read the active workout again", () => {
-  const activeReads = (fake: WorkoutFake) => gets(fake).filter((p) => p === "/v1/workouts/active").length;
 
   async function openWide() {
     const app = await setup("/app/workouts");
