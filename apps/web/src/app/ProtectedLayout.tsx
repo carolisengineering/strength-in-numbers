@@ -56,6 +56,7 @@ export function ProtectedLayout() {
     return (
       <RetryScreen
         onRetry={() => void query.refetch()}
+        busy={query.isFetching}
         requestId={error instanceof ApiError ? error.requestId : undefined}
       />
     );

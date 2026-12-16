@@ -6,6 +6,11 @@ export interface RetryScreenProps {
   onRetry: () => void;
   /** The failing request id, shown for support correlation (Spec 04.0 §5 / §9). */
   requestId?: string;
+  /**
+   * Minor 1189: `me` is being re-read. Only an account that already loaded keeps this screen up while it re-reads (a
+   * query with no data goes back to the gate's spinner), so this is what shows the tap took.
+   */
+  busy?: boolean;
 }
 
 /**
@@ -14,7 +19,7 @@ export interface RetryScreenProps {
  * decorative and the problem is the screen's heading. "Try again" re-runs the `me` query; it does
  * NOT log the user out (the session may still be good).
  */
-export function RetryScreen({ onRetry, requestId }: RetryScreenProps) {
+export function RetryScreen({ onRetry, requestId, busy = false }: RetryScreenProps) {
   return (
     <FrontDoor testId="retry-screen" decorativeName>
       <div className={`${frontDoorStyles.line} ${frontDoorStyles.errorLine}`}>
@@ -22,7 +27,7 @@ export function RetryScreen({ onRetry, requestId }: RetryScreenProps) {
         <p>Check your connection and try again.</p>
         {requestId ? <RequestId id={requestId} testId="retry-request-id" /> : null}
       </div>
-      <Button block className={frontDoorStyles.action} onClick={onRetry}>
+      <Button block busy={busy} className={frontDoorStyles.action} onClick={onRetry}>
         Try again
       </Button>
     </FrontDoor>
