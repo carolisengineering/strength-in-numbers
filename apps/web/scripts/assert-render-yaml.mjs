@@ -12,6 +12,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { makeChecker } from "./lib/checker.mjs";
 
 const RENDER_YAML = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -21,15 +22,8 @@ const RENDER_YAML = join(
   "render.yaml",
 );
 
-let failed = false;
-function assert(cond, msg) {
-  if (cond) {
-    process.stdout.write(`assert-render-yaml: ok — ${msg}\n`);
-  } else {
-    process.stderr.write(`assert-render-yaml: FAIL — ${msg}\n`);
-    failed = true;
-  }
-}
+const checker = makeChecker("assert-render-yaml");
+const assert = checker.check;
 
 const yaml = readFileSync(RENDER_YAML, "utf8");
 
@@ -114,4 +108,4 @@ assert(
   "immutable Cache-Control on /assets/*",
 );
 
-process.exit(failed ? 1 : 0);
+process.exit(checker.failed ? 1 : 0);

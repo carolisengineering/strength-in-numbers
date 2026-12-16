@@ -20,6 +20,7 @@
 import { readdirSync, readFileSync, statSync, existsSync } from "node:fs";
 import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { makeChecker } from "./lib/checker.mjs";
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(WEB, "src");
@@ -68,15 +69,8 @@ const CSS_FRAMEWORKS = [
   /^@pandacss\//,
 ];
 
-let failed = false;
-function assert(cond, msg) {
-  if (cond) {
-    process.stdout.write(`assert-css-tokens: ok — ${msg}\n`);
-  } else {
-    process.stderr.write(`assert-css-tokens: FAIL — ${msg}\n`);
-    failed = true;
-  }
-}
+const checker = makeChecker("assert-css-tokens");
+const assert = checker.check;
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -150,4 +144,4 @@ assert(
     (offenders.length ? ` (found: ${offenders.join(", ")})` : ""),
 );
 
-process.exit(failed ? 1 : 0);
+process.exit(checker.failed ? 1 : 0);
