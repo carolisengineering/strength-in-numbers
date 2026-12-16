@@ -1,6 +1,7 @@
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { IdParams, noContent } from "./route-helpers.js";
 import {
   RoutineListResponseSchema,
   RoutineSchema,
@@ -45,7 +46,7 @@ function logOneOffsExpired(log: FastifyBaseLogger, count: number): void {
 
 export function registerRoutineRoutes(app: FastifyInstance, deps: RoutineRouteDeps): void {
   const r = app.withTypeProvider<ZodTypeProvider>();
-  const idParams = z.object({ id: z.string() });
+  const idParams = IdParams;
 
   r.get(
     "/routines",
@@ -153,8 +154,7 @@ export function registerRoutineRoutes(app: FastifyInstance, deps: RoutineRouteDe
       const actingUserId = request.user!.id;
       const { changed } = await deps.routineRepository.keep(actingUserId, request.params.id);
       request.log.info({ routine_id: request.params.id, changed }, "routine_kept");
-      reply.code(204).send();
-      return reply;
+      return noContent(reply);
     },
   );
 
@@ -168,8 +168,7 @@ export function registerRoutineRoutes(app: FastifyInstance, deps: RoutineRouteDe
       const actingUserId = request.user!.id;
       await deps.routineRepository.delete(actingUserId, request.params.id);
       request.log.info({ routine_id: request.params.id }, "routine_deleted");
-      reply.code(204).send();
-      return reply;
+      return noContent(reply);
     },
   );
 }

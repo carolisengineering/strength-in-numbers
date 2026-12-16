@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { IdParams, noContent } from "./route-helpers.js";
 import {
   HevyLinkBeginBodySchema,
   HevyLinkBeginSchema,
@@ -35,7 +36,7 @@ export interface HevyRouteDeps {
 /** Spec 19.0 AC23: the mapping replace's request-body limit. */
 export const HEVY_MAPPING_BODY_LIMIT = 512 * 1024;
 
-const workoutIdParams = z.object({ id: z.string() });
+const workoutIdParams = IdParams;
 // A 422 (`ValidationError`) is implicit on every route with a body, as on every other route.
 
 /**
@@ -161,8 +162,7 @@ export function registerHevyRoutes(app: FastifyInstance, deps: HevyRouteDeps): v
       async (request, reply) => {
         await repo.releaseLink(request.user!.id, request.params.id);
         request.log.info("hevy_link_released");
-        reply.code(204).send();
-        return reply;
+        return noContent(reply);
       },
     );
 

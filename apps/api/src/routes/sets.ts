@@ -2,6 +2,7 @@ import { logFinishedEdit, withRefusalLogged } from "./finished-edit-log.js";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { IdParams, noContent } from "./route-helpers.js";
 import { CreateSetSchema, SetEntrySchema, UpdateSetSchema } from "@sin/core";
 import { NotFoundError, WorkoutWouldBeEmptyError } from "../errors/app-error.js";
 import type { WorkoutRepository } from "../repositories/workout.js";
@@ -24,7 +25,7 @@ export function registerSetRoutes(app: FastifyInstance, deps: SetRouteDeps): voi
   // `{id}` is a WorkoutExerciseId on create and a SetEntryId on patch/delete;
   // both are plain strings here, and the repository's branded guard turns a
   // malformed one into 404, never 422 (§5 "Path ids").
-  const idParams = z.object({ id: z.string() });
+  const idParams = IdParams;
 
   // `created: false` is an idempotent replay of a `clientGeneratedId` (§6.2,
   // D15): 200, no Location, no `set_created` — same as POST /v1/workouts.
@@ -91,8 +92,7 @@ export function registerSetRoutes(app: FastifyInstance, deps: SetRouteDeps): voi
         deps.workoutRepository.deleteSet(actingUserId, request.params.id),
       );
       logFinishedEdit(request.log, "set_deleted", finishedEdit);
-      reply.code(204).send();
-      return reply;
+      return noContent(reply);
     },
   );
 }

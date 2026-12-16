@@ -2,6 +2,7 @@ import { exerciseEditKind, logFinishedEdit, logRetimed, withRefusalLogged } from
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { IdParams, noContent } from "./route-helpers.js";
 import {
   AddWorkoutExerciseSchema,
   CreateWorkoutSchema,
@@ -63,8 +64,8 @@ function toWorkoutSummaryDto(r: WorkoutSummaryRecord): WorkoutSummary {
 
 export function registerWorkoutRoutes(app: FastifyInstance, deps: WorkoutRouteDeps): void {
   const r = app.withTypeProvider<ZodTypeProvider>();
-  const workoutIdParams = z.object({ id: z.string() });
-  const workoutExerciseIdParams = z.object({ id: z.string() });
+  const workoutIdParams = IdParams;
+  const workoutExerciseIdParams = IdParams;
 
   // POST /v1/workouts — idempotent create (§6.1). `created: true` -> 201 +
   // Location; `created: false` (a replay) -> 200, no Location, stored row
@@ -219,8 +220,7 @@ export function registerWorkoutRoutes(app: FastifyInstance, deps: WorkoutRouteDe
         },
         "workout_deleted",
       );
-      reply.code(204).send();
-      return reply;
+      return noContent(reply);
     },
   );
 
@@ -298,8 +298,7 @@ export function registerWorkoutRoutes(app: FastifyInstance, deps: WorkoutRouteDe
         deps.workoutRepository.deleteWorkoutExercise(actingUserId, request.params.id),
       );
       logFinishedEdit(request.log, "exercise_removed", finishedEdit);
-      reply.code(204).send();
-      return reply;
+      return noContent(reply);
     },
   );
 }

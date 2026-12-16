@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { IdParams, noContent } from "./route-helpers.js";
 import {
   CatalogSinceQuery,
   CreateExerciseSchema,
@@ -88,7 +89,7 @@ export function registerExerciseRoutes(
   deps: ExerciseRouteDeps,
 ): void {
   const r = app.withTypeProvider<ZodTypeProvider>();
-  const exerciseIdParams = z.object({ id: z.string() });
+  const exerciseIdParams = IdParams;
 
   // Spec 03.4 §5.2: last logged per lineage root. Static path: find-my-way matches it before `/exercises/:id`.
   r.get(
@@ -248,8 +249,7 @@ export function registerExerciseRoutes(
         { exercise_id: request.params.id, owner_user_id: actingUserId },
         "custom_exercise_deleted",
       );
-      reply.code(204).send();
-      return reply;
+      return noContent(reply);
     },
   );
 }
