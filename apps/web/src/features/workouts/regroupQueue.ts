@@ -104,7 +104,7 @@ async function upToLimit(work: Promise<void>): Promise<void> {
  */
 async function sendWithLimit(hooks: QueueHooks, patch: SessionPatch): Promise<unknown> {
   const controller = new AbortController();
-  return withDeadline(
+  return await withDeadline(
     () => hooks.send(patch, controller.signal),
     REGROUP_SAVE_LIMIT_MS,
     () => {

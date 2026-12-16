@@ -398,7 +398,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
    */
   async function attempt<T>(run: (options: SendOptions) => Promise<T>): Promise<T> {
     const controller = new AbortController();
-    return withDeadline(
+    return await withDeadline(
       () => run({ signal: controller.signal }),
       SEND_TIMEOUT_MS,
       () => {
