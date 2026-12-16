@@ -3,7 +3,6 @@ import { rlsStatus, type RlsCatalogClient } from "../../src/db/rls.js";
 import { APP_ROLE } from "../../src/db/app-role.js";
 import { RLS_TABLES } from "../../src/db/rls-tables.js";
 
-
 export interface MeasuringAs {
   login: string;
   rlsTablesOn: number;

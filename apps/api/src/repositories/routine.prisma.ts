@@ -117,7 +117,6 @@ export const ROUTINE_ONE_OFF_ORDER = Prisma.sql`
            (CASE WHEN r.one_off_until IS NOT NULL THEN r.created_at END) DESC NULLS LAST,
            lower(r.name), r.id`;
 
-
 function toItem(r: ItemDbRow): RoutineItemRecord {
   return {
     id: r.id,

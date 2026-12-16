@@ -78,7 +78,6 @@ export async function exerciseRanks(tx: RawClient, workoutId: string, excludeId:
   return rows.map((r) => r.rank);
 }
 
-
 /** Spec 09.5 — the RETURNING / SELECT list carries the timer, result and round times like the reads (Review Focus 2). */
 const SECTION_COLUMNS = Prisma.raw(
   `id, position, name, notes, added_in_workout, timer_format, timer_round_s, timer_rounds, timer_cap_s,

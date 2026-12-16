@@ -39,7 +39,6 @@ export function logFinishedEdit(log: FastifyBaseLogger, edit: FinishedEditKind, 
   );
 }
 
-
 /** §9 `workout_retimed`, after commit, iff the PATCH carried `startedAt` or `durationSeconds` (ids, enums and numbers only). */
 export function logRetimed(log: FastifyBaseLogger, workoutId: string, retime: RetimeOutcome | null, now: Date): void {
   if (retime === null) return;

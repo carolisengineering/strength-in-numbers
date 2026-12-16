@@ -10,11 +10,11 @@ import { createWorkoutRepository } from "../src/repositories/workout.prisma.js";
 import { lockUserRecords } from "../src/repositories/personal-record.prisma.js";
 import { rebuildUserRecords } from "../src/records/rebuild.js";
 import { createScopedDb } from "../src/db/scoped.js";
+import { DAY_MS } from "../src/util.js";
 import { assertMeasuringAsApp, benchLoginLine } from "./lib/bench-login.js";
 import { startIntegrationDb } from "../test/integration/helpers.js";
 import { insertExercise, insertUser, logWorkout } from "../test/integration/records-helpers.js";
 import { percentile, timeRuns } from "./lib/bench.js";
-import { DAY_MS } from "../src/util.js";
 
 const SESSIONS = 200; // ~2 years at two sessions a week
 const EXERCISES = 6;

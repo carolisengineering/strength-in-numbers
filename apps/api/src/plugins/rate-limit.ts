@@ -305,12 +305,6 @@ export async function registerRateLimits(
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /**
- * Spec 05.2 §6.5 — per-user writes in flight. Released on `onSend` (D13): after a
- * mid-handler client abort, Fastify 5 fires `onSend` when the handler finishes but
- * neither `onResponse` nor `onRequestAbort`, and releasing on the raw `close`
- * would free the slot while the handler still holds a pooled connection.
- */
-/**
  * Appends `fn` to a route's `name` hook, after whatever the route already has there (none, one function or an
  * array), keeping their order. Exported for its test.
  */
@@ -323,6 +317,12 @@ export function appendHook<K extends "preParsing" | "preHandler" | "onSend" | "o
   route[name] = [...(current === undefined ? [] : [current].flat()), fn] as (typeof route)[K];
 }
 
+/**
+ * Spec 05.2 §6.5 — per-user writes in flight. Released on `onSend` (D13): after a
+ * mid-handler client abort, Fastify 5 fires `onSend` when the handler finishes but
+ * neither `onResponse` nor `onRequestAbort`, and releasing on the raw `close`
+ * would free the slot while the handler still holds a pooled connection.
+ */
 export class InflightCounter {
   private readonly counts = new Map<string, number>();
   private readonly held = new WeakMap<FastifyRequest, string>();

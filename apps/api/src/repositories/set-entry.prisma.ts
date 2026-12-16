@@ -84,7 +84,6 @@ export function toSetRecord(r: SetEntryDbRow): SetEntryRecord {
   };
 }
 
-
 import type { RawClient, UserScopedDb } from "../db/scoped.js";
 
 /** Ownership through set_entry → workout_exercise → workout (a set carries

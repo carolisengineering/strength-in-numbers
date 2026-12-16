@@ -24,7 +24,6 @@ export interface AccountRouteDeps {
   accountExportRepository: AccountExportRepository;
 }
 
-
 export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDeps): void {
   const r = app.withTypeProvider<ZodTypeProvider>();
 

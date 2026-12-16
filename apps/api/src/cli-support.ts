@@ -7,8 +7,9 @@ import type { OwnerUrl } from "./db/owner-url.js";
 
 /**
  * Pieces the five owner commands (`seed:catalog`, `records:rebuild`, `account:purge`, `db:rls`, `db:app-role`) share.
- * Each command keeps its own argument loop, flags, order of checks and client factory; these are only the lines they
- * wrote out the same way.
+ * Each command keeps its own argument loop, flags and order of checks; these are only the lines they wrote out the same
+ * way. `db:rls`, `db:app-role` and `account:purge` share `ownerClient`; `records:rebuild` and `seed:catalog` keep their
+ * own client factory.
  */
 
 /** A plain-text command's output: `out` to stdout, `err` to stderr, each text written as given (its newline included). */

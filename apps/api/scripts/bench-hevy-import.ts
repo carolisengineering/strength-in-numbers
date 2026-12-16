@@ -10,12 +10,12 @@ import { pino } from "pino";
 import { rebuildRecords } from "../src/records/rebuild.js";
 import { createHevyImportRepository } from "../src/repositories/hevy-import.prisma.js";
 import { createScopedDb } from "../src/db/scoped.js";
+import { DAY_MS } from "../src/util.js";
 import { assertMeasuringAsApp, benchLoginLine } from "./lib/bench-login.js";
 import { startIntegrationDb } from "../test/integration/helpers.js";
 import { seedPairs } from "../test/integration/hevy-import-helpers.js";
 import { insertExercise, insertUser } from "../test/integration/records-helpers.js";
 import { percentile } from "./lib/bench.js";
-import { DAY_MS } from "../src/util.js";
 
 const SEEDED = 1_500;
 const IMPORTED = 1_500;
