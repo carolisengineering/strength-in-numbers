@@ -19,7 +19,8 @@ import { ANNOTATION_SECRETS, ENV_FILE, METRICS_SECRETS, RUN_SECRETS, SETUP_SECRE
 import { politeApis } from "./node/polite.ts";
 import { Redactor } from "./node/redact.ts";
 import { prodBaseUrl } from "./node/prod.ts";
-import { parseGymResult, remoteWriteFor, runLoad, type RunDeps, type StopSignal } from "./node/run.ts";
+import { parseGymResult, remoteWriteFor, runLoad, type RunDeps } from "./node/run.ts";
+import type { StopSignal } from "./node/stop.ts";
 import { eachAccount } from "./node/each-account.ts";
 import { readSummaryFile } from "./node/summary-file.ts";
 import { exitCodeFor } from "./node/usage-error.ts";

@@ -41,7 +41,11 @@ export class StopController {
   /** The handler for `deps.onStop`; an arrow property, so it can be passed on unbound. */
   readonly handle = (signal: StopSignal): void => {
     if (this.#k6Done) {
-      if (!this.#toldToWait) this.#deps.log(this.#stoppedEarly ? "cleanup is running and finishes on its own" : "cleanup is running and finishes on its own; wait for the result");
+      if (!this.#toldToWait) {
+        this.#deps.log(
+          this.#stoppedEarly ? "cleanup is running and finishes on its own" : "cleanup is running and finishes on its own; wait for the result",
+        );
+      }
       this.#toldToWait = true;
       return;
     }
