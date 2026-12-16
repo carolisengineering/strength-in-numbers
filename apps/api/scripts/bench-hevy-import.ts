@@ -10,6 +10,7 @@ import { pino } from "pino";
 import { rebuildRecords } from "../src/records/rebuild.js";
 import { createHevyImportRepository } from "../src/repositories/hevy-import.prisma.js";
 import { createScopedDb } from "../src/db/scoped.js";
+import { DAY_MS } from "../src/util.js";
 import { assertMeasuringAsApp, benchLoginLine } from "./lib/bench-login.js";
 import { startIntegrationDb } from "../test/integration/helpers.js";
 import { seedPairs } from "../test/integration/hevy-import-helpers.js";
@@ -20,7 +21,6 @@ const SEEDED = 1_500;
 const IMPORTED = 1_500;
 const EXERCISES = 10;
 const SETS = 5;
-const DAY_MS = 86_400_000;
 
 const db = await startIntegrationDb();
 try {

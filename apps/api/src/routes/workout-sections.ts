@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { IdParams, noContent } from "./route-helpers.js";
 import {
   CreateWorkoutSectionSchema,
   SectionRoundParamsSchema,
@@ -26,7 +27,7 @@ export interface WorkoutSectionRouteDeps {
 
 export function registerWorkoutSectionRoutes(app: FastifyInstance, deps: WorkoutSectionRouteDeps): void {
   const r = app.withTypeProvider<ZodTypeProvider>();
-  const idParams = z.object({ id: z.string() });
+  const idParams = IdParams;
 
   r.post(
     "/workouts/:id/sections",
@@ -109,8 +110,7 @@ export function registerWorkoutSectionRoutes(app: FastifyInstance, deps: Workout
         "workout_section_removed",
       );
       logFinishedEdit(request.log, "section_removed", removed.finishedEdit);
-      reply.code(204).send();
-      return reply;
+      return noContent(reply);
     },
   );
 
@@ -149,8 +149,7 @@ export function registerWorkoutSectionRoutes(app: FastifyInstance, deps: Workout
         "workout_section_round_cleared",
       );
       logFinishedEdit(request.log, "section_result_changed", cleared.finishedEdit);
-      reply.code(204).send();
-      return reply;
+      return noContent(reply);
     },
   );
 
@@ -187,8 +186,7 @@ export function registerWorkoutSectionRoutes(app: FastifyInstance, deps: Workout
         "workout_section_result_cleared",
       );
       logFinishedEdit(request.log, "section_result_changed", cleared.finishedEdit);
-      reply.code(204).send();
-      return reply;
+      return noContent(reply);
     },
   );
 }

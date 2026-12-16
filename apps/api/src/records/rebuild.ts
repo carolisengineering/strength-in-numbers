@@ -9,6 +9,9 @@ import { toScoped, type RawClient, type UserScopedDb } from "../db/scoped.js";
 import { lockUserRecords, recomputeRecordsForRoots } from "../repositories/personal-record.prisma.js";
 import { safeErrorFields } from "../util.js";
 
+/** A per-user rebuild's transaction bound: Prisma's interactive-transaction default is 5 s; a long history needs more. */
+export const RECORDS_REBUILD_TX_TIMEOUT_MS = 60_000;
+
 export interface RebuildSummary {
   users: number;
   records: number;
@@ -66,7 +69,7 @@ export async function rebuildRecords(
           return rebuildUserRecords(tx, user_id);
         },
         // Prisma's interactive-transaction default is 5 s; a long history needs more (like the seed).
-        { timeout: 60_000 },
+        { timeout: RECORDS_REBUILD_TX_TIMEOUT_MS },
       );
     } catch (err) {
       // Refactor 2 PR 1 §3.5: who failed and which error, by its codes (a message could quote row values). The run

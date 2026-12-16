@@ -1,7 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { isoDate } from "../util.js";
 import type { PlannedSetDbRow } from "./planned-sets.js";
-import type { WorkoutRecord } from "./workout.js";
+import { timedFieldsFromColumns, type TimedColumns } from "./section-timer-columns.js";
+import type { WorkoutRecord, WorkoutSectionRecord } from "./workout.js";
 
 /**
  * Refactor PR 16a: the `workout` and `workout_exercise` column lists, written once. The workout
@@ -95,3 +96,23 @@ export const WORKOUT_COLUMNS = Prisma.sql`id, user_id, title, notes, started_at,
 export const WORKOUT_COLUMNS_W = Prisma.sql`w.id, w.user_id, w.title, w.notes, w.started_at, w.ended_at, w.local_date, w.tz_offset_minutes, w.client_generated_id, w.source, w.created_at, w.updated_at, w.routine_name_snapshot, w.planned_duration_s`;
 
 export const WORKOUT_EXERCISE_COLUMNS = Prisma.sql`id, workout_id, position, exercise_id, exercise_name_snapshot, modality_snapshot, notes, created_at, updated_at, target_sets, target_reps_low, target_reps_high, target_rpe, rest_seconds, superset_group, section_id`;
+
+/** Spec 09.5 — `TimedColumns` carries the timer, result and `round_times` (`roundTimesJson`, ordered by round). */
+export interface WorkoutSectionDbRow extends TimedColumns {
+  id: string;
+  position: number;
+  name: string;
+  notes: string | null;
+  added_in_workout: boolean;
+}
+
+export function toWorkoutSectionRecord(r: WorkoutSectionDbRow): WorkoutSectionRecord {
+  return {
+    id: r.id,
+    position: r.position,
+    name: r.name,
+    notes: r.notes,
+    addedInWorkout: r.added_in_workout,
+    ...timedFieldsFromColumns(r),
+  };
+}

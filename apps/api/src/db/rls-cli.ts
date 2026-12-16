@@ -8,9 +8,9 @@
  * Unlike the other maintenance commands it never reads `.env.owner`: with the variable unset, an `enable` meant for a remote
  * database would switch the local one and print 19 `on`. Locally, pass the URL inline.
  */
-import { PrismaClient } from "@prisma/client";
+import type { PrismaClient } from "@prisma/client";
 import { isLocalHost, redacted, resolveOwnerUrl } from "./owner-url.js";
-import { isRunDirectly, ownerRefusalLine, withOwnedClient } from "../cli-support.js";
+import { isRunDirectly, ownerClient, ownerRefusalLine, stdIo, withOwnedClient, type CliIo } from "../cli-support.js";
 import { rlsStatus, rlsTarget, setRls, type RlsTableStatus } from "./rls.js";
 import { RLS_TABLES } from "./rls-tables.js";
 
@@ -18,15 +18,7 @@ const USAGE = "usage: db:rls -- status|enable|disable";
 const COMMANDS = ["status", "enable", "disable"] as const;
 type RlsCommand = (typeof COMMANDS)[number];
 
-export interface RlsIo {
-  out(s: string): void;
-  err(s: string): void;
-}
-
-const processIo: RlsIo = {
-  out: (s) => void process.stdout.write(s),
-  err: (s) => void process.stderr.write(s),
-};
+export type RlsIo = CliIo;
 
 /** Whether pnpm forwards the `--` depends on how it is run, so one leading `--` is dropped; nothing else is forgiven. */
 export function parseRlsArgs(argv: readonly string[]): { ok: true; command: RlsCommand } | { ok: false; error: string } {
@@ -47,7 +39,7 @@ export async function main(
   env: NodeJS.ProcessEnv,
   deps: { io?: RlsIo; makePrisma?: (url: string) => PrismaClient } = {},
 ): Promise<number> {
-  const io = deps.io ?? processIo;
+  const io = deps.io ?? stdIo;
   const parsed = parseRlsArgs(argv);
   if (!parsed.ok) {
     io.err(`${parsed.error}\n`);
@@ -68,7 +60,7 @@ export async function main(
     // A client with no `log` option (as `prismaFor` builds with no sink, minor 1123): Prisma prints none of its own error
     // lines, so a connect or login message, which can name the host or user, reaches the operator only through this
     // command's redacted report (minor 818).
-    return await withOwnedClient((u) => new PrismaClient({ datasourceUrl: u }), url, deps, async (prisma) => {
+    return await withOwnedClient(ownerClient, url, deps, async (prisma) => {
       const target = await rlsTarget(prisma);
       io.out(`target: database ${target.database}, login ${target.login}, ${where}\n`);
       if (parsed.command === "disable") {

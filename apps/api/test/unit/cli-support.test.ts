@@ -1,6 +1,6 @@
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import { isRunDirectly, logOwnerRefusal, ownerRefusalLine, parseUserFlag, withOwnedClient } from "../../src/cli-support.js";
+import { isRunDirectly, logOwnerRefusal, ownerClient, ownerRefusalLine, parseUserFlag, stdIo, withOwnedClient } from "../../src/cli-support.js";
 
 /** Refactor PR 4 — the pieces the five owner commands wrote out each time, one definition each. */
 const UUID = "0190f6c2-0000-7000-8000-000000000001";
@@ -89,5 +89,40 @@ describe("withOwnedClient", () => {
     await expect(withOwnedClient(make, "url", { makePrisma: () => injected }, async () => Promise.reject(new Error("x")))).rejects.toThrow("x");
     expect(make).not.toHaveBeenCalled();
     expect(injected.$disconnect).not.toHaveBeenCalled();
+  });
+});
+
+describe("refactor 2 PR 5 §2.2 — the commands' shared out / err and owner client", () => {
+  it("stdIo.out writes the text as is to stdout, and nothing to stderr", () => {
+    const out = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      stdIo.out("x\n");
+      expect(out).toHaveBeenCalledTimes(1);
+      expect(out).toHaveBeenCalledWith("x\n");
+      expect(err).not.toHaveBeenCalled();
+    } finally {
+      out.mockRestore();
+      err.mockRestore();
+    }
+  });
+
+  it("stdIo.err writes the text as is to stderr, and nothing to stdout", () => {
+    const out = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      stdIo.err("y\n");
+      expect(err).toHaveBeenCalledTimes(1);
+      expect(err).toHaveBeenCalledWith("y\n");
+      expect(out).not.toHaveBeenCalled();
+    } finally {
+      out.mockRestore();
+      err.mockRestore();
+    }
+  });
+
+  it("ownerClient is a factory of the database URL alone", () => {
+    expect(typeof ownerClient).toBe("function");
+    expect(ownerClient.length).toBe(1);
   });
 });

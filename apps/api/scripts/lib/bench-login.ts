@@ -1,8 +1,7 @@
 // apps/api/scripts/lib/bench-login.ts
 import { rlsStatus, type RlsCatalogClient } from "../../src/db/rls.js";
+import { APP_ROLE } from "../../src/db/app-role.js";
 import { RLS_TABLES } from "../../src/db/rls-tables.js";
-
-const APP_LOGIN = "sin_app";
 
 export interface MeasuringAs {
   login: string;
@@ -17,7 +16,7 @@ export interface MeasuringAs {
 export async function assertMeasuringAsApp(client: RlsCatalogClient): Promise<MeasuringAs> {
   const [row] = await client.$queryRaw<{ login: string }[]>`SELECT current_user AS login`;
   const login = row?.login ?? "(unknown)";
-  if (login !== APP_LOGIN) throw new Error(`this bench must measure as ${APP_LOGIN}, but it is connected as "${login}"`);
+  if (login !== APP_ROLE) throw new Error(`this bench must measure as ${APP_ROLE}, but it is connected as "${login}"`);
   const rlsTablesOn = (await rlsStatus(client)).filter((s) => s.enabled).length;
   if (rlsTablesOn !== RLS_TABLES.length) {
     throw new Error(`this bench must measure with RLS on, but only ${rlsTablesOn}/${RLS_TABLES.length} tables have it`);

@@ -13,12 +13,12 @@ import { uuidv7 } from "uuidv7";
 import {
   ExerciseRetiredError,
   InternalError,
-  NotFoundError,
   RoutineLimitError,
   RoutineNameTakenError,
   ValidationError,
   type FieldError,
 } from "../errors/app-error.js";
+import { routineMissing } from "./not-found.js";
 import { isRawUniqueViolation } from "./pg-errors.js";
 import type { RawClient } from "../db/scoped.js";
 import { deleteExpiredOneOffs, keepOneOff, sweepExpiredOneOffs } from "./routine-one-off.prisma.js";
@@ -116,8 +116,6 @@ export const ROUTINE_ONE_OFF_ORDER = Prisma.sql`
   ORDER BY (r.one_off_until IS NULL),
            (CASE WHEN r.one_off_until IS NOT NULL THEN r.created_at END) DESC NULLS LAST,
            lower(r.name), r.id`;
-
-const NOT_FOUND = "routine not found or not owned by the acting user";
 
 function toItem(r: ItemDbRow): RoutineItemRecord {
   return {
@@ -270,7 +268,7 @@ export function createRoutineRepository(db: UserScopedDb | PrismaClient): Routin
       ROUTINE_WITH_ITEMS(Prisma.sql`r.id = ${id}::uuid AND r.user_id = ${actingUserId}::uuid`, Prisma.empty),
     );
     const row = rows[0];
-    if (!row) throw new NotFoundError(NOT_FOUND);
+    if (!row) throw routineMissing();
     return toRoutine(row);
   }
 
@@ -286,7 +284,7 @@ export function createRoutineRepository(db: UserScopedDb | PrismaClient): Routin
 
     async getById(actingUserId, id) {
       const c = scoped.as(actingUserId);
-      if (!isRoutineId(id)) throw new NotFoundError(NOT_FOUND);
+      if (!isRoutineId(id)) throw routineMissing();
       return loadOne(c, actingUserId, id);
     },
 
@@ -334,14 +332,14 @@ export function createRoutineRepository(db: UserScopedDb | PrismaClient): Routin
 
     async replace(actingUserId, id, fields) {
       const c = scoped.as(actingUserId);
-      if (!isRoutineId(id)) throw new NotFoundError(NOT_FOUND);
+      if (!isRoutineId(id)) throw routineMissing();
       return c.$transaction(async (tx) => {
         // Row lock first: serialises concurrent PUTs on one routine (AC14, D8)
         // and doubles as the 404.
         const locked = await tx.$queryRaw<{ id: string }[]>`
           SELECT id FROM "routine" WHERE id = ${id}::uuid AND user_id = ${actingUserId}::uuid FOR UPDATE
         `;
-        if (!locked[0]) throw new NotFoundError(NOT_FOUND);
+        if (!locked[0]) throw routineMissing();
         const modalities = await assertItemExercisesUsable(
           tx,
           actingUserId,
@@ -371,22 +369,22 @@ export function createRoutineRepository(db: UserScopedDb | PrismaClient): Routin
 
     async keep(actingUserId, id) {
       const c = scoped.as(actingUserId);
-      if (!isRoutineId(id)) throw new NotFoundError(NOT_FOUND);
+      if (!isRoutineId(id)) throw routineMissing();
       if (await keepOneOff(c, actingUserId, id)) return { changed: true };
       const owned = await c.$queryRaw<{ one: number }[]>`
         SELECT 1 AS one FROM "routine" WHERE id = ${id}::uuid AND user_id = ${actingUserId}::uuid
       `;
-      if (!owned[0]) throw new NotFoundError(NOT_FOUND);
+      if (!owned[0]) throw routineMissing();
       return { changed: false };
     },
 
     async delete(actingUserId, id) {
       const c = scoped.as(actingUserId);
-      if (!isRoutineId(id)) throw new NotFoundError(NOT_FOUND);
+      if (!isRoutineId(id)) throw routineMissing();
       const rows = await c.$queryRaw<{ id: string }[]>`
         DELETE FROM "routine" WHERE id = ${id}::uuid AND user_id = ${actingUserId}::uuid RETURNING id
       `;
-      if (!rows[0]) throw new NotFoundError(NOT_FOUND);
+      if (!rows[0]) throw routineMissing();
     },
   };
 }

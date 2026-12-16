@@ -10,6 +10,7 @@ import { createWorkoutRepository } from "../src/repositories/workout.prisma.js";
 import { lockUserRecords } from "../src/repositories/personal-record.prisma.js";
 import { rebuildUserRecords } from "../src/records/rebuild.js";
 import { createScopedDb } from "../src/db/scoped.js";
+import { DAY_MS } from "../src/util.js";
 import { assertMeasuringAsApp, benchLoginLine } from "./lib/bench-login.js";
 import { startIntegrationDb } from "../test/integration/helpers.js";
 import { insertExercise, insertUser, logWorkout } from "../test/integration/records-helpers.js";
@@ -30,10 +31,10 @@ try {
   if (!Number.isInteger(HALF)) throw new Error("EXERCISES must be even: half repeat, half new");
   const pool: string[] = [];
   for (let i = 0; i < HALF * (SESSIONS + 1); i++) pool.push(await insertExercise(db));
-  const firstAt = Date.now() - (SESSIONS + 1) * 3.5 * 86_400_000;
+  const firstAt = Date.now() - (SESSIONS + 1) * 3.5 * DAY_MS;
   for (let n = 0; n < SESSIONS; n++) {
     await logWorkout(db, user, {
-      startedAt: new Date(firstAt + n * 3.5 * 86_400_000),
+      startedAt: new Date(firstAt + n * 3.5 * DAY_MS),
       exercises: pool.slice(HALF * n, HALF * n + EXERCISES).map((exerciseId, i) => ({
         exerciseId,
         sets: Array.from({ length: SETS }, (_, s) => ({ reps: 5 + (s % 3), weight: (i < HALF && n > 0 ? 70 : 60) + s * 2.5 })),

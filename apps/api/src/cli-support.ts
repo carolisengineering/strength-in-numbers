@@ -1,14 +1,36 @@
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { PrismaClient } from "@prisma/client";
 import { isUserId } from "@sin/core";
 import type { Logger } from "pino";
 import type { OwnerUrl } from "./db/owner-url.js";
 
 /**
  * Pieces the five owner commands (`seed:catalog`, `records:rebuild`, `account:purge`, `db:rls`, `db:app-role`) share.
- * Each command keeps its own argument loop, flags, order of checks and client factory; these are only the lines they
- * wrote out the same way.
+ * Each command keeps its own argument loop, flags and order of checks; these are only the lines they wrote out the same
+ * way. `db:rls`, `db:app-role` and `account:purge` share `ownerClient`; `records:rebuild` and `seed:catalog` keep their
+ * own client factory.
  */
+
+/** A plain-text command's output: `out` to stdout, `err` to stderr, each text written as given (its newline included). */
+export interface CliIo {
+  out(s: string): void;
+  err(s: string): void;
+}
+
+/** The process's own stdout / stderr, the commands' default `CliIo`. */
+export const stdIo: CliIo = {
+  out: (s) => void process.stdout.write(s),
+  err: (s) => void process.stderr.write(s),
+};
+
+/**
+ * The owner client `db:rls`, `db:app-role` and `account:purge` make when no client is injected: Prisma's defaults, only
+ * the URL set. `records:rebuild` and `seed:catalog` build theirs with `errorFormat: "minimal"`, so they keep their own.
+ */
+export function ownerClient(url: string): PrismaClient {
+  return new PrismaClient({ datasourceUrl: url });
+}
 
 /** True when the module at `importMetaUrl` is the file node was started with (`node dist/…/cli.js`). */
 export function isRunDirectly(importMetaUrl: string): boolean {

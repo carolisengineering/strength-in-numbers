@@ -9,10 +9,10 @@
  * in an error message.
  */
 import { createInterface } from "node:readline";
-import { PrismaClient } from "@prisma/client";
+import type { PrismaClient } from "@prisma/client";
 import { APP_ROLE, appRoleProblems, setAppRoleLogin, type AppRoleReport } from "./app-role.js";
 import { isLocalHost, redacted, resolveOwnerUrl } from "./owner-url.js";
-import { isRunDirectly, ownerRefusalLine, withOwnedClient } from "../cli-support.js";
+import { isRunDirectly, ownerClient, ownerRefusalLine, stdIo, withOwnedClient, type CliIo } from "../cli-support.js";
 
 export const MIN_PASSWORD_LENGTH = 12;
 
@@ -26,10 +26,8 @@ export const LOCAL_APP_ROLE_PASSWORD = "sin_app_local";
 export const LOCAL_PASSWORD_NOTICE =
   "using the repo's local password: for the compose database only (through a tunnel to another database, use openssl rand -hex 24)\n";
 
-export interface AppRoleIo {
+export interface AppRoleIo extends CliIo {
   prompt(question: string): Promise<string>;
-  out(s: string): void;
-  err(s: string): void;
   isTTY: boolean;
 }
 
@@ -50,8 +48,8 @@ function promptHidden(question: string): Promise<string> {
 
 const processIo: AppRoleIo = {
   prompt: promptHidden,
-  out: (s) => void process.stdout.write(s),
-  err: (s) => void process.stderr.write(s),
+  out: stdIo.out,
+  err: stdIo.err,
   isTTY: process.stdin.isTTY === true,
 };
 
@@ -111,7 +109,7 @@ export async function main(
     // A client with no `log` option (as `prismaFor` builds with no sink, minor 1123): Prisma prints none of its own error
     // lines, so a connect or login message, which can name the host or user, reaches the operator only through this
     // command's redacted report (minor 818).
-    return await withOwnedClient((u) => new PrismaClient({ datasourceUrl: u }), url, deps, async (prisma) => {
+    return await withOwnedClient(ownerClient, url, deps, async (prisma) => {
       const report = await setAppRoleLogin(prisma, password);
       io.out(describeReport(report));
       const problems = appRoleProblems(report);

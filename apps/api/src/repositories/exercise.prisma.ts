@@ -10,12 +10,12 @@ import {
   ExerciseRetiredError,
   ExerciseTypeLockedError,
   InternalError,
-  NotFoundError,
   SyncTokenExpiredError,
   ValidationError,
   type FieldError,
 } from "../errors/app-error.js";
 import { assertMergedFieldsValid, mergeWritableFields } from "./exercise-writes.js";
+import { exerciseMissing } from "./not-found.js";
 import { formatSyncToken } from "./sync-token.js";
 import type {
   CatalogPage,
@@ -158,9 +158,7 @@ export function createExerciseRepository(
     id: string,
   ): Promise<ExerciseDbRow> {
     if (!isExerciseId(id)) {
-      throw new NotFoundError(
-        "exercise not found or not visible to the acting user",
-      );
+      throw exerciseMissing();
     }
     const rows = await c.$queryRaw<ExerciseDbRow[]>`
       SELECT ${exerciseColumns()}
@@ -170,9 +168,7 @@ export function createExerciseRepository(
     `;
     const row = rows[0];
     if (!row) {
-      throw new NotFoundError(
-        "exercise not found or not visible to the acting user",
-      );
+      throw exerciseMissing();
     }
     return row;
   }

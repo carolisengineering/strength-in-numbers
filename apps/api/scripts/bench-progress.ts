@@ -5,6 +5,7 @@
  */
 import { createPersonalRecordRepository } from "../src/repositories/personal-record.prisma.js";
 import { createScopedDb } from "../src/db/scoped.js";
+import { DAY_MS } from "../src/util.js";
 import { assertMeasuringAsApp, benchLoginLine } from "./lib/bench-login.js";
 import { startIntegrationDb } from "../test/integration/helpers.js";
 import { insertExercise, insertUser, logWorkout } from "../test/integration/records-helpers.js";
@@ -18,10 +19,10 @@ try {
   const user = await insertUser(db);
   const bench = await insertExercise(db);
   const noise = await Promise.all([0, 1, 2, 3, 4].map(() => insertExercise(db)));
-  const firstAt = Date.now() - (SESSIONS + 1) * 3.5 * 86_400_000;
+  const firstAt = Date.now() - (SESSIONS + 1) * 3.5 * DAY_MS;
   for (let n = 0; n < SESSIONS; n++) {
     await logWorkout(db, user, {
-      startedAt: new Date(firstAt + n * 3.5 * 86_400_000),
+      startedAt: new Date(firstAt + n * 3.5 * DAY_MS),
       exercises: [bench, ...noise].map((exerciseId) => ({
         exerciseId,
         sets: Array.from({ length: 4 }, (_, s) => ({ reps: 5 + (s % 3), weight: 60 + (n % 40) + s * 2.5 })),

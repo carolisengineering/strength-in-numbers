@@ -2,6 +2,7 @@ import type { FastifyBaseLogger } from "fastify";
 import { WorkoutWouldBeEmptyError } from "../errors/app-error.js";
 import type { RetimeOutcome } from "../repositories/workout.js";
 import type { FinishedEdit } from "../repositories/write-mode.js";
+import { DAY_MS } from "../util.js";
 
 /** Spec 07.4 §9 — one value per kind of finished-workout edit (ids and enums only, never a value). */
 export type FinishedEditKind =
@@ -37,8 +38,6 @@ export function logFinishedEdit(log: FastifyBaseLogger, edit: FinishedEditKind, 
     "workout_edited",
   );
 }
-
-const DAY_MS = 86_400_000;
 
 /** §9 `workout_retimed`, after commit, iff the PATCH carried `startedAt` or `durationSeconds` (ids, enums and numbers only). */
 export function logRetimed(log: FastifyBaseLogger, workoutId: string, retime: RetimeOutcome | null, now: Date): void {

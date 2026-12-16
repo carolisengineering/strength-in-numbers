@@ -20,6 +20,8 @@ import type {
 } from "./personal-record.js";
 import { toScoped, type RawClient, type UserScopedDb } from "../db/scoped.js";
 import { NotFoundError } from "../errors/app-error.js";
+import { exerciseMissing } from "./not-found.js";
+import { milliToNumber } from "../milli.js";
 import { groupBy, isoDate } from "../util.js";
 
 /**
@@ -95,10 +97,6 @@ export interface LineageSetRow {
   local_date: Date;
 }
 
-/** Through the decimal string, so the number equals what Postgres
- * `numeric::float8` gives on the read path — the finish response and the GET
- * agree (§6.7). */
-const milliToNumber = (milli: number): number => Number(milliToDecimalString(milli));
 const decimalOrNull = (milli: number | null): string | null => (milli === null ? null : milliToDecimalString(milli));
 
 export interface LineageRange {
@@ -237,12 +235,12 @@ export async function recomputeRecordsForRoots(
         recordType: c.recordType,
         value: milliToNumber(c.valueMilli),
         unit: c.unit,
-        previousValue: c.previousValueMilli === null ? null : milliToNumber(c.previousValueMilli),
+        previousValue: milliToNumber(c.previousValueMilli),
         sourceSetId: c.setId,
         workoutId: c.workoutId,
         achievedAt: src.started_at,
         localDate,
-        atWeightKg: c.atWeightKgMilli === null ? null : milliToNumber(c.atWeightKgMilli),
+        atWeightKg: milliToNumber(c.atWeightKgMilli),
       });
     }
   }
@@ -311,7 +309,7 @@ export function createPersonalRecordRepository(db: UserScopedDb | PrismaClient):
     async getProgressSeries(actingUserId: string, exerciseId: string, range: ProgressRange): Promise<ProgressSeriesRecord> {
       const c = scoped.as(actingUserId);
       const root = await resolveVisibleRoot(c, actingUserId, exerciseId);
-      if (root === null) throw new NotFoundError("exercise not found or not visible to the acting user");
+      if (root === null) throw exerciseMissing();
       const rows = (await loadLineageSets(c, actingUserId, [root], range)).get(root) ?? [];
       const firstRowOf = new Map<string, LineageSetRow>();
       for (const r of rows) if (!firstRowOf.has(r.workout_id)) firstRowOf.set(r.workout_id, r);

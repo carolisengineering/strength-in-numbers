@@ -5,7 +5,7 @@ import { uuidv7 } from "uuidv7";
 import { IncompleteWorkingSetsError, NotFoundError, WorkoutWouldBeEmptyError } from "../errors/app-error.js";
 import { rootOfWorkoutExercise } from "./personal-record.prisma.js";
 import { ownedSet, ownedWorkoutExercise } from "./ownership.js";
-import { WORKOUT_EXERCISE_MISSING, workoutExerciseMissing } from "./not-found.js";
+import { SET_MISSING, setMissing, WORKOUT_EXERCISE_MISSING, workoutExerciseMissing } from "./not-found.js";
 import {
   assertFinishedSetComplete,
   assertSetMeasuresValid,
@@ -84,8 +84,6 @@ export function toSetRecord(r: SetEntryDbRow): SetEntryRecord {
   };
 }
 
-const SET_NOT_FOUND = "set not found or not owned by the acting user";
-
 import type { RawClient, UserScopedDb } from "../db/scoped.js";
 
 /** Ownership through set_entry → workout_exercise → workout (a set carries
@@ -103,7 +101,7 @@ async function resolveOwnedSet(
     JOIN "workout" w ON w.id = we.workout_id
     WHERE se.id = ${id}::uuid AND w.user_id = ${actingUserId}::uuid
   `;
-  if (!rows[0]) throw new NotFoundError(SET_NOT_FOUND);
+  if (!rows[0]) throw setMissing();
   return rows[0];
 }
 
@@ -323,11 +321,11 @@ export function createSetEntryMethods(
       patch: UpdateSetFields,
     ): Promise<{ set: SetEntryRecord; finishedEdit: FinishedEdit | null }> {
       const c = scoped.as(actingUserId);
-      if (!isSetEntryId(id)) throw new NotFoundError(SET_NOT_FOUND);
+      if (!isSetEntryId(id)) throw setMissing();
       const owner = await resolveOwnedSet(c, actingUserId, id);
       const modality = owner.modality_snapshot as Modality;
       return withWriteMode(c, actingUserId, owner.ended_at ?? null, async (tx, mode) => {
-        const span = await lockedWorkoutSpan(tx, actingUserId, owner.workout_id, SET_NOT_FOUND);
+        const span = await lockedWorkoutSpan(tx, actingUserId, owner.workout_id, SET_MISSING);
         assertStillLive(mode, span.ended_at);
         // FOR UPDATE: two concurrent patches of one set serialize, so each
         // merges onto what it actually overwrites.
@@ -335,7 +333,7 @@ export function createSetEntryMethods(
           SELECT ${SET_ENTRY_COLUMNS} FROM "set_entry" WHERE id = ${id}::uuid
             AND ${ownedSet(actingUserId, Prisma.sql`"set_entry".id`)} FOR UPDATE
         `;
-        if (!storedRows[0]) throw new NotFoundError(SET_NOT_FOUND);
+        if (!storedRows[0]) throw setMissing();
         const before = toSetRecord(storedRows[0]);
         const next = mergeSetPatch(before, patch);
         assertSetMeasuresValid(modality, next);
@@ -369,16 +367,16 @@ export function createSetEntryMethods(
 
     async deleteSet(actingUserId: string, id: string): Promise<{ finishedEdit: FinishedEdit | null }> {
       const c = scoped.as(actingUserId);
-      if (!isSetEntryId(id)) throw new NotFoundError(SET_NOT_FOUND);
+      if (!isSetEntryId(id)) throw setMissing();
       const owner = await resolveOwnedSet(c, actingUserId, id);
       return withWriteMode(c, actingUserId, owner.ended_at ?? null, async (tx, mode) => {
-        const span = await lockedWorkoutSpan(tx, actingUserId, owner.workout_id, SET_NOT_FOUND);
+        const span = await lockedWorkoutSpan(tx, actingUserId, owner.workout_id, SET_MISSING);
         assertStillLive(mode, span.ended_at);
         if (mode === "live") {
           // No renumbering: set_number is a permanent ordinal (D2, AC9).
           const affected = await tx.$executeRaw`
             DELETE FROM "set_entry" WHERE id = ${id}::uuid AND ${ownedSet(actingUserId, Prisma.sql`"set_entry".id`)}`;
-          if (affected === 0) throw new NotFoundError(SET_NOT_FOUND);
+          if (affected === 0) throw setMissing();
           return { finishedEdit: null };
         }
         // Final review #1: the set must still exist under its lock before the guard counts — a duplicate
@@ -386,7 +384,7 @@ export function createSetEntryMethods(
         const target = await tx.$queryRaw<{ id: string }[]>`
           SELECT id FROM "set_entry" WHERE id = ${id}::uuid AND ${ownedSet(actingUserId, Prisma.sql`"set_entry".id`)} FOR UPDATE
         `;
-        if (!target[0]) throw new NotFoundError(SET_NOT_FOUND);
+        if (!target[0]) throw setMissing();
         // 07.4 §6.3: refuse to empty a finished workout (under the PR lock: race-free, AC11).
         await assertWouldNotEmpty(tx, owner.workout_id, 1);
         const deleted = await tx.$queryRaw<{ set_type: string; workout_exercise_id: string }[]>`
@@ -394,7 +392,7 @@ export function createSetEntryMethods(
           RETURNING set_type, workout_exercise_id::text
         `;
         const gone = deleted[0];
-        if (!gone) throw new NotFoundError(SET_NOT_FOUND);
+        if (!gone) throw setMissing();
         const roots = gone.set_type === "working" ? [await rootOfWorkoutExercise(tx, gone.workout_exercise_id)] : [];
         return { finishedEdit: await recomputeTimed(tx, actingUserId, owner.workout_id, roots) };
       });

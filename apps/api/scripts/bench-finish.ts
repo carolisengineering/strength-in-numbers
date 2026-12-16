@@ -16,6 +16,7 @@ import { createWorkoutRepository } from "../src/repositories/workout.prisma.js";
 import { createScopedDb } from "../src/db/scoped.js";
 import { assertMeasuringAsApp, benchLoginLine } from "./lib/bench-login.js";
 import { rebuildRecords } from "../src/records/rebuild.js";
+import { DAY_MS } from "../src/util.js";
 import { startIntegrationDb } from "../test/integration/helpers.js";
 import { insertExercise, insertUser, logWorkout } from "../test/integration/records-helpers.js";
 import { percentile, timeRuns } from "./lib/bench.js";
@@ -34,7 +35,7 @@ try {
   const exerciseIds: string[] = [];
   for (let i = 0; i < EXERCISES; i++) exerciseIds.push(await insertExercise(db));
   // Weekly sessions ending a week before now — finish rejects a future endedAt.
-  const WEEK_MS = 7 * 86_400_000;
+  const WEEK_MS = 7 * DAY_MS;
   const firstAt = Date.now() - (HISTORY_SESSIONS + RUNS + 1) * WEEK_MS;
   const sessionAt = (n: number) => new Date(firstAt + n * WEEK_MS);
   const exercisesFor = (n: number) =>

@@ -21,7 +21,7 @@ import {
 import type { ExerciseRepository } from "./exercise.js";
 import { isRawUniqueViolation } from "./pg-errors.js";
 import { plannedSetsJson, toPlannedSet } from "./planned-sets.js";
-import { timedFieldsFromColumns, timedFieldsJson, type TimedColumns } from "./section-timer-columns.js";
+import { timedFieldsJson } from "./section-timer-columns.js";
 import type {
   AddWorkoutExerciseFields,
   CreateWorkoutFields,
@@ -34,7 +34,6 @@ import type {
   WorkoutExerciseDetailRecord,
   WorkoutExerciseRecord,
   WithFinishedEdit,
-  WorkoutSectionRecord,
   WorkoutRepository,
 } from "./workout.js";
 import {
@@ -64,8 +63,16 @@ import {
 import { assertStillLive, finishedEditFor, noRecompute, recomputeTimed, withWriteMode, type FinishedEdit } from "./write-mode.js";
 import { listFinishedWorkouts as listFinishedWorkoutsQuery } from "./workout-history.prisma.js";
 import { groupBy } from "../util.js";
-import { workoutExerciseMissing, workoutMissing } from "./not-found.js";
-import { toRecord, WORKOUT_COLUMNS, WORKOUT_EXERCISE_COLUMNS, type WorkoutDbRow, type WorkoutExerciseDbRow } from "./workout-columns.js";
+import { routineMissing, workoutExerciseMissing, workoutMissing } from "./not-found.js";
+import {
+  toRecord,
+  toWorkoutSectionRecord,
+  WORKOUT_COLUMNS,
+  WORKOUT_EXERCISE_COLUMNS,
+  type WorkoutDbRow,
+  type WorkoutExerciseDbRow,
+  type WorkoutSectionDbRow,
+} from "./workout-columns.js";
 
 /**
  * Prisma-backed WorkoutRepository (Spec 05.0 §6, "Wiring points"). Raw SQL
@@ -76,25 +83,9 @@ import { toRecord, WORKOUT_COLUMNS, WORKOUT_EXERCISE_COLUMNS, type WorkoutDbRow,
 
 export type { WorkoutDbRow, WorkoutExerciseDbRow };
 
-/** Spec 09.5 — `TimedColumns` carries the timer, result and `round_times` (`roundTimesJson`, ordered by round). */
-export interface WorkoutSectionDbRow extends TimedColumns {
-  id: string;
-  position: number;
-  name: string;
-  notes: string | null;
-  added_in_workout: boolean;
-}
-
-export function toWorkoutSectionRecord(r: WorkoutSectionDbRow): WorkoutSectionRecord {
-  return {
-    id: r.id,
-    position: r.position,
-    name: r.name,
-    notes: r.notes,
-    addedInWorkout: r.added_in_workout,
-    ...timedFieldsFromColumns(r),
-  };
-}
+// Refactor 2 PR 5 §2.6: the section row and its mapper live in `workout-columns.ts`, so `workout-section.prisma.ts`
+// can use them without importing this file; re-exported for the account export.
+export { toWorkoutSectionRecord, type WorkoutSectionDbRow };
 
 /** Spec 09.2 §6.3 — a workout's sections as one scalar subquery (the `plannedSetsJson` idiom), so a
  * statement that already selects the workout stays one statement. `parentRef` is a literal union of
@@ -383,7 +374,7 @@ export function createWorkoutRepository(
           FOR SHARE
         `;
         const routine = routineRows[0];
-        if (!routine) throw new NotFoundError("routine not found or not owned by the acting user");
+        if (!routine) throw routineMissing();
 
         // Spec 09.2 §6.4: sections first, so the item read can join to them. Same transaction, same
         // FOR SHARE (D6: gen_random_uuid — Postgres 16 has no uuidv7()). Fresh ids; position, name,

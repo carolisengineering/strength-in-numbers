@@ -71,3 +71,6 @@ export function safeErrorFields(err: unknown): { error_class: string; code?: str
     ...(sqlstate !== null && SQLSTATE.test(sqlstate) ? { sqlstate } : {}),
   };
 }
+
+/** One day in milliseconds. */
+export const DAY_MS = 86_400_000;
