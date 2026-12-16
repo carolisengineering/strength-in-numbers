@@ -29,6 +29,7 @@ import { auth0Tokens } from "./node/tokens-auth0.ts";
 import { localTokens } from "./node/tokens-local.ts";
 import { k6Env } from "./node/k6-env.ts";
 import { ignoreWriteErrors, terminalLog } from "./node/terminal.ts";
+import { messageOf } from "./node/message-of.ts";
 
 const RESULTS_DIR = fileURLToPath(new URL("../results/", import.meta.url));
 const PROD_TFVARS = fileURLToPath(new URL("../../../infra/prod.tfvars", import.meta.url));
@@ -95,7 +96,7 @@ function annotationsFor(target: Target): Pick<RunDeps, "openAnnotation" | "close
       try {
         secrets = loadKnown(ANNOTATION_SECRETS);
       } catch (err) {
-        log(`Grafana annotation skipped: ${err instanceof Error ? err.message : String(err)}`);
+        log(`Grafana annotation skipped: ${messageOf(err)}`);
         return undefined;
       }
       return openAnnotation(secrets, a, fetch, log);
@@ -218,7 +219,7 @@ main(process.argv.slice(2)).then(
   },
   (err: unknown) => {
     try {
-      process.stderr.write(`${redactor.apply(err instanceof Error ? err.message : String(err))}\n`);
+      process.stderr.write(`${redactor.apply(messageOf(err))}\n`);
     } catch {
       // A closed terminal (minor 591): the exit code still says it failed.
     }

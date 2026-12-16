@@ -15,6 +15,7 @@ import type { RunCommand } from "./args.ts";
 import { eachAccount } from "./each-account.ts";
 import { ensureSeeded } from "./seed.ts";
 import { StopController, type StopSignal } from "./stop.ts";
+import { messageOf } from "./message-of.ts";
 
 /**
  * Spec 16 — one run, in order: estimate (stop here on --dry-run) → tokens → seed each account → k6 → in `finally`,
@@ -177,7 +178,7 @@ export async function runLoad(cmd: RunCommand, deps: RunDeps): Promise<number> {
     try {
       reason = gymGate(deps.latestGymResult(target.name));
     } catch (err) {
-      reason = err instanceof Error ? err.message : String(err);
+      reason = messageOf(err);
     }
     if (reason) {
       deps.log(`push needs a passing gym run on ${target.name} first: ${reason} (or --allow-unpassed-push)`);
@@ -287,7 +288,7 @@ async function cleanUp(deps: RunDeps, apis: Api[], target: string, accounts: num
     deps.log(`cleanup removed ${removed} workouts`);
     return "done";
   } catch (err) {
-    deps.log(`cleanup failed: ${err instanceof Error ? err.message : String(err)}`);
+    deps.log(`cleanup failed: ${messageOf(err)}`);
     deps.log(`finish it with: pnpm --filter @sin/loadtest run loadtest cleanup --target ${target} --lifters ${accounts}`);
     return "failed";
   }

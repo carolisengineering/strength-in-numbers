@@ -2,13 +2,14 @@ import { GYM_STEPS } from "../plan/constants.ts";
 import { resolveTarget, type TargetName } from "../plan/targets.ts";
 import type { RunType } from "../plan/schedule.ts";
 import { UsageError } from "./usage-error.ts";
+import { messageOf } from "./message-of.ts";
 
 /** An unknown `--target` is a mistyped command (exit 2); `src/plan/` stays free of the CLI's error class. */
 function targetOrUsage(name: string): ReturnType<typeof resolveTarget> {
   try {
     return resolveTarget(name);
   } catch (err) {
-    throw new UsageError(err instanceof Error ? err.message : String(err));
+    throw new UsageError(messageOf(err));
   }
 }
 

@@ -53,8 +53,8 @@ export const options = {
 const serverErrors = new Rate(SERVER_ERRORS);
 const rateLimited = new Counter(RATE_LIMITED);
 
-function tagsNow(t0: number, name: string, phaseOverride?: "warmup"): Record<TagKey, string> {
-  const { step, phase } = phaseOverride ? { step: "warmup", phase: phaseOverride } : stepAt(SCHEDULE, Date.now() - t0);
+function tagsNow(t0: number, name: string): Record<TagKey, string> {
+  const { step, phase } = stepAt(SCHEDULE, Date.now() - t0);
   return { name, step, phase, target: TARGET };
 }
 
