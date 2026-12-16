@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeChecker } from "./lib/checker.mjs";
+import { stagingWebBlock } from "./lib/render-yaml-block.mjs";
 
 const RENDER_YAML = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -28,12 +29,9 @@ const assert = checker.check;
 const yaml = readFileSync(RENDER_YAML, "utf8");
 
 // ── isolate the si-web-staging service block ───────────────────────────────
-const startIdx = yaml.indexOf("name: si-web-staging");
-assert(startIdx !== -1, "render.yaml defines a `si-web-staging` service");
-// The block runs to the next top-level `envVarGroups:` or EOF.
-const rest = yaml.slice(startIdx);
-const endIdx = rest.indexOf("\nenvVarGroups:");
-const block = endIdx === -1 ? rest : rest.slice(0, endIdx);
+const found = stagingWebBlock(yaml);
+assert(found !== null, "render.yaml defines a `si-web-staging` service");
+const block = found ?? "";
 
 assert(/\bruntime:\s*static\b/.test(block), "runtime: static");
 assert(
