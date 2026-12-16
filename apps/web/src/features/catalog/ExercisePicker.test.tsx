@@ -27,6 +27,7 @@ import { server } from "../../test/msw/server";
 import { sheetBody, sheetRow } from "../../test/sheetHelpers";
 import { ExercisePicker } from "./ExercisePicker";
 import { observability } from "../../test/observabilityStub";
+import { cssRuleBody } from "../../test/sourceScan";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const EXERCISES_URL = `${API_BASE_URL}/v1/exercises`;
@@ -195,8 +196,7 @@ describe("AC25 — picker layout", () => {
   it("sizes every row to var(--tap-target-min) and lets a long name wrap", () => {
     renderPicker();
     const css = readFileSync(join(HERE, "ExercisePicker.module.css"), "utf8");
-    const block = (selector: string) =>
-      css.match(new RegExp(`\\.${selector}\\s*\\{[^}]*\\}`))?.[0] ?? "";
+    const block = (selector: string) => cssRuleBody(css, `.${selector}`);
 
     expect(block("row")).toMatch(/min-height:\s*var\(--tap-target-min\)/);
     expect(block("createRow")).toMatch(/min-height:\s*var\(--tap-target-min\)/);

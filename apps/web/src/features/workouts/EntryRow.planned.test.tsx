@@ -20,6 +20,7 @@ import { findIncompleteWorkingSets } from "./incomplete";
 import { WORKOUT_KEYS } from "./queries";
 import { auth } from "../../test/authStub";
 import { observability } from "../../test/observabilityStub";
+import { cssRuleBody } from "../../test/sourceScan";
 
 afterEach(() => {
   cleanupApp();
@@ -574,7 +575,7 @@ describe("17.8 AC5 — the panel label", () => {
 
   it("the name is bold signal teal and both lines are at least --font-size-md, the target line in --color-text", () => {
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "EntryRow.module.css"), "utf8");
-    const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`), css.indexOf("}", css.indexOf(`${selector} {`)));
+    const rule = (selector: string) => cssRuleBody(css, selector);
     expect(rule(".exerciseName")).toMatch(/font-size:\s*var\(--font-size-md\)/);
     expect(rule(".exerciseName")).toMatch(/font-weight:\s*700/);
     expect(rule(".exerciseName")).toMatch(/color:\s*var\(--color-signal\)/);

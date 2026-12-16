@@ -7,12 +7,10 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { Segmented, type SegmentedOption } from "./Segmented";
+import { cssRuleBody } from "../test/sourceScan";
 
 const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "Segmented.module.css"), "utf8");
-const ruleFor = (selector: string): string => {
-  const at = css.indexOf(`${selector} {`);
-  return at < 0 ? "" : css.slice(at, css.indexOf("}", at) + 1);
-};
+const ruleFor = (selector: string): string => cssRuleBody(css, selector);
 
 type Unit = "kg" | "lb";
 const UNITS: readonly SegmentedOption<Unit>[] = [

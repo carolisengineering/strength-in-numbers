@@ -7,6 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { Sheet } from "./Sheet";
+import { cssRuleBody } from "../test/sourceScan";
 
 describe("AC32 — <Sheet> forwards a native close", () => {
   it("calls onClose once when the dialog closes itself while the parent still thinks it is open", () => {
@@ -140,8 +141,7 @@ describe("DM-12 — a sheet that is not dismissible (a save in flight)", () => {
 // Vitest loads no CSS, so the rule text is the contract (as AppShell's AC2 tests do).
 describe("#206 — a sheet is the visible rectangle while a keyboard is up", () => {
   const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "Sheet.module.css"), "utf8");
-  const escaped = ':global(:root[data-keyboard="open"]) .sheet'.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const rule = css.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+  const rule = cssRuleBody(css, ':global(:root[data-keyboard="open"]) .sheet');
 
   it("takes --app-top and --app-height in place of the full screen", () => {
     expect(rule).toMatch(/top:\s*var\(--app-top\)/);

@@ -15,6 +15,7 @@ import { cleanupApp, renderApp, startLiveSession } from "../../test/workoutHarne
 import { localStorageAdapter } from "../../storage/storage";
 import { REST_KEY } from "./restStore";
 import { auth } from "../../test/authStub";
+import { cssRuleBody } from "../../test/sourceScan";
 
 const bench = makeExercise({ id: exerciseId(1), name: "Bench Press", modality: "weight_reps" });
 const planned = (types: PlannedSet["setType"][]): PlannedSet[] =>
@@ -86,7 +87,7 @@ describe("17.1 AC41 / AC44 / AC48 — a working set starts the exercise rest: re
 });
 
 const restCss = () => readFileSync(join(dirname(fileURLToPath(import.meta.url)), "RestReadout.module.css"), "utf8");
-const cssRule = (css: string, selector: string) => css.slice(css.indexOf(`${selector} {`), css.indexOf("}", css.indexOf(`${selector} {`)));
+const cssRule = cssRuleBody;
 
 describe("17.8 AC7 — rest is a figure", () => {
   it("the timer still reads 'Rest 1:59', with 'Rest' a caption element of its own, and no live region", async () => {

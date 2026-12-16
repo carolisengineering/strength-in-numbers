@@ -17,6 +17,7 @@ import { cameFromBack, routineFromWorkoutPath } from "../routines/paths";
 import { WORKOUT_KEYS } from "./queries";
 import { SAVE_AS_ROUTINE, SAVE_AS_ROUTINE_STATE, saveAsRoutinePath } from "./saveAsRoutine";
 import { auth } from "../../test/authStub";
+import { cssRuleBody } from "../../test/sourceScan";
 
 afterEach(() => {
   cleanup();
@@ -215,7 +216,7 @@ describe("17.6 AC23 — the routine note moves to the bottom", () => {
     const note = await screen.findByRole("region", { name: "Routine note" });
     expect(within(note).getByText(/Line one\s+Line two/).textContent).toBe("Line one\nLine two");
     const sheet = readFileSync(join(HERE, "FinishedWorkoutScreen.module.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-    const body = /\.routineNotes\s*\{([^}]*)\}/.exec(sheet)?.[1] ?? "";
+    const body = cssRuleBody(sheet, ".routineNotes");
     expect(body).toMatch(/white-space:\s*pre-wrap/);
     expect(body).toMatch(/overflow-wrap:\s*anywhere/);
   });

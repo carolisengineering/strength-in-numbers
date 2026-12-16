@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cssRuleBody, importsOf, readSource, stripTsComments } from "./sourceScan";
+import { cssRuleBody, found, hasTapTarget, importsOf, readSource, stripTsComments } from "./sourceScan";
 
 describe("cssRuleBody", () => {
   const css = [
@@ -131,5 +131,38 @@ describe("minor 943 — importsOf reads a default binding beside braces, and inl
 describe("readSource", () => {
   it("reads a file relative to the calling module", () => {
     expect(readSource(import.meta.url, "./sourceScan.test.ts")).toContain('describe("readSource"');
+  });
+});
+
+describe("refactor 2 PR 8a — found: a lookup that misses throws", () => {
+  it("passes a found value through: a non-empty string, index 0 and a positive index", () => {
+    expect(found("color: red;", ".a")).toBe("color: red;");
+    expect(found(0, "marker")).toBe(0);
+    expect(found(12, "marker")).toBe(12);
+  });
+
+  it.each([null, undefined, "", -1] as const)("throws naming what was looked for on %j", (miss) => {
+    expect(() => found(miss, ".row")).toThrow("not found: .row");
+  });
+});
+
+describe("refactor 2 PR 8a — hasTapTarget: a selector, in any top-level list, with the tap-target min-height", () => {
+  const css = `/* .gone { min-height: var(--tap-target-min); } */
+.a, :where(.b, .c) { min-height: var(--tap-target-min); }
+.d { min-height: 2rem; }`;
+
+  it("finds a selector anywhere in a list, and :where(…) keeps its own commas", () => {
+    expect(hasTapTarget(css, ".a")).toBe(true);
+    expect(hasTapTarget(css, ":where(.b, .c)")).toBe(true);
+    expect(hasTapTarget(css, ".b")).toBe(false);
+  });
+
+  it("throws when there is no stylesheet", () => {
+    expect(() => hasTapTarget(undefined, ".a")).toThrow("no stylesheet");
+  });
+
+  it("needs the tap-target min-height, and ignores comments", () => {
+    expect(hasTapTarget(css, ".d")).toBe(false);
+    expect(hasTapTarget(css, ".gone")).toBe(false);
   });
 });

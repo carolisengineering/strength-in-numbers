@@ -25,7 +25,7 @@ import { SyncStatus } from "./outbox/SyncStatus";
 import { RESULT_COPY } from "./result/resultCopy";
 import type { TimedSection } from "./result/resultDraft";
 import { ResultSheet } from "./result/ResultSheet";
-import { stripTsComments } from "../../test/sourceScan";
+import { hasTapTarget, stripTsComments } from "../../test/sourceScan";
 import { auth } from "../../test/authStub";
 
 beforeEach(() => {
@@ -128,17 +128,6 @@ const tsx = import.meta.glob(["./*.tsx", "!./*.test.tsx"], { query: "?raw", impo
   string
 >;
 
-function hasTapTarget(file: string, selector: string): boolean {
-  const source = css[file]?.replace(/\/\*[\s\S]*?\*\//g, "");
-  if (source === undefined) throw new Error(`no stylesheet ${file}`);
-  const rules = [...source.matchAll(/([^{}]+)\{([^}]*)\}/g)];
-  return rules.some(
-    ([, selectors = "", body = ""]) =>
-      // Split a selector list on top-level commas only (`:where(a, b)` keeps its own).
-      selectors.split(/,(?![^(]*\))/).some((s) => s.trim() === selector) &&
-      /min-height:\s*var\(--tap-target-min\)/.test(body),
-  );
-}
 
 describe("AC33 — tap targets", () => {
   it.each([
@@ -149,11 +138,11 @@ describe("AC33 — tap targets", () => {
     ["../../ui/Button.module.css", ".button"],
     ["../../ui/Sheet.module.css", ".close"],
   ])("%s %s carries min-height: var(--tap-target-min)", (file, selector) => {
-    expect(hasTapTarget(file, selector)).toBe(true);
+    expect(hasTapTarget(css[file], selector)).toBe(true);
   });
 
   it("the Field wrapper sizes every input, select and textarea inside it", () => {
-    expect(hasTapTarget("../../ui/Field.module.css", ".field :where(input, select, textarea)")).toBe(true);
+    expect(hasTapTarget(css["../../ui/Field.module.css"], ".field :where(input, select, textarea)")).toBe(true);
   });
 
   it("no raw interactive element in the feature is left unstyled (it would have no tap-target class)", () => {
@@ -211,7 +200,7 @@ describe("08.0 AC23 — History and the records block, accessibly", () => {
     ["../../ui/LinkRow.module.css", ".row"],
     ["../../ui/EmptyState.module.css", ".emptyLink"],
   ])("%s %s carries min-height: var(--tap-target-min)", (file, selector) => {
-    expect(hasTapTarget(file, selector)).toBe(true);
+    expect(hasTapTarget(css[file], selector)).toBe(true);
   });
 
   it("no raw interactive element in history/ or records/ is left unstyled", () => {
@@ -269,7 +258,7 @@ describe("08.1 AC25 / 18.2 AC5 — Exercises screens, accessibly", () => {
     ["../../ui/EmptyState.module.css", ".emptyLink"],
     ["../progress/ExerciseProgressBody.module.css", ".session"],
   ])("%s %s carries min-height: var(--tap-target-min)", (file, selector) => {
-    expect(hasTapTarget(file, selector)).toBe(true);
+    expect(hasTapTarget(css[file], selector)).toBe(true);
   });
 
   it("no raw interactive element in progress/ or exercises/ is left unstyled", () => {
@@ -733,7 +722,7 @@ describe("10.6 AC25 — section controls, accessibly", () => {
     ["../../ui/Select.module.css", ".wrap .select"], // the Section picker is a Select (Spec 17.7)
     ["./sections/SectionSheet.module.css", ".input"],
   ])("%s %s carries min-height: var(--tap-target-min)", (file, selector) => {
-    expect(hasTapTarget(file, selector)).toBe(true);
+    expect(hasTapTarget(css[file], selector)).toBe(true);
   });
 });
 
@@ -990,6 +979,6 @@ describe("10.7 AC59 — Log result accessibly (Phase C)", () => {
     ["./result/ResultSheet.module.css", ".clear"],
     // Spec 17.13 AC16: Finished / Hit the cap is a Segmented strip now; its options' 44 px is Segmented's own rule.
   ])("%s %s carries min-height: var(--tap-target-min)", (file, selector) => {
-    expect(hasTapTarget(file, selector)).toBe(true);
+    expect(hasTapTarget(css[file], selector)).toBe(true);
   });
 });

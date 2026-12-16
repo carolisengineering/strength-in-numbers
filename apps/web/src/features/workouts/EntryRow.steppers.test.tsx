@@ -14,6 +14,7 @@ import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { DRAFTS_KEY } from "./drafts/draftStore";
 import { auth } from "../../test/authStub";
 import { observability } from "../../test/observabilityStub";
+import { cssRuleBody } from "../../test/sourceScan";
 
 afterEach(() => {
   cleanupApp();
@@ -241,7 +242,7 @@ describe("17.8 AC10 — the rest slot is always there", () => {
 
   it("the slot reserves the figure's width and line height", () => {
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "EntryRow.module.css"), "utf8");
-    const rule = css.slice(css.indexOf(".restSlot {"), css.indexOf("}", css.indexOf(".restSlot {")));
+    const rule = cssRuleBody(css, ".restSlot");
     expect(rule).toMatch(/min-width:\s*var\(--rest-slot-width\)/);
     expect(rule).toMatch(/min-height:\s*calc\(var\(--font-size-figure\) \* var\(--line-height\)\)/);
   });

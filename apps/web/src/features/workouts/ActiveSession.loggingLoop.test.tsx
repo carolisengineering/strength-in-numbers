@@ -25,7 +25,7 @@ import { addSetButton, card, deleteSetIn, logButton, makeCurrent, openSetOptions
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
-import { readSource } from "../../test/sourceScan";
+import { found, readSource } from "../../test/sourceScan";
 import { auth } from "../../test/authStub";
 import { observability } from "../../test/observabilityStub";
 
@@ -193,7 +193,11 @@ describe("17.4 AC11 — one line, not a stack", () => {
 });
 
 describe("17.4 AC9, AC12, AC13 — the bar's sizes", () => {
-  const ruleFor = (css: string, selector: string) => css.slice(css.indexOf(selector), css.indexOf("}", css.indexOf(selector)));
+  // Reads from a marker (a selector or a custom property's name) to the next "}", inside `@media` too; throws on a miss.
+  const ruleFor = (css: string, selector: string) => {
+    const at = found(css.indexOf(selector), selector);
+    return css.slice(at, css.indexOf("}", at));
+  };
 
   it("AC9: the workout bar's button uses the taller token, 56 px, and other bars keep theirs", () => {
     expect(tokensCss).toMatch(/--bar-action-height:\s*3\.5rem/);

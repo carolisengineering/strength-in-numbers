@@ -17,6 +17,7 @@ import { cleanupApp, deferred, prepareApp, renderApp, startLiveSession } from ".
 import { card, logButton, makeCurrent, openSetOptions, restBetweenSets } from "../../test/sessionHelpers";
 import { auth } from "../../test/authStub";
 import { observability } from "../../test/observabilityStub";
+import { cssRuleBody } from "../../test/sourceScan";
 
 afterEach(() => {
   cleanupApp();
@@ -371,7 +372,7 @@ describe("17.8 AC18 — rows look tappable", () => {
 
   it("the pencil is --color-muted, and a row keeps its 44 px height", () => {
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "ExerciseCard.module.css"), "utf8");
-    const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`), css.indexOf("}", css.indexOf(`${selector} {`)));
+    const rule = (selector: string) => cssRuleBody(css, selector);
     expect(rule(".setIcon")).toMatch(/color:\s*var\(--color-muted\)/);
     expect(rule(".set")).toMatch(/min-height:\s*var\(--tap-target-min\)/);
   });

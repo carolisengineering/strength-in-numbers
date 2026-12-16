@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { filesUnder, stylesheets, readSource, stripTsComments } from "../../test/sourceScan";
+import { cssRuleBody, filesUnder, readSource, stripTsComments, stylesheets } from "../../test/sourceScan";
 
 // Spec 17.1 Phase B scans. Sources and stylesheets are read from disk (a `?raw` glob of a CSS module yields the class map).
 const here = dirname(fileURLToPath(import.meta.url));
@@ -72,7 +72,7 @@ describe("17.1 AC40 — roles and tokens", () => {
 
   it("the panel tints, never outlines (17.0 AC12)", () => {
     const css = stylesheets(here).find((s) => s.path.endsWith("EntryRow.module.css"))!.css;
-    const rule = css.slice(css.indexOf(".row {"), css.indexOf("}", css.indexOf(".row {")));
+    const rule = cssRuleBody(css, ".row");
     expect(rule).toMatch(/background:\s*var\(--color-signal-soft\)/);
     expect(rule).not.toMatch(/(?:border(?!-radius)[\w-]*|outline[\w-]*)\s*:/); // a radius shapes the tint; it is not an outline
   });

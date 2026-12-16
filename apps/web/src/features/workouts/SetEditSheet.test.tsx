@@ -16,6 +16,7 @@ import { deleteSetIn } from "../../test/sessionHelpers";
 import { sheetBody, sheetErrorRegion, sheetRow } from "../../test/sheetHelpers";
 import { auth } from "../../test/authStub";
 import { SetEditSheet } from "./SetEditSheet";
+import { cssRuleBody } from "../../test/sourceScan";
 
 afterEach(() => cleanupApp());
 
@@ -129,7 +130,7 @@ describe("17.5 AC18 — the first tap asks (live sheet)", () => {
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "SetEditSheet.module.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     const cls = [...question.classList].find((c) => /question/i.test(c));
     expect(cls).toBeDefined();
-    const rule = /\.question\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const rule = cssRuleBody(css, ".question");
     expect(rule).toMatch(/color:\s*var\(--color-text\)/);
     expect(rule).toMatch(/font-size:\s*var\(--font-size-md\)/);
     expect(rule).toMatch(/font-weight:\s*var\(--font-weight-label\)/);
