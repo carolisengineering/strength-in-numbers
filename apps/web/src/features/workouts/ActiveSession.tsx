@@ -457,6 +457,13 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     }
   }
 
+  // Minor 1215: the banner's Try again calls this render's `confirmFinish` (as `useFlaggedRows`' `onShowFailedRef`
+  // does), so it checks and finishes the workout on screen now, not the one the failed tap saw.
+  const confirmFinishRef = useRef(confirmFinish);
+  useLayoutEffect(() => {
+    confirmFinishRef.current = confirmFinish;
+  });
+
   /**
    * The one finish path (Spec 17.1 §6.7, Spec 06.7 §6.3): Finish and End workout early both call it. The local check,
    * then the end time read once, then `finishOrQueue`, which always resolves: a network, timeout or server failure is
@@ -505,7 +512,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
       setFinishOpen(false);
       setEndEarlyOpen(false);
       reportUnexpected("finish", error);
-      setBanner({ tone: "error", text: "Couldn't finish — try again", retry: () => void confirmFinish(endedEarly) });
+      setBanner({ tone: "error", text: "Couldn't finish — try again", retry: () => void confirmFinishRef.current(endedEarly) });
     } finally {
       finishLock.current = false;
     }
