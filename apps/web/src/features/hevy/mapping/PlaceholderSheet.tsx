@@ -1,4 +1,4 @@
-import type { HevyTemplate } from "@sin/core";
+import type { HevyTemplate, PlaceholderRole } from "@sin/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "../../../ui/Button";
@@ -86,7 +86,7 @@ export function PlaceholderSheet({ open, onClose }: PlaceholderSheetProps) {
     }
     const byId = new Map((templates.data ?? []).map((t) => [t.id, t]));
     const upsert: PairInput[] = [];
-    const add = (id: string | null, role: "warmup_placeholder" | "workout_placeholder") => {
+    const add = (id: string | null, role: PlaceholderRole) => {
       const t = id === null ? undefined : byId.get(id);
       if (t !== undefined) upsert.push({ hevyTemplateId: t.id, hevyTitle: t.title, hevyType: t.type, role, exerciseId: null, measureRule: null, exportAs: false });
     };

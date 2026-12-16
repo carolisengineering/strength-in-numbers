@@ -8,8 +8,12 @@ import {
   HEVY_SET_TYPE_VALUES,
   HEVY_TYPE_VALUES,
   MEASURE_RULE_VALUES,
+  isPlaceholderRole,
   PAIR_ROLE_VALUES,
+  PLACEHOLDER_ROLE_VALUES,
   SECTION_TREATMENT_VALUES,
+  type PairRole,
+  type PlaceholderRole,
 } from "../src/index.js";
 
 describe("19.0 AC1 — vocabulary", () => {
@@ -43,5 +47,27 @@ describe("19.0 AC1 — vocabulary", () => {
     expect(HEVY_PAIRS_MAX).toBe(2000);
     expect(HEVY_SECTION_RULES_MAX).toBe(20);
     expect(HEVY_LINK_CLAIM_TTL_S).toBe(120);
+  });
+});
+
+describe("refactor 2 PR 6 §2.2 — the placeholder roles", () => {
+  it("PLACEHOLDER_ROLE_VALUES is frozen, the two marker roles in this order, each a pair role", () => {
+    expect(PLACEHOLDER_ROLE_VALUES).toEqual(["warmup_placeholder", "workout_placeholder"]);
+    expect(Object.isFrozen(PLACEHOLDER_ROLE_VALUES)).toBe(true);
+    for (const role of PLACEHOLDER_ROLE_VALUES) expect(PAIR_ROLE_VALUES).toContain(role);
+  });
+
+  it("isPlaceholderRole is true for exactly those two of the four pair roles", () => {
+    expect(PAIR_ROLE_VALUES.filter((r) => isPlaceholderRole(r))).toEqual(["warmup_placeholder", "workout_placeholder"]);
+  });
+
+  it("isPlaceholderRole narrows a pair role to a placeholder role", () => {
+    const role: PairRole = "workout_placeholder";
+    if (isPlaceholderRole(role)) {
+      const narrowed: PlaceholderRole = role;
+      expect(narrowed).toBe("workout_placeholder");
+    } else {
+      expect.unreachable();
+    }
   });
 });

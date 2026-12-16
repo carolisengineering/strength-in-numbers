@@ -13,6 +13,7 @@ import { CodeCounter } from "../notices.js";
 import { cleanLine, cleanNotes, importTimes } from "./importText.js";
 import { assignSupersets, SectionWalk, unpairedTemplateIds, usableExercise, type HevyImportContext } from "./importShared.js";
 import { hevySetToSin, type HevyImportSet, type ImportedSet, type SetDropReason, type SetIgnored } from "./sets.js";
+import { isPlaceholderRole } from "./vocabulary.js";
 
 export type { HevyImportContext, ImportExerciseInfo } from "./importShared.js";
 /** Moved to `importShared.ts` (shared with the routine import); still a barrel export through this file. */
@@ -119,7 +120,7 @@ export function translateHevyWorkout(w: HevyImportWorkout, ctx: HevyImportContex
   const hevyGroups: (number | null)[] = [];
   for (const e of w.exercises) {
     const pair = ctx.pairs.get(e.exerciseTemplateId)!;
-    if (pair.role === "warmup_placeholder" || pair.role === "workout_placeholder") {
+    if (isPlaceholderRole(pair.role)) {
       notices.add("placeholder_sets_ignored", e.sets.length);
       walk.placeholder(pair.role, e.notes, placeholderDuration(e.sets));
       continue;

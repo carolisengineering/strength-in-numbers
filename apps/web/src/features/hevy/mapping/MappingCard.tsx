@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isPlaceholderRole } from "@sin/core";
 
 import { ApiError } from "../../../api";
 import { Button } from "../../../ui/Button";
@@ -71,7 +72,7 @@ export function MappingCard() {
 
   const pairs = mapping.data?.pairs ?? [];
   const exerciseCount = pairs.filter((p) => p.role === "exercise").length;
-  const markers = pairs.filter((p) => p.role === "warmup_placeholder" || p.role === "workout_placeholder").map((p) => p.hevyTitle);
+  const markers = pairs.filter((p) => isPlaceholderRole(p.role)).map((p) => p.hevyTitle);
 
   return (
     <section className={styles.card} aria-labelledby="hevy-mapping-title">

@@ -5,6 +5,7 @@ import { formatClock } from "../timer.js";
 import { cleanLine, cleanNotes } from "./importText.js";
 import { sectionFromPlaceholder } from "./sections.js";
 import type { HevyPair } from "./types.js";
+import type { PlaceholderRole } from "./vocabulary.js";
 
 /**
  * Spec 19.1: what the workout and routine translators share. Internal: the barrel re-exports only the two context
@@ -55,7 +56,7 @@ export function unpairedTemplateIds(templateIds: Iterable<string>, ctx: PairLook
  * Spec 09.5 AC30: a duration that rounds to a positive whole number of seconds adds a `Time m:ss` first note line.
  */
 export function placeholderSection(
-  role: "warmup_placeholder" | "workout_placeholder",
+  role: PlaceholderRole,
   rawNotes: string | null,
   durationSeconds: number | null,
 ): { name: string; notes: string | null; nameCut: boolean; notesCut: boolean } {
@@ -90,7 +91,7 @@ export class SectionWalk {
   constructor(private readonly notices: { add(code: SectionNoticeCode): void }) {}
 
   /** `durationSeconds`: the placeholder's summed duration (Spec 09.5 AC30); the routine walk passes `null`. */
-  placeholder(role: "warmup_placeholder" | "workout_placeholder", rawNotes: string | null, durationSeconds: number | null): void {
+  placeholder(role: PlaceholderRole, rawNotes: string | null, durationSeconds: number | null): void {
     if (this.open !== null) this.notices.add("section_empty");
     if (this.sections.length >= ROUTINE_SECTIONS_MAX) {
       this.notices.add("sections_over_limit");

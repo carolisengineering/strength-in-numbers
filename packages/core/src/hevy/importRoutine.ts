@@ -17,7 +17,7 @@ import { CodeCounter } from "../notices.js";
 import { cleanLine, cleanNotes } from "./importText.js";
 import { assignSupersets, SectionWalk, unpairedTemplateIds, usableExercise, type HevyImportContext } from "./importShared.js";
 import { HEVY_TO_SIN_SET_TYPE, hevyWeightFromKg } from "./sets.js";
-import type { HevySetType } from "./vocabulary.js";
+import { isPlaceholderRole, type HevySetType } from "./vocabulary.js";
 
 export type HevyRoutineTranslation =
   | { ok: true; input: RoutineWrite; notices: CodeCount<HevyRoutineNoticeCode>[] }
@@ -104,7 +104,7 @@ export function translateHevyRoutine(routine: HevyRoutine, ctx: Omit<HevyImportC
   const candidates: Candidate[] = [];
   for (const e of routine.exercises) {
     const pair = ctx.pairs.get(e.exercise_template_id)!;
-    if (pair.role === "warmup_placeholder" || pair.role === "workout_placeholder") {
+    if (isPlaceholderRole(pair.role)) {
       // Spec 09.5 AC30 names only the workout import: a routine placeholder's duration is not kept.
       walk.placeholder(pair.role, e.notes ?? null, null);
       continue;
