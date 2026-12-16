@@ -351,6 +351,18 @@ describe("17.1 AC17, minor 1076 — a pending flagged scroll ends when the lifte
     expect(calls).toEqual(["select e2", "select e2", "scroll flagged"]);
   });
 
+  it("minor 1214 (code review): before the flags are drawn, opening the exercise they point at on the old rows still ends the request", () => {
+    const { hook, calls } = setup();
+    // Read from S1_OPEN while INCOMPLETE is on screen: until it renders, the first flagged row looks like e2's s2.
+    act(() => hook.result.current.flagAndScroll(["s1", "s2"], S1_OPEN));
+    act(() => hook.result.current.select("e2"));
+
+    hook.rerender({ workout: S1_OPEN, sync: NO_SYNC, onShowFailed: NOOP }); // the true first row is e1's s1
+
+    expect(calls).toEqual(["select e2"]);
+    expect(hook.result.current.currentId).toBe("e2");
+  });
+
   it("Review Focus 2: a select that lands a run late still scrolls", () => {
     const { hook, calls, settings } = setup({ selectLands: false });
     act(() => hook.result.current.flagAndScroll(["s2"], INCOMPLETE));

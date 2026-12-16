@@ -103,13 +103,14 @@ export function useFlaggedRows({
   // Minor 1076: the lifter's choice count when the request was made. Once the lifter chooses another exercise the
   // request ends (owner, 2026-12-07); the hook's own selects re-record the count, so they never read as a choice. A
   // select that never lands, with no choice made, leaves the request armed (design §4). The lifter opening the flagged
-  // exercise itself keeps it (minor 1214).
+  // exercise itself keeps it once the flags are drawn (minor 1214).
   const scrollPending = useRef(false);
   const choiceAt = useRef(0);
   useEffect(() => {
     if (!scrollPending.current) return;
     if (choiceNow() !== choiceAt.current) {
-      if (firstFlagged === null || current.currentId !== firstFlagged.exerciseId) {
+      // Only drawn flags name the true first row: before then, the exercise they point at may change (code review).
+      if (!flagsDrawn || firstFlagged === null || current.currentId !== firstFlagged.exerciseId) {
         scrollPending.current = false;
         return;
       }
