@@ -13,6 +13,9 @@ import {
   ROUTINE_NAME_MAX,
   ROUTINE_NOTES_MAX,
   SUPERSET_GROUP_MEMBERS_MAX,
+  TARGET_RPE_MAX,
+  TARGET_RPE_MIN,
+  TARGET_RPE_STEP,
 } from "./dto/routine.js";
 import type { SectionTimer } from "./dto/section-timer.js";
 import type { WorkoutDetail, WorkoutExerciseDetail } from "./dto/workout.js";
@@ -136,7 +139,8 @@ function rowsOf(exercise: WorkoutExerciseDetail, modality: Modality): PlannedSet
   });
 }
 
-const rpeOk = (rpe: number | null): rpe is number => rpe !== null && rpe >= 6 && rpe <= 10 && Number.isInteger(rpe * 2);
+const rpeOk = (rpe: number | null): rpe is number =>
+  rpe !== null && rpe >= TARGET_RPE_MIN && rpe <= TARGET_RPE_MAX && Number.isInteger(rpe / TARGET_RPE_STEP);
 const restOk = (rest: number | null): rest is number => rest !== null && Number.isInteger(rest) && rest >= 0 && rest <= REST_SECONDS_MAX;
 
 export function routinePlanFromWorkout(

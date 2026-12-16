@@ -4,7 +4,7 @@
  * the web maps codes to static copy; no message text here). No I/O, no DOM, no Node APIs.
  */
 import { forbiddenMeasuresFor } from "./dto/set-entry.js";
-import { PLANNED_SETS_PER_ITEM_MAX } from "./dto/planned-set.js";
+import { PLANNED_REPS_MAX, PLANNED_REPS_MIN, PLANNED_SETS_PER_ITEM_MAX } from "./dto/planned-set.js";
 import { ROUTINE_SECTIONS_MAX, SECTION_NAME_MAX, SECTION_NOTES_MAX } from "./dto/routine-section.js";
 import { ROUTINE_ITEM_NOTES_MAX, ROUTINE_ITEMS_MAX, ROUTINE_NAME_MAX, ROUTINE_NOTES_MAX, SUPERSET_GROUP_MEMBERS_MAX } from "./dto/routine.js";
 import type { SectionTimer } from "./dto/section-timer.js";
@@ -137,7 +137,7 @@ export function cutName(text: string, max: number): string {
   return text.length <= max ? text : prefixAt(text, max).trimEnd();
 }
 
-const repOk = (n: number | null) => n === null || (n >= 1 && n <= 100);
+const repOk = (n: number | null) => n === null || (n >= PLANNED_REPS_MIN && n <= PLANNED_REPS_MAX);
 const rowOk = (r: ReadRow) => repOk(r.repsLow) && repOk(r.repsHigh);
 const NO_REPS: ImportPlanRow = { repsLow: null, repsHigh: null };
 

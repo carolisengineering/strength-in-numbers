@@ -24,12 +24,16 @@ export const ROUTINE_ONE_OFF_DAYS = 14;
 
 /** A routine item's longest rest, in seconds. */
 export const REST_SECONDS_MAX = 900;
+/** A routine item's target RPE: 6 to 10, in half steps. */
+export const TARGET_RPE_MIN = 6;
+export const TARGET_RPE_MAX = 10;
+export const TARGET_RPE_STEP = 0.5;
 
 const TargetFields = {
   targetSets: z.number().int().min(1).max(PLANNED_SETS_PER_ITEM_MAX).nullable().optional(),
   targetRepsLow: z.number().int().min(PLANNED_REPS_MIN).max(PLANNED_REPS_MAX).nullable().optional(),
   targetRepsHigh: z.number().int().min(PLANNED_REPS_MIN).max(PLANNED_REPS_MAX).nullable().optional(),
-  targetRpe: z.number().min(6).max(10).multipleOf(0.5).nullable().optional(),
+  targetRpe: z.number().min(TARGET_RPE_MIN).max(TARGET_RPE_MAX).multipleOf(TARGET_RPE_STEP).nullable().optional(),
   restSeconds: z.number().int().min(0).max(REST_SECONDS_MAX).nullable().optional(),
   supersetGroup: z.number().int().min(1).max(SUPERSET_GROUP_VALUE_MAX).nullable().optional(),
 };

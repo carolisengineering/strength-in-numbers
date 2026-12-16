@@ -1,4 +1,5 @@
 /** Spec 10.4 §6.1, reading (AC5–AC13): `WorkoutTextReader`, one pass over the cleaned lines (refactor PR 13b). */
+import { PLANNED_REPS_MAX, PLANNED_REPS_MIN } from "../dto/planned-set.js";
 import type { SectionTimer } from "../dto/section-timer.js";
 import { normalizeExerciseName } from "../exerciseMatch.js";
 import { DIGIT, LETTER, bareHeading, strictHeadingOf, BARE_FOR_TIME, movementTextOf } from "./patterns.js";
@@ -248,18 +249,18 @@ function repFormOf(text: string): RepForm | null {
   const range = RANGE_FORM.exec(text);
   if (range) {
     const [lo, hi, rest] = [Number(range[1]), Number(range[2]), range[3]!];
-    return lo >= 1 && lo <= hi && hi <= 100 && named(rest) ? { reps: { repsLow: lo, repsHigh: hi }, text: `${lo}-${hi}`, name: rest, note: null } : null;
+    return lo >= PLANNED_REPS_MIN && lo <= hi && hi <= PLANNED_REPS_MAX && named(rest) ? { reps: { repsLow: lo, repsHigh: hi }, text: `${lo}-${hi}`, name: rest, note: null } : null;
   }
   const split = SPLIT_FORM.exec(text);
   if (split) {
     const [a, b, rest] = [Number(split[1]), Number(split[2]), split[3]!];
     const t = `${a}/${b}`;
-    return a >= 1 && b >= 1 && a + b <= 100 && named(rest) ? { reps: { repsLow: a + b, repsHigh: a + b }, text: t, name: rest, note: t } : null;
+    return a >= PLANNED_REPS_MIN && b >= PLANNED_REPS_MIN && a + b <= PLANNED_REPS_MAX && named(rest) ? { reps: { repsLow: a + b, repsHigh: a + b }, text: t, name: rest, note: t } : null;
   }
   const one = REPS_FORM.exec(text);
   if (one) {
     const [r, rest] = [Number(one[1]), one[2]!];
-    return r >= 1 && r <= 100 && named(rest) ? { reps: { repsLow: r, repsHigh: r }, text: String(r), name: rest, note: null } : null;
+    return r >= PLANNED_REPS_MIN && r <= PLANNED_REPS_MAX && named(rest) ? { reps: { repsLow: r, repsHigh: r }, text: String(r), name: rest, note: null } : null;
   }
   return null;
 }
