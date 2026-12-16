@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { buildHevyWorkout, type HevyMapping, type HevyPostWorkout, type WorkoutDetail } from "@sin/core";
 
 import { VALID_KEY } from "../../../test/hevyHarness";
-import { ApiError } from "../../../api";
 import { HevyError } from "../client/hevyErrors";
 import { fakeHevyLink, fakeHevyWrites, hevyFingerprintOf, networkError, sendFixture, WORKOUT_ID } from "../../../test/hevySendFakes";
 import { problemSentence, runSend, type SendDeps, type SendIntent, type SendOutcome } from "./runSend";
+import { apiError } from "../../../test/problems";
 
 const rootOf = (id: string) => id;
 
@@ -354,9 +354,9 @@ describe("20.2 Review Focus 3 — a workout with no title", () => {
 describe("20.2 code review — reads and complete", () => {
   it("a 404 reading the workout is gone; a 500 there fails as server and is not reported (refactor 2 PR 3a §3.4)", async () => {
     const h = harness();
-    const notFound = await h.run({ kind: "send" }, { getDetail: async () => Promise.reject(new ApiError({ status: 404, type: "x/not-found", title: "nf", requestId: "r" })) });
+    const notFound = await h.run({ kind: "send" }, { getDetail: async () => Promise.reject(apiError(404, "not-found", { requestId: "r" })) });
     expect(notFound).toEqual({ kind: "gone" });
-    const boom = new ApiError({ status: 500, type: "x/internal", title: "boom", requestId: "r" });
+    const boom = apiError(500, "internal", { requestId: "r", title: "boom" });
     expect(await h.run({ kind: "send" }, { getMapping: async () => Promise.reject(boom) })).toEqual({ kind: "failed", reason: "server" });
     expect(h.reports).toEqual([]);
     const thrown = new TypeError("boom");

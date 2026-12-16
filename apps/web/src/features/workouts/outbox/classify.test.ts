@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../../api";
 import { backoffMs, classify, failureOf, isNetworkFailure } from "./classify";
+import { apiError, blankProblem } from "../../../test/problems";
 
-const api = (status: number, type = "about:blank") => new ApiError({ status, type, title: "t", requestId: "req-1" });
+const api = (status: number, slug = "about:blank") => slug === "about:blank" ? blankProblem(status, { requestId: "req-1" }) : apiError(status, slug, { requestId: "req-1" });
 const network = ApiError.network("req-2", new TypeError("Failed to fetch"));
-const badBody = new ApiError({ status: 0, type: "about:blank", title: "Invalid request body", requestId: "r", isNetworkError: false });
+const badBody = blankProblem(0, { requestId: "r" });
 
 describe("06.2 AC5 — one table classifies every outcome", () => {
   it.each([
@@ -16,7 +17,7 @@ describe("06.2 AC5 — one table classifies every outcome", () => {
     ["delete", api(404), "done"],
     ["create", api(404), "fail"],
     ["update", api(404), "fail"],
-    ["create", api(422, "https://x/problems/validation-error"), "fail"],
+    ["create", api(422, "validation-error"), "fail"],
     ["create", api(400), "fail"],
     ["create", badBody, "fail"],
     ["create", new Error("not an ApiError"), "fail"],
@@ -40,7 +41,7 @@ describe("06.2 AC5 — one table classifies every outcome", () => {
   });
 
   it("failureOf keeps status, slug and request id", () => {
-    expect(failureOf(api(409, "https://x/problems/workout-finished"))).toEqual({
+    expect(failureOf(api(409, "workout-finished"))).toEqual({
       status: 409,
       type: "workout-finished",
       requestId: "req-1",
@@ -52,8 +53,8 @@ describe("06.2 AC5 — one table classifies every outcome", () => {
 describe("18.0 AC26 — workout-finished handling is rollback-only", () => {
   // Since Spec 07.4 no op can meet `workout-finished` unless the API is rolled back; the row is kept for that case.
   it.each([
-    ["update", api(409, "https://x/problems/workout-finished"), "fail"],
-    ["create", api(422, "https://x/problems/validation-error"), "fail"],
+    ["update", api(409, "workout-finished"), "fail"],
+    ["create", api(422, "validation-error"), "fail"],
   ] as const)("06.2 AC5 — %s + %o → %s", (kind, error, verdict) => {
     expect(classify(kind, error)).toBe(verdict);
   });
@@ -69,8 +70,8 @@ describe("BL-35 — a removed exercise's op", () => {
     expect(classify("create", api(503), { exerciseRemoved: true })).toBe("retry");
     expect(classify("create", network, { exerciseRemoved: true })).toBe("retry");
     // The lifter removed the exercise: a 422 for its set is not something they can fix, and must not lock Finish.
-    expect(classify("create", api(422, "https://x/problems/validation-error"), { exerciseRemoved: true })).toBe("done");
-    expect(classify("update", api(409, "https://x/problems/workout-finished"), { exerciseRemoved: true })).toBe("done");
+    expect(classify("create", api(422, "validation-error"), { exerciseRemoved: true })).toBe("done");
+    expect(classify("update", api(409, "workout-finished"), { exerciseRemoved: true })).toBe("done");
     expect(classify("note", new Error("not an ApiError"), { exerciseRemoved: true })).toBe("done");
   });
 });

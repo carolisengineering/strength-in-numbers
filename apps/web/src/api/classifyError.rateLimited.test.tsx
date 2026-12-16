@@ -12,20 +12,20 @@ import { resolveFailure, type Operation } from "../features/workouts/sessionErro
 import { useBeginWorkout } from "../features/workouts/useBeginWorkout";
 import { auth } from "../test/authStub";
 import { observability } from "../test/observabilityStub";
-import { PROBLEM_BASE } from "../test/problemBase";
 import { createWorkoutFake, problemResponse } from "../test/workoutFake";
 import { makeProgressPoint, routineId } from "../test/workoutFixtures";
 import { cleanupApp, fakeClient, makeQueryClient, prepareApp, renderApp, wrapperWith } from "../test/workoutHarness";
 import { ApiError } from "./problem";
 import { classifyApiError } from "./classifyError";
 import { reportUnexpected } from "../observability/reportUnexpected";
+import { apiError, blankProblem } from "../test/problems";
 
 afterEach(() => {
   cleanupApp();
 });
 
 const rateLimited = () =>
-  new ApiError({ status: 429, type: `${PROBLEM_BASE}rate-limited`, title: "Too Many Requests", requestId: "req-429", retryAfterMs: 30_000 });
+  apiError(429, "rate-limited", { requestId: "req-429", retryAfterMs: 30_000 });
 
 const retry = (text: string) => ({ type: "retry", text, requestId: "req-429" });
 const message = (text: string, retryOffered: boolean) => ({ type: "message", text, requestId: "req-429", retry: retryOffered });
@@ -125,13 +125,9 @@ describe("refactor 2 PR 3a §3.3 — a 429 shows the sentence it showed before t
 });
 
 const api = (status: number, slug?: string) =>
-  new ApiError({
-    status,
-    type: slug === undefined ? "about:blank" : `${PROBLEM_BASE}${slug}`,
-    title: "t",
-    requestId: "req-1",
-    errors: slug === "exercise-retired" ? [{ path: "items.2.exerciseId", message: "m" }] : [],
-  });
+  slug === undefined
+    ? blankProblem(status, { requestId: "req-1" })
+    : apiError(status, slug, { requestId: "req-1", errors: slug === "exercise-retired" ? [{ path: "items.2.exerciseId", message: "m" }] : [] });
 
 const INPUTS: readonly [string, () => unknown][] = [
   ["a plain Error", () => new Error("x")],

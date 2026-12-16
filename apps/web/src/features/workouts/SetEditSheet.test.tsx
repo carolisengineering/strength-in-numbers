@@ -8,7 +8,6 @@ import { HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Modality } from "@sin/core";
-import { ApiError } from "../../api";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, fakeClient, makeQueryClient, prepareApp, renderApp, wrapperWith } from "../../test/workoutHarness";
@@ -17,6 +16,7 @@ import { sheetBody, sheetErrorRegion, sheetRow } from "../../test/sheetHelpers";
 import { auth } from "../../test/authStub";
 import { SetEditSheet } from "./SetEditSheet";
 import { cssRuleBody } from "../../test/sourceScan";
+import { apiError } from "../../test/problems";
 
 afterEach(() => cleanupApp());
 
@@ -421,7 +421,7 @@ describe("minor 908 — the live sheet's fallback sentence", () => {
   // REST; the sheet is rendered alone on a client whose updateSet answers the 422.
   it("minor 908: a 422 with no field errors shows \"Couldn't save the set — check the values and try again\"", async () => {
     const updateSet = vi.fn(() =>
-      Promise.reject(new ApiError({ status: 422, type: "https://strengthinnumbers.app/problems/validation-error", title: "t", requestId: "req-908", errors: [] })),
+      Promise.reject(apiError(422, "validation-error", { requestId: "req-908", errors: [] })),
     );
     const onClose = vi.fn();
     render(

@@ -3,7 +3,6 @@ import { useIsMutating } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
 import type { SetEntry, WorkoutDetail } from "@sin/core";
-import { ApiError } from "../../../api";
 import { deferred, fakeClient, makeQueryClient, wrapperWith } from "../../../test/workoutHarness";
 import { makeSet, makeWorkoutDetail } from "../../../test/workoutFixtures";
 import { HISTORY_KEYS } from "../../history/queries";
@@ -11,6 +10,7 @@ import { WORKOUT_KEYS, useWorkoutDetail } from "../queries";
 import { useIsSetWritePending } from "../useWorkoutMutations";
 import { EDIT_MUTATION_KEY, useEditAddExercise, useEditCreateSet, useEditDeleteSet, useEditDetails, useEditRemoveExercise, useEditSetNote, useEditUpdateSet, useIsEditWritePending } from "./useEditMutations";
 import { observability } from "../../../test/observabilityStub";
+import { apiError, blankProblem } from "../../../test/problems";
 
 function seeded() {
   const qc = makeQueryClient();
@@ -23,8 +23,8 @@ function seeded() {
   return { qc, detail, exercise: detail.exercises[0]!, set: detail.exercises[0]!.sets[0]! };
 }
 
-const notFound = () => new ApiError({ status: 404, type: "https://x/problems/not-found", title: "t", requestId: "r" });
-const boom = () => new ApiError({ status: 500, type: "about:blank", title: "t", requestId: "r" });
+const notFound = () => apiError(404, "not-found", { requestId: "r" });
+const boom = () => blankProblem(500, { requestId: "r" });
 const detailOf = (qc: ReturnType<typeof makeQueryClient>, id: string) => qc.getQueryData<WorkoutDetail>(WORKOUT_KEYS.detail(id))!;
 const historyReset = (qc: ReturnType<typeof makeQueryClient>) => qc.getQueryState(HISTORY_KEYS.list)?.data === undefined;
 

@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import type { Routine } from "@sin/core";
 import { describe, expect, it, vi } from "vitest";
 
-import { ApiError } from "../../api";
 import { observability } from "../../test/observabilityStub";
 import { pushA } from "../../test/routineFixtures";
 import { makeRoutine, routineId } from "../../test/workoutFixtures";
@@ -13,9 +12,10 @@ import { ROUTINE_KEYS } from "./queries";
 import { draftFromRoutine } from "./routineDraft";
 import { useRoutineSave, type RoutineSaveInput } from "./useRoutineSave";
 import { validateDraft } from "./validateDraft";
+import { apiError } from "../../test/problems";
 
 const OTHER = makeRoutine({ id: routineId(2), name: "Pull A" });
-const notFound = () => new ApiError({ status: 404, type: "https://x/problems/not-found", title: "nf", requestId: "r" });
+const notFound = () => apiError(404, "not-found", { requestId: "r" });
 
 function setup(over: Partial<RoutineSaveInput> = {}) {
   const queryClient = makeQueryClient();

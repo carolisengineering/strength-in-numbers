@@ -3,7 +3,6 @@ import { useIsMutating } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
 import type { WorkoutDetail, WorkoutExercise, WorkoutSection } from "@sin/core";
-import { ApiError } from "../../../api";
 import { deferred, fakeClient, makeQueryClient, wrapperWith } from "../../../test/workoutHarness";
 import { makeWorkoutDetail } from "../../../test/workoutFixtures";
 import { HISTORY_KEYS } from "../../history/queries";
@@ -12,6 +11,7 @@ import type { WorkoutClient } from "../workoutClient";
 import { EDIT_MUTATION_KEY } from "./useEditMutations";
 import { useEditSectionMutations } from "./useEditSectionMutations";
 import { observability } from "../../../test/observabilityStub";
+import { blankProblem } from "../../../test/problems";
 
 /** A finished workout with two sections (positions 0 and 2, so an add at 1 sorts between them) and three exercises. */
 function seeded() {
@@ -31,7 +31,7 @@ function seeded() {
   return { qc, detail };
 }
 
-const boom = () => new ApiError({ status: 500, type: "about:blank", title: "t", requestId: "r" });
+const boom = () => blankProblem(500, { requestId: "r" });
 const detailOf = (qc: ReturnType<typeof makeQueryClient>, id: string) => qc.getQueryData<WorkoutDetail>(WORKOUT_KEYS.detail(id))!;
 const historyReset = (qc: ReturnType<typeof makeQueryClient>) => qc.getQueryState(HISTORY_KEYS.list)?.data === undefined;
 const section = (over: Partial<WorkoutSection>): WorkoutSection => ({ id: "s-new" as WorkoutSection["id"], position: 1, name: "Core", notes: null, addedInWorkout: true, timer: null, result: null, roundTimes: [], ...over });

@@ -12,11 +12,12 @@ import { describeError } from "../../../observability/describeError";
 import { HEVY_COPY, MAPPING_OFFLINE, MAPPING_SAVE_FAILED, createFailed, mappingRateLimited } from "../messages";
 import type { PairingDecision } from "./pairingCards";
 import { CREATE_GAP_MS, PAIR_BATCH_MAX, savePairings, type SavePairingsDeps } from "./savePairings";
+import { apiError, networkError } from "../../../test/problems";
 
 const tpl = (id: string, title = `Hevy ${id}`, type = "weight_reps") => ({ id, title, type, is_custom: true }) as HevyTemplate;
 const create = (id: string, name = `New ${id}`): PairingDecision => ({ template: tpl(id), action: "create", create: { name, modality: "weight_reps" } as CreateExercise, rule: null });
-const problem = (status: number, type: string, extra: Partial<ConstructorParameters<typeof ApiError>[0]> = {}) =>
-  new ApiError({ status, type, title: type, requestId: "r", ...extra });
+const problem = (status: number, type: string, extra: { retryAfterMs?: number } = {}) =>
+  apiError(status, type, { requestId: "r", ...extra });
 
 /** A fake clock and API: creates mint ids, the patch echoes what it was sent. */
 function fakes(opts: { onCreate?: (input: CreateExercise, n: number) => void; visible?: () => Exercise[] } = {}) {
@@ -98,7 +99,7 @@ describe("20.0 AC28, AC29 — savePairings writes only when called, and leaves n
         made.push(makeExercise({ id: exerciseId(500 + n), name: input.name }));
         if (n === 2 && lose) {
           lose = false;
-          throw new ApiError({ status: 0, type: "network", title: "network", requestId: "r", isNetworkError: true });
+          throw networkError({ requestId: "r" });
         }
       },
       visible: () => made,
@@ -121,7 +122,7 @@ describe("20.0 AC28, AC29 — savePairings writes only when called, and leaves n
         made.push(makeExercise({ id: exerciseId(500 + n), name: input.name }));
         if (lose) {
           lose = false;
-          throw new ApiError({ status: 0, type: "network", title: "network", requestId: "r", isNetworkError: true });
+          throw networkError({ requestId: "r" });
         }
       },
       visible: () => made,
@@ -141,7 +142,7 @@ describe("20.0 AC28, AC29 — savePairings writes only when called, and leaves n
         made.push(makeExercise({ id: exerciseId(500 + n), name: input.name }));
         if (lose) {
           lose = false;
-          throw new ApiError({ status: 0, type: "network", title: "network", requestId: "r", isNetworkError: true });
+          throw networkError({ requestId: "r" });
         }
       },
       visible: () => made,

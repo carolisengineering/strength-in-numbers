@@ -1,15 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../api";
 import { classifyWorkoutError, isWorkoutGone, type WorkoutErrorKind } from "./errors";
+import { apiError, blankProblem } from "../../test/problems";
 
-const problem = (status: number, slug: string, extra: Partial<ConstructorParameters<typeof ApiError>[0]> = {}) =>
-  new ApiError({
-    status,
-    type: slug === "about:blank" ? slug : `https://strengthinnumbers.app/problems/${slug}`,
-    title: "Title",
-    requestId: "req-1",
-    ...extra,
-  });
+const problem = (status: number, slug: string, extra: Parameters<typeof apiError>[2] = {}) =>
+  slug === "about:blank" ? blankProblem(status, { requestId: "req-1", ...extra }) : apiError(status, slug, { requestId: "req-1", ...extra });
 
 describe("AC2 — classifyWorkoutError", () => {
   it.each<[number, string, WorkoutErrorKind]>([

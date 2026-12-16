@@ -9,12 +9,13 @@ import type { FinishMeta } from "./ops";
 import { createOutbox, outboxKey, type OutboxDeps } from "./outbox";
 import { createQueuedWorkoutClient, WorkoutFinishingError } from "./queuedWorkoutClient";
 import { observability } from "../../../test/observabilityStub";
+import { apiError as slugProblem, blankProblem } from "../../../test/problems";
 
 const ENDED = "2026-11-08T10:15:00.000Z";
 const META: FinishMeta = { startedAt: "2026-11-08T09:00:00.000Z", exerciseCount: 1, setCount: 1, endedEarly: false, unloggedPlannedSets: 0, hadPlannedDuration: false };
 const KEY = "30000000-0000-4000-8000-000000000001";
 const apiError = (status: number, slug = "") =>
-  new ApiError({ status, type: slug ? `https://strengthinnumbers.app/problems/${slug}` : "about:blank", title: "t", requestId: `req-${status}` });
+  slug ? slugProblem(status, slug, { requestId: `req-${status}` }) : blankProblem(status, { requestId: `req-${status}` });
 
 beforeEach(() => vi.useFakeTimers({ now: Date.parse("2026-11-08T10:15:00Z") }));
 afterEach(() => {

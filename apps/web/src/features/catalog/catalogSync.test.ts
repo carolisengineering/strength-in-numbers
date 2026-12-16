@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "../../api/problem";
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { classifySyncFailure, mergeCatalogRows } from "./catalogSync";
+import { blankProblem } from "../../test/problems";
 
 const apiError = (status: number) =>
-  new ApiError({ status, type: "about:blank", title: `HTTP ${status}`, requestId: "req-test" });
+  blankProblem(status, { requestId: "req-test", title: `HTTP ${status}` });
 
 describe("AC2 — mergeCatalogRows merges a delta by id", () => {
   const squat = makeExercise({ id: exerciseId(1), name: "Back Squat" });

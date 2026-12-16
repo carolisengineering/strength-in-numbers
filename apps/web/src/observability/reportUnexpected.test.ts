@@ -16,14 +16,10 @@ import { reportAccountUnexpected } from "../features/account/reportAccount";
 import { reportHevyReadFailure, reportHevySendReadFailure } from "../features/hevy/client/hevyErrors";
 import { reportMeUnexpected } from "../features/me/reportMe";
 import { REPORT_SOURCES, REPORT_TAG_KEYS } from "./reportSources";
+import { apiError, blankProblem } from "../test/problems";
 
 const api = (status: number, slug = "about:blank") =>
-  new ApiError({
-    status,
-    type: slug === "about:blank" ? slug : `https://strengthinnumbers.app/problems/${slug}`,
-    title: "t",
-    requestId: "req-1",
-  });
+  slug === "about:blank" ? blankProblem(status, { requestId: "req-1" }) : apiError(status, slug, { requestId: "req-1" });
 
 describe("refactor PR 5 — reportUnexpected reports what the generic classifier calls unknown", () => {
   it("reports an unknown failure with the caller's source and op, and nothing else", () => {

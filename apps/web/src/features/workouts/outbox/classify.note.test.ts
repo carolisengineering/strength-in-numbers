@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../../api";
 import { classify } from "./classify";
+import { blankProblem } from "../../../test/problems";
 
-const api = (status: number) => new ApiError({ status, type: "about:blank", title: "t", requestId: "r" });
+const api = (status: number) => blankProblem(status, { requestId: "r" });
 
 describe("10.3 AC12 — classify for note ops", () => {
   it.each([

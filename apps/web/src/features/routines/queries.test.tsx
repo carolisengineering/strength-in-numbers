@@ -8,11 +8,12 @@ import { makeRoutine, routineId } from "../../test/workoutFixtures";
 import { deferred, makeQueryClient } from "../../test/workoutHarness";
 import { ROUTINE_KEYS, useRoutine, useRoutines } from "./queries";
 import { useCreateRoutine, useDeleteRoutine, useReplaceRoutine } from "./useRoutineMutations";
+import { apiError } from "../../test/problems";
 
 const a = makeRoutine({ id: routineId(1), name: "Push A" });
 const b = makeRoutine({ id: routineId(2), name: "pull" });
 const body = { name: "Legs", items: [{ exerciseId: exerciseId(1) }] };
-const notFound = () => new ApiError({ status: 404, type: "https://x/problems/not-found", title: "nf", requestId: "r" });
+const notFound = () => apiError(404, "not-found", { requestId: "r" });
 
 describe("10.0 AC12 — keys and read options", () => {
   it("keys", () => {

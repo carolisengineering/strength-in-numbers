@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { ApiError } from "../../../api";
 import { MAPPING_OFFLINE, MAPPING_REJECTED, MAPPING_SAVE_FAILED, PAIRINGS_PATCH_FAILED } from "../messages";
 import { mappingErrorMessage } from "./useMappingMutations";
+import { blankProblem, networkError } from "../../../test/problems";
 
-const problem = (status: number, extra: Partial<ConstructorParameters<typeof ApiError>[0]> = {}) =>
-  new ApiError({ status, type: "x", title: "x", requestId: "r", ...extra });
+const problem = (status: number, extra: { retryAfterMs?: number; errors?: { path: string; message: string }[] } = {}) =>
+  blankProblem(status, { requestId: "r", ...extra });
 
 describe("Minor 181 — one mapping-error sentence, and a 429 says how long", () => {
   it.each([
@@ -20,7 +20,7 @@ describe("Minor 181 — one mapping-error sentence, and a 429 says how long", ()
   });
 
   it("offline is the network sentence; the generic one can be the caller's", () => {
-    expect(mappingErrorMessage(new ApiError({ status: 0, type: "about:blank", title: "x", requestId: "r", isNetworkError: true } as never))).toBe(MAPPING_OFFLINE);
+    expect(mappingErrorMessage(networkError({ requestId: "r" }))).toBe(MAPPING_OFFLINE);
     expect(mappingErrorMessage(problem(500), PAIRINGS_PATCH_FAILED)).toBe(PAIRINGS_PATCH_FAILED);
   });
 });

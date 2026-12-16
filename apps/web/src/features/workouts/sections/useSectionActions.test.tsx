@@ -15,13 +15,14 @@ import { SectionDialogs } from "./SectionDialogs";
 import { useSectionActions, type SectionActionDeps, type SectionActions } from "./useSectionActions";
 import { useSectionMutations } from "./useSectionMutations";
 import { observability } from "../../../test/observabilityStub";
+import { apiError, blankProblem } from "../../../test/problems";
 
 afterEach(() => {
 });
 
 const OFFLINE = "You're offline — try again when you have signal";
 const api = (status: number, slug = "about:blank") =>
-  new ApiError({ status, type: slug === "about:blank" ? slug : `https://strengthinnumbers.app/problems/${slug}`, title: "t", requestId: "req-7" });
+  slug === "about:blank" ? blankProblem(status, { requestId: "req-7" }) : apiError(status, slug, { requestId: "req-7" });
 const network = () => ApiError.network("req-7", new Error("down"));
 
 const baseWorkout = () =>
@@ -325,7 +326,7 @@ describe("10.6 AC13 / AC14 — failures", () => {
   });
 
   it("update 422 on name: the generic field text under Name", async () => {
-    const err = new ApiError({ status: 422, type: "https://strengthinnumbers.app/problems/validation-error", title: "t", requestId: "r", errors: [{ path: "name", message: "x" }] });
+    const err = apiError(422, "validation-error", { requestId: "r", errors: [{ path: "name", message: "x" }] });
     const { user } = setup({ updateSection: vi.fn(async () => Promise.reject(err)) });
     await user.click(screen.getByRole("button", { name: "Open edit Warm-up" }));
     await user.type(sheet("Edit section").getByLabelText("Name"), "!");

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ignoreNotFound, isNotFound } from "./notFound";
-import { ApiError } from "./problem";
+import { blankProblem } from "../test/problems";
 
-const apiError = (status: number) => new ApiError({ status, type: "about:blank", title: "t", requestId: "r" });
+const apiError = (status: number) => blankProblem(status, { requestId: "r" });
 
 describe("Minor 234 — isNotFound", () => {
   it("is true only for an ApiError with status 404", () => {

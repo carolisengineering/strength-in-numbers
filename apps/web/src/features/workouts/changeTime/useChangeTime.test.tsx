@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { UpdatedWorkoutSchema, type UpdatedWorkout, type WorkoutDetail } from "@sin/core";
-import { ApiError } from "../../../api";
 import { pinTimeZone } from "../../../test/timeZone";
 import { makeSet, makeWorkoutDetail } from "../../../test/workoutFixtures";
 import { deferred, fakeClient, makeQueryClient, wrapperWith } from "../../../test/workoutHarness";
@@ -12,6 +11,7 @@ import { EDIT_MUTATION_KEY, useIsEditWritePending } from "../edit/useEditMutatio
 import type { WorkoutClient } from "../workoutClient";
 import { CHANGE_TIME_LIVE_KEY, useChangeTime, type ChangeTimeTarget } from "./useChangeTime";
 import { observability } from "../../../test/observabilityStub";
+import { blankProblem } from "../../../test/problems";
 
 pinTimeZone("Europe/London");
 beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true, now: new Date("2026-10-18T10:00:00Z") }));
@@ -114,7 +114,7 @@ describe("18.0 AC35 — a live save answered with a finished workout", () => {
 describe("18.0 AC41 — failure leaves the cache", () => {
   it("a rejected save leaves the cached entry as it was and tracks nothing", async () => {
     const { qc, detail } = seeded();
-    const fail = new ApiError({ status: 500, type: "about:blank", title: "t", requestId: "r" });
+    const fail = blankProblem(500, { requestId: "r" });
     const { result } = render(qc, "edit", fakeClient({ updateWorkout: vi.fn(async () => Promise.reject(fail)) }));
     await act(async () => {
       await result.current.retime.mutateAsync({ workout: detail, patch: { durationSeconds: 600 } }).catch(() => undefined);

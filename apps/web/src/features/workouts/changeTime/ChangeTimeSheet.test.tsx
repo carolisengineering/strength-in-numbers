@@ -11,6 +11,7 @@ import { EDIT_COPY } from "../edit/editCopy";
 import type { WorkoutClient } from "../workoutClient";
 import { ChangeTimeSheet } from "./ChangeTimeSheet";
 import { useChangeTime } from "./useChangeTime";
+import { blankProblem } from "../../../test/problems";
 
 pinTimeZone("Europe/London");
 beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true, now: new Date("2026-10-18T10:00:00Z") }));
@@ -40,7 +41,7 @@ const hours = () => sheet().getByLabelText("Hours");
 const minutes = () => sheet().getByLabelText("Minutes");
 const save = () => sheet().getByRole("button", { name: "Save time" });
 const problem = (status: number, errors?: { path: string; message: string }[]) =>
-  new ApiError({ status, type: "about:blank", title: "Title", detail: "Test problem", requestId: "req-fake", ...(errors ? { errors } : {}) });
+  blankProblem(status, { requestId: "req-fake", detail: "Test problem", ...(errors ? { errors } : {}) });
 
 describe("18.0 AC30 — the sheet", () => {
   it("has the labeled controls, prefilled, with the Day bounds; a live workout shows the hint", () => {

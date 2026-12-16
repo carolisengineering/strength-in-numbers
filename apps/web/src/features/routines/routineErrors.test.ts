@@ -4,9 +4,10 @@ import { ApiError } from "../../api";
 import { reportRoutineUnexpected } from "./reportRoutine";
 import { classifyRoutineError } from "./routineErrors";
 import { observability } from "../../test/observabilityStub";
+import { apiError } from "../../test/problems";
 
 const problem = (status: number, type: string, errors: { path: string; message: string }[] = []) =>
-  new ApiError({ status, type: `https://strengthinnumbers.app/problems/${type}`, title: "t", requestId: "req-1", errors });
+  apiError(status, type, { requestId: "req-1", errors });
 
 describe("10.0 AC11 — classifyRoutineError", () => {
   it.each([
@@ -28,7 +29,7 @@ describe("10.0 AC11 — classifyRoutineError", () => {
   });
 
   it("keys on the slug, never the title text", () => {
-    const misleading = new ApiError({ status: 409, type: "https://x/problems/routine-limit", title: "routine-name-taken", requestId: "r" });
+    const misleading = apiError(409, "routine-limit", { requestId: "r", title: "routine-name-taken" });
     expect(classifyRoutineError(misleading).kind).toBe("limit");
   });
 

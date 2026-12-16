@@ -4,7 +4,6 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import type { PersonalRecord, UnitPreference } from "@sin/core";
 
-import { ApiError } from "../../api";
 import { deferred, makeQueryClient } from "../../test/workoutHarness";
 import { makePersonalRecord, makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { storedKg } from "../../test/units";
@@ -12,6 +11,7 @@ import { PersonalRecordsBlock } from "./PersonalRecordsBlock";
 import { RecordsClientContext } from "./queries";
 import type { RecordsClient } from "./recordsClient";
 import type { LedgerSection } from "./recordLedger";
+import { blankProblem } from "../../test/problems";
 
 const W = "50000000-0000-4000-8000-000000000001";
 type Workout = ReturnType<typeof makeWorkoutDetail>;
@@ -36,7 +36,7 @@ const recOf = (w: Workout, i: number, o: Record<string, unknown> = {}) => {
 };
 const beaten = (w: Workout, i: number) => recOf(w, i, { recordType: "heaviest_weight", value: 190, previousValue: 185 });
 const first = (w: Workout, i: number) => recOf(w, i, { recordType: "heaviest_weight", value: 32.5, previousValue: null });
-const failure = (requestId: string) => new ApiError({ status: 500, type: "about:blank", title: "Server Error", requestId });
+const failure = (requestId: string) => blankProblem(500, { requestId });
 
 describe("17.6 AC1 / 17.2 AC28 — the summary never waits on records", () => {
   it("renders nothing, and no spinner, while pending", () => {

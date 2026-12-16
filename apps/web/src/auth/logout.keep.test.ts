@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { UpdatedWorkout, WorkoutDetail } from "@sin/core";
-import { ApiError } from "../api";
 import { createOutbox, outboxKey } from "../features/workouts/outbox/outbox";
 import { clearUserData, isOutboxFile, LEGACY_OUTBOX_FILE } from "../storage/clearUserData";
 import { localStorageAdapter, memoryStorageAdapter } from "../storage/storage";
 import { makeSet, makeWorkoutDetail } from "../test/workoutFixtures";
 import { logoutAndClear } from "./logout";
+import { apiError } from "../test/problems";
 
 const everyKind = () => ({
   [outboxKey("u1")]: "{}",
@@ -158,7 +158,7 @@ describe("06.7 AC9 — Review Focus 3: a sign-out during a drain leaves a file t
     again.settle[2]!(null);
     await vi.advanceTimersByTimeAsync(0);
     expect(again.calls[3]).toEqual({ method: "finish", args: ["w", { endedAt: ENDED }] });
-    again.fail[3]!(new ApiError({ status: 409, type: "https://x/problems/workout-finished", title: "t", requestId: "r" }));
+    again.fail[3]!(apiError(409, "workout-finished", { requestId: "r" }));
     await vi.advanceTimersByTimeAsync(0);
     expect(again.calls[4]?.method).toBe("getById");
     again.settle[4]!(makeWorkoutDetail({ endedAt: ENDED }) satisfies WorkoutDetail);

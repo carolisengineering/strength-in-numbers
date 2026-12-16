@@ -8,6 +8,7 @@ import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { observability } from "../../test/observabilityStub";
 import { createCatalogStore } from "./catalogStore";
 import { CATALOG_REFRESH_STALE_MS, catalogKey, recentsKey } from "./constants";
+import { blankProblem } from "../../test/problems";
 
 const USER = "018f4e8a-1c2d-4f3a-8b6c-9d0e1f2a3b4c";
 const OTHER_USER = "018f4e8a-1c2d-4f3a-8b6c-9d0e1f2a3b4d";
@@ -20,7 +21,7 @@ const catalogEnvelope = (rows: Exercise[], syncToken: string | null = "1.100") =
 const recentsEnvelope = (ids: string[]) => JSON.stringify({ version: 1, ids });
 
 const apiError = (status: number) =>
-  new ApiError({ status, type: "about:blank", title: `HTTP ${status}`, requestId: "req-test" });
+  blankProblem(status, { requestId: "req-test", title: `HTTP ${status}` });
 
 const okBody = (exercises: Exercise[], syncToken: string) => ({ exercises, syncToken });
 
@@ -611,8 +612,8 @@ describe("minor 1190 — the store keeps why its last refresh failed", () => {
   it("minor 1190: a 410 then a failing full pull keeps the full pull's failure (Review focus 3)", async () => {
     const { store, request } = setup();
     request
-      .mockRejectedValueOnce(new ApiError({ status: 410, type: "about:blank", title: "HTTP 410", requestId: "req-410" }))
-      .mockRejectedValueOnce(new ApiError({ status: 500, type: "about:blank", title: "HTTP 500", requestId: "req-500" }));
+      .mockRejectedValueOnce(blankProblem(410, { requestId: "req-410" }))
+      .mockRejectedValueOnce(blankProblem(500, { requestId: "req-500" }));
     await store.refresh(true);
     expect(store.lastRefreshFailure()).toEqual({ network: false, requestId: "req-500" });
   });

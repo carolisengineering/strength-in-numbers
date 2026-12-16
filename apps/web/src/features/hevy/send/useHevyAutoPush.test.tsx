@@ -25,7 +25,7 @@ import { HevyAutoPush, resetAutoPushState } from "./useHevyAutoPush";
 import { setSendSleepForTests } from "./useSendToHevy";
 import { auth } from "../../../test/authStub";
 import { observability } from "../../../test/observabilityStub";
-import { ApiError } from "../../../api/problem";
+import { apiError } from "../../../test/problems";
 
 // Refactor 2 PR 3b §4.4: a runner that rejects, for the one test that needs it; the real one otherwise.
 const runFailure = vi.hoisted(() => ({ error: null as Error | null }));
@@ -211,7 +211,7 @@ describe("20.2 AC25 — preconditions", () => {
 
   it("a rejected read (the workout deleted right after the finish: 404) is silent", async () => {
     const s = setupHook();
-    s.getById.mockRejectedValueOnce(new ApiError({ status: 404, type: "not-found", title: "Not found", requestId: "req-1" }));
+    s.getById.mockRejectedValueOnce(apiError(404, "not-found", { requestId: "req-1" }));
     emitWorkoutFinished({ workoutId: WORKOUT_ID });
     await waitFor(() => expect(s.getById).toHaveBeenCalled());
     await settle();

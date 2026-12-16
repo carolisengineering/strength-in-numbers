@@ -3,7 +3,6 @@ import { act, render, renderHook, waitFor } from "@testing-library/react";
 import { useIsMutating } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import type { WorkoutDetail } from "@sin/core";
-import { ApiError } from "../../api";
 import { deferred, fakeClient, makeQueryClient, wrapperWith } from "../../test/workoutHarness";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
 import { HISTORY_KEYS } from "../history/queries";
@@ -25,11 +24,12 @@ import {
   useRemoveExercise,
   useUpdateSet,
 } from "./useWorkoutMutations";
+import { apiError, blankProblem } from "../../test/problems";
 
 const trackSpy = vi.hoisted(() => vi.fn());
 vi.mock("../../observability/track", () => ({ track: trackSpy }));
 
-const notFound = () => new ApiError({ status: 404, type: "https://x/problems/not-found", title: "Not found", requestId: "r" });
+const notFound = () => apiError(404, "not-found", { requestId: "r" });
 
 function seeded() {
   const qc = makeQueryClient();
@@ -150,7 +150,7 @@ describe("set writes", () => {
 
   it("a delete answering 500 rejects and leaves the cache alone", async () => {
     const { qc, exercise } = seeded();
-    const boom = new ApiError({ status: 500, type: "about:blank", title: "Boom", requestId: "r" });
+    const boom = blankProblem(500, { requestId: "r" });
     const { result } = renderHook(() => useDeleteSet(), {
       wrapper: wrapperWith(qc, fakeClient({ deleteSet: () => Promise.reject(boom) })),
     });

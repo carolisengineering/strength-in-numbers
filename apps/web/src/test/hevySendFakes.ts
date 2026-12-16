@@ -19,7 +19,7 @@ import { http, HttpResponse } from "msw";
 import { ApiError } from "../api";
 import { classifyHevyResponse, HevyError } from "../features/hevy/client/hevyErrors";
 import { API_BASE_URL } from "./accountHarness";
-import { apiError } from "./problems";
+import { apiError, networkError as builtNetworkError } from "./problems";
 import { makeSet, makeWorkoutDetail } from "./workoutFixtures";
 
 /**
@@ -67,7 +67,8 @@ export const hevyFingerprintOf = (detail: WorkoutDetail) => `v1:${createHash("sh
 
 // ---- the link server ----
 
-export const networkError = () => new ApiError({ status: 0, type: "about:blank", title: "Network error", requestId: "", isNetworkError: true });
+/** A fetch rejection with no request id, as the send sees one. */
+export const networkError = () => builtNetworkError({ requestId: "" });
 
 export interface LinkRow {
   hevyWorkoutId: string | null;

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../../api";
 import { classify, type Verdict } from "./classify";
+import { apiError, blankProblem } from "../../../test/problems";
 
 const api = (status: number, slug = "about:blank") =>
-  new ApiError({ status, type: slug === "about:blank" ? slug : `https://strengthinnumbers.app/problems/${slug}`, title: "t", requestId: "req" });
+  slug === "about:blank" ? blankProblem(status, { requestId: "req" }) : apiError(status, slug, { requestId: "req" });
 
 describe("10.7 AC36 — classify for round and result", () => {
   const cases: [string, unknown, Verdict][] = [

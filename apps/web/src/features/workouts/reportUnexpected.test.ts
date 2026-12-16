@@ -4,14 +4,10 @@ import { ApiError } from "../../api";
 import type { FinishOp } from "./outbox/ops";
 import { reportRefusedFinish, reportUnexpected, type ReportOp } from "./reportUnexpected";
 import { observability } from "../../test/observabilityStub";
+import { apiError, blankProblem } from "../../test/problems";
 
 const api = (status: number, slug = "about:blank") =>
-  new ApiError({
-    status,
-    type: slug === "about:blank" ? slug : `https://strengthinnumbers.app/problems/${slug}`,
-    title: "t",
-    requestId: "req-1",
-  });
+  slug === "about:blank" ? blankProblem(status, { requestId: "req-1" }) : apiError(status, slug, { requestId: "req-1" });
 
 describe("AC35 — reportError is for failures nobody can act on and nobody predicted (Spec 06.1 §9)", () => {
   it("reports an unrecognized problem with static { source, op } tags only", () => {

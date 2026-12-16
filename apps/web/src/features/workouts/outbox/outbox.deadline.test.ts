@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SetEntry } from "@sin/core";
-import { ApiError } from "../../../api";
 import { makeSet } from "../../../test/workoutFixtures";
 import { memoryStorageAdapter } from "../../../storage/storage";
 import { createWorkoutClient } from "../workoutClient";
 import { createOutbox, SEND_TIMEOUT_MS, type OutboxDeps } from "./outbox";
+import { apiError, blankProblem } from "../../../test/problems";
 
 const KEY = "30000000-0000-4000-8000-000000000001";
 const S1 = "40000000-0000-4000-8000-000000000001";
@@ -122,7 +122,7 @@ describe("06.7 AC5 — every outbox send has a deadline and an abort signal", ()
     outbox.start();
     outbox.enqueueCreate({ workoutId: "w", workoutExerciseId: "we", body: body() });
     await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS);
-    h.pending[0]!.reject(new ApiError({ status: 400, type: "about:blank", title: "t", requestId: "r" }));
+    h.pending[0]!.reject(blankProblem(400, { requestId: "r" }));
     await vi.advanceTimersByTimeAsync(0);
     expect(onFailed).not.toHaveBeenCalled();
     expect(outbox.getState().ops[0]).toMatchObject({ status: "queued" });
@@ -272,7 +272,7 @@ describe("minor 618 — Retry now during a hung send", () => {
     outbox.enqueueCreate({ workoutId: "w", workoutExerciseId: "we", body: body() });
     await vi.advanceTimersByTimeAsync(0);
     outbox.retryNow();
-    h.pending[0]!.reject(new ApiError({ status: 429, type: "about:blank", title: "t", requestId: "r", retryAfterMs: 30_000 }));
+    h.pending[0]!.reject(blankProblem(429, { requestId: "r", retryAfterMs: 30_000 }));
     await vi.advanceTimersByTimeAsync(1);
     expect(h.createSet).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(30_000);
@@ -298,7 +298,7 @@ describe("minor 618 — Retry now during a hung send", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(h.createSet).toHaveBeenCalledTimes(1);
     if (tapRetry) outbox.retryNow();
-    h.pending[0]!.reject(new ApiError({ status: 422, type: "https://strengthinnumbers.app/problems/validation-error", title: "t", requestId: "r" }));
+    h.pending[0]!.reject(apiError(422, "validation-error", { requestId: "r" }));
     await expect(first).rejects.toThrow("listener");
     online = true;
     outbox.enqueueCreate({ workoutId: "w", workoutExerciseId: "we", body: { ...body(), clientGeneratedId: "30000000-0000-4000-8000-000000000002" } });
