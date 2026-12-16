@@ -27,6 +27,7 @@ export const REST_SECONDS_MAX = 900;
 /** A routine item's target RPE: 6 to 10, in half steps. */
 export const TARGET_RPE_MIN = 6;
 export const TARGET_RPE_MAX = 10;
+/** A power of two, so `rpe / TARGET_RPE_STEP` is exact (`workoutRoutine.ts`' `rpeOk` relies on it). */
 export const TARGET_RPE_STEP = 0.5;
 
 const TargetFields = {

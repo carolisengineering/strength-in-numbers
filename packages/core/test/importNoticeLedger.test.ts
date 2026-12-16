@@ -45,6 +45,14 @@ describe("refactor 2 PR 6 — ImportNoticeLedger", () => {
     expect(ledger.list()).toEqual([{ code: "superset-split", count: 5 }]);
   });
 
+  it("count forced onto a code set with names overwrites it with a bare count, as the closures did (review focus 1)", () => {
+    const ledger = new ImportNoticeLedger();
+    ledger.set({ code: "sections-left-out", count: 2, names: ["X"] });
+    // @ts-expect-error only count-only codes are typed for count; forced here to pin today's overwrite
+    ledger.count("sections-left-out");
+    expect(ledger.list()).toEqual([{ code: "sections-left-out", count: 3 }]);
+  });
+
   it("count takes only the count-only codes", () => {
     const ledger = new ImportNoticeLedger();
     // @ts-expect-error sections-left-out carries names, so it is recorded with set

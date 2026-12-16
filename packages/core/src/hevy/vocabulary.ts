@@ -36,6 +36,7 @@ export type PairRole = (typeof PAIR_ROLE_VALUES)[number];
 export const PLACEHOLDER_ROLE_VALUES = Object.freeze(["warmup_placeholder", "workout_placeholder"] as const);
 export type PlaceholderRole = (typeof PLACEHOLDER_ROLE_VALUES)[number];
 
+/** True for a section-marker role; narrows a `PairRole` to a `PlaceholderRole`. */
 export function isPlaceholderRole(role: PairRole): role is PlaceholderRole {
   return (PLACEHOLDER_ROLE_VALUES as readonly PairRole[]).includes(role);
 }

@@ -59,6 +59,7 @@ describe("refactor 2 PR 6 — the reader's rep forms keep 1–100 (review focus 
     ["50/50 lunges", [{ name: "lunges", quickReps: { repsLow: 100, repsHigh: 100 } }]],
     ["50/51 lunges", []],
     ["0/5 lunges", []],
+    ["5/0 lunges", []],
     ["1-100 squats", [{ name: "squats", quickReps: { repsLow: 1, repsHigh: 100 } }]],
     ["1-101 squats", []],
     ["0-5 squats", []],
