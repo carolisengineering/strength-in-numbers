@@ -70,6 +70,11 @@ describe("refactor 2 PR 7 — stagingWebBlock (render.yaml's si-web-staging bloc
     expect(stagingWebBlock(yaml)).toBe("name: si-web-staging\n    runtime: static\n");
   });
 
+  it("ends at a column-0 comment line inside the block, as firebase-parity's reader always did", () => {
+    const yaml = "services:\n  - type: web\n    name: si-web-staging\n# a note\n    runtime: static\n";
+    expect(stagingWebBlock(yaml)).toBe("name: si-web-staging");
+  });
+
   it("is null when there is no si-web-staging service", () => {
     expect(stagingWebBlock("services:\n  - type: web\n    name: si-api\n")).toBeNull();
   });
