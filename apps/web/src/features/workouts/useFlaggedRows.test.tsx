@@ -340,6 +340,17 @@ describe("17.1 AC17, minor 1076 — a pending flagged scroll ends when the lifte
     expect(flagRow.scrollIntoView).not.toHaveBeenCalled();
   });
 
+  it("minor 1214: the lifter opening the flagged exercise itself keeps the request", () => {
+    const { hook, calls, settings } = setup({ drawFlagRow: false });
+    act(() => hook.result.current.flagAndScroll(["s2"], INCOMPLETE));
+
+    settings.drawFlagRow = true;
+    act(() => hook.result.current.select("e2"));
+    hook.rerender({ workout: workoutWith({ weight: null, reps: 5 }), sync: NO_SYNC, onShowFailed: NOOP });
+
+    expect(calls).toEqual(["select e2", "select e2", "scroll flagged"]);
+  });
+
   it("Review Focus 2: a select that lands a run late still scrolls", () => {
     const { hook, calls, settings } = setup({ selectLands: false });
     act(() => hook.result.current.flagAndScroll(["s2"], INCOMPLETE));
