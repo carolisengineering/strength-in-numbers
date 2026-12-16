@@ -4,7 +4,7 @@ import { once } from "./once";
 
 describe("refactor 2 PR 7 — once", () => {
   it("calls fn with the first call's arguments and ignores every later call", () => {
-    const fn = vi.fn((_error: unknown, _op: string, _reason?: string) => undefined);
+    const fn = vi.fn<(error: unknown, op: string, reason?: string) => void>();
     const first = new Error("first");
     const reportOnce = once(fn);
     reportOnce(first, "write", "json");
