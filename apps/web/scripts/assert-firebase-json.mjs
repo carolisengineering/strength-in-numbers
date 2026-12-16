@@ -9,13 +9,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkFirebaseParity } from "./lib/firebase-parity.mjs";
 import { parseTfvars, prodOrigins } from "./lib/prod-ids.mjs";
+import { stagingWebBlock } from "./lib/render-yaml-block.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const read = (path) => readFileSync(join(ROOT, path), "utf8");
 
 const renderYaml = read("render.yaml");
 const tfvarsText = read("infra/prod.tfvars");
-const staging = renderYaml.slice(renderYaml.indexOf("name: si-web-staging")).match(/key: VITE_API_BASE_URL\s*\n\s*value:\s*(\S+)/);
+const staging = (stagingWebBlock(renderYaml) ?? "").match(/key: VITE_API_BASE_URL\s*\n\s*value:\s*(\S+)/);
 if (!staging) {
   process.stderr.write("assert-firebase-json: could not read si-web-staging's VITE_API_BASE_URL from render.yaml\n");
   process.exit(1);

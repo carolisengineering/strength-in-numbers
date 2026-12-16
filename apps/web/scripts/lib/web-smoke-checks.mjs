@@ -4,6 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { stagingWebBlock } from "./render-yaml-block.mjs";
 
 /** The CSP the live site must send: `render.yaml`'s si-web-staging block, or `apps/web/firebase.json`. */
 export function expectedCspFrom(host, repoRoot) {
@@ -16,8 +17,7 @@ export function expectedCspFrom(host, repoRoot) {
     throw new Error("no Content-Security-Policy in apps/web/firebase.json");
   }
   const yaml = readFileSync(join(repoRoot, "render.yaml"), "utf8");
-  const block = yaml.slice(yaml.indexOf("name: si-web-staging"));
-  const m = block.match(/name:\s*Content-Security-Policy\s*\n\s*value:\s*"([^"]+)"/);
+  const m = (stagingWebBlock(yaml) ?? "").match(/name:\s*Content-Security-Policy\s*\n\s*value:\s*"([^"]+)"/);
   if (!m) throw new Error("could not read the expected CSP from render.yaml");
   return m[1];
 }

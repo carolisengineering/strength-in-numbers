@@ -24,6 +24,7 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkCacheControl, checkCommitMeta, checkHevyOrigin, expectedCspFrom, normalizeCsp } from "./lib/web-smoke-checks.mjs";
+import { makeChecker } from "./lib/checker.mjs";
 
 const BASE = requireEnv("WEB_SMOKE_BASE_URL").replace(/\/$/, "");
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
@@ -39,15 +40,8 @@ function requireEnv(name) {
   return v;
 }
 
-let failed = false;
-function assert(cond, msg) {
-  if (cond) {
-    process.stdout.write(`web-smoke: ok — ${msg}\n`);
-  } else {
-    process.stderr.write(`web-smoke: FAIL — ${msg}\n`);
-    failed = true;
-  }
-}
+const checker = makeChecker("web-smoke");
+const assert = checker.check;
 
 function expectedCsp() {
   try {
@@ -116,8 +110,8 @@ async function main() {
   const icon = await fetch(new URL(parsed?.icons?.[0]?.src ?? "icon-192.png", `${BASE}/manifest.webmanifest`));
   assert(icon.status === 200 && (icon.headers.get("content-type") ?? "").includes("image/png"), "the manifest's first icon is a PNG (#97)");
 
-  process.stdout.write(failed ? "web-smoke: FAIL\n" : "web-smoke: PASS\n");
-  process.exit(failed ? 1 : 0);
+  process.stdout.write(checker.failed ? "web-smoke: FAIL\n" : "web-smoke: PASS\n");
+  process.exit(checker.failed ? 1 : 0);
 }
 
 main().catch((err) => {

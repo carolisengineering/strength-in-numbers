@@ -4,6 +4,8 @@
  * like `assert-render-yaml.mjs`: the YAML is authored here, so a line-oriented read is unambiguous.
  */
 
+import { stagingWebBlock } from "./render-yaml-block.mjs";
+
 /** Render path → Firebase glob. */
 const GLOB = { "/*": "**", "/assets/*": "/assets/**" };
 const REVALIDATE = "public, max-age=0, must-revalidate";
@@ -13,9 +15,7 @@ export const HEVY_ORIGIN = "https://api.hevyapp.com";
 
 /** The si-web-staging `headers:` entries as `{ path, name, value }`. */
 function renderHeaders(renderYaml) {
-  const block = renderYaml.slice(renderYaml.indexOf("name: si-web-staging"));
-  const end = block.search(/\n\S/); // the next top-level key ends the block
-  const text = end === -1 ? block : block.slice(0, end);
+  const text = stagingWebBlock(renderYaml) ?? "";
   const headers = [];
   const re = /-\s*path:\s*(\S+)\s*\n\s*name:\s*(\S+)\s*\n\s*value:\s*(?:"([^"]*)"|(.+))/g;
   for (const m of text.matchAll(re)) headers.push({ path: m[1], name: m[2], value: (m[3] ?? m[4]).trim() });

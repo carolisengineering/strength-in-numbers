@@ -20,18 +20,12 @@
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { makeChecker } from "./lib/checker.mjs";
 
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 
-let failed = false;
-function assert(cond, msg) {
-  if (cond) {
-    process.stdout.write(`assert-build-output: ok — ${msg}\n`);
-  } else {
-    process.stderr.write(`assert-build-output: FAIL — ${msg}\n`);
-    failed = true;
-  }
-}
+const checker = makeChecker("assert-build-output");
+const assert = checker.check;
 
 // ── 0. dist exists ──────────────────────────────────────────────────────────
 const indexPath = join(DIST, "index.html");
@@ -139,4 +133,4 @@ assert(
     : `the screenshot harness's fake Auth0 module leaked into: ${harnessLeaks.join(", ")}`,
 );
 
-process.exit(failed ? 1 : 0);
+process.exit(checker.failed ? 1 : 0);
