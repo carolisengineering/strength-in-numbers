@@ -20,7 +20,7 @@ import {
 import { roundTimesJson, timerFromColumns, timerToColumns } from "./section-timer-columns.js";
 import type { RawClient, UserScopedDb } from "../db/scoped.js";
 import type { WorkoutRepository } from "./workout.js";
-import { toWorkoutSectionRecord, type WorkoutSectionDbRow } from "./workout.prisma.js";
+import { toWorkoutSectionRecord, type WorkoutSectionDbRow } from "./workout-columns.js";
 import { assertStillLive, finishedEditFor, noRecompute, withWriteMode, type WriteMode } from "./write-mode.js";
 import { workoutMissing, workoutSectionMissing } from "./not-found.js";
 
