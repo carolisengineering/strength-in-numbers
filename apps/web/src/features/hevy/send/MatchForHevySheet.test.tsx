@@ -904,10 +904,11 @@ describe("minor 1230 — Pick doesn't show the unsure reason", () => {
     await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
     await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
     expect(await within(card).findByText(LIMIT)).toBeInTheDocument();
-    const back = within(card).queryByRole("button", { name: "Back" });
-    if (back) await user.click(back);
+    // The limit puts the card back on its choices (`createLimited`), so Pick is one tap away.
     await user.click(within(card).getByRole("button", { name: "Pick a Hevy exercise" }));
     expect(await within(card).findByRole("button", { name: /^Burpee/ })).toBeInTheDocument();
+    expect(within(card).getByText(LIMIT)).toBeInTheDocument();
+    await user.click(within(card).getByRole("button", { name: "Back" }));
     expect(within(card).getByText(LIMIT)).toBeInTheDocument();
   });
 });
