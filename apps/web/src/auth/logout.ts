@@ -4,14 +4,14 @@ import { reportError } from "../observability/reportError";
 import { clearUserData, isOutboxFile, LEGACY_OUTBOX_FILE, outboxKey } from "../storage/clearUserData";
 import { blockUserDataWrites, localStorageAdapter, type StorageAdapter } from "../storage/storage";
 
-export type Auth0Logout = Auth0ContextInterface["logout"];
+type Auth0Logout = Auth0ContextInterface["logout"];
 
 /**
  * Spec 06.7 AC9, §6.8. `forced` (a lost session, `useApi`'s `onAuthLost`) keeps every account's unsent workout file,
  * so the same lifter signing back in sends it. `deliberate` (`useSession().logout`) clears the signed-in user's file
  * and keeps other people's (owner O1). No mode clears every outbox file, as before.
  */
-export type LogoutMode = { kind: "forced" } | { kind: "deliberate"; userId: string };
+type LogoutMode = { kind: "forced" } | { kind: "deliberate"; userId: string };
 
 function keepFor(mode: LogoutMode | undefined): ((key: string) => boolean) | undefined {
   if (mode === undefined) return undefined;

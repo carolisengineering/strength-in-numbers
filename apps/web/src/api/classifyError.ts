@@ -3,7 +3,7 @@ import { ApiError, type ProblemFieldError } from "./problem";
 /** The kinds every feature shares. A 409 is `unknown` here: its slugs belong to the feature that sent the request. */
 export type ApiErrorKind = "not-found" | "validation" | "unauthenticated" | "network" | "rate-limited" | "server" | "unknown";
 
-export interface ClassifiedApiError {
+interface ClassifiedApiError {
   readonly kind: ApiErrorKind;
   readonly requestId: string | null;
   readonly fieldErrors: readonly ProblemFieldError[];

@@ -69,7 +69,7 @@ export function defaultOnRedirectCallback(appState?: AppState): void {
   window.history.replaceState(window.history.state, "", returnTo);
 }
 
-export interface Auth0ProviderWithNavigateProps {
+interface Auth0ProviderWithNavigateProps {
   children: ReactNode;
   onRedirectCallback?: (appState?: AppState) => void;
 }
