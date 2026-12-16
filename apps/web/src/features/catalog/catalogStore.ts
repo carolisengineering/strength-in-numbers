@@ -13,7 +13,13 @@ import { reportError } from "../../observability/reportError";
 import type { StorageOp } from "../../observability/reportSources";
 import { track } from "../../observability/track";
 import type { StorageAdapter } from "../../storage/storage";
-import { classifySyncFailure, mergeCatalogRows, type SyncFailure } from "./catalogSync";
+import {
+  classifySyncFailure,
+  mergeCatalogRows,
+  refreshFailureOf,
+  type CatalogRefreshFailure,
+  type SyncFailure,
+} from "./catalogSync";
 import {
   CATALOG_KEY_PREFIXES,
   CATALOG_REFRESH_STALE_MS,
@@ -34,6 +40,8 @@ export interface CatalogStore {
   subscribe(listener: () => void): () => void;
   /** Never rejects — a failure lands in `getState().status`. */
   refresh(force?: boolean): Promise<void>;
+  /** Why the last run that ended in `status: "error"` failed; `null` once a run succeeds (minor 1190). */
+  lastRefreshFailure(): CatalogRefreshFailure | null;
   /** Rejects with the API client's `ApiError`. */
   createCustom(input: CreateExercise): Promise<Exercise>;
   /** Spec 18.2 AC32: the three writes merge the server's answer like `createCustom`; each rejects with the `ApiError`. */
@@ -64,7 +72,7 @@ const StoredRecentsSchema = z.object({
 
 type SyncResult =
   | { kind: "ok"; exercises: Exercise[]; syncToken: string }
-  | SyncFailure;
+  | (SyncFailure & { failure: CatalogRefreshFailure });
 
 function parseJson(raw: string): unknown {
   try {
@@ -169,13 +177,13 @@ export function createCatalogStore(deps: CatalogStoreDeps): CatalogStore {
     try {
       body = await api.request(path, { cache: "no-store" });
     } catch (error) {
-      return classifySyncFailure(error);
+      return { ...classifySyncFailure(error), failure: refreshFailureOf(error) };
     }
     const parsed = ExercisesResponse.safeParse(body);
     if (!parsed.success) {
       // AC19 — a body we cannot trust is treated as a failed refresh.
       reportError(parsed.error, { source: "catalog-sync-schema", op: "parse-sync" });
-      return { kind: "transient" };
+      return { kind: "transient", failure: { network: false, requestId: null } };
     }
     return {
       kind: "ok",
@@ -183,6 +191,9 @@ export function createCatalogStore(deps: CatalogStoreDeps): CatalogStore {
       syncToken: parsed.data.syncToken,
     };
   }
+
+  // Minor 1190: kept beside the state, not in it (`CatalogState` is persisted and compared whole).
+  let lastFailure: CatalogRefreshFailure | null = null;
 
   async function runOnce(): Promise<void> {
     setState({ status: "loading" });
@@ -197,6 +208,7 @@ export function createCatalogStore(deps: CatalogStoreDeps): CatalogStore {
       replace = true;
       if (result.kind !== "ok") {
         // Drop the unusable token so the next refresh is a plain full pull.
+        lastFailure = result.failure;
         setState({ syncToken: null, status: "error" });
         persistCatalog();
         return;
@@ -207,6 +219,7 @@ export function createCatalogStore(deps: CatalogStoreDeps): CatalogStore {
       // AC17 — a delta merges; a full pull replaces. `state.rows` is read
       // here, not before the await, so a row `createCustom` inserted while
       // the request was in flight survives a merge.
+      lastFailure = null;
       setState({
         rows: mergeCatalogRows(replace ? [] : state.rows, result.exercises),
         syncToken: result.syncToken,
@@ -218,6 +231,7 @@ export function createCatalogStore(deps: CatalogStoreDeps): CatalogStore {
     }
 
     // AC19 — transient: keep everything, flag the failure.
+    lastFailure = result.failure;
     setState({ status: "error" });
   }
 
@@ -330,6 +344,7 @@ export function createCatalogStore(deps: CatalogStoreDeps): CatalogStore {
       };
     },
     refresh,
+    lastRefreshFailure: () => lastFailure,
     createCustom,
     updateCustom,
     forkExercise,

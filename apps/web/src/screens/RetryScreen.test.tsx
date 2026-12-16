@@ -24,3 +24,15 @@ describe("minor 816 — the retry screen is on the front door", () => {
     expect(screen.queryByTestId("retry-request-id")).toBeNull();
   });
 });
+
+describe("minor 1189 — Try again shows its re-read", () => {
+  it("minor 1189: busy makes Try again disabled and aria-busy", () => {
+    const { rerender } = render(<RetryScreen onRetry={vi.fn()} busy />);
+    const button = screen.getByRole("button", { name: "Try again" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-busy", "true");
+
+    rerender(<RetryScreen onRetry={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+  });
+});

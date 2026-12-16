@@ -6,6 +6,7 @@ import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
 import { USER_ID } from "../../../test/catalogHarness";
 import { HIRAYA_TEXT, importCatalog } from "../../../test/importFixtures";
 import { CreatedExerciseLedger } from "../../catalog/createdExerciseLedger";
+import { CatalogRefreshError } from "../../catalog/refreshCatalogOrThrow";
 import { EXERCISE_LIMIT_MESSAGE } from "../../catalog/fieldErrors";
 import { lookupIn } from "../exerciseLookup";
 import { LIMIT_MESSAGE, OFFLINE_SAVE, RATE_LIMITED, SAVE_FAILED } from "../messages";
@@ -41,6 +42,7 @@ function fakeDeps(options: { hold?: boolean; failOn?: string; error?: ApiError |
   let loseOn = options.loseOn;
   // Minor 821: a refresh that rejects (the list couldn't be refreshed), and the device's online state.
   let refreshFails = false;
+  let refreshError: unknown = null;
   let online = true;
   const createCustom = vi.fn(async (input: CreateExercise) => {
     calls.push(`create:${input.name}`);
@@ -58,6 +60,7 @@ function fakeDeps(options: { hold?: boolean; failOn?: string; error?: ApiError |
     createCustom,
     refresh: async (force: boolean) => {
       calls.push(`refresh:${force}`);
+      if (refreshError !== null) throw refreshError;
       if (refreshFails) throw new Error("catalog refresh failed");
     },
     visibleRows: () => visible,
@@ -69,6 +72,7 @@ function fakeDeps(options: { hold?: boolean; failOn?: string; error?: ApiError |
     createCustom,
     heal: () => (failOn = undefined),
     failRefresh: () => (refreshFails = true),
+    failRefreshWith: (error: unknown) => (refreshError = error),
     goOffline: () => (online = false),
     releaseNext: () => held.shift()?.(),
   };
@@ -321,5 +325,25 @@ describe("minor 821 — a retry whose list refresh fails stops (#418)", () => {
     const result = await prepareImportBody({ body, draft, pending, ledger: newLedger(), atLimit: false }, f.deps);
     expect(result.ok).toBe(true);
     expect(f.calls.some((call) => call.startsWith("refresh"))).toBe(false);
+  });
+});
+
+describe("minors 1190, 1193 — a retry's failed refresh says why", () => {
+  it("minor 1190: a network refresh failure while the device says online is the offline line, with no id", async () => {
+    const f = fakeDeps({ failOn: "Front Raise" });
+    const args = { body, draft, pending, ledger: newLedger(), atLimit: false };
+    expect((await prepareImportBody(args, f.deps)).ok).toBe(false);
+    f.heal();
+    f.failRefreshWith(new CatalogRefreshError({ network: true, requestId: "req-n" }));
+    expect(await prepareImportBody(args, f.deps)).toEqual({ ok: false, message: OFFLINE_SAVE, requestId: null });
+  });
+
+  it("minor 1193: a server refresh failure says the save failed and shows the refresh's request id", async () => {
+    const f = fakeDeps({ failOn: "Front Raise" });
+    const args = { body, draft, pending, ledger: newLedger(), atLimit: false };
+    expect((await prepareImportBody(args, f.deps)).ok).toBe(false);
+    f.heal();
+    f.failRefreshWith(new CatalogRefreshError({ network: false, requestId: "req-1" }));
+    expect(await prepareImportBody(args, f.deps)).toEqual({ ok: false, message: SAVE_FAILED, requestId: "req-1" });
   });
 });

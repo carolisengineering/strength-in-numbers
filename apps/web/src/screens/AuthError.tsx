@@ -31,7 +31,7 @@ export function AuthError({ description }: AuthErrorProps) {
           </p>
         ) : null}
       </div>
-      <Button block className={frontDoorStyles.login} onClick={() => void navigate("/?signin")}>
+      <Button block className={frontDoorStyles.action} onClick={() => void navigate("/?signin")}>
         Try again
       </Button>
     </FrontDoor>

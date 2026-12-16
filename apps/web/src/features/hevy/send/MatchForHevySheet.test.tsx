@@ -835,3 +835,80 @@ describe("minor 890 — the Pick step's search box is the app's SearchInput", ()
     expect(box).toHaveClass(searchStyles.search!);
   });
 });
+
+describe("minor 1229 — a canceled read keeps the card's sentence", () => {
+  async function holdAndCancel(view: { queryClient: import("@tanstack/react-query").QueryClient; user: { click: (el: Element) => Promise<void> } }, button: HTMLElement) {
+    const list = heldCalls();
+    server.use(templatesHandler(TEMPLATES, { wait: list.wait }));
+    await view.user.click(button);
+    await waitFor(() => expect(list.count()).toBe(1));
+    act(() => view.queryClient.removeQueries({ queryKey: HEVY_KEYS.templates }));
+    await waitFor(() => expect(button).not.toHaveAttribute("aria-busy"));
+    act(() => {
+      for (let i = 0; i < list.count(); i += 1) list.release(i);
+    });
+  }
+
+  it("minor 1229: a failed Check Hevy's sentence stays through a canceled check", async () => {
+    const s = setup({ calories: true });
+    s.hevy.fail("template", "network");
+    const view = await openSheet();
+    const card = within(view.sheet).getByRole("group", { name: "Echo Bike" });
+    await view.user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    await view.user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    expect(await within(card).findByText(NOT_SURE)).toBeInTheDocument();
+    server.use(http.get(HEVY_TEMPLATES_URL, () => HttpResponse.error()));
+    await view.user.click(within(card).getByRole("button", { name: "Check Hevy" }));
+    expect(await within(card).findByText(hevyFailureSentence("network"))).toBeInTheDocument();
+    await holdAndCancel(view, within(card).getByRole("button", { name: "Check Hevy" }));
+    expect(within(card).getByText(hevyFailureSentence("network"))).toBeInTheDocument();
+    expect(within(card).getByText(NOT_SURE)).toBeInTheDocument();
+  });
+
+  it("minor 1229: a failed Create's sentence stays through a canceled Create", async () => {
+    setup({ calories: true });
+    const view = await openSheet();
+    const card = within(view.sheet).getByRole("group", { name: "Echo Bike" });
+    await view.user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    server.use(http.get(HEVY_TEMPLATES_URL, () => HttpResponse.error()));
+    await view.user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    expect(await within(card).findByText(hevyFailureSentence("network"))).toBeInTheDocument();
+    await holdAndCancel(view, within(card).getByRole("button", { name: "Create in Hevy" }));
+    expect(within(card).getByText(hevyFailureSentence("network"))).toBeInTheDocument();
+  });
+});
+
+describe("minor 1230 — Pick doesn't show the unsure reason", () => {
+  it("minor 1230: Pick hides 'Not sure…', and Back shows it again", async () => {
+    const s = setup({ calories: true });
+    s.hevy.fail("template", "network");
+    const { sheet, user } = await openSheet();
+    const card = within(sheet).getByRole("group", { name: "Echo Bike" });
+    await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    expect(await within(card).findByText(NOT_SURE)).toBeInTheDocument();
+    await user.click(within(card).getByRole("button", { name: "Back" }));
+    await user.click(within(card).getByRole("button", { name: "Pick a Hevy exercise" }));
+    expect(await within(card).findByRole("button", { name: /^Burpee/ })).toBeInTheDocument();
+    expect(within(card).queryByText(NOT_SURE)).toBeNull();
+    await user.click(within(card).getByRole("button", { name: "Back" }));
+    expect(within(card).getByText(NOT_SURE)).toBeInTheDocument();
+  });
+
+  it("minor 1230: the limit sentence still shows in Pick (only the unsure reason hides)", async () => {
+    const LIMIT = "Your Hevy account has reached its custom exercise limit.";
+    const s = setup({ calories: true });
+    s.hevy.fail("template", "403-limit");
+    const { sheet, user } = await openSheet();
+    const card = within(sheet).getByRole("group", { name: "Echo Bike" });
+    await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    await user.click(within(card).getByRole("button", { name: "Create in Hevy" }));
+    expect(await within(card).findByText(LIMIT)).toBeInTheDocument();
+    // The limit puts the card back on its choices (`createLimited`), so Pick is one tap away.
+    await user.click(within(card).getByRole("button", { name: "Pick a Hevy exercise" }));
+    expect(await within(card).findByRole("button", { name: /^Burpee/ })).toBeInTheDocument();
+    expect(within(card).getByText(LIMIT)).toBeInTheDocument();
+    await user.click(within(card).getByRole("button", { name: "Back" }));
+    expect(within(card).getByText(LIMIT)).toBeInTheDocument();
+  });
+});

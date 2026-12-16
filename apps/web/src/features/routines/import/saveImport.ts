@@ -5,6 +5,7 @@ import { reportError } from "../../../observability/reportError";
 import type { CreatedExerciseLedger } from "../../catalog/createdExerciseLedger";
 import { EXERCISE_LIMIT_MESSAGE } from "../../catalog/fieldErrors";
 import { catalogNameIndex } from "../../catalog/nameIndex";
+import { CatalogRefreshError } from "../../catalog/refreshCatalogOrThrow";
 import { classifyExerciseError } from "../../exercises/exerciseErrors";
 import { LIMIT_MESSAGE, OFFLINE_SAVE, RATE_LIMITED, SAVE_FAILED } from "../messages";
 import type { PreparedBody } from "../RoutineEditor";
@@ -79,10 +80,16 @@ export async function prepareImportBody(
   if (attempt.retry) {
     try {
       await deps.refresh(true);
-    } catch {
+    } catch (error) {
       // Minor 821 / #418: without a fresh list a retry could make an exercise twice, so stop and say so, as the
-      // Hevy pairing's save does.
-      return { ok: false, message: deps.isOnline() ? SAVE_FAILED : OFFLINE_SAVE, requestId: null };
+      // Hevy pairing's save does. A network failure is offline even when the device says online (a weak signal),
+      // and a server failure shows the refresh's request id (minors 1190, 1193).
+      const offline = !deps.isOnline() || (error instanceof CatalogRefreshError && error.network);
+      return {
+        ok: false,
+        message: offline ? OFFLINE_SAVE : SAVE_FAILED,
+        requestId: !offline && error instanceof CatalogRefreshError ? error.requestId : null,
+      };
     }
   }
   // On a retry, what is in the list now: a recorded exercise deleted elsewhere is not reused, and a create

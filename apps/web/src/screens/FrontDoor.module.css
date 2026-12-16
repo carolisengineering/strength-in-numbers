@@ -69,7 +69,7 @@
 }
 
 .control,
-.login {
+.action {
   min-height: calc(var(--tap-target-min) + var(--space-3));
 }
 
@@ -80,7 +80,7 @@
   font-size: var(--font-size-lg);
 }
 
-.login {
+.action {
   font-size: var(--font-size-lg);
 }
 

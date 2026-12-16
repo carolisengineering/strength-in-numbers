@@ -7,7 +7,8 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { cssRuleBody, filesUnder, readSource } from "../test/sourceScan";
-import { InlineNotice, RequestId } from "./InlineNotice";
+import { InlineNotice } from "./InlineNotice";
+import { RequestId } from "./RequestId";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -47,7 +48,7 @@ describe("minor 816 — one failure notice, one label", () => {
   it("minor 816: only InlineNotice writes the request id's label, and no source says Reference:", () => {
     const sources = filesUnder(SRC, /\.tsx?$/).filter((path) => !path.includes(".test.") && !path.includes("/test/"));
     const texts = sources.map((path) => ({ path, text: readFileSync(path, "utf8") }));
-    expect(texts.filter(({ text }) => text.includes("Request ID")).map(({ path }) => path)).toEqual([join(SRC, "ui/InlineNotice.tsx")]);
+    expect(texts.filter(({ text }) => text.includes("Request ID")).map(({ path }) => path)).toEqual([join(SRC, "ui/RequestId.tsx")]);
     expect(texts.filter(({ text }) => text.includes("Reference:")).map(({ path }) => path)).toEqual([]);
   });
 
@@ -65,6 +66,6 @@ describe("minor 816 — one failure notice, one label", () => {
   });
 
   it("minor 816: the request id may break anywhere", () => {
-    expect(cssRuleBody(readSource(import.meta.url, "./InlineNotice.module.css"), ".requestId")).toContain("overflow-wrap: anywhere");
+    expect(cssRuleBody(readSource(import.meta.url, "./RequestId.module.css"), ".requestId")).toContain("overflow-wrap: anywhere");
   });
 });

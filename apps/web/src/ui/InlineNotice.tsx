@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { Button } from "./Button";
 import styles from "./InlineNotice.module.css";
+import { RequestId } from "./RequestId";
 
 export interface InlineNoticeProps {
   tone?: "info" | "warning" | "error";
@@ -16,15 +17,6 @@ export interface InlineNoticeProps {
   live?: boolean;
   /** Put on the notice's root as `data-testid`. */
   testId?: string;
-}
-
-/** Minor 816: the one place the request id's label is written; `InlineNotice` and the retry screen draw it. */
-export function RequestId({ id, testId }: { id: string; testId?: string }) {
-  return (
-    <p className={styles.requestId} data-testid={testId}>
-      Request ID: {id}
-    </p>
-  );
 }
 
 /**

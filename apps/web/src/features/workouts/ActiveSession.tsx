@@ -389,10 +389,13 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
         setBanner({ tone: "warning", text: "That exercise has been retired and can't be added" });
         void catalog.refresh(true);
         return;
-      case "unconfirmed":
+      case "unconfirmed": {
         await refetchActive();
-        setBanner({ tone: "warning", text: action.text, requestId: action.requestId });
+        // Minor 1213: the add was on this workout; a screen that now shows another one says nothing about it.
+        const current = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
+        if (current?.id === workout.id) setBanner({ tone: "warning", text: action.text, requestId: action.requestId });
         return;
+      }
       default: {
         const text = isNetworkFailure(error)
           ? networkFailureText(error, retry !== undefined) // 1058: a regroup timeout took too long (1072: not if offline); 1071: no Try again
@@ -454,6 +457,13 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     }
   }
 
+  // Minor 1215: the banner's Try again calls this render's `confirmFinish` (as `useFlaggedRows`' `onShowFailedRef`
+  // does), so it checks and finishes the workout on screen now, not the one the failed tap saw.
+  const confirmFinishRef = useRef(confirmFinish);
+  useLayoutEffect(() => {
+    confirmFinishRef.current = confirmFinish;
+  });
+
   /**
    * The one finish path (Spec 17.1 §6.7, Spec 06.7 §6.3): Finish and End workout early both call it. The local check,
    * then the end time read once, then `finishOrQueue`, which always resolves: a network, timeout or server failure is
@@ -502,7 +512,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
       setFinishOpen(false);
       setEndEarlyOpen(false);
       reportUnexpected("finish", error);
-      setBanner({ tone: "error", text: "Couldn't finish — try again", retry: () => void confirmFinish(endedEarly) });
+      setBanner({ tone: "error", text: "Couldn't finish — try again", retry: () => void confirmFinishRef.current(endedEarly) });
     } finally {
       finishLock.current = false;
     }

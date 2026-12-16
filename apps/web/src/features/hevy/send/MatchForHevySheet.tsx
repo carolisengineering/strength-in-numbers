@@ -126,13 +126,12 @@ export function MatchForHevySheet({
   };
 
   /**
-   * What Create and Check Hevy share: one at a time per card (AC14) and Hevy's list read fresh for `fn`. `onStart` clears
-   * what the caller shows, after the busy check (minor 1128), and each caller catches its own failures (minor 1106: a
-   * check keeps the unsure reason).
+   * What Create and Check Hevy share: one at a time per card (AC14, checked first, minor 1128) and Hevy's list read fresh
+   * for `fn`. Each caller clears what it shows at the start of its `fn`, so a read canceled elsewhere leaves the card's
+   * sentence up (minor 1229), and catches its own failures (minor 1106: a check keeps the unsure reason).
    */
-  const withCardCreate = async (id: string, onStart: () => void, fn: (templates: HevyTemplate[]) => Promise<void>) => {
+  const withCardCreate = async (id: string, fn: (templates: HevyTemplate[]) => Promise<void>) => {
     if (client === null || creating.current.has(id)) return;
-    onStart();
     creating.current.add(id);
     setLocked((ids) => new Set(ids).add(id));
     try {
@@ -157,7 +156,8 @@ export function MatchForHevySheet({
     try {
       // Hevy can't delete a custom exercise: read its list fresh, and never make a second one with this title (a lost
       // reply may have made the first; code review 1/2).
-      await withCardCreate(id, () => dispatchMatch({ type: "setError", id, error: "" }), async (fresh) => {
+      await withCardCreate(id, async (fresh) => {
+        dispatchMatch({ type: "setError", id, error: "" });
         if (hasCustomTitled(fresh, draft.title)) return;
         sent = true;
         const reply = await client.createTemplate(hevyExerciseCreateBody(draft));
@@ -200,7 +200,8 @@ export function MatchForHevySheet({
     const draft = cardOf(match, id).unsure;
     if (!draft || client === null) return;
     try {
-      await withCardCreate(id, () => dispatchMatch({ type: "setCheckFailure", id, failure: undefined }), async (fresh) => {
+      await withCardCreate(id, async (fresh) => {
+        dispatchMatch({ type: "setCheckFailure", id, failure: undefined });
         const found = customTitled(fresh, draft.title);
         if (found) took(exercise, draft, found.id);
         else {
@@ -252,8 +253,9 @@ export function MatchForHevySheet({
             <fieldset key={id} className={styles.card}>
               <legend className={styles.name}>{exercise.name}</legend>
               <p className={styles.meta}>{`${MODALITY_LABELS[exercise.modality]} · ${C.usedHere}`}</p>
-              {/* #446: drawn only while the card has no choice; the error stays in the card's state, so Change shows it again. */}
-              {card.error && choice === null ? (
+              {/* #446: drawn only while the card has no choice; the error stays in the card's state, so Change shows it again.
+                  Minor 1230: Pick hides the unsure reason (it is about Create); Back shows it again. */}
+              {card.error && choice === null && !(mode === "pick" && card.unsure !== undefined) ? (
                 <p id={errorId} className={styles.error} role="alert">
                   {card.error}
                 </p>

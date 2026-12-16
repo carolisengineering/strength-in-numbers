@@ -26,6 +26,8 @@ vi.mock("@auth0/auth0-react", () => ({
 import { resetConfigCache } from "../config";
 import { server } from "../test/msw/server";
 import { catalogHandlers, createWorkoutFake } from "../test/workoutFake";
+import { deferred } from "../test/workoutHarness";
+import { ME_QUERY_KEY } from "../features/me/useMe";
 import { ProtectedRoute } from "./ProtectedRoute";
 import { createRouter, makeOnRedirectCallback, routes } from "./router";
 import { API_BASE_URL, AUTH0_AUDIENCE, AUTH0_CLIENT_ID, ME as SIGNED_IN_ME, stubWebEnv } from "../test/env";
@@ -567,6 +569,60 @@ describe("AC10 — bootstrap failure modes", () => {
 
     expect(await screen.findByTestId("retry-screen")).toBeInTheDocument();
     expect(auth.state.logout).not.toHaveBeenCalled();
+  });
+
+  it("minor 1189: Try again shows the account spinner while me is re-read, then the retry screen when it fails again", async () => {
+    // TanStack puts a query with no data back to `pending` when it refetches, so the gate draws its spinner in
+    // place of the retry screen. A `me` that once loaded stays `error` instead: the next test.
+    auth.state.isAuthenticated = true;
+    server.use(http.get(ME_URL, () => HttpResponse.error()));
+
+    renderAt(["/app"]);
+
+    expect(await screen.findByTestId("retry-screen")).toBeInTheDocument();
+    const gate = deferred<void>();
+    server.use(
+      http.get(ME_URL, async () => {
+        await gate.promise;
+        return HttpResponse.error();
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /try again/i }));
+    expect(await screen.findByText("Loading your account…")).toBeInTheDocument();
+    expect(screen.queryByTestId("retry-screen")).toBeNull();
+
+    gate.resolve();
+    expect(await screen.findByTestId("retry-screen")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /try again/i })).toBeEnabled();
+  });
+
+  it("minor 1189 (final review): with an account already loaded, Try again is busy while me is re-read, and usable again when it fails", async () => {
+    // An `account-deleted` answer elsewhere invalidates a loaded `me`; when that re-read fails, the query keeps its data
+    // and stays `error` while Try again re-reads, so the retry screen stays up and only `busy` shows the tap took.
+    auth.state.isAuthenticated = true;
+    const { queryClient } = renderAt(["/app"]);
+    await waitFor(() => expect(queryClient.getQueryData(ME_QUERY_KEY)).toBeDefined());
+
+    server.use(http.get(ME_URL, () => HttpResponse.error()));
+    await act(() => queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY }));
+    expect(await screen.findByTestId("retry-screen")).toBeInTheDocument();
+
+    const gate = deferred<void>();
+    server.use(
+      http.get(ME_URL, async () => {
+        await gate.promise;
+        return HttpResponse.error();
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /try again/i }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /try again/i })).toHaveAttribute("aria-busy", "true"));
+    expect(screen.getByRole("button", { name: /try again/i })).toBeDisabled();
+
+    gate.resolve();
+    await waitFor(() => expect(screen.getByRole("button", { name: /try again/i })).toBeEnabled());
+    expect(screen.getByRole("button", { name: /try again/i })).not.toHaveAttribute("aria-busy");
+    expect(screen.getByTestId("retry-screen")).toBeInTheDocument();
   });
 
   it("Try again issues a fresh GET /v1/me", async () => {

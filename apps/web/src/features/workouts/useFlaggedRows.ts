@@ -102,14 +102,19 @@ export function useFlaggedRows({
   // flagged left ends it, so a later read that brings one back can't scroll (#437).
   // Minor 1076: the lifter's choice count when the request was made. Once the lifter chooses another exercise the
   // request ends (owner, 2026-12-07); the hook's own selects re-record the count, so they never read as a choice. A
-  // select that never lands, with no choice made, leaves the request armed (design §4).
+  // select that never lands, with no choice made, leaves the request armed (design §4). The lifter opening the flagged
+  // exercise itself keeps it once the flags are drawn (minor 1214).
   const scrollPending = useRef(false);
   const choiceAt = useRef(0);
   useEffect(() => {
     if (!scrollPending.current) return;
     if (choiceNow() !== choiceAt.current) {
-      scrollPending.current = false;
-      return;
+      // Only drawn flags name the true first row: before then, the exercise they point at may change (code review).
+      if (!flagsDrawn || firstFlagged === null || current.currentId !== firstFlagged.exerciseId) {
+        scrollPending.current = false;
+        return;
+      }
+      choiceAt.current = choiceNow(); // the lifter opened the flagged exercise itself: keep going (minor 1214)
     }
     if (!flagsDrawn) return;
     if (firstFlagged === null) {
@@ -160,6 +165,8 @@ export function useFlaggedRows({
     showFailedPending.current = firstFailed.exerciseId;
     onShowFailedRef.current();
     selectCurrent(firstFailed.exerciseId);
+    // The tick and `selectCurrent` must commit in one render. If `select` ever becomes a deferred or transition update,
+    // Show must wait for `currentId` to change instead (minor 1077).
     setShowTick((n) => n + 1);
   }
   useEffect(() => {
