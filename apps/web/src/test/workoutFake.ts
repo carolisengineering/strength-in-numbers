@@ -70,6 +70,7 @@ import {
 } from "@sin/core";
 import { API_BASE_URL, USER_ID } from "./catalogHarness";
 import { problemResponse } from "./problems";
+import { countSets } from "../features/workouts/countSets";
 
 /**
  * A stateful, in-memory stand-in for the Spec 05.0 / 05.1 workout API, just rich enough to be a real
@@ -296,7 +297,7 @@ export function createWorkoutFake(options: WorkoutFakeOptions = {}): WorkoutFake
     }
     return parsed;
   };
-  const setCount = (detail: WorkoutDetail) => detail.exercises.reduce((n, e) => n + e.sets.length, 0);
+  const setCount = (detail: WorkoutDetail) => countSets(detail.exercises);
   /** 07.4 §6.3: on a finished workout, a delete that takes the set count from ≥ 1 to 0 is refused. */
   const wouldBeEmpty = (before: WorkoutDetail, after: WorkoutDetail) =>
     before.endedAt !== null && setCount(before) >= 1 && setCount(after) === 0;

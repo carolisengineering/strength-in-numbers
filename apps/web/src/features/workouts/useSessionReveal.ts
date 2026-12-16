@@ -5,6 +5,7 @@ import { revealStep, type RevealGate } from "./revealGate";
 import type { SectionSegment } from "./sectionSegments";
 import type { CurrentExercise } from "./useCurrentExercise";
 import { useRevealMoved } from "./useRevealMoved";
+import { countSets } from "./countSets";
 
 /**
  * The live screen's reveals (refactor PR 12b): the heading refs, the pending heading reveal, the open-panel reveal and
@@ -82,7 +83,7 @@ export function useSessionReveal({
   // element drags the list to its place in the flow.
   // Minor 417: a gate is dropped, with no scroll, once the lifter has chosen another card since it was set (minors 710,
   // 713: a log's and an Undo's alike, and only a choice).
-  const revealNow = revealGate === null ? "wait" : revealStep(revealGate, { totalSets: exercises.reduce((n, e) => n + e.sets.length, 0), exercises, choice: current.choiceNow() });
+  const revealNow = revealGate === null ? "wait" : revealStep(revealGate, { totalSets: countSets(exercises), exercises, choice: current.choiceNow() });
   useEffect(() => {
     if (revealNow === "wait") return;
     setRevealGate(null);
