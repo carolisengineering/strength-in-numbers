@@ -17,7 +17,7 @@ import {
 import type { SectionTimer } from "./dto/section-timer.js";
 import type { WorkoutDetail, WorkoutExerciseDetail } from "./dto/workout.js";
 import type { Modality } from "./enums.js";
-import { cutName, cutNote, IMPORT_NOTICE_ORDER, type ImportNotice, type ImportNoticeCode, type ImportPlanSection } from "./importPlan.js";
+import { cutName, cutNote, ImportNoticeLedger, type ImportNotice, type ImportPlanSection } from "./importPlan.js";
 
 /** The exercise a routine item should use for a workout's exercise: the lifter's newest copy, with its type now. */
 export interface ResolvedExercise {
@@ -70,8 +70,6 @@ export interface WorkoutRoutineOptions {
 
 /** 10.9's own notices, in the order they lead `notices` (before `IMPORT_NOTICE_ORDER`) (minor 1166). */
 export const WORKOUT_ROUTINE_OWN_NOTICE_CODES = ["exercises-left-out", "section-joined"] as const;
-
-type CountCode = "section-name-cut" | "section-note-cut" | "item-note-cut" | "items-left-out";
 
 interface Segment {
   readonly name: string;
@@ -146,11 +144,7 @@ export function routinePlanFromWorkout(
   resolve: (exerciseId: string) => ResolvedExercise | null,
   options: WorkoutRoutineOptions,
 ): WorkoutRoutinePlan {
-  const found = new Map<ImportNoticeCode, ImportNotice>();
-  const count = (code: CountCode, n = 1) => {
-    const prev = found.get(code);
-    found.set(code, { code, count: (prev && "count" in prev ? prev.count : 0) + n });
-  };
+  const notices = new ImportNoticeLedger();
 
   // (1) The exercises in the order they were done.
   const exercises = [...workout.exercises].sort((a, b) => a.position - b.position);
@@ -248,7 +242,7 @@ export function routinePlanFromWorkout(
     const isBare = (s: Segment) => dropped.has(s) && !s.logged;
     const empty = segments.filter(isBare).map((s) => s.name);
     const withItems = segments.filter((s) => !indexOf.has(s) && !isBare(s)).map((s) => s.name);
-    found.set("sections-left-out", {
+    notices.set({
       code: "sections-left-out",
       count: empty.length + withItems.length,
       names: withItems,
@@ -258,7 +252,7 @@ export function routinePlanFromWorkout(
   // (5) Routine order (the sort is stable, so each section keeps the workout's order), then the first 30.
   const rank = (p: Placed) => (p.segment === null ? -1 : indexOf.get(p.segment)!);
   const surviving = placed.filter((p) => p.segment === null || indexOf.has(p.segment)).sort((a, b) => rank(a) - rank(b));
-  if (surviving.length > ROUTINE_ITEMS_MAX) count("items-left-out", surviving.length - ROUTINE_ITEMS_MAX);
+  if (surviving.length > ROUTINE_ITEMS_MAX) notices.count("items-left-out", surviving.length - ROUTINE_ITEMS_MAX);
   const items = surviving.slice(0, ROUTINE_ITEMS_MAX);
 
   // (6) One row per logged set, at most 20.
@@ -273,7 +267,7 @@ export function routinePlanFromWorkout(
     cutIds.add(resolved.id);
     setsCut.push(resolved.name);
   }
-  if (setsCut.length > 0) found.set("sets-cut", { code: "sets-cut", names: setsCut });
+  if (setsCut.length > 0) notices.set({ code: "sets-cut", names: setsCut });
 
   // (7) Supersets: what is left of each drawn superset, in chunks of 8, numbered by first appearance. The runs are
   // read from the drawn supersets, never from the stored group numbers: two exercises that only share a number (a
@@ -295,10 +289,10 @@ export function routinePlanFromWorkout(
   // (8) Names and notes.
   const sections = keptSegments.map((segment): ImportPlanSection => {
     const name = cutName(segment.name, SECTION_NAME_MAX);
-    if (name !== segment.name && !segment.made) count("section-name-cut");
+    if (name !== segment.name && !segment.made) notices.count("section-name-cut");
     const full = segment.notes ?? "";
     const notes = cutNote(full, SECTION_NOTES_MAX);
-    if (notes !== full) count("section-note-cut");
+    if (notes !== full) notices.count("section-note-cut");
     return { name, notes: blankToNull(notes), ...(segment.timer ? { timer: segment.timer } : {}) };
   });
   const piecesKept = new Map<Segment, Set<number>>();
@@ -310,15 +304,15 @@ export function routinePlanFromWorkout(
   // name the caller gives a workout with neither.
   const fullName = [workout.title, workout.routineName].map((text) => (text ?? "").trim()).find((text) => text !== "") ?? options.fallbackName;
   const name = cutName(fullName, ROUTINE_NAME_MAX);
-  if (name !== fullName) found.set("name-cut", { code: "name-cut" });
+  if (name !== fullName) notices.set({ code: "name-cut" });
   const fullNotes = [workout.routineNotes, workout.notes].flatMap((text) => (text !== null && text.trim() !== "" ? [text.trim()] : [])).join("\n\n");
   const notes = cutNote(fullNotes, ROUTINE_NOTES_MAX);
-  if (notes !== fullNotes) found.set("routine-note-cut", { code: "routine-note-cut" });
+  if (notes !== fullNotes) notices.set({ code: "routine-note-cut" });
 
   const planItems = items.map(({ exercise, resolved, segment }): WorkoutRoutineItem => {
     const fullNote = exercise.notes ?? "";
     const note = cutNote(fullNote, ROUTINE_ITEM_NOTES_MAX);
-    if (note !== fullNote) count("item-note-cut");
+    if (note !== fullNote) notices.count("item-note-cut");
     return {
       exerciseId: resolved.id,
       section: segment === null ? null : indexOf.get(segment)!,
@@ -338,7 +332,7 @@ export function routinePlanFromWorkout(
     notices: [
       ...(leftOut.length > 0 ? [{ code: "exercises-left-out" as const, names: leftOut }] : []),
       ...(joinedNames.length > 0 ? [{ code: "section-joined" as const, names: joinedNames }] : []),
-      ...IMPORT_NOTICE_ORDER.flatMap((code) => (found.has(code) ? [found.get(code)!] : [])),
+      ...notices.list(),
     ],
     supersetsAdjusted,
   };
