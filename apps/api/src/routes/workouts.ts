@@ -33,7 +33,7 @@ import type {
   WorkoutRepository,
   WorkoutSummaryRecord,
 } from "../repositories/workout.js";
-import { milliToNumber } from "../util.js";
+import { milliToNumber } from "../milli.js";
 
 /**
  * `routes/workouts.ts` — the eight workout-lifecycle endpoints (Spec 05.0 §5,

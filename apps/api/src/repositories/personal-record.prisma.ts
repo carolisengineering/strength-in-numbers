@@ -21,7 +21,8 @@ import type {
 import { toScoped, type RawClient, type UserScopedDb } from "../db/scoped.js";
 import { NotFoundError } from "../errors/app-error.js";
 import { exerciseMissing } from "./not-found.js";
-import { groupBy, isoDate, milliToNumber } from "../util.js";
+import { milliToNumber } from "../milli.js";
+import { groupBy, isoDate } from "../util.js";
 
 /**
  * Spec 07.0 §6.3 — the one recompute shared by finish, delete and

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { milliToDecimalString } from "@sin/core";
-import { callFrames, DAY_MS, errorClass, groupBy, isoDate, milliToNumber, safeErrorFields } from "../../src/util.js";
+import { milliToNumber } from "../../src/milli.js";
+import { callFrames, DAY_MS, errorClass, groupBy, isoDate, safeErrorFields } from "../../src/util.js";
 
 /** Refactor PR 1 — the three small helpers the API wrote in place, now in one module. */
 describe("errorClass — the error_class log field", () => {

@@ -10,7 +10,7 @@ import {
 } from "@sin/core";
 import { NotFoundError } from "../errors/app-error.js";
 import type { PersonalRecordRepository, ProgressPointRecord } from "../repositories/personal-record.js";
-import { milliToNumber } from "../util.js";
+import { milliToNumber } from "../milli.js";
 
 /**
  * `routes/progress.ts` — `GET /v1/progress/exercises/{id}` (Spec 07.2 §5).

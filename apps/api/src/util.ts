@@ -1,5 +1,4 @@
 /** Small helpers the API used to write in place (refactor PR 1). None touches a SQL statement's text. */
-import { milliToDecimalString } from "@sin/core";
 import { rawSqlState } from "./repositories/pg-errors.js";
 
 /** The `error_class` log field: the thrown value's class name, or its `typeof` when it has none. */
@@ -75,13 +74,3 @@ export function safeErrorFields(err: unknown): { error_class: string; code?: str
 
 /** One day in milliseconds. */
 export const DAY_MS = 86_400_000;
-
-/**
- * Milli-units to a number, through the decimal string, so the number equals what Postgres `numeric::float8` gives on
- * the read path: the finish response and the GET agree (Spec 07.0 §6.7). `null` stays `null`; `0` is `0`.
- */
-export function milliToNumber(milli: number): number;
-export function milliToNumber(milli: number | null): number | null;
-export function milliToNumber(milli: number | null): number | null {
-  return milli === null ? null : Number(milliToDecimalString(milli));
-}
