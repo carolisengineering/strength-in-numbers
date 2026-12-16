@@ -16,7 +16,7 @@ const TYPE_REQUIRED = "is required unless role is skip";
 const DUPLICATE_TEMPLATE = "must be unique";
 const DUPLICATE_EXPORT = "only one pair per exercise may be exportAs";
 const EXPORT_NOT_ALLOWED = "must be false unless role is exercise";
-const DUPLICATE_MARKER = "only one pair may have this role";
+export const DUPLICATE_MARKER = "only one pair may have this role";
 const DUPLICATE_RULE = "must be unique (ignoring case and spacing)";
 
 /**

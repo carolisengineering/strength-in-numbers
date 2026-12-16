@@ -1,8 +1,7 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { toScoped, type UserScopedDb } from "../db/scoped.js";
 import type { AccountExportRepository, AccountSnapshot, HevyExportLinkRecord } from "./account-export.js";
-import { toHevyPair, type HevyPairRow } from "./hevy.prisma.js";
-import type { HevySectionRule } from "@sin/core";
+import { toHevyPair, toHevySectionRule, type HevyPairRow } from "./hevy.prisma.js";
 import { exerciseColumns, toExerciseRecord, type ExerciseDbRow } from "./exercise.prisma.js";
 import { ROUTINE_WITH_ITEMS, toRoutine, type RoutineDbRow } from "./routine.prisma.js";
 import { SET_ENTRY_COLUMNS, toSetRecord, type SetEntryDbRow } from "./set-entry.prisma.js";
@@ -124,7 +123,7 @@ export function createAccountExportRepository(
           }));
           const mapping = {
             pairs: hevy.pairs.map(toHevyPair),
-            sectionRules: hevy.rules.map((r) => ({ name: r.name, treatment: r.treatment as HevySectionRule["treatment"] })),
+            sectionRules: hevy.rules.map(toHevySectionRule),
           };
           const links = hevy.links.map((l) => ({ ...l, synced_at: l.synced_at === null ? null : new Date(l.synced_at) }));
           return {

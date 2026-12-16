@@ -13,7 +13,6 @@ import {
   WorkoutSchema,
   WorkoutHistoryQuerySchema,
   WorkoutHistoryResponseSchema,
-  milliToDecimalString,
   type WorkoutSummary,
   UpdatedWorkoutSchema,
   type UpdatedWorkout,
@@ -34,6 +33,7 @@ import type {
   WorkoutRepository,
   WorkoutSummaryRecord,
 } from "../repositories/workout.js";
+import { milliToNumber } from "../util.js";
 
 /**
  * `routes/workouts.ts` — the eight workout-lifecycle endpoints (Spec 05.0 §5,
@@ -56,7 +56,7 @@ function toWorkoutSummaryDto(r: WorkoutSummaryRecord): WorkoutSummary {
     exerciseCount: r.exerciseCount,
     exerciseNames: r.exerciseNames,
     workingSetCount: r.workingSetCount,
-    totalVolume: r.totalVolumeMilli === null ? null : Number(milliToDecimalString(r.totalVolumeMilli)),
+    totalVolume: milliToNumber(r.totalVolumeMilli),
     recordCount: r.recordCount,
     timedSections: r.timedSections.map(toTimedSectionSummaryDto),
   };

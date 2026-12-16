@@ -11,6 +11,7 @@ import { AccountDeletedError } from "../errors/app-error.js";
 import type { AccountExportRepository } from "../repositories/account-export.js";
 import type { UserRepository } from "../repositories/user.js";
 import { toExerciseDto, toHevyExportLinkDto, toHevyPairDto, toHevySectionRuleDto, toMeDto, toRoutineDto, toWorkoutDetailDto } from "./mappers.js";
+import { DAY_MS } from "../util.js";
 
 /**
  * `routes/account.ts` — Spec 11 §5. The account acted on is always
@@ -23,7 +24,6 @@ export interface AccountRouteDeps {
   accountExportRepository: AccountExportRepository;
 }
 
-const DAY_MS = 86_400_000;
 
 export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDeps): void {
   const r = app.withTypeProvider<ZodTypeProvider>();

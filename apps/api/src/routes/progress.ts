@@ -5,12 +5,12 @@ import {
   ExerciseIdSchema,
   ProgressQuerySchema,
   ProgressSeriesSchema,
-  milliToDecimalString,
   type ProgressPoint,
   type ProgressSeries,
 } from "@sin/core";
 import { NotFoundError } from "../errors/app-error.js";
 import type { PersonalRecordRepository, ProgressPointRecord } from "../repositories/personal-record.js";
+import { milliToNumber } from "../util.js";
 
 /**
  * `routes/progress.ts` — `GET /v1/progress/exercises/{id}` (Spec 07.2 §5).
@@ -22,21 +22,19 @@ import type { PersonalRecordRepository, ProgressPointRecord } from "../repositor
 
 const ProgressParams = z.object({ id: ExerciseIdSchema });
 
-const decimal = (milli: number | null): number | null => (milli === null ? null : Number(milliToDecimalString(milli)));
-
 /** Repository milli → wire DTO, no division (07.0 D14 / 07.1 D5). */
 export function toProgressPointDto(r: ProgressPointRecord): ProgressPoint {
   return {
     workoutId: r.workoutId as ProgressPoint["workoutId"],
     localDate: r.localDate,
     startedAt: r.startedAt.toISOString(),
-    topSetWeight: decimal(r.topSetWeightMilli),
-    bestE1rm: decimal(r.bestE1rmMilli),
-    totalVolume: decimal(r.totalVolumeMilli),
-    maxReps: decimal(r.maxRepsMilli), // reps × 1000 → an integer count
-    maxCalories: decimal(r.maxCaloriesMilli),
-    maxDistance: decimal(r.maxDistanceMilli),
-    maxDuration: decimal(r.maxDurationMilli),
+    topSetWeight: milliToNumber(r.topSetWeightMilli),
+    bestE1rm: milliToNumber(r.bestE1rmMilli),
+    totalVolume: milliToNumber(r.totalVolumeMilli),
+    maxReps: milliToNumber(r.maxRepsMilli), // reps × 1000 → an integer count
+    maxCalories: milliToNumber(r.maxCaloriesMilli),
+    maxDistance: milliToNumber(r.maxDistanceMilli),
+    maxDuration: milliToNumber(r.maxDurationMilli),
   };
 }
 

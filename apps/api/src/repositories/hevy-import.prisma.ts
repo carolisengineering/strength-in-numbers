@@ -17,7 +17,7 @@ import {
 import { uuidv7 } from "uuidv7";
 import { ValidationError } from "../errors/app-error.js";
 import { fingerprintSourceOf, hevyFingerprint } from "../hevy/fingerprint.js";
-import { rebuildUserRecords } from "../records/rebuild.js";
+import { rebuildUserRecords, RECORDS_REBUILD_TX_TIMEOUT_MS } from "../records/rebuild.js";
 import { lockUserRecords } from "./personal-record.prisma.js";
 import { HEVY_LINK_TX_TIMEOUT_MS, readHevyMapping } from "./hevy.prisma.js";
 import {
@@ -322,7 +322,7 @@ export function createHevyImportRepository(db: UserScopedDb | PrismaClient, seam
         return { recomputed: true, rootCount };
       },
       // The same bound as `records:rebuild`'s per-user transaction.
-      { timeout: 60_000 },
+      { timeout: RECORDS_REBUILD_TX_TIMEOUT_MS },
     );
   }
 

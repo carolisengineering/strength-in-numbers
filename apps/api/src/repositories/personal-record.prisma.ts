@@ -21,7 +21,7 @@ import type {
 import { toScoped, type RawClient, type UserScopedDb } from "../db/scoped.js";
 import { NotFoundError } from "../errors/app-error.js";
 import { exerciseMissing } from "./not-found.js";
-import { groupBy, isoDate } from "../util.js";
+import { groupBy, isoDate, milliToNumber } from "../util.js";
 
 /**
  * Spec 07.0 §6.3 — the one recompute shared by finish, delete and
@@ -96,10 +96,6 @@ export interface LineageSetRow {
   local_date: Date;
 }
 
-/** Through the decimal string, so the number equals what Postgres
- * `numeric::float8` gives on the read path — the finish response and the GET
- * agree (§6.7). */
-const milliToNumber = (milli: number): number => Number(milliToDecimalString(milli));
 const decimalOrNull = (milli: number | null): string | null => (milli === null ? null : milliToDecimalString(milli));
 
 export interface LineageRange {
@@ -238,12 +234,12 @@ export async function recomputeRecordsForRoots(
         recordType: c.recordType,
         value: milliToNumber(c.valueMilli),
         unit: c.unit,
-        previousValue: c.previousValueMilli === null ? null : milliToNumber(c.previousValueMilli),
+        previousValue: milliToNumber(c.previousValueMilli),
         sourceSetId: c.setId,
         workoutId: c.workoutId,
         achievedAt: src.started_at,
         localDate,
-        atWeightKg: c.atWeightKgMilli === null ? null : milliToNumber(c.atWeightKgMilli),
+        atWeightKg: milliToNumber(c.atWeightKgMilli),
       });
     }
   }

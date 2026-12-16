@@ -24,7 +24,7 @@ import {
   ValidationError,
 } from "../errors/app-error.js";
 import { fingerprintSourceOf, fingerprintVersion, hevyFingerprint } from "../hevy/fingerprint.js";
-import { validateMappingInput, type VisibleExercise } from "../hevy/mappingValidation.js";
+import { DUPLICATE_MARKER, validateMappingInput, type VisibleExercise } from "../hevy/mappingValidation.js";
 import type { HevyLinkBeginRecord, HevyRepository, HevyStatusRecord } from "./hevy.js";
 import { isRawUniqueViolation } from "./pg-errors.js";
 import { readWorkoutDetail } from "./workout.prisma.js";
@@ -42,6 +42,11 @@ export interface HevyPairRow {
   is_active: boolean | null;
   measure_rule: string | null;
   export_as: boolean;
+}
+
+/** A stored section rule as the read shape; the mapping read and the account export both use it. */
+export function toHevySectionRule(r: { name: string; treatment: string }): HevySectionRule {
+  return { name: r.name, treatment: r.treatment as HevySectionRule["treatment"] };
 }
 
 /** A stored pair as the read shape (§5.2). `exerciseActive` is `null` for a role other than exercise. */
@@ -70,7 +75,7 @@ export async function readHevyMapping(db: RawClient, userId: string): Promise<He
     SELECT name, treatment FROM "hevy_section_rule" WHERE user_id = ${userId}::uuid ORDER BY name_key`;
   return {
     pairs: pairs.map(toHevyPair),
-    sectionRules: rules.map((r) => ({ name: r.name, treatment: r.treatment as HevySectionRule["treatment"] })),
+    sectionRules: rules.map(toHevySectionRule),
   };
 }
 
@@ -197,7 +202,6 @@ async function readLinkState(db: RawClient, userId: string, workoutId: string): 
     syncedAt: row.synced_at?.toISOString() ?? null,
   };
 }
-const DUPLICATE_MARKER = "only one pair may have this role";
 
 /**
  * Minor 212: begin and complete read the whole workout (`readLinkState` → `readWorkoutDetail` and the fingerprint)

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { callFrames, errorClass, groupBy, isoDate, safeErrorFields } from "../../src/util.js";
+import { milliToDecimalString } from "@sin/core";
+import { callFrames, DAY_MS, errorClass, groupBy, isoDate, milliToNumber, safeErrorFields } from "../../src/util.js";
 
 /** Refactor PR 1 — the three small helpers the API wrote in place, now in one module. */
 describe("errorClass — the error_class log field", () => {
@@ -178,5 +179,25 @@ describe("refactor 2 PR 1 review — callFrames reads Node's coded errors and an
     const err = new Error("boom");
     err.stack = "Error: boom\n    at async file:///app/x.js:1:2\n    at async Promise.all (index 0)";
     expect(callFrames(err)).toBe("at async file:///app/x.js:1:2");
+  });
+});
+
+describe("refactor 2 PR 5 §2.5 — milliToNumber and DAY_MS", () => {
+  it("milliToNumber goes through the decimal string", () => {
+    expect(milliToNumber(102500)).toBe(Number(milliToDecimalString(102500)));
+    expect(milliToNumber(102500)).toBe(102.5);
+    expect(milliToNumber(1)).toBe(Number(milliToDecimalString(1)));
+  });
+
+  it("milliToNumber(0) is 0, not null", () => {
+    expect(milliToNumber(0)).toBe(0);
+  });
+
+  it("milliToNumber(null) is null", () => {
+    expect(milliToNumber(null)).toBeNull();
+  });
+
+  it("DAY_MS is one day in milliseconds", () => {
+    expect(DAY_MS).toBe(86_400_000);
   });
 });
