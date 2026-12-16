@@ -8,10 +8,10 @@
  * argument, `--skip-grace` without `--user`, a `--user` target that was not
  * purged (or, in a dry run, not listed), or any account that failed.
  */
-import { PrismaClient } from "@prisma/client";
+import type { PrismaClient } from "@prisma/client";
 import { pino } from "pino";
 import { resolveOwnerUrl } from "../db/owner-url.js";
-import { isRunDirectly, logOwnerRefusal, parseUserFlag, withOwnedClient } from "../cli-support.js";
+import { isRunDirectly, logOwnerRefusal, ownerClient, parseUserFlag, withOwnedClient } from "../cli-support.js";
 import { runPurge, type PurgeOptions } from "./purge.js";
 import { safeErrorFields } from "../util.js";
 
@@ -69,7 +69,7 @@ export async function main(
   // A client with no `log` option (as `prismaFor` builds with no sink, minor 1123): Prisma prints none of its own error
   // lines, so a connect or login message, which can name the host or user, reaches the operator only through this
   // command's redacted report (minor 818).
-  return withOwnedClient((u) => new PrismaClient({ datasourceUrl: u }), url, deps, async (prisma) => {
+  return withOwnedClient(ownerClient, url, deps, async (prisma) => {
     try {
       const summary = await runPurge(prisma, log, args.options);
       return summary.failed > 0 || summary.targetMissed ? 1 : 0;
