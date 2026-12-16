@@ -4,6 +4,7 @@ import { ApiError } from "../../../api";
 import type { CreatedExerciseLedger } from "../../catalog/createdExerciseLedger";
 import { EXERCISE_LIMIT_MESSAGE } from "../../catalog/fieldErrors";
 import { catalogNameIndex } from "../../catalog/nameIndex";
+import { CatalogRefreshError } from "../../catalog/refreshCatalogOrThrow";
 import { classifyExerciseError } from "../../exercises/exerciseErrors";
 import { hevyReportable, reportHevyError } from "../client/hevyErrors";
 import type { PairInput } from "../mapping/useMappingMutations";
@@ -63,10 +64,11 @@ export async function savePairings(
   if (attempt.retry) {
     try {
       await deps.refresh(true);
-    } catch {
-      // Minor 187: without a fresh list a retry could make an exercise twice; stop, and say so. The refresh rejects
-      // with a plain Error whatever went wrong, so offline is read from the device (refactor 2 F §2.2).
-      return { ok: false, message: deps.isOnline() ? MAPPING_SAVE_FAILED : MAPPING_OFFLINE, stage: "refresh" };
+    } catch (error) {
+      // Minor 187: without a fresh list a retry could make an exercise twice; stop, and say so. Offline is the
+      // device's word, or a refresh that failed on the network while the device said online (minor 1190).
+      const offline = !deps.isOnline() || (error instanceof CatalogRefreshError && error.network);
+      return { ok: false, message: offline ? MAPPING_OFFLINE : MAPPING_SAVE_FAILED, stage: "refresh" };
     }
   }
   const index = catalogNameIndex(attempt.retry ? deps.visibleRows() : []);

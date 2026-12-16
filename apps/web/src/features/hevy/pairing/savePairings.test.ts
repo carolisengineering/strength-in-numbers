@@ -5,6 +5,7 @@ import { ApiError } from "../../../api";
 import { observability } from "../../../test/observabilityStub";
 import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
 import { CreatedExerciseLedger } from "../../catalog/createdExerciseLedger";
+import { CatalogRefreshError } from "../../catalog/refreshCatalogOrThrow";
 import { EXERCISE_LIMIT_MESSAGE } from "../../catalog/fieldErrors";
 import type { PairInput } from "../mapping/useMappingMutations";
 import { describeError } from "../../../observability/describeError";
@@ -258,6 +259,18 @@ describe("Minor 187 — a failed refresh is a result, not a throw", () => {
     const out = await savePairings({ decisions: [create("A")], ledger }, deps);
     expect(out).toEqual({ ok: false, message: MAPPING_OFFLINE, stage: "refresh" });
     expect(deps.createCustom).not.toHaveBeenCalled();
+    expect(patches).toEqual([]);
+  });
+
+  it("minor 1190: a network refresh failure while the device says online says offline", async () => {
+    const { deps, patches } = fakes();
+    deps.refresh = vi.fn(async () => {
+      throw new CatalogRefreshError({ network: true, requestId: "req-n" });
+    });
+    const ledger = new CreatedExerciseLedger();
+    ledger.startAttempt([]);
+    const out = await savePairings({ decisions: [create("A")], ledger }, deps);
+    expect(out).toEqual({ ok: false, message: MAPPING_OFFLINE, stage: "refresh" });
     expect(patches).toEqual([]);
   });
 });
