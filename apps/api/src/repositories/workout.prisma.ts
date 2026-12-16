@@ -64,7 +64,7 @@ import {
 import { assertStillLive, finishedEditFor, noRecompute, recomputeTimed, withWriteMode, type FinishedEdit } from "./write-mode.js";
 import { listFinishedWorkouts as listFinishedWorkoutsQuery } from "./workout-history.prisma.js";
 import { groupBy } from "../util.js";
-import { workoutExerciseMissing, workoutMissing } from "./not-found.js";
+import { routineMissing, workoutExerciseMissing, workoutMissing } from "./not-found.js";
 import { toRecord, WORKOUT_COLUMNS, WORKOUT_EXERCISE_COLUMNS, type WorkoutDbRow, type WorkoutExerciseDbRow } from "./workout-columns.js";
 
 /**
@@ -383,7 +383,7 @@ export function createWorkoutRepository(
           FOR SHARE
         `;
         const routine = routineRows[0];
-        if (!routine) throw new NotFoundError("routine not found or not owned by the acting user");
+        if (!routine) throw routineMissing();
 
         // Spec 09.2 §6.4: sections first, so the item read can join to them. Same transaction, same
         // FOR SHARE (D6: gen_random_uuid — Postgres 16 has no uuidv7()). Fresh ids; position, name,

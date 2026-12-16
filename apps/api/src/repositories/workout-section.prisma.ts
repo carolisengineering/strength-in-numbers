@@ -12,7 +12,6 @@ import {
 } from "@sin/core";
 import { uuidv7 } from "uuidv7";
 import {
-  NotFoundError,
   SectionResultExistsError,
   SectionTimerMismatchError,
   ValidationError,
@@ -23,7 +22,7 @@ import type { RawClient, UserScopedDb } from "../db/scoped.js";
 import type { WorkoutRepository } from "./workout.js";
 import { toWorkoutSectionRecord, type WorkoutSectionDbRow } from "./workout.prisma.js";
 import { assertStillLive, finishedEditFor, noRecompute, withWriteMode, type WriteMode } from "./write-mode.js";
-import { workoutMissing } from "./not-found.js";
+import { workoutMissing, workoutSectionMissing } from "./not-found.js";
 
 /**
  * Spec 09.4 §6.1 — the per-workout structure lock every exercise add / move / remove already takes
@@ -79,7 +78,6 @@ export async function exerciseRanks(tx: RawClient, workoutId: string, excludeId:
   return rows.map((r) => r.rank);
 }
 
-const sectionNotFound = () => new NotFoundError("workout section not found or not owned by the acting user");
 
 /** Spec 09.5 — the RETURNING / SELECT list carries the timer, result and round times like the reads (Review Focus 2). */
 const SECTION_COLUMNS = Prisma.raw(
@@ -134,7 +132,7 @@ async function lockWorkoutForRecord(tx: RawClient, actingUserId: string, mode: W
     SELECT ended_at FROM "workout" WHERE id = ${workoutId}::uuid AND user_id = ${actingUserId}::uuid FOR SHARE
   `;
   const locked = workouts[0];
-  if (!locked) throw sectionNotFound();
+  if (!locked) throw workoutSectionMissing();
   assertStillLive(mode, locked.ended_at);
 }
 
@@ -143,7 +141,7 @@ async function lockSectionRow(tx: RawClient, workoutId: string, sectionId: strin
   const locked = await tx.$queryRaw<{ id: string }[]>`
     SELECT id::text FROM "workout_section" WHERE id = ${sectionId}::uuid AND workout_id = ${workoutId}::uuid FOR UPDATE
   `;
-  if (locked.length === 0) throw sectionNotFound();
+  if (locked.length === 0) throw workoutSectionMissing();
 }
 
 /**
@@ -163,14 +161,14 @@ async function lockSectionThenRead(tx: RawClient, workoutId: string, sectionId: 
 export function workoutSectionMethods(scoped: UserScopedDb): SectionMethods {
   /** Unlocked preflight: the section's workout, resolved through `user_id = $acting` (404, never 403). */
   async function sectionPreflight(c: RawClient, actingUserId: string, sectionId: string) {
-    if (!isWorkoutSectionId(sectionId)) throw sectionNotFound();
+    if (!isWorkoutSectionId(sectionId)) throw workoutSectionMissing();
     const rows = await c.$queryRaw<{ workout_id: string; ended_at: Date | null }[]>`
       SELECT s.workout_id::text AS workout_id, w.ended_at
       FROM "workout_section" s JOIN "workout" w ON w.id = s.workout_id
       WHERE s.id = ${sectionId}::uuid AND w.user_id = ${actingUserId}::uuid
     `;
     const row = rows[0];
-    if (!row) throw sectionNotFound();
+    if (!row) throw workoutSectionMissing();
     return row;
   }
 
@@ -208,7 +206,7 @@ export function workoutSectionMethods(scoped: UserScopedDb): SectionMethods {
       const c = scoped.as(actingUserId);
       const pre = await sectionPreflight(c, actingUserId, sectionId);
       return withWriteMode(c, actingUserId, pre.ended_at, async (tx, mode) => {
-        await lockWorkoutStructure(tx, actingUserId, mode, pre.workout_id, sectionNotFound);
+        await lockWorkoutStructure(tx, actingUserId, mode, pre.workout_id, workoutSectionMissing);
         // Lock, then read the rounds and result fresh (see lockSectionThenRead): the timer change decides on them.
         const current = await lockSectionThenRead(tx, pre.workout_id, sectionId);
         const name = patch.name ?? current.name;
@@ -262,12 +260,12 @@ export function workoutSectionMethods(scoped: UserScopedDb): SectionMethods {
       const c = scoped.as(actingUserId);
       const pre = await sectionPreflight(c, actingUserId, sectionId);
       return withWriteMode(c, actingUserId, pre.ended_at, async (tx, mode) => {
-        await lockWorkoutStructure(tx, actingUserId, mode, pre.workout_id, sectionNotFound);
+        await lockWorkoutStructure(tx, actingUserId, mode, pre.workout_id, workoutSectionMissing);
         const rows = await tx.$queryRaw<{ position: number }[]>`
           SELECT position FROM "workout_section" WHERE id = ${sectionId}::uuid AND workout_id = ${pre.workout_id}::uuid FOR UPDATE
         `;
         const removed = rows[0];
-        if (!removed) throw sectionNotFound();
+        if (!removed) throw workoutSectionMissing();
         const counted = await tx.$queryRaw<{ n: number }[]>`
           SELECT count(*)::int AS n FROM "workout_exercise" WHERE section_id = ${sectionId}::uuid
         `;

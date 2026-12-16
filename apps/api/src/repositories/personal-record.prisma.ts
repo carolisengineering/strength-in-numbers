@@ -20,6 +20,7 @@ import type {
 } from "./personal-record.js";
 import { toScoped, type RawClient, type UserScopedDb } from "../db/scoped.js";
 import { NotFoundError } from "../errors/app-error.js";
+import { exerciseMissing } from "./not-found.js";
 import { groupBy, isoDate } from "../util.js";
 
 /**
@@ -311,7 +312,7 @@ export function createPersonalRecordRepository(db: UserScopedDb | PrismaClient):
     async getProgressSeries(actingUserId: string, exerciseId: string, range: ProgressRange): Promise<ProgressSeriesRecord> {
       const c = scoped.as(actingUserId);
       const root = await resolveVisibleRoot(c, actingUserId, exerciseId);
-      if (root === null) throw new NotFoundError("exercise not found or not visible to the acting user");
+      if (root === null) throw exerciseMissing();
       const rows = (await loadLineageSets(c, actingUserId, [root], range)).get(root) ?? [];
       const firstRowOf = new Map<string, LineageSetRow>();
       for (const r of rows) if (!firstRowOf.has(r.workout_id)) firstRowOf.set(r.workout_id, r);
