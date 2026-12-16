@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import { Navigate } from "react-router";
 
 import { useCatalogStore } from "../../catalog/CatalogProvider";
+import { refreshCatalogOrThrow } from "../../catalog/refreshCatalogOrThrow";
 import { visibleRows } from "../../catalog/visibility";
 
 import { PendingExercisesContext, type PendingExerciseInfo } from "../exerciseLookup";
@@ -46,12 +47,9 @@ function ImportEditor({ handoff }: { handoff: ImportHandoff }) {
         { body, draft: sent, pending: handoff.pending, ledger: saveLedger, atLimit: (list?.length ?? 0) >= ROUTINES_PER_USER_MAX, signal },
         {
           createCustom: store.createCustom,
-          // The store's refresh never rejects, so a failed one is read from its state, as in useSavePairingsDeps
-          // (minor 821).
-          refresh: async (force) => {
-            await store.refresh(force);
-            if (store.getState().status === "error") throw new Error("catalog refresh failed");
-          },
+          // The store's refresh never rejects; this one rejects with why it failed, as useSavePairingsDeps's does
+          // (minors 821, 1190).
+          refresh: (force) => refreshCatalogOrThrow(store, force),
           visibleRows: () => visibleRows(store.getState().rows),
           isOnline: () => onlineManager.isOnline(),
         },

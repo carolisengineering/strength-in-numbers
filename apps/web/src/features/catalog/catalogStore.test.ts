@@ -579,3 +579,51 @@ describe("AC23 — creating a custom exercise inserts locally and re-syncs", () 
     expect(observability.track).not.toHaveBeenCalled();
   });
 });
+
+describe("minor 1190 — the store keeps why its last refresh failed", () => {
+  it("minor 1190: before any refresh it is null", () => {
+    const { store } = setup();
+    expect(store.lastRefreshFailure()).toBeNull();
+  });
+
+  it("minor 1190: a network failure keeps network and its request id", async () => {
+    const { store, request } = setup();
+    request.mockRejectedValueOnce(ApiError.network("req-n", new TypeError("Failed to fetch")));
+    await store.refresh(true);
+    expect(store.lastRefreshFailure()).toEqual({ network: true, requestId: "req-n" });
+  });
+
+  it("minor 1190: a 500 keeps its request id, not network", async () => {
+    const { store, request } = setup();
+    request.mockRejectedValueOnce(apiError(500));
+    await store.refresh(true);
+    expect(store.lastRefreshFailure()).toEqual({ network: false, requestId: "req-test" });
+  });
+
+  it("minor 1190: a body that fails the schema is neither offline nor holding an id (Review focus 2)", async () => {
+    const { store, request } = setup();
+    request.mockResolvedValueOnce({ nope: 1 });
+    await store.refresh(true);
+    expect(store.getState().status).toBe("error");
+    expect(store.lastRefreshFailure()).toEqual({ network: false, requestId: null });
+  });
+
+  it("minor 1190: a 410 then a failing full pull keeps the full pull's failure (Review focus 3)", async () => {
+    const { store, request } = setup();
+    request
+      .mockRejectedValueOnce(new ApiError({ status: 410, type: "about:blank", title: "HTTP 410", requestId: "req-410" }))
+      .mockRejectedValueOnce(new ApiError({ status: 500, type: "about:blank", title: "HTTP 500", requestId: "req-500" }));
+    await store.refresh(true);
+    expect(store.lastRefreshFailure()).toEqual({ network: false, requestId: "req-500" });
+  });
+
+  it("minor 1190: a success clears it, and the state gains no key", async () => {
+    const { store, request } = setup();
+    request.mockRejectedValueOnce(apiError(500)).mockResolvedValueOnce(okBody([squat], "1.200"));
+    await store.refresh(true);
+    expect(store.lastRefreshFailure()).not.toBeNull();
+    await store.refresh(true);
+    expect(store.lastRefreshFailure()).toBeNull();
+    expect(Object.keys(store.getState()).sort()).toEqual(["lastRefreshAt", "recentIds", "rows", "status", "syncToken"]);
+  });
+});

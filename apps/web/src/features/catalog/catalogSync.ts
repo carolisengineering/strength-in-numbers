@@ -40,3 +40,14 @@ export function classifySyncFailure(error: unknown): SyncFailure {
   }
   return { kind: "transient" };
 }
+
+/** Why a refresh failed, as far as a saver needs to say so (minor 1190): the network, and the request's id. */
+export interface CatalogRefreshFailure {
+  readonly network: boolean;
+  readonly requestId: string | null;
+}
+
+export function refreshFailureOf(error: unknown): CatalogRefreshFailure {
+  if (error instanceof ApiError) return { network: error.isNetworkError, requestId: error.requestId || null };
+  return { network: false, requestId: null };
+}
