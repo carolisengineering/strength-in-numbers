@@ -19,7 +19,8 @@ import { ANNOTATION_SECRETS, ENV_FILE, METRICS_SECRETS, RUN_SECRETS, SETUP_SECRE
 import { politeApis } from "./node/polite.ts";
 import { Redactor } from "./node/redact.ts";
 import { prodBaseUrl } from "./node/prod.ts";
-import { parseGymResult, remoteWriteFor, runLoad, type RunDeps, type StopSignal } from "./node/run.ts";
+import { parseGymResult, remoteWriteFor, runLoad, type RunDeps } from "./node/run.ts";
+import type { StopSignal } from "./node/stop.ts";
 import { eachAccount } from "./node/each-account.ts";
 import { readSummaryFile } from "./node/summary-file.ts";
 import { exitCodeFor } from "./node/usage-error.ts";
@@ -29,6 +30,7 @@ import { auth0Tokens } from "./node/tokens-auth0.ts";
 import { localTokens } from "./node/tokens-local.ts";
 import { k6Env } from "./node/k6-env.ts";
 import { ignoreWriteErrors, terminalLog } from "./node/terminal.ts";
+import { messageOf } from "./node/message-of.ts";
 
 const RESULTS_DIR = fileURLToPath(new URL("../results/", import.meta.url));
 const PROD_TFVARS = fileURLToPath(new URL("../../../infra/prod.tfvars", import.meta.url));
@@ -95,7 +97,7 @@ function annotationsFor(target: Target): Pick<RunDeps, "openAnnotation" | "close
       try {
         secrets = loadKnown(ANNOTATION_SECRETS);
       } catch (err) {
-        log(`Grafana annotation skipped: ${err instanceof Error ? err.message : String(err)}`);
+        log(`Grafana annotation skipped: ${messageOf(err)}`);
         return undefined;
       }
       return openAnnotation(secrets, a, fetch, log);
@@ -218,7 +220,7 @@ main(process.argv.slice(2)).then(
   },
   (err: unknown) => {
     try {
-      process.stderr.write(`${redactor.apply(err instanceof Error ? err.message : String(err))}\n`);
+      process.stderr.write(`${redactor.apply(messageOf(err))}\n`);
     } catch {
       // A closed terminal (minor 591): the exit code still says it failed.
     }

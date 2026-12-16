@@ -1,4 +1,5 @@
 import type { Api } from "./api.ts";
+import { messageOf } from "./message-of.ts";
 
 /**
  * Refactor 2 PR 4a §2.2 — run `fn` for each account, one at a time and in order, and name the account that failed:
@@ -11,7 +12,7 @@ export async function eachAccount<T>(apis: readonly Api[], fn: (api: Api, i: num
     try {
       results.push(await fn(api, i));
     } catch (err) {
-      throw new Error(`account #${i + 1}: ${err instanceof Error ? err.message : String(err)}`);
+      throw new Error(`account #${i + 1}: ${messageOf(err)}`);
     }
   }
   return results;
