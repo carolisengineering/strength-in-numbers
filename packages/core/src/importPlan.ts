@@ -4,7 +4,7 @@
  * the web maps codes to static copy; no message text here). No I/O, no DOM, no Node APIs.
  */
 import { forbiddenMeasuresFor } from "./dto/set-entry.js";
-import { PLANNED_SETS_PER_ITEM_MAX } from "./dto/planned-set.js";
+import { PLANNED_REPS_MAX, PLANNED_REPS_MIN, PLANNED_SETS_PER_ITEM_MAX } from "./dto/planned-set.js";
 import { ROUTINE_SECTIONS_MAX, SECTION_NAME_MAX, SECTION_NOTES_MAX } from "./dto/routine-section.js";
 import { ROUTINE_ITEM_NOTES_MAX, ROUTINE_ITEMS_MAX, ROUTINE_NAME_MAX, ROUTINE_NOTES_MAX, SUPERSET_GROUP_MEMBERS_MAX } from "./dto/routine.js";
 import type { SectionTimer } from "./dto/section-timer.js";
@@ -12,10 +12,13 @@ import type { Modality } from "./enums.js";
 import { timedGroupRange } from "./supersets.js";
 import type { ReadItem, ReadResult, ReadRow } from "./workoutText.js";
 
+/** The notices whose only payload is a count; `ImportNoticeLedger.count` takes these. */
+export type ImportCountCode = "section-name-cut" | "section-note-cut" | "item-note-cut" | "items-left-out" | "superset-split";
+
 export type ImportNotice =
   | { readonly code: "name-cut" | "routine-note-cut" }
   | {
-      readonly code: "section-name-cut" | "section-note-cut" | "item-note-cut" | "items-left-out" | "superset-split";
+      readonly code: ImportCountCode;
       readonly count: number;
     }
   | {
@@ -43,6 +46,30 @@ export const IMPORT_NOTICE_ORDER: readonly ImportNoticeCode[] = [
   "sets-cut",
   "superset-split",
 ];
+
+/**
+ * Refactor 2 PR 6: the notices a routine-plan builder raises (`buildImportPlan`, `routinePlanFromWorkout`). One notice
+ * per code, counts add up, and `list` gives them in `IMPORT_NOTICE_ORDER`.
+ */
+export class ImportNoticeLedger {
+  readonly #found = new Map<ImportNoticeCode, ImportNotice>();
+
+  /** Adds `n` to a notice whose only payload is a count. */
+  count(code: ImportCountCode, n = 1): void {
+    const prev = this.#found.get(code);
+    this.#found.set(code, { code, count: (prev && "count" in prev ? prev.count : 0) + n });
+  }
+
+  /** Records a notice that carries names, or nothing; it replaces one with the same code. */
+  set(notice: ImportNotice): void {
+    this.#found.set(notice.code, notice);
+  }
+
+  /** The notices in `IMPORT_NOTICE_ORDER`, one per code. */
+  list(): ImportNotice[] {
+    return IMPORT_NOTICE_ORDER.flatMap((code) => (this.#found.has(code) ? [this.#found.get(code)!] : []));
+  }
+}
 
 export interface ImportPlanSection {
   readonly name: string;
@@ -110,7 +137,7 @@ export function cutName(text: string, max: number): string {
   return text.length <= max ? text : prefixAt(text, max).trimEnd();
 }
 
-const repOk = (n: number | null) => n === null || (n >= 1 && n <= 100);
+const repOk = (n: number | null) => n === null || (n >= PLANNED_REPS_MIN && n <= PLANNED_REPS_MAX);
 const rowOk = (r: ReadRow) => repOk(r.repsLow) && repOk(r.repsHigh);
 const NO_REPS: ImportPlanRow = { repsLow: null, repsHigh: null };
 
@@ -150,16 +177,12 @@ function shape(item: ReadItem, modality: Modality): Shaped {
 }
 
 export function buildImportPlan(read: ReadResult, modalityOf: (nameKey: string) => Modality): ImportPlan {
-  const found = new Map<ImportNoticeCode, ImportNotice>();
-  const count = (code: "section-name-cut" | "section-note-cut" | "item-note-cut" | "items-left-out" | "superset-split", n = 1) => {
-    const prev = found.get(code);
-    found.set(code, { code, count: (prev && "count" in prev ? prev.count : 0) + n });
-  };
+  const notices = new ImportNoticeLedger();
 
   // (1) The first 8 sections; the rest leave with their exercises.
   if (read.sections.length > ROUTINE_SECTIONS_MAX) {
     const names = read.sections.slice(ROUTINE_SECTIONS_MAX).map((s) => s.name);
-    found.set("sections-left-out", { code: "sections-left-out", count: names.length, names });
+    notices.set({ code: "sections-left-out", count: names.length, names });
   }
   const inKeptSection = (it: ReadItem) => it.section === null || it.section < ROUTINE_SECTIONS_MAX;
   // The reader emits items loose first, then section by section (minor 22; pinned in the totality test). A read built
@@ -168,7 +191,7 @@ export function buildImportPlan(read: ReadResult, modalityOf: (nameKey: string) 
   const surviving = read.items.filter(inKeptSection).sort((a, b) => rank(a) - rank(b));
 
   // (2) The first 30 items.
-  if (surviving.length > ROUTINE_ITEMS_MAX) count("items-left-out", surviving.length - ROUTINE_ITEMS_MAX);
+  if (surviving.length > ROUTINE_ITEMS_MAX) notices.count("items-left-out", surviving.length - ROUTINE_ITEMS_MAX);
   const items = surviving.slice(0, ROUTINE_ITEMS_MAX);
 
   // (3)–(4) Per item: rows, reps, form, note.
@@ -178,10 +201,10 @@ export function buildImportPlan(read: ReadResult, modalityOf: (nameKey: string) 
     if (s.setsCut && !setsCut.includes(it.name)) setsCut.push(it.name);
     const joined = s.noteLines.join("\n");
     const notes = cutNote(joined, ROUTINE_ITEM_NOTES_MAX);
-    if (notes !== joined) count("item-note-cut");
+    if (notes !== joined) notices.count("item-note-cut");
     return { it, form: s.form, notes: notes === "" ? null : notes };
   });
-  if (setsCut.length > 0) found.set("sets-cut", { code: "sets-cut", names: setsCut });
+  if (setsCut.length > 0) notices.set({ code: "sets-cut", names: setsCut });
 
   // (5) Groups: a run's surviving members, in chunks of 8; a chunk of one is ungrouped.
   const groupOf = new Array<number | null>(shaped.length).fill(null);
@@ -194,7 +217,7 @@ export function buildImportPlan(read: ReadResult, modalityOf: (nameKey: string) 
   // members consecutive, so its chunks are in item order too.
   const chunks: number[][] = [];
   for (const members of runs.values()) {
-    if (members.length > SUPERSET_GROUP_MEMBERS_MAX) count("superset-split");
+    if (members.length > SUPERSET_GROUP_MEMBERS_MAX) notices.count("superset-split");
     for (let c = 0; c < members.length; c += SUPERSET_GROUP_MEMBERS_MAX) {
       const chunk = members.slice(c, c + SUPERSET_GROUP_MEMBERS_MAX);
       if (chunk.length >= 2) chunks.push(chunk);
@@ -209,7 +232,7 @@ export function buildImportPlan(read: ReadResult, modalityOf: (nameKey: string) 
     if (section.timer === undefined) return;
     const idx = shaped.flatMap(({ it }, i) => (it.section === j ? [i] : []));
     if (timedGroupRange(idx.map((i) => ({ id: String(i), group: chunkOf.get(i) ?? null })), "fill") === null) return;
-    if (idx.length > SUPERSET_GROUP_MEMBERS_MAX) count("superset-split");
+    if (idx.length > SUPERSET_GROUP_MEMBERS_MAX) notices.count("superset-split");
     chunks.push(idx.slice(0, SUPERSET_GROUP_MEMBERS_MAX));
   });
   // Numbered by first appearance. For an untimed read the chunks are already in item order (runs are consecutive and
@@ -220,15 +243,15 @@ export function buildImportPlan(read: ReadResult, modalityOf: (nameKey: string) 
   // (6) Names and notes of the routine and its sections.
   const sections = read.sections.slice(0, ROUTINE_SECTIONS_MAX).map((s) => {
     const name = cutName(s.name, SECTION_NAME_MAX);
-    if (name !== s.name) count("section-name-cut");
+    if (name !== s.name) notices.count("section-name-cut");
     const notes = cutNote(s.notes, SECTION_NOTES_MAX);
-    if (notes !== s.notes) count("section-note-cut");
+    if (notes !== s.notes) notices.count("section-note-cut");
     return { name, notes: notes === "" ? null : notes, ...(s.timer ? { timer: s.timer } : {}) };
   });
   const name = cutName(read.name ?? "", ROUTINE_NAME_MAX);
-  if (name !== (read.name ?? "")) found.set("name-cut", { code: "name-cut" });
+  if (name !== (read.name ?? "")) notices.set({ code: "name-cut" });
   const notes = cutNote(read.notes, ROUTINE_NOTES_MAX);
-  if (notes !== read.notes) found.set("routine-note-cut", { code: "routine-note-cut" });
+  if (notes !== read.notes) notices.set({ code: "routine-note-cut" });
 
   return {
     name,
@@ -242,6 +265,6 @@ export function buildImportPlan(read: ReadResult, modalityOf: (nameKey: string) 
       notes: itemNotes,
       form,
     })),
-    notices: IMPORT_NOTICE_ORDER.flatMap((code) => (found.has(code) ? [found.get(code)!] : [])),
+    notices: notices.list(),
   };
 }

@@ -32,6 +32,15 @@ export type MeasureRule = (typeof MEASURE_RULE_VALUES)[number];
 export const PAIR_ROLE_VALUES = Object.freeze(["exercise", "skip", "warmup_placeholder", "workout_placeholder"] as const);
 export type PairRole = (typeof PAIR_ROLE_VALUES)[number];
 
+/** The two pair roles that mark a section rather than name an exercise (refactor 2 PR 6). */
+export const PLACEHOLDER_ROLE_VALUES = Object.freeze(["warmup_placeholder", "workout_placeholder"] as const);
+export type PlaceholderRole = (typeof PLACEHOLDER_ROLE_VALUES)[number];
+
+/** True for a section-marker role; narrows a `PairRole` to a `PlaceholderRole`. */
+export function isPlaceholderRole(role: PairRole): role is PlaceholderRole {
+  return (PLACEHOLDER_ROLE_VALUES as readonly PairRole[]).includes(role);
+}
+
 /** How a SIN section is sent to Hevy (AC10). */
 export const SECTION_TREATMENT_VALUES = Object.freeze(["warmup_placeholder", "workout_placeholder", "notes_on_first"] as const);
 export type SectionTreatment = (typeof SECTION_TREATMENT_VALUES)[number];

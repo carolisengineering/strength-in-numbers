@@ -7,7 +7,7 @@ import { sectionTreatment } from "./sections.js";
 import { HEVY_EXPORT_NOTICES, hevyTypeHoldsDuration, sinSetToHevy, type ExportNotice, type ExportNoticeCode } from "./sets.js";
 import { hevyTimerDurationSeconds, hevyTimerLine, timedSectionData } from "./timedSection.js";
 import type { HevyMapping, HevyPair } from "./types.js";
-import type { HevyType } from "./vocabulary.js";
+import type { HevyType, PlaceholderRole } from "./vocabulary.js";
 
 /** An exercise in the workout that has no usable export pair. */
 export interface UnmappedExercise {
@@ -109,7 +109,7 @@ export function buildHevyWorkout(
     const t = timedSectionData(s);
     if (t !== null) timedViews.set(s.id, { line: hevyTimerLine(t), durationSeconds: hevyTimerDurationSeconds(t) });
   }
-  const markerPair = (role: "warmup_placeholder" | "workout_placeholder") => mapping.pairs.find((p) => p.role === role) ?? null;
+  const markerPair = (role: PlaceholderRole) => mapping.pairs.find((p) => p.role === role) ?? null;
 
   const out: HevyPostExercise[] = [];
   let previousSection: string | null = null;

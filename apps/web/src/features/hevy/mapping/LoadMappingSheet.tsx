@@ -1,4 +1,4 @@
-import { normalizeExportAs, parseMappingCsv, sectionKey, type HevyMapping, type HevyTemplate } from "@sin/core";
+import { isPlaceholderRole, normalizeExportAs, parseMappingCsv, sectionKey, type HevyMapping, type HevyTemplate } from "@sin/core";
 import { isCancelledError, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -282,7 +282,7 @@ function Preview({ resolved, current, onApplyRule }: { resolved: Resolved; curre
   const removed = willBeRemoved(current, resolved.pairs);
   const changed = willChange(current, resolved.pairs);
   const rulesDropped = sectionRulesRemoved(current, resolved.sectionRules);
-  const markers = resolved.pairs.filter((p) => p.role === "warmup_placeholder" || p.role === "workout_placeholder");
+  const markers = resolved.pairs.filter((p) => isPlaceholderRole(p.role));
   const lineNotices = resolved.notices.flatMap((n) => (n.kind === "placeholder_not_found" ? [] : [n]));
   // AC32: once the file is resolved, focus moves to the preview's first heading (once, not on each rule tap).
   const firstHeading = useRef<HTMLHeadingElement>(null);

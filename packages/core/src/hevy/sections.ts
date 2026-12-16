@@ -1,7 +1,7 @@
 import { SECTION_NAME_MAX, SECTION_NOTES_MAX } from "../dto/routine-section.js";
 import { cutClusters } from "./clusterCut.js";
 import type { HevySectionRule } from "./types.js";
-import type { SectionTreatment } from "./vocabulary.js";
+import type { PlaceholderRole, SectionTreatment } from "./vocabulary.js";
 
 /**
  * Spec 19.0 AC10: the rules that apply when the user has none for a name. Any other name is sent as a
@@ -47,7 +47,7 @@ function noteOf(lines: readonly string[], notices: SectionNotice[]): string | nu
  * so a cut trims the tail, never the lead.
  */
 export function sectionFromPlaceholder(
-  role: "warmup_placeholder" | "workout_placeholder",
+  role: PlaceholderRole,
   notes: string | null,
   lead: string | null = null,
 ): { name: string; note: string | null; notices: SectionNotice[] } {

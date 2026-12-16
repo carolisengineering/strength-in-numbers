@@ -3,6 +3,7 @@ import { toScoped, type RawClient, type UserScopedDb } from "../db/scoped.js";
 import {
   HEVY_LINK_CLAIM_TTL_S,
   HEVY_PAIRS_MAX,
+  isPlaceholderRole,
   isWorkoutId,
   normalizeExportAs,
   sectionKey,
@@ -270,7 +271,7 @@ export function createHevyRepository(db: UserScopedDb | PrismaClient): HevyRepos
         const upsertIds = new Set(upserts.map((p) => p.hevyTemplateId));
         const kept = current.filter((r) => !removed.has(r.hevy_template_id) && !upsertIds.has(r.hevy_template_id));
         upserts.forEach((p, i) => {
-          if ((p.role === "warmup_placeholder" || p.role === "workout_placeholder") && kept.some((r) => r.role === p.role)) {
+          if (isPlaceholderRole(p.role) && kept.some((r) => r.role === p.role)) {
             errors.push({ path: `upsert.${i}.role`, message: DUPLICATE_MARKER });
           }
         });

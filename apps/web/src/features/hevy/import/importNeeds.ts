@@ -1,4 +1,4 @@
-import { MAX_CUSTOM_EXERCISES_PER_USER, type Exercise, type HevyMapping, type HevyRoutine, type HevySet, type HevyTemplate, type HevyType } from "@sin/core";
+import { MAX_CUSTOM_EXERCISES_PER_USER, type Exercise, type HevyMapping, type HevyRoutine, type HevySet, type HevyTemplate, type HevyType, type PlaceholderRole } from "@sin/core";
 
 import type { PairingNeed } from "../pairing";
 import { MARKER_TITLES } from "./constants";
@@ -63,7 +63,7 @@ export function markersMissing(
   mapping: HevyMapping,
 ): { warmup: string | null; workout: string | null } {
   const paired = new Set(mapping.pairs.map((p) => p.hevyTemplateId));
-  const hasRole = (role: "warmup_placeholder" | "workout_placeholder") => mapping.pairs.some((p) => p.role === role);
+  const hasRole = (role: PlaceholderRole) => mapping.pairs.some((p) => p.role === role);
   const out: { warmup: string | null; workout: string | null } = { warmup: null, workout: null };
   for (const [id, use] of used) {
     if (paired.has(id)) continue;
