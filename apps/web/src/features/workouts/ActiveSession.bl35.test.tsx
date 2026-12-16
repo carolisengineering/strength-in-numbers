@@ -9,6 +9,7 @@ import { API_BASE_URL, USER_ID } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
 import { pinTimeZone } from "../../test/timeZone";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
+import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
 import { card, changeTimeButton, logButton, makeCurrent, optionsButton } from "../../test/sessionHelpers";
@@ -386,5 +387,60 @@ describe("minor 979 — a gone call acts for the workout its caller belongs to",
     expect(screen.getByRole("heading", { name: "Workout" })).toBeInTheDocument();
     expect(card("Squat")).toBeInTheDocument();
     expect(screen.queryByText(/already finished/)).toBeNull();
+  });
+});
+
+describe("minor 1213 — an unconfirmed add's banner stays on its own workout", () => {
+  const UNCONFIRMED = /Couldn't confirm that exercise was added/;
+
+  const bench = makeExercise({ id: exerciseId(1), name: "Bench Press" });
+
+  /** `setup()` with Bench Press in the picker: this file's other tests add no exercise. */
+  async function setupWithBench() {
+    const active = makeWorkoutDetail({ startedAt: "2026-10-18T09:05:00.000Z", localDate: "2026-10-18", tzOffsetMinutes: 60, exercises: [x(), y()] });
+    const fake = createWorkoutFake({ active, catalog: [bench] });
+    prepareApp({ auth, fake, catalog: [bench] });
+    const app = renderApp("/app/workouts");
+    await screen.findByRole("heading", { name: "Workout" });
+    return { fake, active, ...app };
+  }
+
+  async function addHeldThenFailing(app: Pick<App, "user">) {
+    const gate = deferred<void>();
+    server.use(
+      http.post(`${API_BASE_URL}/v1/workouts/:id/exercises`, async () => {
+        await gate.promise;
+        return problemResponse(500);
+      }),
+    );
+    await app.user.click(screen.getByRole("button", { name: "Add exercise" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add exercise" });
+    await app.user.click(within(within(dialog).getByRole("region", { name: "All exercises" })).getByRole("button", { name: /Bench Press/ }));
+    return gate;
+  }
+
+  it("minor 1213: W's add fails after the screen swapped to B: no banner on B", async () => {
+    const app = await setupWithBench();
+    const { fake, queryClient, active } = app;
+    const gate = await addHeldThenFailing(app);
+
+    const b = makeWorkoutDetail({ startedAt: "2026-10-18T09:05:00.000Z", localDate: "2026-10-18", tzOffsetMinutes: 60, exercises: [x()] });
+    expect(b.id).not.toBe(active.id);
+    fake.state.active = b;
+    await act(() => queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active }));
+    await waitFor(() => expect(screen.queryByRole("article", { name: "Row" })).not.toBeInTheDocument());
+
+    gate.resolve();
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+
+    expect(screen.queryByText(UNCONFIRMED)).toBeNull();
+    expect(card("Squat")).toBeInTheDocument();
+  });
+
+  it("minor 1213: with no swap, the same failure still says it couldn't confirm", async () => {
+    const app = await setupWithBench();
+    const gate = await addHeldThenFailing(app);
+    gate.resolve();
+    expect(await screen.findByText(UNCONFIRMED)).toBeInTheDocument();
   });
 });

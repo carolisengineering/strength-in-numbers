@@ -389,10 +389,13 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
         setBanner({ tone: "warning", text: "That exercise has been retired and can't be added" });
         void catalog.refresh(true);
         return;
-      case "unconfirmed":
+      case "unconfirmed": {
         await refetchActive();
-        setBanner({ tone: "warning", text: action.text, requestId: action.requestId });
+        // Minor 1213: the add was on this workout; a screen that now shows another one says nothing about it.
+        const current = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
+        if (current?.id === workout.id) setBanner({ tone: "warning", text: action.text, requestId: action.requestId });
         return;
+      }
       default: {
         const text = isNetworkFailure(error)
           ? networkFailureText(error, retry !== undefined) // 1058: a regroup timeout took too long (1072: not if offline); 1071: no Try again
