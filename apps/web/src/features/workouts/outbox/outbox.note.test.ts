@@ -6,6 +6,7 @@ import { memoryStorageAdapter } from "../../../storage/storage";
 import { makeSet, makeWorkoutDetail } from "../../../test/workoutFixtures";
 import { createOutbox, outboxKey, type OutboxDeps } from "./outbox";
 import { observability } from "../../../test/observabilityStub";
+import { apiError, blankProblem } from "../../../test/problems";
 /** Spec 06.7 AC5: every outbox send carries its deadline's signal. */
 const SIGNAL = { signal: expect.any(AbortSignal) };
 
@@ -13,7 +14,7 @@ const KEY = "30000000-0000-4000-8000-000000000001";
 const exerciseRow = (id: string, notes: string | null): WorkoutExercise =>
   ({ ...makeWorkoutDetail({ exercises: [{ modality: "weight_reps", name: "X" }] }).exercises[0]!, id, notes }) as unknown as WorkoutExercise;
 const api = (status: number, slug = "about:blank") =>
-  new ApiError({ status, type: slug === "about:blank" ? slug : `https://x/problems/${slug}`, title: "t", requestId: "req" });
+  slug === "about:blank" ? blankProblem(status, { requestId: "req" }) : apiError(status, slug, { requestId: "req" });
 
 function setup(over: Partial<OutboxDeps> = {}, storage = memoryStorageAdapter()) {
   let online = true;

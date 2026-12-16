@@ -7,12 +7,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import { Field } from "./Field";
 import { Select } from "./Select";
+import { cssRuleBody } from "../test/sourceScan";
 
 const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "Select.module.css"), "utf8");
-const ruleFor = (selector: string): string => {
-  const at = css.indexOf(`${selector} {`);
-  return at < 0 ? "" : css.slice(at, css.indexOf("}", at) + 1);
-};
+const ruleFor = (selector: string): string => cssRuleBody(css, selector);
 
 describe("17.7 AC4 — Select wraps a real select", () => {
   it("takes Field's wiring on the select itself, not the wrapper", () => {

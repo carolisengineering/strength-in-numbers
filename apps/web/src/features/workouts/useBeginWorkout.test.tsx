@@ -14,12 +14,13 @@ import { createOutbox } from "./outbox/outbox";
 import { OutboxContext } from "./outbox/OutboxContext";
 import type { FinishOp } from "./outbox/ops";
 import { observability } from "../../test/observabilityStub";
+import { apiError } from "../../test/problems";
 
 afterEach(() => {
 });
 
 const workout = WorkoutSchema.parse(makeWorkoutDetail());
-const conflict = (type: string, status = 409) => new ApiError({ status, type: `https://x/problems/${type}`, title: type, requestId: "r1" });
+const conflict = (type: string, status = 409) => apiError(status, type, { requestId: "r1" });
 
 function setup(start: ReturnType<typeof vi.fn>, options?: { routineId?: string }) {
   const qc = makeQueryClient();

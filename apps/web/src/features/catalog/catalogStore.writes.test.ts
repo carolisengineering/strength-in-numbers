@@ -2,12 +2,12 @@ import type { Exercise } from "@sin/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiClient } from "../../api/client";
-import { ApiError } from "../../api/problem";
 import { memoryStorageAdapter } from "../../storage/storage";
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { createCatalogStore } from "./catalogStore";
 import { catalogKey, recentsKey } from "./constants";
 import { observability } from "../../test/observabilityStub";
+import { apiError } from "../../test/problems";
 
 const USER = "018f4e8a-1c2d-4f3a-8b6c-9d0e1f2a3b4c";
 const mine = makeExercise({ id: exerciseId(1), name: "Echo Bike", ownerUserId: USER, modality: "calories" });
@@ -32,7 +32,7 @@ function setup(rows: Exercise[] = [mine, bench, other], recents: string[] = [exe
   return { store, request, post, patch, del, storage, stored };
 }
 
-const failure = new ApiError({ status: 409, type: "https://strengthinnumbers.app/problems/exercise-type-locked", title: "x", requestId: "req" });
+const failure = apiError(409, "exercise-type-locked", { requestId: "req", title: "x" });
 
 beforeEach(() => {
 });
@@ -89,7 +89,7 @@ describe("18.2 AC32 — store writes", () => {
 
   it("deferred minor 124 — a delete answered 404 is already gone: it resolves and drops the row at once", async () => {
     const { store, del, request, stored } = setup();
-    del.mockRejectedValue(new ApiError({ status: 404, type: "https://strengthinnumbers.app/problems/not-found", title: "x", requestId: "req" }));
+    del.mockRejectedValue(apiError(404, "not-found", { requestId: "req", title: "x" }));
     await expect(store.deleteCustom(mine.id)).resolves.toBeUndefined();
     expect(store.getState().rows.some((r) => r.id === mine.id)).toBe(false);
     expect(stored().some((r) => r.id === mine.id)).toBe(false);

@@ -12,6 +12,7 @@ import { WORKOUT_KEYS } from "../queries";
 import { stubOnline } from "../../../test/onlineStub";
 import { auth } from "../../../test/authStub";
 import { observability } from "../../../test/observabilityStub";
+import { sheet } from "../../../test/sheetHelpers";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -44,7 +45,6 @@ async function openEdit(opts: WorkoutDetailOptions) {
 }
 type Opened = Awaited<ReturnType<typeof openEdit>>;
 
-const sheet = (name: string) => within(screen.getByRole("dialog", { name }));
 const announcement = () => screen.getByTestId("edit-announcement");
 const sectionPatches = (fake: Opened["fake"]) => fake.requests.filter((r) => r.method === "PATCH" && r.path.startsWith("/v1/workout-sections/")).map((r) => r.body);
 

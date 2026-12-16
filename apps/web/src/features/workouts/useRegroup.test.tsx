@@ -6,7 +6,6 @@ import { LINK_CAP_MESSAGE, type SessionSlot, type WorkoutDetail } from "@sin/cor
 const tracked = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock("../../observability/track", () => ({ track: tracked.track }));
 
-import { ApiError } from "../../api";
 import { observability } from "../../test/observabilityStub";
 import { deferred, fakeClient, makeQueryClient, wrapperWith } from "../../test/workoutHarness";
 import { makeWorkoutDetail } from "../../test/workoutFixtures";
@@ -14,6 +13,7 @@ import { WORKOUT_KEYS, useActiveWorkout } from "./queries";
 import { NO_FREE_GROUP_MESSAGE, freshSlots, useRegroup } from "./useRegroup";
 import { regroupQueueFor } from "./regroupQueue";
 import type { WorkoutClient } from "./workoutClient";
+import { blankProblem } from "../../test/problems";
 
 afterEach(() => {
   tracked.track.mockReset();
@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 const slots = (...groups: (number | null)[]): SessionSlot[] => groups.map((group, i) => ({ id: `we${i}`, group }));
-const boom = () => new ApiError({ status: 500, type: "about:blank", title: "x", requestId: "r" });
+const boom = () => blankProblem(500, { requestId: "r" });
 
 function setup(update: WorkoutClient["updateWorkoutExercise"]) {
   const qc = makeQueryClient();

@@ -70,6 +70,29 @@ const REGEX_AFTER_WORD = new Set(["return", "typeof", "case", "in", "of", "void"
 type ScanFrame = { kind: "template" } | { kind: "expr"; depth: number };
 
 /**
+ * Refactor 2 PR 8a: a lookup's result, or a throw naming what was looked for when it missed (`null`, `undefined`, `""`
+ * or an `indexOf`'s `-1`), so a check against a rule or marker that is gone can't pass on nothing.
+ */
+export function found<T>(value: T | null | undefined | "" | -1, what: string): T {
+  if (value === null || value === undefined || value === "" || value === -1) throw new Error(`not found: ${what}`);
+  return value as T;
+}
+
+/**
+ * Refactor 2 PR 8a (moved from two a11y tests): whether `selector`, alone or in any rule's top-level selector list
+ * (`:where(a, b)` keeps its own commas), carries `min-height: var(--tap-target-min)`. Comments are ignored. Throws
+ * when there is no stylesheet (`css` undefined), as the two copies did.
+ */
+export function hasTapTarget(css: string | undefined, selector: string): boolean {
+  if (css === undefined) throw new Error("no stylesheet");
+  const source = stripCssComments(css);
+  return [...source.matchAll(/([^{}]+)\{([^}]*)\}/g)].some(
+    ([, selectors = "", body = ""]) =>
+      selectors.split(/,(?![^(]*\))/).some((s) => s.trim() === selector) && /min-height:\s*var\(--tap-target-min\)/.test(body),
+  );
+}
+
+/**
  * Block comments and `//` line comments. Comments only: strings, template text and regex literals are copied whole
  * (minor 945). A `//` after a colon in code is kept, for a URL in JSX text. A quote in JSX text can mislead the
  * reader up to its line's end, because a `"` or `'` string also ends at a newline.

@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { RETIME_MESSAGES } from "@sin/core";
 import { ApiError } from "../../../api";
 import { classify, isFutureEndedAt } from "./classify";
+import { apiError, blankProblem } from "../../../test/problems";
 
-const PROBLEMS = "https://strengthinnumbers.app/problems/";
 const api = (status: number, slug = "", errors: { path: string; message: string }[] = []) =>
-  new ApiError({ status, type: slug ? `${PROBLEMS}${slug}` : "about:blank", title: "t", requestId: "req-1", errors });
+  slug ? apiError(status, slug, { requestId: "req-1", errors }) : blankProblem(status, { requestId: "req-1", errors });
 const network = ApiError.network("req-2", new TypeError("Failed to fetch"));
 const future = () => api(422, "validation-error", [{ path: "endedAt", message: RETIME_MESSAGES.future }]);
 

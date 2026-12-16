@@ -6,14 +6,9 @@ import { lockUserRecords, recomputeRecordsForRoots } from "../../src/repositorie
 import { shouldRunIntegration, utcDay } from "./helpers.js";
 import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
-import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL, type RecordRow } from "./records-helpers.js";
+import { insertExercise, insertUser, logWorkout, recordShape, recordsOf, TRUNCATE_ALL } from "./records-helpers.js";
 
 const day = utcDay(9, 18);
-/** Comparable view of a row — a row's own id is not stable (07.0 D15). */
-const shape = (rows: RecordRow[]) =>
-  rows.map(({ exercise_id, record_type, value, previous_value, source_set_entry_id, workout_id }) => ({
-    exercise_id, record_type, value, previous_value, source_set_entry_id, workout_id,
-  }));
 
 describe.skipIf(!shouldRunIntegration())("Spec 07.4 Phase A — set writes on a finished workout", () => {
   const db = useIntegrationDb({ truncate: TRUNCATE_ALL });
@@ -28,9 +23,9 @@ describe.skipIf(!shouldRunIntegration())("Spec 07.4 Phase A — set writes on a 
   }
   /** The live table after an edit must equal a from-scratch recompute (07.0's reconciliation pattern). */
   async function expectEqualsRebuild(userId: string, roots: string[]) {
-    const live = shape(await recordsOf(db, userId));
+    const live = recordShape(await recordsOf(db, userId));
     await rebuild(userId, roots);
-    expect(shape(await recordsOf(db, userId))).toEqual(live);
+    expect(recordShape(await recordsOf(db, userId))).toEqual(live);
   }
   async function cardsOf(workoutId: string): Promise<string[]> {
     const rows = await db.prisma.$queryRawUnsafe<{ id: string }[]>(

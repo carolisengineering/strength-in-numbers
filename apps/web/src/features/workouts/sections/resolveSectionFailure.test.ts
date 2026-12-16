@@ -2,19 +2,14 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "../../../api";
 import { SECTION_COPY, rateLimited } from "./sectionCopy";
 import { resolveSectionFailure, type SectionFailureOp } from "./resolveSectionFailure";
+import { apiError, blankProblem } from "../../../test/problems";
 
 const api = (
   status: number,
   slug = "about:blank",
-  extra: { errors?: { path: string; message: string }[]; retryAfterMs?: number | null } = {},
+  extra: { errors?: { path: string; message: string }[]; retryAfterMs?: number } = {},
 ) =>
-  new ApiError({
-    status,
-    type: slug === "about:blank" ? slug : `https://strengthinnumbers.app/problems/${slug}`,
-    title: "t",
-    requestId: "req-9",
-    ...extra,
-  });
+  slug === "about:blank" ? blankProblem(status, { requestId: "req-9", ...extra }) : apiError(status, slug, { requestId: "req-9", ...extra });
 const network = () => ApiError.network("req-9", new Error("down"));
 const OFFLINE = "You're offline";
 const resolve = (op: SectionFailureOp, error: unknown) => resolveSectionFailure(op, error, { offlineText: OFFLINE });

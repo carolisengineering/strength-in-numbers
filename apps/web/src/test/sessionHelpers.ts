@@ -3,6 +3,7 @@ import type { UserEvent } from "@testing-library/user-event";
 import { vi } from "vitest";
 
 import { DOUBLE_TAP_MS } from "../features/workouts/logAction";
+import type { RecordedRequest, WorkoutFake } from "./workoutFake";
 
 /**
  * Session-screen selectors shared by every test file (Spec 17.1). A later task that moves a control changes the
@@ -118,3 +119,9 @@ export const showLinks = (user: UserEvent): Promise<void> => showOptions(user);
 export const linkToggleQuery = (above: string, below: string): RegExp =>
   new RegExp(`^Superset with (next: ${escape(below)}|previous: ${escape(above)})$`);
 export const linkToggle = (above: string, below: string): HTMLElement => screen.getByRole("button", { name: linkToggleQuery(above, below) });
+
+/** The set creates the fake has received (refactor 2 PR 8a: was a one-liner in 10 files). */
+export const setPosts = (fake: WorkoutFake): RecordedRequest[] => fake.requestsTo("POST", /\/sets$/);
+
+/** How many times the screen has read the active workout (refactor 2 PR 8a: was a one-liner in 10 files). */
+export const activeReads = (fake: WorkoutFake): number => fake.countOf("GET", "/v1/workouts/active");

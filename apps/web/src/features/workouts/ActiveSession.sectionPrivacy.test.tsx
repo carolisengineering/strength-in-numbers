@@ -7,6 +7,7 @@ import { problemResponse } from "../../test/workoutFake";
 import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { auth } from "../../test/authStub";
 import { observability } from "../../test/observabilityStub";
+import { sheet } from "../../test/sheetHelpers";
 
 const NAME = "ZebraSecQx";
 const NOTE = "NoteSecQx";
@@ -25,7 +26,6 @@ const ex = (name: string, sectionIndex: number | null = null, extra: Partial<Exe
 function setup(opts: WorkoutDetailOptions) {
   return startLiveSession(auth, { detail: opts });
 }
-const sheet = (name: string) => within(screen.getByRole("dialog", { name }));
 const leaked = () =>
   JSON.stringify([observability.track.mock.calls, observability.reportError.mock.calls.map((c) => c[1]), ...consoles.map((s) => s.mock.calls.map((c) => c.map(String)))]);
 

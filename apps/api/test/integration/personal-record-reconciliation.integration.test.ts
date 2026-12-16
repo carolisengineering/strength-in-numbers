@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { pino } from "pino";
 import { rebuildRecords } from "../../src/records/rebuild.js";
 import { EXERCISES, SESSIONS, type ExerciseKey } from "../fixtures/pr-reconciliation/sessions.js";
 import { EXPECTED, type Expected } from "../fixtures/pr-reconciliation/expected.js";
@@ -9,6 +8,7 @@ import { createPersonalRecordRepository } from "../../src/repositories/personal-
 import { shouldRunIntegration, startIntegrationDb, type IntegrationDb } from "./helpers.js";
 import { ownerWorkoutRepo } from "./owner-repos.js";
 import { insertExercise, insertUser, logWorkout, recordsOf } from "./records-helpers.js";
+import { SILENT_LOG } from "../helpers/silent-log.js";
 
 const order = (xs: Expected[]) =>
   [...xs].sort((a, b) => (a.exercise + a.recordType + (a.atWeightKg ?? "")).localeCompare(b.exercise + b.recordType + (b.atWeightKg ?? "")));
@@ -66,7 +66,7 @@ describe.skipIf(!shouldRunIntegration())("AC26 — hand reconciliation over 10 s
 
   it("records:rebuild matches expected.ts", async () => {
     await db.prisma.$executeRawUnsafe(`DELETE FROM "personal_record"`);
-    await rebuildRecords(db.prisma, pino({ level: "silent" }), {});
+    await rebuildRecords(db.prisma, SILENT_LOG, {});
     expect(await actual()).toEqual(order(EXPECTED));
   });
 

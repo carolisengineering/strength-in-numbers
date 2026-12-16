@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError } from "../../../api";
 import { memoryStorageAdapter } from "../../../storage/storage";
 import { makeSet, makeTimedSection } from "../../../test/workoutFixtures";
 import { roundTimeIssues, type RoundTime } from "@sin/core";
 import { createOutbox, outboxKey, type OutboxDeps } from "./outbox";
 import { observability } from "../../../test/observabilityStub";
+import { apiError, blankProblem } from "../../../test/problems";
 /** Spec 06.7 AC5: every outbox send carries its deadline's signal. */
 const SIGNAL = { signal: expect.any(AbortSignal) };
 
 const api = (status: number, slug = "about:blank") =>
-  new ApiError({ status, type: slug === "about:blank" ? slug : `https://strengthinnumbers.app/problems/${slug}`, title: "t", requestId: "req" });
+  slug === "about:blank" ? blankProblem(status, { requestId: "req" }) : apiError(status, slug, { requestId: "req" });
 const KEY = "30000000-0000-4000-8000-000000000001";
 
 function setup(over: Partial<OutboxDeps> = {}, storage = memoryStorageAdapter()) {

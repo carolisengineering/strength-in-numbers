@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { pino } from "pino";
 import { uuidv7 } from "uuidv7";
 import { lockUserRecords, recomputeRecordsForRoots } from "../../src/repositories/personal-record.prisma.js";
 import { rebuildRecords } from "../../src/records/rebuild.js";
@@ -7,6 +6,7 @@ import { shouldRunIntegration, utcDay } from "./helpers.js";
 import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL, type RecordRow, type SetSpec } from "./records-helpers.js";
+import { SILENT_LOG } from "../helpers/silent-log.js";
 
 const day = utcDay(9, 10);
 const endOf = (d: number) => new Date(Date.UTC(2026, 9, d, 11)).toISOString();
@@ -15,7 +15,6 @@ const shape = (rows: RecordRow[]) =>
   rows.map(({ exercise_id, record_type, value, unit, previous_value, source_set_entry_id, workout_id }) => ({
     exercise_id, record_type, value, unit, previous_value, source_set_entry_id, workout_id,
   }));
-const silent = pino({ level: "silent" });
 
 /**
  * Spec 05.3 Phase B against a real Postgres: the loader reads calories, distance and duration, and
@@ -135,15 +134,15 @@ describe.skipIf(!shouldRunIntegration())("Spec 05.3 Phase B — records for the 
       const liveB = shape(await recordsOf(db, b));
       expect(liveA).toHaveLength(3);
       await db.prisma.$executeRawUnsafe(`DELETE FROM "personal_record"`);
-      await rebuildRecords(db.prisma, silent, {});
+      await rebuildRecords(db.prisma, SILENT_LOG, {});
       expect(shape(await recordsOf(db, a))).toEqual(liveA);
       expect(shape(await recordsOf(db, b))).toEqual(liveB);
       await db.prisma.$executeRawUnsafe(`DELETE FROM "personal_record"`);
-      await rebuildRecords(db.prisma, silent, { userId: a });
+      await rebuildRecords(db.prisma, SILENT_LOG, { userId: a });
       expect(shape(await recordsOf(db, a))).toEqual(liveA);
       expect(await recordsOf(db, b)).toEqual([]);
-      await rebuildRecords(db.prisma, silent, {});
-      await rebuildRecords(db.prisma, silent, {});
+      await rebuildRecords(db.prisma, SILENT_LOG, {});
+      await rebuildRecords(db.prisma, SILENT_LOG, {});
       expect(shape(await recordsOf(db, a))).toEqual(liveA);
       expect(shape(await recordsOf(db, b))).toEqual(liveB);
     });

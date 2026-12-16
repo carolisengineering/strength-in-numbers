@@ -9,7 +9,7 @@ import { server } from "../../test/msw/server";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
-import { deleteSetIn, finishButton, logButton, optionsButton } from "../../test/sessionHelpers";
+import { deleteSetIn, finishButton, logButton, optionsButton, setPosts, activeReads } from "../../test/sessionHelpers";
 import { outboxKey } from "./outbox/outbox";
 import { stubOnline } from "../../test/onlineStub";
 import { auth } from "../../test/authStub";
@@ -26,9 +26,6 @@ function setup(sets = [makeSet({ setNumber: 1, weight: 60, reps: 8 })]) {
   return startLiveSession(auth, { detail: { exercises: [{ modality: "weight_reps", name: "X", sets }] } });
 }
 const card = () => within(screen.getByRole("article", { name: "X" }));
-const setPosts = (fake: Fake) => fake.requestsTo("POST", /\/sets$/);
-const activeReads = (fake: Fake) =>
-  fake.requests.filter((r) => r.method === "GET" && r.path === "/v1/workouts/active").length;
 async function logSet(user: Awaited<ReturnType<typeof setup>>["user"], reps: string) {
   const field = card().getByLabelText("Reps");
   await user.clear(field);

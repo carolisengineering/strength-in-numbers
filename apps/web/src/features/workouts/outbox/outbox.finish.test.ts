@@ -7,6 +7,7 @@ import { memoryStorageAdapter, type StorageAdapter } from "../../../storage/stor
 import type { FinishMeta, FinishOp, OutboxOp } from "./ops";
 import { createOutbox, outboxKey, SEND_TIMEOUT_MS, type OutboxDeps } from "./outbox";
 import { observability } from "../../../test/observabilityStub";
+import { apiError as slugProblem, blankProblem } from "../../../test/problems";
 
 const KEY = "30000000-0000-4000-8000-000000000001";
 const KEY2 = "30000000-0000-4000-8000-000000000002";
@@ -19,7 +20,7 @@ const counter = () => {
   return () => `op-${++i}`;
 };
 const apiError = (status: number, slug = "") =>
-  new ApiError({ status, type: slug ? `https://strengthinnumbers.app/problems/${slug}` : "about:blank", title: "t", requestId: `req-${status}` });
+  slug ? slugProblem(status, slug, { requestId: `req-${status}` }) : blankProblem(status, { requestId: `req-${status}` });
 const network = () => ApiError.network("req-net", new TypeError("Failed to fetch"));
 
 /** A REST fake whose calls wait until the test settles them, in call order. */

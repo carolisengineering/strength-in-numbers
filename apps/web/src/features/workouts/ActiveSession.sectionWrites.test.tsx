@@ -11,6 +11,7 @@ import { cleanupApp, deferred, startLiveSession } from "../../test/workoutHarnes
 import { problemResponse } from "../../test/workoutFake";
 import { stubOnline } from "../../test/onlineStub";
 import { auth } from "../../test/authStub";
+import { sheet } from "../../test/sheetHelpers";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -28,7 +29,6 @@ function setup(opts: WorkoutDetailOptions) {
 }
 type Setup = Awaited<ReturnType<typeof setup>>;
 
-const sheet = (name: string) => within(screen.getByRole("dialog", { name }));
 const announcement = () => screen.getByTestId("session-announcement");
 const sectionPatches = (fake: Setup["fake"]) =>
   fake.requests.filter((r) => r.method === "PATCH" && r.path.startsWith("/v1/workout-exercises/")).map((r) => r.body);

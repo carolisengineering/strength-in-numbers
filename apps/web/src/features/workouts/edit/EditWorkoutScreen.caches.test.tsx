@@ -12,6 +12,7 @@ import { outboxKey } from "../outbox/outbox";
 import { stubOnline } from "../../../test/onlineStub";
 import { auth } from "../../../test/authStub";
 import { observability } from "../../../test/observabilityStub";
+import { sheet } from "../../../test/sheetHelpers";
 
 afterEach(() => {
   cleanupApp();
@@ -35,7 +36,6 @@ function setup() {
 }
 
 const ready = () => screen.findByRole("heading", { level: 1, name: "Edit workout" });
-const sheet = (name: RegExp | string) => within(screen.getByRole("dialog", { name }));
 const since = (fake: Fake, mark: number) => fake.requests.slice(mark);
 const recordsReads = (fake: Fake, mark: number, id: string) =>
   since(fake, mark).filter((r) => r.method === "GET" && r.path === "/v1/personal-records" && r.search === `?workoutId=${id}`).length;

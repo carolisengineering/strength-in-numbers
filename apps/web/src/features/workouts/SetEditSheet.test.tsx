@@ -8,14 +8,15 @@ import { HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Modality } from "@sin/core";
-import { ApiError } from "../../api";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, fakeClient, makeQueryClient, prepareApp, renderApp, wrapperWith } from "../../test/workoutHarness";
-import { deleteSetIn } from "../../test/sessionHelpers";
+import { deleteSetIn, activeReads } from "../../test/sessionHelpers";
 import { sheetBody, sheetErrorRegion, sheetRow } from "../../test/sheetHelpers";
 import { auth } from "../../test/authStub";
 import { SetEditSheet } from "./SetEditSheet";
+import { cssRuleBody } from "../../test/sourceScan";
+import { apiError } from "../../test/problems";
 
 afterEach(() => cleanupApp());
 
@@ -37,8 +38,6 @@ const setRow = (text: RegExp) => within(card()).getByRole("button", { name: text
 const dialog = () => screen.getByRole("dialog", { name: /^Set \d · X$/ });
 const requests = (fake: WorkoutFake, method: string) =>
   fake.requests.filter((r) => r.method === method);
-const activeReads = (fake: WorkoutFake) =>
-  fake.requests.filter((r) => r.method === "GET" && r.path === "/v1/workouts/active").length;
 
 describe("17.8 AC16 — the sheet has steppers", () => {
   const openFirstRow = async (user: Awaited<ReturnType<typeof setup>>["user"]) => {
@@ -129,7 +128,7 @@ describe("17.5 AC18 — the first tap asks (live sheet)", () => {
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "SetEditSheet.module.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     const cls = [...question.classList].find((c) => /question/i.test(c));
     expect(cls).toBeDefined();
-    const rule = /\.question\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const rule = cssRuleBody(css, ".question");
     expect(rule).toMatch(/color:\s*var\(--color-text\)/);
     expect(rule).toMatch(/font-size:\s*var\(--font-size-md\)/);
     expect(rule).toMatch(/font-weight:\s*var\(--font-weight-label\)/);
@@ -420,7 +419,7 @@ describe("minor 908 — the live sheet's fallback sentence", () => {
   // REST; the sheet is rendered alone on a client whose updateSet answers the 422.
   it("minor 908: a 422 with no field errors shows \"Couldn't save the set — check the values and try again\"", async () => {
     const updateSet = vi.fn(() =>
-      Promise.reject(new ApiError({ status: 422, type: "https://strengthinnumbers.app/problems/validation-error", title: "t", requestId: "req-908", errors: [] })),
+      Promise.reject(apiError(422, "validation-error", { requestId: "req-908", errors: [] })),
     );
     const onClose = vi.fn();
     render(

@@ -1,15 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../api";
 import { resolveFailure, type FailureAction, type Operation } from "./sessionErrors";
+import { apiError, blankProblem } from "../../test/problems";
 
 const api = (status: number, slug = "about:blank", errors: { path: string; message: string }[] = []) =>
-  new ApiError({
-    status,
-    type: slug === "about:blank" ? slug : `https://strengthinnumbers.app/problems/${slug}`,
-    title: "t",
-    requestId: "req-9",
-    errors,
-  });
+  slug === "about:blank" ? blankProblem(status, { requestId: "req-9", errors }) : apiError(status, slug, { requestId: "req-9", errors });
 const network = () => ApiError.network("req-9", new Error("down"));
 
 type Case = [Operation, string, unknown, FailureAction["type"]];

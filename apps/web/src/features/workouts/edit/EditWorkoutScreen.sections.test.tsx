@@ -16,6 +16,7 @@ import { SECTION_COPY } from "../sections/sectionCopy";
 import { EDIT_COPY } from "./editCopy";
 import { stubOnline } from "../../../test/onlineStub";
 import { auth } from "../../../test/authStub";
+import { sheet } from "../../../test/sheetHelpers";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -52,7 +53,6 @@ async function openEdit(
 type Opened = Awaited<ReturnType<typeof openEdit>>;
 
 const stored = (fake: Fake, id: string): WorkoutDetail => fake.state.finished.get(id)!;
-const sheet = (name: string) => within(screen.getByRole("dialog", { name }));
 const announcement = () => screen.getByTestId("edit-announcement");
 const regionNames = () => screen.queryAllByRole("region").map((r) => r.querySelector("h2")?.textContent);
 const sectionSelect = (name: string | RegExp) => within(card(name)).getByLabelText("Section");

@@ -1,6 +1,5 @@
 // Spec 09.4 AC3, AC5–AC10, AC23 — a workout's own section writes (create / update / remove), real Postgres.
 import { afterEach, describe, expect, it } from "vitest";
-import { pino } from "pino";
 import { uuidv7 } from "uuidv7";
 import { rebuildRecords } from "../../src/records/rebuild.js";
 import { NotFoundError, WorkoutSectionLimitError } from "../../src/errors/app-error.js";
@@ -11,6 +10,7 @@ import { settleCapture, startCapture } from "./one-off-helpers.js";
 import { insertExercise, insertUser, recordsOf } from "./records-helpers.js";
 import { TRUNCATE_ROUTINES } from "./routine-helpers.js";
 import { assertSectionsConsistent, insertWorkoutSection, workoutWithSections } from "./section-helpers.js";
+import { SILENT_LOG } from "../helpers/silent-log.js";
 
 describe.skipIf(!shouldRunIntegration())("Spec 09.4 — workout section writes (real Postgres)", () => {
   const db = useIntegrationDb();
@@ -153,7 +153,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 09.4 — workout section writes (
   describe("09.4 AC9 — finished mode", () => {
     it("each write takes the PR lock first, touches no personal_record, and leaves the workout, History row and records equal", async () => {
       const { u, workoutId, sectionIds } = await fixture({ finished: true, sections: [{ name: "W" }], exercises: [0, null] });
-      await rebuildRecords(db.prisma, pino({ level: "silent" }), { userId: u });
+      await rebuildRecords(db.prisma, SILENT_LOG, { userId: u });
       const span = () => q(`SELECT started_at, ended_at, local_date FROM "workout" WHERE id = $1::uuid`, workoutId);
       const before = { span: await span(), history: await workouts().listFinishedWorkouts(u, { limit: 10 }), records: await recordsOf(db, u) };
       expect(before.records.length).toBeGreaterThan(0);

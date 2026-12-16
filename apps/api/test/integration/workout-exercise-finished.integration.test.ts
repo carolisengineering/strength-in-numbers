@@ -5,13 +5,9 @@ import { lockUserRecords, recomputeRecordsForRoots } from "../../src/repositorie
 import { shouldRunIntegration, utcDay } from "./helpers.js";
 import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
-import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL, type RecordRow } from "./records-helpers.js";
+import { insertExercise, insertUser, logWorkout, recordShape, recordsOf, TRUNCATE_ALL } from "./records-helpers.js";
 
 const day = utcDay(9, 18);
-const shape = (rows: RecordRow[]) =>
-  rows.map(({ exercise_id, record_type, value, previous_value, source_set_entry_id, workout_id }) => ({
-    exercise_id, record_type, value, previous_value, source_set_entry_id, workout_id,
-  }));
 
 describe.skipIf(!shouldRunIntegration())("Spec 07.4 Phase A — exercise writes on a finished workout", () => {
   const db = useIntegrationDb({ truncate: TRUNCATE_ALL });
@@ -24,9 +20,9 @@ describe.skipIf(!shouldRunIntegration())("Spec 07.4 Phase A — exercise writes 
     });
   }
   async function expectEqualsRebuild(userId: string, roots: string[]) {
-    const live = shape(await recordsOf(db, userId));
+    const live = recordShape(await recordsOf(db, userId));
     await rebuild(userId, roots);
-    expect(shape(await recordsOf(db, userId))).toEqual(live);
+    expect(recordShape(await recordsOf(db, userId))).toEqual(live);
   }
   async function cards(workoutId: string): Promise<{ id: string; position: number }[]> {
     return db.prisma.$queryRawUnsafe(`SELECT id::text, position FROM "workout_exercise" WHERE workout_id = $1::uuid ORDER BY position`, workoutId);

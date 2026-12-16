@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SetEntry } from "@sin/core";
-import { ApiError } from "../../../api";
 import { makeSet } from "../../../test/workoutFixtures";
 import { memoryStorageAdapter } from "../../../storage/storage";
 import type { OutboxOp } from "./ops";
 import { createOutbox, type OutboxDeps } from "./outbox";
+import { apiError } from "../../../test/problems";
 
 /** BL-35: a successful Remove exercise drops that exercise's unsent writes; one already sending settles as done. */
 
@@ -23,7 +23,7 @@ const parkedRest = () => ({ createSet: vi.fn(never), updateSet: vi.fn(never), de
 const make = (over: Partial<OutboxDeps> = {}) =>
   createOutbox({ storage: memoryStorageAdapter(), rest: parkedRest(), userId: "u1", isOnline: () => false, newId: counter(), ...over });
 const failedAs = (op: OutboxOp): OutboxOp => ({ ...op, status: "failed", failure: { status: 503, type: "about:blank", requestId: null } });
-const notFound = () => new ApiError({ status: 404, type: "https://strengthinnumbers.app/problems/not-found", title: "Not found", requestId: "r" });
+const notFound = () => apiError(404, "not-found", { requestId: "r" });
 
 /** A createSet that hangs until the test settles it. */
 function hangingRest() {

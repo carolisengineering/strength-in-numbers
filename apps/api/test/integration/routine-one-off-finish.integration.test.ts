@@ -1,4 +1,3 @@
-import { pino } from "pino";
 import { afterEach, describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { IncompleteWorkingSetsError, WorkoutFinishedError } from "../../src/errors/app-error.js";
@@ -14,6 +13,7 @@ import { assertDerivedColumnsConsistent } from "./planned-set-helpers.js";
 import { insertExercise, insertUser, recordsOf, type RecordRow } from "./records-helpers.js";
 import { TRUNCATE_ROUTINES } from "./routine-helpers.js";
 import { assertSectionsConsistent } from "./section-helpers.js";
+import { SILENT_LOG } from "../helpers/silent-log.js";
 
 const FAULT_FN = `CREATE OR REPLACE FUNCTION one_off_test_fault() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected one-off fault'; END $$`;
 const ROUTINE_FAULT = `CREATE TRIGGER one_off_test_fault AFTER DELETE ON "routine" FOR EACH ROW EXECUTE FUNCTION one_off_test_fault()`;
@@ -331,7 +331,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 09.3 — the finish removes or ke
       const row = async (u: string) => (await workouts().listFinishedWorkouts(u, { limit: 5 })).items[0]!;
       expect((await row(one.u)).routineName).toBe((await row(ord.u)).routineName);
       const beforeRebuild = shape(await recordsOf(db, one.u));
-      await rebuildRecords(db.prisma, pino({ level: "silent" }), { userId: one.u });
+      await rebuildRecords(db.prisma, SILENT_LOG, { userId: one.u });
       expect(shape(await recordsOf(db, one.u))).toEqual(beforeRebuild);
     });
   });

@@ -3,15 +3,10 @@ import { describe, expect, it } from "vitest";
 import { classifyWorkoutError } from "../features/workouts/errors";
 import { classifyApiError } from "./classifyError";
 import { ApiError } from "./problem";
+import { apiError, blankProblem } from "../test/problems";
 
 const api = (status: number, slug = "about:blank", errors: { path: string; message: string }[] = []) =>
-  new ApiError({
-    status,
-    type: slug === "about:blank" ? slug : `https://strengthinnumbers.app/problems/${slug}`,
-    title: "t",
-    requestId: `req-${status}`,
-    errors,
-  });
+  slug === "about:blank" ? blankProblem(status, { requestId: `req-${status}`, errors }) : apiError(status, slug, { requestId: `req-${status}`, errors });
 
 const NON_409: readonly (readonly [string, unknown])[] = [
   ["network", ApiError.network("req-net", new Error("down"))],

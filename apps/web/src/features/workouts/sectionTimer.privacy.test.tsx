@@ -12,6 +12,7 @@ import { SessionSection } from "./SessionSectionHeading";
 import { stubOnline } from "../../test/onlineStub";
 import { auth } from "../../test/authStub";
 import { observability } from "../../test/observabilityStub";
+import { sheet } from "../../test/sheetHelpers";
 
 const consoleError = vi.spyOn(console, "error");
 const consoleWarn = vi.spyOn(console, "warn");
@@ -38,7 +39,6 @@ function live(opts: WorkoutDetailOptions, fakeOptions: Partial<WorkoutFakeOption
 }
 type Live = Awaited<ReturnType<typeof live>>;
 
-const sheet = (name: string) => within(screen.getByRole("dialog", { name }));
 async function saveAmrap(user: Live["user"], name: string) {
   await user.click(screen.getByRole("button", { name: `Edit section ${name}` }));
   await chooseSegmentValue(user, "Timer", "amrap", sheet("Edit section"));

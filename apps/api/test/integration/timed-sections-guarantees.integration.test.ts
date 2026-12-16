@@ -1,7 +1,6 @@
 // Spec 09.5 AC18–AC21, AC23, AC24 — timed-section writes are replay-safe, owner-scoped, record-neutral,
 // race-free against a finish, cascade with their section, and never touch supersets.
 import type { SectionTimer, SetSectionResult } from "@sin/core";
-import { pino } from "pino";
 import { afterEach, describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { AppError, NotFoundError, ValidationError } from "../../src/errors/app-error.js";
@@ -13,6 +12,7 @@ import { settleCapture, startCapture } from "./one-off-helpers.js";
 import { insertExercise, insertUser, recordsOf } from "./records-helpers.js";
 import { TRUNCATE_ROUTINES } from "./routine-helpers.js";
 import { assertSectionsConsistent, workoutWithSections } from "./section-helpers.js";
+import { SILENT_LOG } from "../helpers/silent-log.js";
 
 const AMRAP: SectionTimer = { format: "amrap", capSeconds: 720 };
 const SET_TIMER: SectionTimer = { format: "set_timer", roundSeconds: 300, rounds: 5 };
@@ -147,7 +147,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 09.5 — timed-section guarantees
 
   it("09.5 AC20 — finished workouts: every write works, recomputes nothing, and moves nothing but the score", async () => {
     const { u, workoutId, sectionId } = await fixture({ finished: true });
-    await rebuildRecords(db.prisma, pino({ level: "silent" }), { userId: u });
+    await rebuildRecords(db.prisma, SILENT_LOG, { userId: u });
     const frozen = async () => ({
       workout: (await q(`SELECT started_at::text, ended_at::text, local_date::text FROM "workout" WHERE id = $1::uuid`, workoutId))[0],
       sets: await q(

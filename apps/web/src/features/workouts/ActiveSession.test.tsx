@@ -10,7 +10,7 @@ import { server } from "../../test/msw/server";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
-import { card, cardNames, finishButton, logButton, makeCurrent, optionsButton } from "../../test/sessionHelpers";
+import { card, cardNames, finishButton, logButton, makeCurrent, optionsButton, activeReads } from "../../test/sessionHelpers";
 import { auth } from "../../test/authStub";
 import { stubOnline } from "../../test/onlineStub";
 import { WORKOUT_KEYS } from "./queries";
@@ -45,8 +45,6 @@ function setup({ exercises = [], catalog = [bench, pullup], apiCatalog }: SetupO
 
 const posts = (fake: WorkoutFake, suffix: string) =>
   fake.requests.filter((r) => r.method === "POST" && r.path.endsWith(suffix));
-const activeReads = (fake: WorkoutFake) =>
-  fake.requests.filter((r) => r.method === "GET" && r.path === "/v1/workouts/active").length;
 
 async function openPickerAndPick(user: ReturnType<typeof renderApp>["user"], name: RegExp) {
   await user.click(screen.getByRole("button", { name: "Add exercise" }));

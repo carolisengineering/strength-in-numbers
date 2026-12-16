@@ -7,7 +7,7 @@ import { server } from "../../test/msw/server";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
-import { card as cardByName, finishButton, linkToggle, makeCurrent, optionsButton, showLinks } from "../../test/sessionHelpers";
+import { card as cardByName, finishButton, linkToggle, makeCurrent, optionsButton, showLinks, activeReads } from "../../test/sessionHelpers";
 import { auth } from "../../test/authStub";
 import { observability } from "../../test/observabilityStub";
 
@@ -36,7 +36,6 @@ const patches = (fake: Fake) =>
   fake.requests
     .filter((r) => r.method === "PATCH" && r.path.startsWith("/v1/workout-exercises/"))
     .map((r) => [nameOf(fake, decodeURIComponent(r.path.split("/").pop()!)), r.body]);
-const activeReads = (fake: Fake) => fake.countOf("GET", "/v1/workouts/active");
 /** Spec 17.7 AC19, AC23: the joint's toggle in the current card's Options, from either side. */
 const toggle = linkToggle;
 /** A superset member's article is named by its label ("B, superset 1"), so match the name up to the comma. */

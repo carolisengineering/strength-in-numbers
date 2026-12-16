@@ -2,14 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { HevyRoutinePageSchema, RoutineWriteSchema, translateHevyRoutine, type HevyPair, type HevyRoutine, type HevyRoutineTranslation, type HevyImportResult, type RoutineWrite } from "@sin/core";
 
-import { ApiError } from "../../../api";
 import { exerciseId } from "../../../test/catalogFixtures";
 import { hevyFixtures } from "../../../test/hevyFixtures";
-import { PROBLEM_BASE } from "../../../test/problemBase";
 import { ROUTINE_GAP_MS } from "./constants";
 import { createRoutines, type RoutineOutcome } from "./createRoutines";
 import { importSession, initialImportState, type ImportState } from "./importSession";
 import { observability } from "../../../test/observabilityStub";
+import { apiError, networkError } from "../../../test/problems";
 
 const fixture = HevyRoutinePageSchema.parse(hevyFixtures.routinesPage()).routines;
 const items = fixture[0]!.exercises;
@@ -23,8 +22,8 @@ const pairs = new Map<string, HevyPair>(
 const exercises = new Map([[exerciseId(1), { name: "Bench Press", modality: "weight_reps" as const, active: true, rootId: exerciseId(1) }]]);
 const translate = (r: HevyRoutine): HevyRoutineTranslation => translateHevyRoutine(r, { pairs, exercises, unit: "kg" });
 
-const problem = (status: number, slug: string) => new ApiError({ status, type: `${PROBLEM_BASE}${slug}`, title: slug, requestId: "r" });
-const network = () => new ApiError({ status: 0, type: "about:blank", title: "Network", requestId: "r", isNetworkError: true });
+const problem = (status: number, slug: string) => apiError(status, slug, { requestId: "r" });
+const network = () => networkError({ requestId: "r" });
 
 function harness(fail: (name: string, n: number) => Error | null = () => null, over: Partial<{ translate: typeof translate }> = {}) {
   const sent: RoutineWrite[] = [];

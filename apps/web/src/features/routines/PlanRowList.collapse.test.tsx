@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { PLANNED_SETS_PER_ITEM_MAX } from "@sin/core";
 import { chooseSegment, segmentChoice, segmented } from "../../test/controls";
 import { openRow, summaryButton, summaryButtons } from "../../test/planRowHelpers";
-import { stripCssComments } from "../../test/sourceScan";
+import { cssRuleBody, stripCssComments } from "../../test/sourceScan";
 import { PlanRowList } from "./PlanRowList";
 import { addRow, moveRow, removeRow, setRowField, setUnit, unitOfRows, type PlanRowText, type RowErrors } from "./planRows";
 
@@ -54,7 +54,7 @@ const openGroup = () => screen.queryAllByRole("group", { name: /^Set \d+$/ });
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const css = stripCssComments(readFileSync(join(HERE, "PlanRowList.module.css"), "utf8"));
-const rule = (selector: string) => [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].find((m) => m[1]!.split(",").map((s) => s.trim()).includes(selector))?.[2] ?? "";
+const rule = (selector: string) => cssRuleBody(css, selector);
 
 describe("17.11 AC11 — one line per set", () => {
   it("each row is one button whose name is the set's summary", () => {

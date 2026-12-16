@@ -2,16 +2,10 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "../../../api";
 import { EDIT_COPY } from "./editCopy";
 import { resolveEditFailure, type EditFailure, type EditOperation } from "./editFailure";
+import { apiError, blankProblem } from "../../../test/problems";
 
 const problem = (status: number, slug = "about:blank", errors?: { path: string; message: string }[]) =>
-  new ApiError({
-    status,
-    type: slug === "about:blank" ? slug : `https://strengthinnumbers.app/problems/${slug}`,
-    title: "Title",
-    detail: "Test problem",
-    requestId: "req-1",
-    ...(errors ? { errors } : {}),
-  });
+  slug === "about:blank" ? blankProblem(status, { requestId: "req-1", detail: "Test problem", ...(errors ? { errors } : {}) }) : apiError(status, slug, { requestId: "req-1", detail: "Test problem", ...(errors ? { errors } : {}) });
 const network = ApiError.network("req-2", new TypeError("Failed to fetch"));
 const fields = [{ path: "reps", message: "Required" }];
 

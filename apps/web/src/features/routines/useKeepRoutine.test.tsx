@@ -7,11 +7,12 @@ import { deferred, makeQueryClient } from "../../test/workoutHarness";
 import { WORKOUT_KEYS } from "../workouts/queries";
 import { ROUTINE_KEYS } from "./queries";
 import { useKeepRoutine } from "./useRoutineMutations";
+import { apiError } from "../../test/problems";
 
 const zed = makeRoutine({ id: routineId(1), name: "Zed", oneOffUntil: "2026-10-30T09:00:00.000Z", createdAt: "2026-10-16T08:00:00.000Z" });
 const b = makeRoutine({ id: routineId(2), name: "B" });
 const c = makeRoutine({ id: routineId(3), name: "C" });
-const notFound = () => new ApiError({ status: 404, type: "https://x/problems/not-found", title: "nf", requestId: "r" });
+const notFound = () => apiError(404, "not-found", { requestId: "r" });
 
 function seeded() {
   const qc = makeQueryClient();

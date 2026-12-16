@@ -17,6 +17,7 @@ import { useUpdateMe } from "../me/useUpdateMe";
 import { reportAccountUnexpected } from "./reportAccount";
 import { useDeleteAccount } from "./useDeleteAccount";
 import { useExportAccount } from "./useExportAccount";
+import { apiError, blankProblem } from "../../test/problems";
 
 const api = vi.hoisted(() => ({ patch: vi.fn(), delete: vi.fn(), requestBlob: vi.fn(), get: vi.fn() }));
 vi.mock("../../auth/useApi", async (importOriginal) => {
@@ -26,9 +27,9 @@ vi.mock("../../auth/useApi", async (importOriginal) => {
 });
 const useRealApi = vi.hoisted(() => ({ on: false }));
 
-const teapot = () => new ApiError({ status: 418, type: "about:blank", title: "t", requestId: "req-1" });
+const teapot = () => blankProblem(418, { requestId: "req-1" });
 const network = () => ApiError.network("req-1", new TypeError("fetch failed"));
-const deleted = () => new ApiError({ status: 403, type: "https://strengthinnumbers.app/problems/account-deleted", title: "t", requestId: "req-1" });
+const deleted = () => apiError(403, "account-deleted", { requestId: "req-1" });
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}>{children}</QueryClientProvider>

@@ -6,7 +6,6 @@ import {
   WorkoutSchema,
   WorkoutSectionSchema,
 } from "@sin/core";
-import { ApiError } from "../../api";
 import { makePersonalRecord, makeWorkoutDetail } from "../../test/workoutFixtures";
 import { memoryStorageAdapter } from "../../storage/storage";
 import { fakeClient } from "../../test/workoutHarness";
@@ -14,6 +13,7 @@ import { createOutbox } from "./outbox/outbox";
 import { createQueuedWorkoutClient } from "./outbox/queuedWorkoutClient";
 import { createWorkoutClient, type WorkoutExercisePatch } from "./workoutClient";
 import { TolerantUpdatedWorkoutSchema } from "../records/tolerantRecords";
+import { apiError, blankProblem } from "../../test/problems";
 
 describe("08.0 AC5 — finish keeps newRecords", () => {
   it("parses the PATCH response with TolerantUpdatedWorkoutSchema, so newRecords survives", async () => {
@@ -121,13 +121,13 @@ describe("AC1 — createWorkoutClient maps each operation to its exact request",
 
     it("turns a 404 into null", async () => {
       const { api } = recordingApi(() => {
-        throw new ApiError({ status: 404, type: "https://x/problems/not-found", title: "Not found", requestId: "r" });
+        throw apiError(404, "not-found", { requestId: "r" });
       });
       await expect(createWorkoutClient(api).getActive()).resolves.toBeNull();
     });
 
     it("rethrows a 500 and any non-ApiError", async () => {
-      const server = new ApiError({ status: 500, type: "about:blank", title: "Boom", requestId: "r" });
+      const server = blankProblem(500, { requestId: "r" });
       await expect(
         createWorkoutClient(
           recordingApi(() => {

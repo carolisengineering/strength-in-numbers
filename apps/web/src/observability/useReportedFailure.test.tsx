@@ -4,8 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/problem";
 import { observability } from "../test/observabilityStub";
 import { useReportedFailure } from "./useReportedFailure";
+import { blankProblem } from "../test/problems";
 
-const teapot = (requestId: string) => new ApiError({ status: 418, type: "about:blank", title: "t", requestId });
+const teapot = (requestId: string) => blankProblem(418, { requestId });
 
 describe("refactor PR 6a — useReportedFailure", () => {
   it("reports an unknown failure once with its static tags and returns its request id", () => {

@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { pino } from "pino";
 import { MODALITY_VALUES } from "@sin/core";
 import {
   ExerciseImmutableError,
@@ -19,6 +18,7 @@ import { shouldRunIntegration, utcDay } from "./helpers.js";
 import { makeIntegrationApp } from "./integration-app.js";
 import { usePrivateIntegrationDb } from "./db-lifecycle.js";
 import { insertExercise, insertUser, logWorkout, TRUNCATE_ALL, type SetSpec } from "./records-helpers.js";
+import { SILENT_LOG } from "../helpers/silent-log.js";
 
 const day = utcDay(9, 10);
 
@@ -201,8 +201,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 03.4 Phase A — the exercise typ
       await logOn(user, id, "weight_reps", [{ reps: 5, weight: 100 }], { d: 1 });
       await logOn(user, id, "weight_reps", [{ reps: 3, weight: 110 }], { d: 2 });
       await logOn(user, id, "weight_reps", [{ reps: 5, weight: 90 }], { d: 3, finish: "none" });
-      const silent = pino({ level: "silent" });
-      await rebuildRecords(db.prisma, silent, { userId: user });
+      await rebuildRecords(db.prisma, SILENT_LOG, { userId: user });
       const hash = async () =>
         db.prisma.$queryRawUnsafe<{ we: string; se: string; pr: string }[]>(`
           SELECT (SELECT md5(coalesce(string_agg(id::text || modality_snapshot, ',' ORDER BY id), '')) FROM "workout_exercise") AS we,
@@ -214,7 +213,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 03.4 Phase A — the exercise typ
       expect((await hash())[0]).toEqual(before);
       expect(w.statements.length).toBeGreaterThan(0);
       expect(w.statements.some((s) => /pg_advisory|personal_record/.test(s))).toBe(false);
-      await rebuildRecords(db.prisma, silent, { userId: user });
+      await rebuildRecords(db.prisma, SILENT_LOG, { userId: user });
       expect((await hash())[0]).toEqual(before);
     });
   });

@@ -27,6 +27,7 @@ import {
 } from "./messages";
 import { TYPE_LABEL } from "../../catalog/labels";
 import { auth } from "../../../test/authStub";
+import { cssRuleBody } from "../../../test/sourceScan";
 
 afterEach(() => cleanupApp());
 
@@ -194,7 +195,7 @@ describe("minor 551 — the picked chip lines up with the other choices", () => 
     const picked = within(card).getByRole("radio", { name: "Barbell row" });
     expect(picked.closest("label")!.className).toMatch(/block/);
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "ImportNames.module.css"), "utf8");
-    const rule = css.match(/\.picked\s*\{([^}]*)\}/)?.[1] ?? "";
+    const rule = cssRuleBody(css, ".picked");
     expect(rule).toMatch(/display:\s*grid/);
     expect(rule).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\) auto/);
   });

@@ -9,6 +9,7 @@ import { makeTimedSection } from "../../../test/workoutFixtures";
 import { WorkoutClientContext } from "../queries";
 import type { WorkoutClient } from "../workoutClient";
 import { useResultMutations } from "./useResultMutations";
+import { blankProblem } from "../../../test/problems";
 
 /** The live writer over a client whose `putResult` fails with `error`. */
 function writerFailingWith(error: unknown) {
@@ -33,7 +34,7 @@ describe("refactor 2 PR 3b §4.3 — a failed live Log result is reported when n
   });
 
   it.each([
-    ["a 429", new ApiError({ status: 429, type: "about:blank", title: "t", requestId: "req-1" })],
+    ["a 429", blankProblem(429, { requestId: "req-1" })],
     ["a network failure", ApiError.network("req-1", new TypeError("fetch failed"))],
   ])("%s is expected and not reported", async (_name, error) => {
     const outcome = await writerFailingWith(error).save(makeTimedSection(), [write]);

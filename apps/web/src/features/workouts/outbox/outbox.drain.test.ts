@@ -7,6 +7,7 @@ import { makeSet } from "../../../test/workoutFixtures";
 import { deferred } from "../../../test/workoutHarness";
 import { createOutbox, type OutboxDeps } from "./outbox";
 import { observability } from "../../../test/observabilityStub";
+import { apiError, blankProblem } from "../../../test/problems";
 /** Spec 06.7 AC5: every outbox send carries its deadline's signal. */
 const SIGNAL = { signal: expect.any(AbortSignal) };
 
@@ -17,7 +18,7 @@ const SERVER = "40000000-0000-4000-8000-000000000001";
 const body = (key = KEY, reps = 8) => ({ clientGeneratedId: key, weight: 60, weightUnit: "kg" as const, reps, isComplete: true });
 const network = () => ApiError.network("r", new TypeError("Failed to fetch"));
 const api = (status: number, slug = "about:blank") =>
-  new ApiError({ status, type: slug === "about:blank" ? slug : `https://x/problems/${slug}`, title: "t", requestId: "req" });
+  slug === "about:blank" ? blankProblem(status, { requestId: "req" }) : apiError(status, slug, { requestId: "req" });
 
 function setup(over: Partial<OutboxDeps> = {}) {
   let online = true;
@@ -70,7 +71,7 @@ afterEach(() => {
 describe("Spec 05.2 AC14 — a 429 is retried no sooner than Retry-After", () => {
   const T0 = Date.parse("2026-10-03T09:00:00Z");
   const rateLimited = (retryAfterMs: number) =>
-    new ApiError({ status: 429, type: "https://x/problems/rate-limited", title: "t", requestId: "r", retryAfterMs });
+    apiError(429, "rate-limited", { requestId: "r", retryAfterMs });
 
   it("nextAttemptAt = now + max(backoff, retryAfterMs)", async () => {
     const { outbox, rest } = setup();

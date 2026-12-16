@@ -18,6 +18,7 @@ import { draftFromImport } from "./importDraft";
 import { createFailed } from "./messages";
 import { prepareImportBody, referencedPending, withExerciseIds, type SaveImportDeps } from "./saveImport";
 import { observability } from "../../../test/observabilityStub";
+import { apiError, blankProblem } from "../../../test/problems";
 
 const read = readWorkoutText(HIRAYA_TEXT);
 const placeholders = new Map<string, string>();
@@ -47,7 +48,7 @@ function fakeDeps(options: { hold?: boolean; failOn?: string; error?: ApiError |
   const createCustom = vi.fn(async (input: CreateExercise) => {
     calls.push(`create:${input.name}`);
     if (options.hold) await new Promise<void>((resolve) => held.push(resolve));
-    if (input.name === failOn) throw options.error ?? new ApiError({ status: 500, type: "about:blank", title: "Server error", requestId: "req-fake" });
+    if (input.name === failOn) throw options.error ?? blankProblem(500, { requestId: "req-fake" });
     const row = makeExercise({ id: exerciseId(minted++), name: input.name, modality: input.modality, ownerUserId: USER_ID, primaryMuscleId: null, equipmentId: null });
     visible.push(row);
     if (input.name === loseOn) {
@@ -205,7 +206,7 @@ describe("10.4 AC32 — failure and retry never create twice", () => {
     [429, "rate-limited", RATE_LIMITED, null],
     [422, "validation-error", createFailed("Hand Release Pushups"), "req-x"],
   ] as const)("%i %s → its message", async (status, type, message, requestId) => {
-    const f = fakeDeps({ failOn: "Hand Release Pushups", error: new ApiError({ status, type, title: "t", requestId: "req-x" }) });
+    const f = fakeDeps({ failOn: "Hand Release Pushups", error: apiError(status, type, { requestId: "req-x" }) });
     expect(await prepareImportBody({ body, draft, pending, ledger: newLedger(), atLimit: false }, f.deps)).toEqual({ ok: false, message, requestId });
     expect(f.calls).toEqual(["create:Hand Release Pushups"]);
     // Refactor 2 PR 3a, minor 1333: each of these has its sentence, so none is reported.
@@ -213,10 +214,10 @@ describe("10.4 AC32 — failure and retry never create twice", () => {
   });
 
   it.each([
-    ["a 500", new ApiError({ status: 500, type: "about:blank", title: "t", requestId: "req-x" })],
-    ["a 404", new ApiError({ status: 404, type: "not-found", title: "t", requestId: "req-x" })],
+    ["a 500", blankProblem(500, { requestId: "req-x" })],
+    ["a 404", apiError(404, "not-found", { requestId: "req-x" })],
     ["the network", ApiError.network("req-x", new Error("down"))],
-    ["a 401", new ApiError({ status: 401, type: "about:blank", title: "t", requestId: "req-x" })],
+    ["a 401", blankProblem(401, { requestId: "req-x" })],
   ] as const)("refactor 2 PR 3a, minor 1333: %s is expected: its sentence, no report", async (_label, error) => {
     const f = fakeDeps({ failOn: "Hand Release Pushups", error });
     expect((await prepareImportBody({ body, draft, pending, ledger: newLedger(), atLimit: false }, f.deps)).ok).toBe(false);
@@ -224,7 +225,7 @@ describe("10.4 AC32 — failure and retry never create twice", () => {
   });
 
   it("refactor 2 PR 3a, minor 1333: an unexpected 4xx (a 403 with no known slug) is reported", async () => {
-    const error = new ApiError({ status: 403, type: "forbidden", title: "t", requestId: "req-x" });
+    const error = apiError(403, "forbidden", { requestId: "req-x" });
     const f = fakeDeps({ failOn: "Hand Release Pushups", error });
     expect((await prepareImportBody({ body, draft, pending, ledger: newLedger(), atLimit: false }, f.deps)).ok).toBe(false);
     expect(observability.reportError.mock.calls).toEqual([[error, { source: "routine-import", op: "create-exercise-import" }]]);

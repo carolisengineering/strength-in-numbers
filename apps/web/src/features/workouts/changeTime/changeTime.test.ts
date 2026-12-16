@@ -15,6 +15,7 @@ import {
   type ChangeTimeForm,
   type TimedWorkout,
 } from "./changeTime";
+import { blankProblem } from "../../../test/problems";
 
 const live = (startedAt: string, plannedDurationSeconds: number | null = null): TimedWorkout => ({
   startedAt,
@@ -163,14 +164,7 @@ describe("18.0 AC33 — copyFor covers every RETIME_MESSAGES value", () => {
 
 describe("18.0 AC41 — changeTimeFailure", () => {
   const problem = (status: number, errors?: { path: string; message: string }[]) =>
-    new ApiError({
-      status,
-      type: "about:blank",
-      title: "Title",
-      detail: "Test problem",
-      requestId: "req-1",
-      ...(errors ? { errors } : {}),
-    });
+    blankProblem(status, { requestId: "req-1", detail: "Test problem", ...(errors ? { errors } : {}) });
 
   it.each([
     ["network", ApiError.network("req-2", new TypeError("Failed to fetch")), { type: "message", text: EDIT_COPY.offline, requestId: "req-2" }],

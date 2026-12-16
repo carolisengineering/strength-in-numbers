@@ -10,12 +10,13 @@ import { FINISH_WAIT_MS } from "./finish";
 import type { FinishMeta } from "./ops";
 import { createOutbox, type OutboxDeps } from "./outbox";
 import { createQueuedWorkoutClient } from "./queuedWorkoutClient";
+import { blankProblem } from "../../../test/problems";
 
 const KEY = "30000000-0000-4000-8000-000000000001";
 const ENDED = "2026-11-08T10:15:00.000Z";
 const META: FinishMeta = { startedAt: "2026-11-08T09:00:00.000Z", exerciseCount: 1, setCount: 1, endedEarly: false, unloggedPlannedSets: 0, hadPlannedDuration: false };
 const network = () => ApiError.network("req-net", new TypeError("Failed to fetch"));
-const apiError = (status: number) => new ApiError({ status, type: "about:blank", title: "t", requestId: `req-${status}` });
+const apiError = (status: number) => blankProblem(status, { requestId: `req-${status}` });
 
 /** A REST method whose calls wait until the test settles them. */
 function held<T>() {

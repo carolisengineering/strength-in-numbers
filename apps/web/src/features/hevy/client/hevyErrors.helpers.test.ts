@@ -4,6 +4,7 @@ import { MAPPING_OFFLINE } from "../messages";
 import { mappingErrorMessage, reportMappingFailure } from "../mapping/useMappingMutations";
 import { describeError } from "../../../observability/describeError";
 import { HevyError, hevyKindOf, hevyReportable, reportHevyError, reportHevyFailure, type HevyReportSource } from "./hevyErrors";
+import { blankProblem } from "../../../test/problems";
 
 const { reported } = vi.hoisted(() => ({ reported: [] as unknown[][] }));
 vi.mock("../../../observability/reportError", () => ({ reportError: (...args: unknown[]) => void reported.push(args) }));
@@ -51,7 +52,7 @@ describe("reportHevyFailure", () => {
 
 describe("reportMappingFailure", () => {
   beforeEach(() => void reported.splice(0));
-  const api = (status: number) => new ApiError({ status, type: "about:blank", title: "t", requestId: "r", errors: [] });
+  const api = (status: number) => blankProblem(status, { requestId: "r", title: "t" });
 
   it("reports an unexpected failure once and returns the message the screen shows", () => {
     // Refactor 2 PR 3a final review: a reply the app can't read is the unexpected ApiError (was a 404).
@@ -94,7 +95,7 @@ describe("reportMappingFailure", () => {
 
 describe("minors 1142, 1143 — one report rule for the Hevy screens", () => {
   beforeEach(() => void reported.splice(0));
-  const api = (status: number) => new ApiError({ status, type: "about:blank", title: "t", requestId: "r", errors: [] });
+  const api = (status: number) => blankProblem(status, { requestId: "r", title: "t" });
 
   it("minor 1142: a HevyError through reportMappingFailure is reported as itself", () => {
     const e = new HevyError("server");
@@ -163,7 +164,7 @@ describe("refactor 2 PR 3a §3.4 — Hevy reports keep their screen's source and
     expect(reported).toEqual([[thrown, { source: "hevy-send", op: "run" }]]);
   });
 
-  const api = (status: number) => new ApiError({ status, type: "about:blank", title: "t", requestId: "req-1" });
+  const api = (status: number) => blankProblem(status, { requestId: "req-1", title: "t" });
 
   it.each<[string, unknown, boolean]>([
     ["a HevyError of kind server", new HevyError("server"), true],

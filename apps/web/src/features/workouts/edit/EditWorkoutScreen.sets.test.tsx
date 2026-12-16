@@ -10,7 +10,7 @@ import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../../test/wor
 import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../../test/workoutHarness";
 import { addSetButton, card, deleteSetIn, editDoneButton } from "../../../test/sessionHelpers";
-import { sheetBody, sheetErrorRegion, sheetRow } from "../../../test/sheetHelpers";
+import { sheetBody, sheetErrorRegion, sheetRow, sheet } from "../../../test/sheetHelpers";
 import { WORKOUT_KEYS } from "../queries";
 import { EDIT_COPY } from "./editCopy";
 import { auth } from "../../../test/authStub";
@@ -35,7 +35,6 @@ function open(exercises: ExerciseSpec[] = [bench()], opts: { unitPreference?: "k
   return { fake, workout, ...app };
 }
 const ready = () => screen.findByRole("heading", { level: 1, name: "Edit workout" });
-const sheet = (name: RegExp | string) => within(screen.getByRole("dialog", { name }));
 const announcement = () => screen.getByTestId("edit-announcement");
 const writes = (fake: Fake) => fake.requests.filter((r) => r.method !== "GET");
 const stored = (fake: Fake, id: string) => fake.state.finished.get(id)!;

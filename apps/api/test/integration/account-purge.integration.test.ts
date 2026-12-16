@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { pino } from "pino";
 import { uuidv7 } from "uuidv7";
 import { ACCOUNT_PURGE_GRACE_DAYS } from "@sin/core";
 import { runPurge } from "../../src/account/purge.js";
@@ -11,8 +10,8 @@ import { insertExercise, insertUser, logWorkout } from "./records-helpers.js";
 import { routineFixture } from "./routine-helpers.js";
 import { tableHash, TRUNCATE_ACCOUNTS } from "./account-helpers.js";
 import { CHILD_LINKS } from "./owner-consistency.js";
+import { SILENT_LOG } from "../helpers/silent-log.js";
 
-const silent = pino({ level: "silent" });
 const GRACE_S = ACCOUNT_PURGE_GRACE_DAYS * 86_400;
 const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000);
 
@@ -143,7 +142,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 11 — account:purge core (real P
     // Spec 21.1 AC4 — discovery follows the composite owner keys to every child table.
     for (const { child } of CHILD_LINKS) expect(reached.has(child), child).toBe(true);
 
-    const summary = await runPurge(db.prisma, silent, { confirm: true, skipGrace: false });
+    const summary = await runPurge(db.prisma, SILENT_LOG, { confirm: true, skipGrace: false });
     expect(summary).toMatchObject({ purged: 1, skipped: 0, failed: 0 });
 
     for (const [table, set] of before) {
@@ -181,7 +180,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 11 — account:purge core (real P
       };
     };
     const before = await hashes();
-    await runPurge(db.prisma, silent, { confirm: true, skipGrace: false });
+    await runPurge(db.prisma, SILENT_LOG, { confirm: true, skipGrace: false });
     expect(await hashes()).toEqual(before);
     expect(await exists(bystander)).toBe(true);
   });
@@ -193,7 +192,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 11 — account:purge core (real P
     await softDelete(a, GRACE_S + 60);
     await softDelete(b, GRACE_S + 120);
     await softDelete(c, 60); // in grace
-    const summary = await runPurge(db.prisma, silent, { confirm: false, skipGrace: false });
+    const summary = await runPurge(db.prisma, SILENT_LOG, { confirm: false, skipGrace: false });
     expect(summary.dryRun).toBe(true);
     expect(summary.listed.map((x) => x.userId).sort()).toEqual([a, b].sort());
     expect(summary.listed.every((x) => x.workoutCount === 2 && x.setCount === 2)).toBe(true); // the routine-started workout has no sets yet
@@ -205,7 +204,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 11 — account:purge core (real P
     const under = await insertUser(db);
     await softDelete(over, GRACE_S + 1);
     await softDelete(under, GRACE_S - 1);
-    const summary = await runPurge(db.prisma, silent, { confirm: true, skipGrace: false });
+    const summary = await runPurge(db.prisma, SILENT_LOG, { confirm: true, skipGrace: false });
     expect(summary.purged).toBe(1);
     expect(await exists(over)).toBe(false);
     expect(await exists(under)).toBe(true);
@@ -218,7 +217,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 11 — account:purge core (real P
     { confirm: false, user: true, skipGrace: true },
   ])("AC26 — a live account is never purged: %o", async ({ confirm, user, skipGrace }) => {
     const live = await insertUser(db);
-    const summary = await runPurge(db.prisma, silent, { confirm, skipGrace, ...(user ? { userId: live } : {}) });
+    const summary = await runPurge(db.prisma, SILENT_LOG, { confirm, skipGrace, ...(user ? { userId: live } : {}) });
     expect(await exists(live)).toBe(true);
     expect(summary.purged).toBe(0);
     if (user) expect(summary.targetMissed).toBe(true);
@@ -227,13 +226,13 @@ describe.skipIf(!shouldRunIntegration())("Spec 11 — account:purge core (real P
   it("AC27 — a restore after the dry run, or between listing and DELETE, is respected", async () => {
     const u = await insertUser(db);
     await softDelete(u, GRACE_S + 60);
-    expect((await runPurge(db.prisma, silent, { confirm: false, skipGrace: false })).listed).toHaveLength(1);
+    expect((await runPurge(db.prisma, SILENT_LOG, { confirm: false, skipGrace: false })).listed).toHaveLength(1);
     await db.prisma.$executeRawUnsafe(`UPDATE "user" SET deleted_at = NULL WHERE id = $1::uuid`, u);
-    expect((await runPurge(db.prisma, silent, { confirm: true, skipGrace: false })).purged).toBe(0);
+    expect((await runPurge(db.prisma, SILENT_LOG, { confirm: true, skipGrace: false })).purged).toBe(0);
     expect(await exists(u)).toBe(true);
 
     await softDelete(u, GRACE_S + 60);
-    const summary = await runPurge(db.prisma, silent, { confirm: true, skipGrace: false }, {
+    const summary = await runPurge(db.prisma, SILENT_LOG, { confirm: true, skipGrace: false }, {
       beforeDelete: async (id) => {
         await db.prisma.$executeRawUnsafe(`UPDATE "user" SET deleted_at = NULL WHERE id = $1::uuid`, id);
       },
@@ -245,9 +244,9 @@ describe.skipIf(!shouldRunIntegration())("Spec 11 — account:purge core (real P
   it("AC28 (core) — --user --skip-grace purges an in-grace account; without --skip-grace it is skipped", async () => {
     const u = await insertUser(db);
     await softDelete(u, 60);
-    expect((await runPurge(db.prisma, silent, { confirm: true, userId: u, skipGrace: false })).targetMissed).toBe(true);
+    expect((await runPurge(db.prisma, SILENT_LOG, { confirm: true, userId: u, skipGrace: false })).targetMissed).toBe(true);
     expect(await exists(u)).toBe(true);
-    expect((await runPurge(db.prisma, silent, { confirm: true, userId: u, skipGrace: true })).purged).toBe(1);
+    expect((await runPurge(db.prisma, SILENT_LOG, { confirm: true, userId: u, skipGrace: true })).purged).toBe(1);
     expect(await exists(u)).toBe(false);
   });
 
@@ -272,7 +271,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 11 — account:purge core (real P
       },
     });
     seen.length = 0;
-    await runPurge(watched, silent, { confirm: true, skipGrace: false });
+    await runPurge(watched, SILENT_LOG, { confirm: true, skipGrace: false });
     const inTx = seen.slice(seen.findIndex((q) => /^BEGIN/i.test(q)) + 1).filter((q) => !/^\s*(SET TRANSACTION|COMMIT)/i.test(q));
     expect(inTx[0]).toMatch(/pg_advisory_xact_lock/);
     expect(inTx.find((q) => /DELETE FROM "user"/.test(q))).toMatch(/deleted_at IS NOT NULL[\s\S]*make_interval/);
@@ -284,7 +283,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 11 — account:purge core (real P
     await softDelete(a, GRACE_S + 300);
     await softDelete(b, GRACE_S + 200);
     await softDelete(c, GRACE_S + 100);
-    const summary = await runPurge(db.prisma, silent, { confirm: true, skipGrace: false }, {
+    const summary = await runPurge(db.prisma, SILENT_LOG, { confirm: true, skipGrace: false }, {
       beforeDelete: async (id) => {
         if (id === b) throw new Error("injected");
       },
@@ -324,7 +323,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 11 — account:purge core (real P
       const we = weRow!.we;
       await softDelete(u, GRACE_S + 60);
       const results = await Promise.allSettled([
-        runPurge(db.prisma, silent, { confirm: true, userId: u, skipGrace: false }),
+        runPurge(db.prisma, SILENT_LOG, { confirm: true, userId: u, skipGrace: false }),
         workouts().updateWorkout(u, live.workoutId, { endedAt: new Date().toISOString() }),
         workouts().createSet(u, we, { reps: 3, weight: 3, weightUnit: "kg", isComplete: true }),
         workouts().deleteWorkout(u, done.workoutId),

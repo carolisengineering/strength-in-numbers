@@ -4,21 +4,14 @@ import { fileURLToPath } from "node:url";
 import { render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { expectNoAxeViolations } from "../../test/axe";
+import { hasTapTarget } from "../../test/sourceScan";
 import { ClockField } from "./ClockField";
 import { fieldsFromTimer, type TimerFieldsValue } from "./timerFields";
 import { TimerFields } from "./TimerFieldGroup";
 
-// Vitest does not hand back raw CSS through import.meta.glob, so read the stylesheet (as workouts/a11y.test.tsx does).
+// Vitest does not hand back raw CSS through import.meta.glob, so read the stylesheet (as workouts/a11y.shared.ts does).
 const HERE = dirname(fileURLToPath(import.meta.url));
 const css = new Proxy({} as Record<string, string>, { get: (_t, file: string) => readFileSync(join(HERE, file), "utf8") });
-function hasTapTarget(file: string, selector: string): boolean {
-  const source = css[file]?.replace(/\/\*[\s\S]*?\*\//g, "");
-  if (source === undefined) throw new Error(`no stylesheet ${file}`);
-  return [...source.matchAll(/([^{}]+)\{([^}]*)\}/g)].some(
-    ([, selectors = "", body = ""]) =>
-      selectors.split(/,(?![^(]*\))/).some((s) => s.trim() === selector) && /min-height:\s*var\(--tap-target-min\)/.test(body),
-  );
-}
 
 const values: [string, TimerFieldsValue][] = [
   ["none", fieldsFromTimer(null)],
@@ -50,6 +43,6 @@ describe("10.7 AC59 — sectionTimer accessibly", () => {
 
   // Spec 17.7: the Timer format is a Segmented; its options' tap target is checked with ui/Segmented.module.css.
   it.each([".input"])("%s is at least a tap target tall", (selector) => {
-    expect(hasTapTarget("./sectionTimer.module.css", selector)).toBe(true);
+    expect(hasTapTarget(css["./sectionTimer.module.css"], selector)).toBe(true);
   });
 });

@@ -112,5 +112,16 @@ export async function recordsOf(db: IntegrationDb, userId: string): Promise<Reco
   );
 }
 
+/** Comparable view of record rows: a row's own id is not stable (07.0 D15). One copy since refactor 2 PR 8a. */
+export const recordShape = (rows: RecordRow[]) =>
+  rows.map(({ exercise_id, record_type, value, previous_value, source_set_entry_id, workout_id }) => ({
+    exercise_id,
+    record_type,
+    value,
+    previous_value,
+    source_set_entry_id,
+    workout_id,
+  }));
+
 export const TRUNCATE_ALL =
   'TRUNCATE "personal_record", "set_entry", "workout_exercise", "workout", "exercise", "user" CASCADE';

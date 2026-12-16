@@ -12,11 +12,12 @@ import { API_BASE_URL } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { withoutHarnessHooks } from "../../test/markup";
-import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
+import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
-import { card, logButton, makeCurrent, openSetOptions, restBetweenSets } from "../../test/sessionHelpers";
+import { card, logButton, makeCurrent, openSetOptions, restBetweenSets, setPosts, activeReads } from "../../test/sessionHelpers";
 import { auth } from "../../test/authStub";
 import { observability } from "../../test/observabilityStub";
+import { cssRuleBody } from "../../test/sourceScan";
 
 afterEach(() => {
   cleanupApp();
@@ -26,10 +27,6 @@ function setup(exercises: ExerciseSpec[], unitPreference: "kg" | "lb" = "kg") {
   return startLiveSession(auth, { exercises, unitPreference });
 }
 
-const setPosts = (fake: WorkoutFake) =>
-  fake.requests.filter((r) => r.method === "POST" && r.path.endsWith("/sets"));
-const activeReads = (fake: WorkoutFake) =>
-  fake.requests.filter((r) => r.method === "GET" && r.path === "/v1/workouts/active").length;
 
 // The legacy five; the new types' entry fields are Spec 18.1's (05.3 Phase A ships no entry UI for them).
 const FIELDS: Partial<Record<Modality, { shown: string[]; hidden: string[]; units: string[] }>> = {
@@ -371,7 +368,7 @@ describe("17.8 AC18 — rows look tappable", () => {
 
   it("the pencil is --color-muted, and a row keeps its 44 px height", () => {
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "ExerciseCard.module.css"), "utf8");
-    const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`), css.indexOf("}", css.indexOf(`${selector} {`)));
+    const rule = (selector: string) => cssRuleBody(css, selector);
     expect(rule(".setIcon")).toMatch(/color:\s*var\(--color-muted\)/);
     expect(rule(".set")).toMatch(/min-height:\s*var\(--tap-target-min\)/);
   });

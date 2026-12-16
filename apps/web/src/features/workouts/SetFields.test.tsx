@@ -11,6 +11,7 @@ import { chooseSegment, segmented, segmentOptions, segmentValue } from "../../te
 import { SET_TYPE_LABELS } from "./format";
 import { SetFields } from "./SetFields";
 import { draftFromSet, unitDefaultsFor, type SetDraft } from "./setDraft";
+import { cssRuleBody } from "../../test/sourceScan";
 
 const props = { modality: "distance_duration" as const, draft: draftFromSet(null, unitDefaultsFor("kg"), "k"), errors: {}, onChange: () => {}, idPrefix: "t" };
 
@@ -101,8 +102,7 @@ describe("17.7 AC6 — units and set type are Segmented", () => {
 // so its row (− value +) and then its unit strip sit in the Field, and the error comes after both.
 describe("#203 — the sheet's fields line up when one shows an error", () => {
   const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "SetFields.module.css"), "utf8");
-  const rule = (selector: string) =>
-    css.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+  const rule = (selector: string) => cssRuleBody(css, selector);
 
   it("top-aligns the measure columns, so a taller column never moves its neighbor", () => {
     expect(rule(".measures")).toMatch(/align-items:\s*start/);

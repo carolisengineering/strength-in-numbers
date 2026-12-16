@@ -7,9 +7,10 @@ import { memoryStorageAdapter } from "../../storage/storage";
 import { deferred } from "../../test/workoutHarness";
 import { createCatalogStore } from "./catalogStore";
 import { CatalogRefreshError, refreshCatalogOrThrow } from "./refreshCatalogOrThrow";
+import { blankProblem } from "../../test/problems";
 
 const okBody = (exercises: Exercise[], syncToken: string) => ({ exercises, syncToken });
-const serverError = (requestId: string) => new ApiError({ status: 500, type: "about:blank", title: "HTTP 500", requestId });
+const serverError = (requestId: string) => blankProblem(500, { requestId });
 
 function setup() {
   const request = vi.fn<(path: string, options?: { cache?: RequestCache }) => Promise<unknown>>();

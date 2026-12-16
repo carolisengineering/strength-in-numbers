@@ -18,6 +18,7 @@ import { stubAccountEnv, unstubAccountEnv } from "../test/accountHarness";
 import { resetDesktop, setDesktop } from "../test/desktop";
 import { AppShell, SKIP_TO_CONTENT } from "./AppShell";
 import { NAV_ITEMS } from "./navItems";
+import { found } from "../test/sourceScan";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -230,7 +231,8 @@ function outsideMedia(css: string): string {
 }
 
 const escape = (selector: string) => selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const rule = (css: string, selector: string) => css.match(new RegExp(`(?:^|[}\\s])${escape(selector)}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+// Matches a rule inside `@media` too (the blocks `mediaBlock` cuts out), which `cssRuleBody` never reads; throws on a miss.
+const rule = (css: string, selector: string) => found(css.match(new RegExp(`(?:^|[}\\s])${escape(selector)}\\s*\\{([^}]*)\\}`))?.[1], selector);
 const shellCss = readFileSync(join(HERE, "AppShell.module.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const DESKTOP = "(min-width: 64rem)";
 const BELOW_DESKTOP = "not all and (min-width: 64rem)";
@@ -263,8 +265,8 @@ describe("17.12 AC8 — the frame is still fixed, and the rail stays under the k
     expect(rule(below, keyboard(".nav"))).toMatch(/display:\s*none/);
     expect(rule(below, keyboard(".header"))).toMatch(/display:\s*none/);
     const elsewhere = outsideMedia(shellCss);
-    expect(rule(elsewhere, keyboard(".nav"))).toBe("");
-    expect(rule(elsewhere, keyboard(".header"))).toBe("");
+    expect(() => rule(elsewhere, keyboard(".nav"))).toThrow(/not found/);
+    expect(() => rule(elsewhere, keyboard(".header"))).toThrow(/not found/);
     expect(shellCss).not.toMatch(/data-keyboard="open"\]\)\s*\.rail/);
   });
 });

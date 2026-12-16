@@ -34,6 +34,7 @@ import { catalogHandlers, createWorkoutFake } from "../test/workoutFake";
 import { NAV_ITEMS } from "./navItems";
 import { routes } from "./router";
 import { API_BASE_URL, ME, stubWebEnv } from "../test/env";
+import { found } from "../test/sourceScan";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ME_URL = `${API_BASE_URL}/v1/me`;
@@ -79,9 +80,9 @@ describe("AC2 — thumb-zone shell (Spec 04.1 §2)", () => {
   const tokensCss = readFileSync(join(HERE, "..", "ui", "tokens.css"), "utf8");
 
   // Every regex metacharacter in the selector is escaped, so `:global(...)` and `[...]` selectors match too.
+  // Matches a rule inside `@media` too, which `cssRuleBody` never reads; throws on a miss.
   const rule = (css: string, selector: string) =>
-    css.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ??
-    "";
+    found(css.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1], selector);
 
   it("sizes every nav target to var(--tap-target-min) in both axes", () => {
     const target = rule(shellCss, ".navTarget");

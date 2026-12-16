@@ -1,6 +1,5 @@
 // Spec 07.5 Phase B, AC18–AC23 — most reps at a weight through the one shared recompute, against a real Postgres.
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { pino } from "pino";
 import { createScopedDb } from "../../src/db/scoped.js";
 import { rebuildRecords } from "../../src/records/rebuild.js";
 import { createPersonalRecordRepository, lockUserRecords, recomputeRecordsForRoots } from "../../src/repositories/personal-record.prisma.js";
@@ -8,6 +7,7 @@ import { shouldRunIntegration, startIntegrationDb, utcDay, type AppIntegrationDb
 import { ownerWorkoutRepo } from "./owner-repos.js";
 import { captureStatements } from "./one-off-helpers.js";
 import { insertExercise, insertUser, logWorkout, recordsOf, TRUNCATE_ALL, type RecordRow, type SetSpec } from "./records-helpers.js";
+import { SILENT_LOG } from "../helpers/silent-log.js";
 
 const day = utcDay(9, 18);
 /** Comparable view of a row — a row's own id is not stable (07.0 D15). */
@@ -17,7 +17,6 @@ const shape = (rows: RecordRow[]) =>
   }));
 const atWeight = (rows: RecordRow[]) => rows.filter((r) => r.record_type === "max_reps_at_weight");
 const INSERT_RECORD = /^\s*INSERT INTO "personal_record"/;
-const silent = pino({ level: "silent" });
 
 describe.skipIf(!shouldRunIntegration())("Spec 07.5 Phase B — most reps at a weight (real Postgres)", () => {
   let db: AppIntegrationDb;
@@ -200,9 +199,9 @@ describe.skipIf(!shouldRunIntegration())("Spec 07.5 Phase B — most reps at a w
       }
       const live = shape(await recordsOf(db, user));
       expect(atWeight(await recordsOf(db, user))).toHaveLength(3);
-      await rebuildRecords(db.prisma, silent, {});
+      await rebuildRecords(db.prisma, SILENT_LOG, {});
       const once = shape(await recordsOf(db, user));
-      await rebuildRecords(db.prisma, silent, {});
+      await rebuildRecords(db.prisma, SILENT_LOG, {});
       expect(shape(await recordsOf(db, user))).toEqual(once);
       expect(once).toEqual(live);
     });

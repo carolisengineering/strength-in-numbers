@@ -8,7 +8,7 @@ import { useId, useMemo, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { sheetBody, sheetErrorText, sheetRow } from "../test/sheetHelpers";
-import { stripCssComments } from "../test/sourceScan";
+import { cssRuleBody, stripCssComments } from "../test/sourceScan";
 
 import { Button } from "./Button";
 import { Sheet } from "./Sheet";
@@ -19,8 +19,7 @@ const tokens = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "token
 
 /** The declarations of the first rule whose selector is exactly `selector`. */
 function ruleOf(selector: string): string {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return css.match(new RegExp(`(?:^|\\}|\\*/)\\s*${escaped}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+  return cssRuleBody(css, selector);
 }
 
 function rowButtons(): string[] {

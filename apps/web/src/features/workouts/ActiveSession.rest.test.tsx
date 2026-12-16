@@ -8,13 +8,14 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
-import { card, discardWorkout, makeCurrent, optionsButton } from "../../test/sessionHelpers";
+import { card, discardWorkout, makeCurrent, optionsButton, setPosts } from "../../test/sessionHelpers";
 import { type ExerciseSpec } from "../../test/workoutFixtures";
 import { problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { localStorageAdapter } from "../../storage/storage";
 import { REST_KEY } from "./restStore";
 import { auth } from "../../test/authStub";
+import { cssRuleBody } from "../../test/sourceScan";
 
 const bench = makeExercise({ id: exerciseId(1), name: "Bench Press", modality: "weight_reps" });
 const planned = (types: PlannedSet["setType"][]): PlannedSet[] =>
@@ -45,7 +46,6 @@ function setup(exercises: ExerciseSpec[]) {
 type Fake = WorkoutFake;
 type User = ReturnType<typeof renderApp>["user"];
 const bar = () => within(screen.getByTestId("session-bar")).getByRole("button", { name: /^Log / });
-const setPosts = (fake: Fake) => fake.requestsTo("POST", /\/sets$/);
 const finishes = (fake: Fake) => fake.requestsTo("PATCH", /\/v1\/workouts\//);
 /** One log from the bar, waited on as ActiveSession.bar.test.tsx does; then past the 600 ms double-tap window. */
 async function logOnce(user: User, fake: Fake) {
@@ -86,7 +86,7 @@ describe("17.1 AC41 / AC44 / AC48 — a working set starts the exercise rest: re
 });
 
 const restCss = () => readFileSync(join(dirname(fileURLToPath(import.meta.url)), "RestReadout.module.css"), "utf8");
-const cssRule = (css: string, selector: string) => css.slice(css.indexOf(`${selector} {`), css.indexOf("}", css.indexOf(`${selector} {`)));
+const cssRule = cssRuleBody;
 
 describe("17.8 AC7 — rest is a figure", () => {
   it("the timer still reads 'Rest 1:59', with 'Rest' a caption element of its own, and no live region", async () => {

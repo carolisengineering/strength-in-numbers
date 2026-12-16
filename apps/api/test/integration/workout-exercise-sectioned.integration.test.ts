@@ -1,7 +1,6 @@
 // Spec 09.4 AC11–AC14 — `sectionId` on PATCH /v1/workout-exercises/{id}: server-placed, leaves its superset,
 // finished-mode records exactly as 07.4 AC7. Real Postgres.
 import { afterEach, describe, expect, it } from "vitest";
-import { pino } from "pino";
 import { uuidv7 } from "uuidv7";
 import { NotFoundError } from "../../src/errors/app-error.js";
 import { rebuildRecords } from "../../src/records/rebuild.js";
@@ -10,14 +9,10 @@ import { shouldRunIntegration } from "./helpers.js";
 import { ownerWorkoutRepo } from "./owner-repos.js";
 import { useIntegrationDb } from "./db-lifecycle.js";
 import { settleCapture, startCapture } from "./one-off-helpers.js";
-import { insertExercise, insertUser, recordsOf, type RecordRow } from "./records-helpers.js";
+import { insertExercise, insertUser, recordShape, recordsOf } from "./records-helpers.js";
 import { TRUNCATE_ROUTINES } from "./routine-helpers.js";
 import { assertSectionsConsistent, exerciseIdsOf, workoutWithSections } from "./section-helpers.js";
-
-const shape = (rows: RecordRow[]) =>
-  rows.map(({ exercise_id, record_type, value, previous_value, source_set_entry_id, workout_id }) => ({
-    exercise_id, record_type, value, previous_value, source_set_entry_id, workout_id,
-  }));
+import { SILENT_LOG } from "../helpers/silent-log.js";
 
 describe.skipIf(!shouldRunIntegration())("Spec 09.4 — moving an exercise between sections (real Postgres)", () => {
   const db = useIntegrationDb();
@@ -156,16 +151,16 @@ describe.skipIf(!shouldRunIntegration())("Spec 09.4 — moving an exercise betwe
       });
     }
     async function expectEqualsRebuild(userId: string, roots: string[]) {
-      const live = shape(await recordsOf(db, userId));
+      const live = recordShape(await recordsOf(db, userId));
       await rebuild(userId, roots);
-      expect(shape(await recordsOf(db, userId))).toEqual(live);
+      expect(recordShape(await recordsOf(db, userId))).toEqual(live);
     }
     const setsOf = (workoutId: string) =>
       q(`SELECT to_jsonb(s) AS j FROM "set_entry" s JOIN "workout_exercise" we ON we.id = s.workout_exercise_id WHERE we.workout_id = $1::uuid ORDER BY s.id`, workoutId);
 
     it("(a) a repeated-lineage card moved to a new index recomputes its root", async () => {
       const { u, ex, workoutId, sectionIds, exerciseIds } = await fixture(["W", "S"], [0, 0, 1], { finished: true });
-      await rebuildRecords(db.prisma, pino({ level: "silent" }), { userId: u });
+      await rebuildRecords(db.prisma, SILENT_LOG, { userId: u });
       const sets = await setsOf(workoutId);
       const r = await workouts().updateWorkoutExercise(u, exerciseIds[0]!, { sectionId: sectionIds[1]! });
       expect([r.moved, r.finishedEdit?.recordsRecomputed, r.finishedEdit?.rootCount]).toEqual([true, true, 1]);
@@ -177,7 +172,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 09.4 — moving an exercise betwe
       const [other1, other2] = [await insertExercise(db, { ownerUserId: u }), await insertExercise(db, { ownerUserId: u })];
       await db.prisma.$executeRawUnsafe(`UPDATE "workout_exercise" SET exercise_id = $2::uuid WHERE id = $1::uuid`, exerciseIds[1], other1);
       await db.prisma.$executeRawUnsafe(`UPDATE "workout_exercise" SET exercise_id = $2::uuid WHERE id = $1::uuid`, exerciseIds[2], other2);
-      await rebuildRecords(db.prisma, pino({ level: "silent" }), { userId: u });
+      await rebuildRecords(db.prisma, SILENT_LOG, { userId: u });
       const sets = await setsOf(workoutId);
       const r = await workouts().updateWorkoutExercise(u, exerciseIds[0]!, { sectionId: sectionIds[1]! });
       expect([r.moved, r.finishedEdit?.recordsRecomputed]).toEqual([true, false]);
@@ -186,7 +181,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 09.4 — moving an exercise betwe
     });
     it("(c) a section change that leaves the index unchanged recomputes nothing", async () => {
       const { u, ex, workoutId, exerciseIds } = await fixture(["W", "S"], [0, 1], { finished: true });
-      await rebuildRecords(db.prisma, pino({ level: "silent" }), { userId: u });
+      await rebuildRecords(db.prisma, SILENT_LOG, { userId: u });
       const r = await workouts().updateWorkoutExercise(u, exerciseIds[0]!, { sectionId: null });
       expect([r.moved, r.sectioned, r.finishedEdit?.recordsRecomputed]).toEqual([false, true, false]);
       expect((await rows(workoutId))[0]!.section_id).toBeNull();

@@ -1,18 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { ApiError } from "../../../api";
 import { ROUND_LENGTH_MAX_ERROR, TIMER_CHECK_ERROR } from "../../sectionTimer/timerCopy";
 import { SECTION_COPY } from "./sectionCopy";
 import { resolveSectionFailure } from "./resolveSectionFailure";
 import { ROUND_SECONDS_MAX_MESSAGE } from "../../../test/timerServerMessages";
+import { apiError, blankProblem } from "../../../test/problems";
 
 const api = (status: number, slug = "about:blank", errors?: { path: string; message: string }[]) =>
-  new ApiError({
-    status,
-    type: slug === "about:blank" ? slug : `https://strengthinnumbers.app/problems/${slug}`,
-    title: "t",
-    requestId: "req-9",
-    ...(errors ? { errors } : {}),
-  });
+  slug === "about:blank" ? blankProblem(status, { requestId: "req-9", ...(errors ? { errors } : {}) }) : apiError(status, slug, { requestId: "req-9", ...(errors ? { errors } : {}) });
 const resolve = (op: Parameters<typeof resolveSectionFailure>[0], error: unknown) => resolveSectionFailure(op, error, { offlineText: "off" });
 
 describe("10.7 AC18 — 409 section-result-exists", () => {

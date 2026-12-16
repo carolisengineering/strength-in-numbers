@@ -6,7 +6,7 @@ import { stripTsComments } from "../../test/sourceScan";
 
 const raw = (glob: Record<string, unknown>) => glob as Record<string, string>;
 const folder = raw(import.meta.glob(["./*.ts", "./*.tsx", "!./*.test.ts", "!./*.test.tsx"], { query: "?raw", import: "default", eager: true }));
-// Vitest does not hand back raw CSS through import.meta.glob (see workouts/a11y.test.tsx).
+// Vitest does not hand back raw CSS through import.meta.glob (see workouts/a11y.shared.ts).
 const stylesheet = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "sectionTimer.module.css"), "utf8");
 const web = raw(import.meta.glob(["../../**/*.ts", "../../**/*.tsx", "!../../**/*.test.ts", "!../../**/*.test.tsx", "!../../test/**"], { query: "?raw", import: "default", eager: true }));
 /** Static `from "…"`, bare `import "…"` and dynamic `import("…")` specifiers. */
