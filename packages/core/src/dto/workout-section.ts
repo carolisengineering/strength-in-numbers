@@ -1,8 +1,8 @@
 /**
  * Spec 09.4 §5 — request bodies for a workout's own sections. `position`, `addedInWorkout` and `id`
  * are never accepted: a new section is always last and its origin is the server's fact. The response
- * shape, `WorkoutSectionSchema`, lives in `dto/workout.ts`; these live here because
- * `routine-section.ts` already imports from `workout.ts` (the reverse would be an import cycle).
+ * shape, `WorkoutSectionSchema`, lives in `dto/workout.ts`; these request schemas have their own file,
+ * beside the routine-section ones they build on (`SectionNameSchema`, `SectionNotesSchema`).
  */
 import { z } from "zod";
 import { SectionNameSchema, SectionNotesSchema } from "./routine-section.js";
