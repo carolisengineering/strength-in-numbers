@@ -9,7 +9,7 @@ import { ClockField } from "./ClockField";
 import { fieldsFromTimer, type TimerFieldsValue } from "./timerFields";
 import { TimerFields } from "./TimerFieldGroup";
 
-// Vitest does not hand back raw CSS through import.meta.glob, so read the stylesheet (as workouts/a11y.test.tsx does).
+// Vitest does not hand back raw CSS through import.meta.glob, so read the stylesheet (as workouts/a11y.shared.ts does).
 const HERE = dirname(fileURLToPath(import.meta.url));
 const css = new Proxy({} as Record<string, string>, { get: (_t, file: string) => readFileSync(join(HERE, file), "utf8") });
 
