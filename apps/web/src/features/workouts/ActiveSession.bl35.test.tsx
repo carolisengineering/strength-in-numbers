@@ -410,7 +410,7 @@ describe("minor 1213 — an unconfirmed add's banner stays on its own workout", 
     server.use(
       http.post(`${API_BASE_URL}/v1/workouts/:id/exercises`, async () => {
         await gate.promise;
-        return problemResponse(500);
+        return problemResponse(500, "about:blank");
       }),
     );
     await app.user.click(screen.getByRole("button", { name: "Add exercise" }));
