@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { Button } from "./Button";
@@ -61,7 +62,7 @@ describe("AC9 — primitives behave (Spec 04.1 §2)", () => {
         ["", false],
         ["Rest", true],
         [0, true],
-        [<span key="s" />, true],
+        [createElement("span"), true],
       ])("minor 1127: hasAside(%s) is %s", (aside, expected) => {
         expect(hasAside(aside)).toBe(expected);
       });

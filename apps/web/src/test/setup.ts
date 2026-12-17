@@ -1,12 +1,13 @@
 import "@testing-library/jest-dom/vitest";
 
 import { cleanup } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest";
 
 import { resetUserDataWritesForTests } from "../storage/storage";
 import { resetDevicePreferencesForTests } from "../ui/devicePreference";
 import { auth, resetAuth } from "./authStub";
-import { countRequests, resetBusy } from "./busy";
+import { countRequests, outlivedItsTest, resetBusy, startBusy } from "./busy";
+import { installConsoleGuard } from "./consoleGuard";
 import { applyLocale } from "./locale";
 import { server } from "./msw/server";
 import { observability, resetObservability } from "./observabilityStub";
@@ -19,6 +20,11 @@ import { observability, resetObservability } from "./observabilityStub";
 vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 vi.mock("../observability/track", () => ({ track: observability.track }));
 vi.mock("../observability/reportError", () => ({ reportError: observability.reportError }));
+
+// Refactor 2 PR 8c: an unexpected `console.error` fails the test (expect one with `expectConsoleError`). An entry here is
+// the exact start of a message no test can avoid, with the reason; never a pattern that could match anything else. It
+// comes before every other hook, so an error logged while a test is torn down is still that test's.
+installConsoleGuard({ allow: [] });
 
 // Spec 17.13 AC6: every file formats dates in en-US whatever the machine's locale. At module scope,
 // not in a beforeAll, because test tables can format while the file is collected.
@@ -43,9 +49,18 @@ afterEach(() => {
 // Shared MSW lifecycle (Spec 04.0 §10). `error` on an unhandled request keeps a
 // missing `server.use(...)` from silently hitting the network.
 beforeAll(() => {
-  server.listen({ onUnhandledRequest: "error" });
+  server.listen({
+    onUnhandledRequest: (request, print) => {
+      // A test may end with a request still on its way, and its handlers go with it. That is no missing handler: refuse
+      // the request (never the network) without the error MSW would log (refactor 2 PR 8c).
+      if (outlivedItsTest(request)) throw new Error(`${request.method} ${request.url} outlived its test`);
+      print.error();
+    },
+  });
   countRequests();
 });
+
+beforeEach(() => startBusy());
 
 afterEach(() => {
   server.resetHandlers();

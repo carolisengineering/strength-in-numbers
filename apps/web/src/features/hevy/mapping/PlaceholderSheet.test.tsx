@@ -145,6 +145,7 @@ describe("Minor 182 — impossible marker choices are refused before the server"
           sectionRules: [],
         }),
       ),
+      http.patch(MAPPING_URL, () => HttpResponse.json({ pairs: [], sectionRules: [] })),
     );
     renderHevyScreen(undefined, { catalog: [bench] });
     await userEvent.click(await screen.findByRole("button", { name: CHOOSE_MARKERS }));

@@ -3,6 +3,7 @@ import { http } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { API_BASE_URL } from "../../../test/accountHarness";
+import { templatesHandler } from "../../../test/hevyHarness";
 import { EXERCISE_A, EXERCISE_B, sendFixture } from "../../../test/hevySendFakes";
 import { cleanupSendScreen, setupSendScreen, WORKOUT_ID } from "../../../test/hevySendHarness";
 import { server } from "../../../test/msw/server";
@@ -108,6 +109,7 @@ describe("20.2 AC25 — the needs-matching line", () => {
 
   it("tapping Send opens Match exercises for Hevy", async () => {
     setupSendScreen(auth, { detail: threeUnmatched(), mapping: NO_PAIRS });
+    server.use(templatesHandler([]));
     const { user } = renderApp(HISTORY);
     await within(await section()).findByText("3 exercises need matching before this can go to Hevy.");
     await user.click(await sendButton());
