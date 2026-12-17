@@ -10,6 +10,7 @@ export default defineConfig({
     // integration file starts a container of its own.
     include: ["test/**/*.test.ts"],
     environment: "node",
+    setupFiles: ["./test/setup.ts"],
     hookTimeout: 120_000,
     coverage: {
       provider: "v8",

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createConsoleGuard } from "./console-guard.js";
+import { createConsoleGuard, expectConsoleError } from "./console-guard.js";
 
 /** A guard over a console of its own, so nothing here reaches the suite's. */
 function setup(allow: { prefix: string; reason: string }[] = []) {
@@ -113,5 +113,12 @@ describe("createConsoleGuard (refactor 2 PR 8c)", () => {
   it("expecting an error outside a test throws", () => {
     const { guard } = setup();
     expect(() => guard.expectError("x")).toThrow("inside a test");
+  });
+});
+
+describe("installConsoleGuard", () => {
+  it("is installed for this package's tests", () => {
+    expectConsoleError("only a check");
+    console.error("only a check that the setup file installed the guard");
   });
 });
