@@ -30,8 +30,8 @@ import { apiProgram, overlayPath, rel, srcFiles, srcProgram } from "./helpers/ts
  * read is seen only through `#matchDuplicate`'s own two-attempt retry loop (the `##matchDuplicate: findCandidates`
  * entry, whose bound covers the batch: ≤ 25 workouts × ≤ 2 attempts); without that retry loop the entry goes stale and
  * the read is unseen (minor 1030). The two write transactions, `writeImportedWorkout` (one per workout, ≤ 25 per batch
- * by the route) and `insertMatchedLink`, are reached through the repository's closures: the closure limit (minors 772,
- * 1032). A new per-workout round inside `HevyImportRun` is not flagged either; its class doc says so (minor 1031).
+ * by the route) and `insertMatchedLink` (inside `#matchDuplicate`'s retry loop, so ≤ 2 per workout and ≤ 50 per batch,
+ * minor 1204), are reached through the repository's closures: the closure limit (minors 772, 1032). A new per-workout round inside `HevyImportRun` is not flagged either; its class doc says so (minor 1031).
  */
 
 const ARRAY_CALLBACKS = new Set(["map", "forEach", "flatMap", "filter", "reduce", "some", "every"]);

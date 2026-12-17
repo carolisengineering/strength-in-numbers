@@ -138,7 +138,6 @@ describe.each([
   });
 });
 
-
 /** #17: `Vary` keeps the CORS plugin's `Origin` and carries no `Authorization`. */
 function expectVaryTokens(vary: unknown): void {
   const tokens = String(vary).split(",").map((t) => t.trim().toLowerCase());
