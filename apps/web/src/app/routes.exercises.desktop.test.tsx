@@ -76,8 +76,7 @@ async function setup(path: string, options: { wide?: boolean; catalog?: Exercise
   return { fake, ...app };
 }
 
-const detailTitle = (name: string, timeout?: number) =>
-  within(detailPane()).findByRole("heading", { level: 1, name }, timeout === undefined ? undefined : { timeout });
+const detailTitle = (name: string) => within(detailPane()).findByRole("heading", { level: 1, name });
 const rowLink = (name: string | RegExp) => within(listPane()).findByRole("link", { name: typeof name === "string" ? new RegExp(`^${name}`) : name });
 const viewSwitch = () => within(listPane()).getByRole("navigation", { name: EXERCISES_COPY.viewsLabel });
 const detailsOf = () => within(detailPane()).getByText(EXERCISES_COPY.detailsLabel).closest("details")!;
@@ -300,7 +299,7 @@ describe("17.12 AC20 — deleting the open exercise (review focus 3)", () => {
 
 /**
  * Minor 1147, like #385: after the fork's REPLACE the page reads the new exercise and then its series before its title
- * draws, a chain of reads the default 1 s doesn't cover on a loaded runner. Not a race: the pathname is already the copy's.
+ * draws, a chain of reads the default 1 s doesn't cover on a loaded runner.
  */
 const COPY_READ_MS = 5000;
 
@@ -324,8 +323,10 @@ describe("minor 660 — the Exercises panes across a copy, a resize and Records"
     await waitFor(() => expect(router.state.location.pathname).toBe(exercisePath(made.id)));
     expect(router.state.historyAction).toBe("REPLACE");
     expect(panes()).toHaveLength(2);
-    expect(await detailTitle("Barbell bench press", COPY_READ_MS)).toBeInTheDocument();
-    await waitFor(() => expect(within(detailPane()).getByTestId("exercise-status")).toHaveTextContent(EXERCISES_COPY.copyReady));
+    // Minor 1282: the pathname is the copy's before its page is drawn, and the page still showing has the same title.
+    // Only the copy's own page says it is ready, so wait for that, then look for the title.
+    await waitFor(() => expect(within(detailPane()).getByTestId("exercise-status")).toHaveTextContent(EXERCISES_COPY.copyReady), { timeout: COPY_READ_MS });
+    expect(within(detailPane()).getByRole("heading", { level: 1, name: "Barbell bench press" })).toBeInTheDocument();
   });
 
   it("across 64rem on /:id: the page alone, then beside the list again with its row current", async () => {
