@@ -319,8 +319,8 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     setBanner,
     announce: setAnnouncement,
     refetch: async () => {
-      await refetchActive();
-      return queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
+      const landed = await rereadFresh(queryClient, WORKOUT_KEYS.active);
+      return { workout: queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active), landed };
     },
     onGone: (options) => gone(workout.id, "gone", options),
     offlineText: OFFLINE_TEXT,
@@ -374,10 +374,11 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
         return;
       case "unavailable": {
         // The API answers 404 both for "workout gone" and "exercise not visible": refetch to tell.
-        await refetchActive();
+        const landed = await rereadFresh(queryClient, WORKOUT_KEYS.active);
         const current = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
         if (!current || current.id !== workout.id) {
-          gone(workout.id, "gone", { refetched: true });
+          // Acts for this workout only because the await resumes before React draws the one the re-read brought (minor 1294).
+          gone(workout.id, "gone", { refetched: landed });
         } else {
           track("workout_conflict", { kind: "unavailable" });
           setBanner({ tone: "warning", text: "That exercise isn't available" });
