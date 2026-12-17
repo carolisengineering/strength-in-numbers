@@ -11,10 +11,11 @@ const reporter = vi.hoisted(() => ({ reportError: vi.fn() }));
 vi.mock("../../observability/reportError", () => ({ reportError: reporter.reportError }));
 
 import { useExportAccount } from "./useExportAccount";
+import { watchClient } from "../../test/busy";
 import { quiet } from "../../test/quiet";
 
 const wrapper = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}>{children}</QueryClientProvider>
+  <QueryClientProvider client={watchClient(new QueryClient({ defaultOptions: { mutations: { retry: false } } }))}>{children}</QueryClientProvider>
 );
 
 beforeEach(() => {

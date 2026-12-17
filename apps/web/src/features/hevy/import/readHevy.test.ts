@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HevyFolderPageSchema, HevyRoutinePageSchema, type HevyTemplate } from "@sin/core";
 import { QueryClient } from "@tanstack/react-query";
 
+import { watchClient } from "../../../test/busy";
 import { hevyFixtures } from "../../../test/hevyFixtures";
 import { setInstantPacing, VALID_KEY } from "../../../test/hevyHarness";
 import { fakeHevyApi, generateHevyWorkouts, type HevyFakeFixture } from "../../../test/hevyImportFakes";
@@ -22,7 +23,7 @@ function setup(over: HevyFakeFixture = {}) {
   const fake = fakeHevyApi({ templates, folders, routines, workouts: generateHevyWorkouts(34), ...over });
   server.use(...fake.handlers);
   const client = hevyClientFor(() => VALID_KEY);
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = watchClient(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   const templatesRead = (): Promise<HevyTemplate[]> => queryClient.fetchQuery(hevyTemplatesQuery(client));
   return { fake, client, queryClient, templatesRead };
 }

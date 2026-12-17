@@ -520,7 +520,7 @@ describe("minor 1265 — only a landed re-read confirms a workout gone", () => {
     expect(conflictKinds()).toEqual([{ kind: "unchecked" }]);
 
     heal();
-    // The screen knows a newer read by its timestamp, and this file's Date moves in 20 ms steps: the read lands later.
+    // The screen knows a newer read by its timestamp (minor 1338), and this file's Date moves in 20 ms steps: the read lands later.
     vi.setSystemTime(Date.now() + 1_000);
     await act(() => queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active }));
     expect(await screen.findByText(GONE_TEXT)).toBeInTheDocument();

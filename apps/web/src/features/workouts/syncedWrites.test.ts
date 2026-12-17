@@ -27,6 +27,7 @@ afterEach(() => {
 });
 
 function setup(workout: WorkoutDetail | null) {
+  // Not watched by quiet(): it would add its own isFetching calls to the ones a test here lists. No query here waits on a timer.
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   clients.push(queryClient);
   queryClient.setQueryData(WORKOUT_KEYS.active, workout);

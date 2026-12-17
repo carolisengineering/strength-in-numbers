@@ -19,6 +19,7 @@ vi.mock("@auth0/auth0-react", () => ({
 }));
 
 import { resetConfigCache } from "../config";
+import { watchClient } from "../test/busy";
 import { server } from "../test/msw/server";
 import { useSession } from "./useSession";
 import { API_BASE_URL, AUTH0_AUDIENCE, ME, stubWebEnv } from "../test/env";
@@ -49,9 +50,7 @@ afterEach(() => {
 });
 
 function renderSession(path = "/app/profile") {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
+  const queryClient = watchClient(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>{children}</MemoryRouter>
