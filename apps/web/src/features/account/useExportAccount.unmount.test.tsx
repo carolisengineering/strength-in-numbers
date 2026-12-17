@@ -11,6 +11,7 @@ const reporter = vi.hoisted(() => ({ reportError: vi.fn() }));
 vi.mock("../../observability/reportError", () => ({ reportError: reporter.reportError }));
 
 import { useExportAccount } from "./useExportAccount";
+import { quiet } from "../../test/quiet";
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}>{children}</QueryClientProvider>
@@ -40,10 +41,8 @@ describe("12 AC11 — a response that lands after the screen is gone", () => {
     unmount();
     expect(signal?.aborted).toBe(true);
 
-    await act(async () => {
-      land();
-      await new Promise((r) => setTimeout(r, 20));
-    });
+    land();
+    await quiet();
 
     expect(saver.saveBlob).not.toHaveBeenCalled();
     expect(reporter.reportError).not.toHaveBeenCalled();
@@ -59,10 +58,8 @@ describe("12 AC11 — a response that lands after the screen is gone", () => {
     await act(async () => result.current.exportNow());
     expect(api.requestBlob).toHaveBeenCalledTimes(1);
     unmount();
-    await act(async () => {
-      fail();
-      await new Promise((r) => setTimeout(r, 20));
-    });
+    fail();
+    await quiet();
 
     expect(saver.saveBlob).not.toHaveBeenCalled();
     expect(reporter.reportError).not.toHaveBeenCalled();

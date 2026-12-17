@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HttpResponse } from "msw";
 import { exerciseId } from "../../test/catalogFixtures";
+import { quiet } from "../../test/quiet";
 import { makeRoutine, makeRoutineItem, routineId } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
@@ -207,7 +208,7 @@ describe("10.0 AC32 — a save in flight", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/app/workouts"));
     release();
     await created;
-    await new Promise((r) => setTimeout(r, 50));
+    await quiet();
     expect(router.state.location.pathname).toBe("/app/workouts");
   });
 });

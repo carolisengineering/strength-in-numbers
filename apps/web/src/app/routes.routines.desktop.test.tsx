@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { focusManager } from "@tanstack/react-query";
 
 import { resetDesktop, setDesktop } from "../test/desktop";
+import { quiet } from "../test/quiet";
 import { catalog, pushA } from "../test/routineFixtures";
 import { makeRoutine, makeSet, makeWorkoutDetail, routineId } from "../test/workoutFixtures";
 import { createWorkoutFake, problemResponse, type WorkoutFake } from "../test/workoutFake";
@@ -228,7 +229,7 @@ describe("17.12 AC27 — the leave guard covers the pane", () => {
     expect(router.state.location.pathname).toBe("/app/workouts");
     await waitFor(() => expect(startPosts(fake)).toHaveLength(1));
     // Minor 672: still one once the session has settled (the wait above passes as soon as the first is sent).
-    await new Promise((r) => setTimeout(r, 100));
+    await quiet();
     expect(startPosts(fake)).toHaveLength(1);
     expect(router.state.location.state).toBeNull();
   });
@@ -318,7 +319,7 @@ describe("17.12 review focus — the routine panes' edge cases", () => {
     act(() => setDesktop(false));
     act(() => setDesktop(true));
     await panesReady();
-    await new Promise((r) => setTimeout(r, 50));
+    await quiet();
     expect(screen.queryByText(ROUTINE_GONE_NOTICE)).toBeNull();
   });
 });
@@ -346,7 +347,7 @@ describe("17.12 AC26 — final review: a start beside a routine starts once, and
     renderApp("/app/workouts", { startEmpty: true });
     await panesReady();
     await within(listPane()).findByRole("link", { name: /^Push A/ });
-    await new Promise((r) => setTimeout(r, 50));
+    await quiet();
     expect(startPosts(fake)).toEqual([]);
     expect(within(detailPane()).getByRole("heading", { level: 1, name: "Choose a routine" })).toBeInTheDocument();
   });
@@ -401,7 +402,7 @@ describe("17.12 AC26 — code review: what a live workout leaves behind keeps it
     localStorageAdapter().set(outboxKey(USER_ID), JSON.stringify({ v: 1, userId: USER_ID, idMap: {}, ops: [op] }));
     renderApp("/app/workouts");
     expect(await screen.findByRole("heading", { name: GONE_TITLE })).toBeInTheDocument();
-    await new Promise((r) => setTimeout(r, 50));
+    await quiet();
     expect(panes()).toEqual([]);
     expect(screen.queryByRole("heading", { name: "Choose a routine" })).toBeNull();
   });
@@ -471,13 +472,13 @@ describe("minor 669 — the list pane's Workouts screen doesn't read the active 
 
   it("minor 669: wide /app/workouts with no live workout sends one GET /v1/workouts/active", async () => {
     const { fake } = await openWide();
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    await quiet();
     expect(activeReads(fake)).toBe(1);
   });
 
   it("Review Focus 3: a window focus still re-reads it", async () => {
     const { fake } = await openWide();
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    await quiet();
     const before = activeReads(fake);
     try {
       act(() => {

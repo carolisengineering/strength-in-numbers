@@ -20,6 +20,7 @@ import {
 } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
 import { observability } from "../../test/observabilityStub";
+import { quiet } from "../../test/quiet";
 import { sheetBody, sheetRow } from "../../test/sheetHelpers";
 import { Sheet } from "../../ui/Sheet";
 import { useState } from "react";
@@ -291,7 +292,7 @@ describe("AC29 — create outcomes", () => {
 
     release();
     await waitFor(() => expect(postBodies.length + 1).toBeGreaterThan(0));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await quiet();
     expect(onCreated).not.toHaveBeenCalled();
   });
 

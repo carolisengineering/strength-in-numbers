@@ -382,6 +382,7 @@ describe("10.9 AC6, AC8 — the draft is built from what the server has now, onc
     );
     renderWith(routineFromWorkoutPath(workout.id), (client) => client.setQueryData(WORKOUT_KEYS.detail(workout.id), old, { updatedAt: Date.now() - 120_000 }));
     expect(await screen.findByText("Loading your workout…")).toBeInTheDocument();
+    // A real wait, not `quiet()`: the workout read is held open here.
     await new Promise((resolve) => setTimeout(resolve, 80));
     expect(editorShown()).toBe(false);
     held.resolve();
@@ -418,6 +419,7 @@ describe("10.9 AC6, AC8 — the draft is built from what the server has now, onc
     );
     await act(() => router.navigate(routineFromWorkoutPath(workout.id)));
     expect(await screen.findByText("Loading your workout…")).toBeInTheDocument();
+    // A real wait, not `quiet()`: the sync is held open here.
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(editorShown()).toBe(false);
     held.resolve();

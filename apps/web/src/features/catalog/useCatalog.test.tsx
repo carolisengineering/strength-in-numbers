@@ -20,6 +20,7 @@ import {
   USER_ID,
 } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
+import { quiet } from "../../test/quiet";
 import { useCatalogStore } from "./CatalogProvider";
 import { useCatalog } from "./useCatalog";
 
@@ -108,7 +109,7 @@ describe("AC22 — useCatalog() reflects the store, including picks", () => {
     );
 
     await waitFor(() => expect(screen.getAllByTestId("status")[0]).toHaveTextContent("idle"));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await quiet();
 
     expect(syncCalls).toBe(1);
   });

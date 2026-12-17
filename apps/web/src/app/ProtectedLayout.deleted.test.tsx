@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ACCOUNT_URL, EXPORT_URL, ME, ME_URL, deleteOk, makeQueryClient, problem, stubAccountEnv, unstubAccountEnv } from "../test/accountHarness";
 import { server } from "../test/msw/server";
+import { quiet } from "../test/quiet";
 import { catalogHandlers, createWorkoutFake } from "../test/workoutFake";
 import { routes } from "./router";
 import { auth } from "../test/authStub";
@@ -66,7 +67,7 @@ describe("12 AC20 — after the 202 the app stops talking to /v1", () => {
       window.dispatchEvent(new Event("online"));
       document.dispatchEvent(new Event("visibilitychange"));
     });
-    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    await quiet();
     expect(requests.slice(before)).toEqual([]);
   });
 
@@ -78,7 +79,7 @@ describe("12 AC20 — after the 202 the app stops talking to /v1", () => {
     await act(async () => {});
     const meBefore = requests.filter((r) => r === "GET /v1/me").length;
     await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
-    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    await quiet();
     expect(requests.filter((r) => r === "GET /v1/me").length).toBe(meBefore);
     expect(auth.state.logout).toHaveBeenCalledTimes(1);
   });
@@ -95,7 +96,7 @@ describe("12 AC20 — after the 202 the app stops talking to /v1", () => {
     renderApp(queryClient); // …and comes back on the same QueryClient, as a re-render of the app would
 
     expect(await screen.findByRole("heading", { name: "Your account is scheduled for deletion" })).toBeInTheDocument();
-    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    await quiet();
     expect(requests.slice(before)).toEqual([]); // the gate came from the mutation cache, not from GET /v1/me
   });
 });

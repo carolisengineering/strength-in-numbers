@@ -24,6 +24,7 @@ import {
   USER_ID,
 } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
+import { quiet } from "../../test/quiet";
 import { sheetBody, sheetRow } from "../../test/sheetHelpers";
 import { ExercisePicker } from "./ExercisePicker";
 import { observability } from "../../test/observabilityStub";
@@ -251,7 +252,7 @@ describe("AC25 — picker layout", () => {
     renderPicker();
 
     await waitFor(() => expect(referenceCalls).toBe(2));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await quiet();
 
     expect(screen.queryByLabelText("Muscle")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Equipment")).not.toBeInTheDocument();
@@ -333,7 +334,7 @@ describe("AC26 — picker states", () => {
     renderPicker();
 
     await waitFor(() => expect(syncCalls).toBe(1));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await quiet();
 
     expect(within(allRegion()).getByRole("button", { name: /Back Squat/ })).toBeInTheDocument();
     expect(screen.queryByText("Couldn't load exercises")).not.toBeInTheDocument();
@@ -519,7 +520,7 @@ describe("AC29 — a create that lands after the sheet was closed is not picked"
     await waitFor(() =>
       expect(observability.track).toHaveBeenCalledWith("custom_exercise_created"),
     );
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await quiet();
 
     expect(onPick).not.toHaveBeenCalled();
   });

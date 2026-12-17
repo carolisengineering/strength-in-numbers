@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { API_BASE_URL } from "../../../test/catalogHarness";
 import { cardGroups, importCatalog, readHiraya, toEditor } from "../../../test/importFixtures";
 import { server } from "../../../test/msw/server";
+import { quiet } from "../../../test/quiet";
 import { createWorkoutFake, type WorkoutFake } from "../../../test/workoutFake";
 import { makeRoutine, routineId } from "../../../test/workoutFixtures";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../../test/workoutHarness";
@@ -101,7 +102,7 @@ describe("10.4 AC33 — backing out leaves nothing", () => {
     await screen.findByRole("heading", { level: 1, name: "History" });
     held.resolve();
     await waitFor(() => expect(fake.requests.filter((r) => r.method === "POST" && r.path === "/v1/exercises").length).toBeGreaterThan(0));
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await quiet();
     expect(fake.requests.filter((r) => r.path === "/v1/routines" && r.method === "POST")).toEqual([]);
     // Only the create already on the wire when the owner left; the rest are never sent.
     expect(fake.requests.filter((r) => r.method === "POST" && r.path === "/v1/exercises")).toHaveLength(1);
