@@ -146,19 +146,22 @@ describe("06.5 AC18 — races", () => {
     expect(proceed).toHaveBeenCalledTimes(1);
   });
 
-  it("(c) an op that appears between the empty read and the redirect takes the warning path", () => {
+  it("(c) an op queued while the outbox says it's empty keeps the lifter signed in (minor 1173)", () => {
     const fake = fakeOutbox({ ops: [op()] });
     const proceed = vi.fn();
+    // Subscribed before the guard, so it hears the empty outbox first and queues an op before the guard looks.
+    let queued = false;
+    fake.outbox.subscribe(() => {
+      if (queued || fake.outbox.getState().ops.length > 0) return;
+      queued = true;
+      fake.set({ ops: [op()] });
+    });
     const guard = createLogoutGuard({ outbox: fake.outbox, proceed });
-    guard.request(); // syncing
-    const reads = vi.spyOn(fake.outbox, "getState");
-    // first read: empty (the listener's check); second read, right before leaving: an op is back
-    reads
-      .mockReturnValueOnce({ ops: [], idMap: {}, online: true, conflict: false })
-      .mockReturnValue({ ops: [op("create", "failed")], idMap: {}, online: true, conflict: false });
+    guard.request();
     fake.set({ ops: [] });
+    expect(queued).toBe(true);
     expect(proceed).not.toHaveBeenCalled();
-    expect(guard.getState().phase).toBe("warning");
+    expect(guard.getState().phase).toBe("syncing");
   });
 
   it("(d) after proceed nothing it scheduled fires, and proceed is called once", () => {
