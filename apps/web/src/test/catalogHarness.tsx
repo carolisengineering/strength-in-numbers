@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { CatalogProvider } from "../features/catalog/CatalogProvider";
 import { catalogKey, recentsKey } from "../features/catalog/constants";
 import { memoryStorageAdapter, type StorageAdapter } from "../storage/storage";
+import { watchClient } from "./busy";
 import { USER_ID } from "./env";
 
 /**
@@ -35,7 +36,7 @@ export function CatalogTestProviders({
   children: ReactNode;
 }) {
   const [queryClient] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+    () => watchClient(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
   );
   return (
     <QueryClientProvider client={queryClient}>
