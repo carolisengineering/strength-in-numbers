@@ -201,7 +201,7 @@ describe("AC22 — createSet with a clientGeneratedId is idempotent", () => {
     expect(workoutShare).toMatch(/FROM "workout" WHERE .* FOR SHARE/s);
     expect(insert).toContain('INSERT INTO "set_entry"');
     expect(insert).toContain("client_generated_id");
-    expect(stub.values.at(-1)).toContain(key);
+    expect(stub.values.at(-1)!.at(-1)).toBe(key);
   });
 
   it("AC23 — the same key committed by a concurrent create while we waited for the lock: created false, no INSERT", async () => {
@@ -219,7 +219,7 @@ describe("AC22 — createSet with a clientGeneratedId is idempotent", () => {
     queueHappyPath(stub, null);
     const result = await workoutRepoOver(stub).createSet(uuidv7(), uuidv7(), {});
     expect(stub.calls.at(-1)).toContain("client_generated_id");
-    expect(stub.values.at(-1)).toContain(null);
+    expect(stub.values.at(-1)!.at(-1)).toBeNull();
     expect(result.set.clientGeneratedId).toBeNull();
   });
 });
