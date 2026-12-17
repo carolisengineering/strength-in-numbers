@@ -249,9 +249,10 @@ export function extractStatements(sources: readonly Source[]): Extracted[] {
   // Minor 799: an `export *` hands the barrel only what its source exports (an `export` declaration or a local
   // `export { … }` list, whose `a as b` is itself a second name). Minor 1201: never a default, as in JavaScript, and a
   // default reached by name (`import { default as x }`, `export { default } from`) throws like a default import. Minor
-  // 1200: a `.json` import is skipped, since JSON holds no fragment; any other extension is not. Minor 1199: a relative
+  // 1200: a `.json` import is skipped, since JSON holds no fragment; one from a file the audit doesn't read (`UNREAD`) throws. Minor 1199: a relative
   // `import()` throws too, below, in a file that has a statement. Limits: an `import()` whose path isn't a string literal
-  // isn't seen, nor one in a file whose only SQL is a call of the fragment function it brings in.
+  // isn't seen, nor one in a file with no statement of its own: a barrel, or a file whose only SQL is a call of a
+  // fragment function it gets no other way. Nor is `import x = require("./x.js")`.
   const aliasTarget = new Map<string, string>();
   // Minor 778: what each file declares at top level, the keys its own `export … from` registered, and its `export *`s.
   const topLevelOf = new Map<string, Set<string>>();
@@ -293,14 +294,16 @@ export function extractStatements(sources: readonly Source[]): Extracted[] {
         const clause = statement.importClause;
         if (clause && !clause.isTypeOnly && (clause.name || (clause.namedBindings && ts.isNamespaceImport(clause.namedBindings)))) throw cantFollow(file, statement, sf);
         const from = moduleFile(file, statement.moduleSpecifier.text);
+        const unread = UNREAD.test(statement.moduleSpecifier.text);
         const named = clause?.namedBindings;
         if (named && ts.isNamedImports(named)) {
-          if (!clause.isTypeOnly && named.elements.some(namesDefault)) throw cantFollow(file, statement, sf);
+          if (!clause.isTypeOnly && named.elements.some((el) => namesDefault(el) || (unread && !el.isTypeOnly))) throw cantFollow(file, statement, sf);
           for (const el of named.elements) imported.set(el.name.text, `${from}#${(el.propertyName ?? el.name).text}`);
         }
       } else if (ts.isExportDeclaration(statement) && statement.moduleSpecifier && isFollowed(statement.moduleSpecifier)) {
         // Minor 778: `export { a as b } from "./x.js"` names `b` here for `a` there; `export * from "./x.js"` every name x has.
         if (!statement.isTypeOnly && statement.exportClause && ts.isNamespaceExport(statement.exportClause)) throw cantFollow(file, statement, sf);
+        if (!statement.isTypeOnly && UNREAD.test(statement.moduleSpecifier.text)) throw cantFollow(file, statement, sf);
         const from = moduleFile(file, statement.moduleSpecifier.text);
         if (!statement.exportClause) starExports.push({ file, from });
         else if (ts.isNamedExports(statement.exportClause)) {
@@ -424,6 +427,9 @@ export function extractStatements(sources: readonly Source[]): Extracted[] {
   });
   return rows;
 }
+
+/** Files the audit doesn't read (it reads `.ts`), so a name taken from one can't be followed. */
+const UNREAD = /\.(?:[cm][jt]s|[jt]sx)$/;
 
 /** A relative specifier that could name a fragment: any but a `.json` file (minor 1200). */
 function isFollowed(specifier: ts.Expression): specifier is ts.StringLiteralLike {

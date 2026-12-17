@@ -73,18 +73,31 @@ describe("refactor 10b — useIntegrationDb without RUN_INTEGRATION", () => {
 
 const HANDLE_HOOKS = new Set(["useIntegrationDb", "usePrivateIntegrationDb"]);
 
-/** The variables, `const` or `let`, that a file initializes from one of the two hooks. */
-function handleNames(sf: ts.SourceFile): Set<string> {
+/** `node` with the parentheses, `!`, `as` and `satisfies` around it, none of which change its value. */
+function wrapped(node: ts.Node): ts.Node {
+  let value = node;
+  while (ts.isParenthesizedExpression(value.parent) || ts.isNonNullExpression(value.parent) || ts.isAsExpression(value.parent) || ts.isSatisfiesExpression(value.parent)) {
+    value = value.parent;
+  }
+  return value;
+}
+
+/** The variables a file sets from one of the two hooks, where declared or later; and the hook calls that set none. */
+function handleNames(sf: ts.SourceFile): { names: Set<string>; unnamed: ts.CallExpression[] } {
   const names = new Set<string>();
+  const unnamed: ts.CallExpression[] = [];
   const visit = (node: ts.Node): void => {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ts.isCallExpression(node.initializer)) {
-      const hook = node.initializer.expression;
-      if (ts.isIdentifier(hook) && HANDLE_HOOKS.has(hook.text)) names.add(node.name.text);
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && HANDLE_HOOKS.has(node.expression.text)) {
+      const { parent } = wrapped(node);
+      const assigned = ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken ? parent.left : undefined;
+      const target = ts.isVariableDeclaration(parent) ? parent.name : assigned;
+      if (target !== undefined && ts.isIdentifier(target)) names.add(target.text);
+      else unnamed.push(node);
     }
     ts.forEachChild(node, visit);
   };
   visit(sf);
-  return names;
+  return { names, unnamed };
 }
 
 const LOGICAL = new Set([ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken]);
@@ -111,17 +124,17 @@ function testsTruth(parent: ts.Node, value: ts.Node): boolean {
 
 /**
  * Where a file tests a handle for truth (minors 932, 1208). A handle is an object from the first line, so the answer is
- * always yes: a hook guarded by it runs against a database that never started, or never skips. Parentheses and `!`
- * assertions are looked through. Passing a handle on is fine. Names are matched per file, so a second variable of the
- * same name in that file is flagged too.
+ * always yes: a hook guarded by it runs against a database that never started, or never skips. Passing a handle on is
+ * fine. A hook call that gives its handle no name is flagged too, since nothing could be checked after it. Names are
+ * matched per file, so a second variable of the same name in that file is flagged too. Limits: a test made by a
+ * function (`Boolean(db)`), by `typeof`, or through a second name for the handle isn't seen.
  */
 function handleTruthTests(sf: ts.SourceFile): string[] {
-  const names = handleNames(sf);
-  const found: string[] = [];
+  const { names, unnamed } = handleNames(sf);
+  const found = unnamed.map((call) => placeOf(sf, call));
   const visit = (node: ts.Node): void => {
     if (ts.isIdentifier(node) && names.has(node.text)) {
-      let value: ts.Node = node;
-      while (ts.isParenthesizedExpression(value.parent) || ts.isNonNullExpression(value.parent)) value = value.parent;
+      const value = wrapped(node);
       if (testsTruth(value.parent, value)) found.push(placeOf(sf, value.parent));
     }
     ts.forEachChild(node, visit);
@@ -150,14 +163,22 @@ describe("minor 932 — the handle is always truthy", () => {
     ["const n = db != null;", "db != null"],
     ["db?.prisma;", "db?.prisma"],
     ["if ((db)!) go();", "if ((db)!) go();"],
+    ["if (db as unknown) go();", "if (db as unknown) go();"],
   ] as const;
 
   it.each(FLAGGED)("minor 1208: %s is flagged", (line, source) => {
     expect(testsIn(`const db = useIntegrationDb();\n${line}\n`)).toEqual([`test/integration/fixture.ts:2 ${source}`]);
   });
 
-  it("minor 1208: so is a `let` handle's, and a private database's", () => {
-    for (const start of ["let db = useIntegrationDb();", "const db = usePrivateIntegrationDb({});"]) {
+  it("minor 1208: so is one however the handle is declared", () => {
+    const starts = [
+      "let db = useIntegrationDb();",
+      "const db = usePrivateIntegrationDb({});",
+      "let db: IntegrationDbHandle; db = useIntegrationDb();",
+      "const db = useIntegrationDb() as unknown as H;",
+      "const db = (useIntegrationDb({ truncate }));",
+    ];
+    for (const start of starts) {
       expect(testsIn(`${start}\nif (!db) go();\n`), start).toEqual(["test/integration/fixture.ts:2 !db"]);
     }
   });
@@ -169,9 +190,16 @@ describe("minor 932 — the handle is always truthy", () => {
     expect(testsIn("let db: AppIntegrationDb;\nif (!db) go();\n")).toEqual([]);
   });
 
+  it("minor 1208: a hook call whose handle gets no name of its own is flagged, since the scan can't follow it", () => {
+    for (const call of ["const { prisma } = useIntegrationDb();", "const all = [useIntegrationDb()];", "this.db = useIntegrationDb();"]) {
+      expect(testsIn(`${call}\n`), call).toEqual(["test/integration/fixture.ts:1 useIntegrationDb()"]);
+    }
+    expect(testsIn("export function useIntegrationDb() {}\n")).toEqual([]);
+  });
+
   it("minor 932: no integration file tests its handle for truthiness", () => {
     const files = tsFilesUnder("test/integration").map((file) => parseTs(file, readFileSync(file, "utf8")));
-    const handles = files.reduce((n, sf) => n + handleNames(sf).size, 0);
+    const handles = files.reduce((n, sf) => n + handleNames(sf).names.size, 0);
     expect(handles).toBeGreaterThan(0); // a scan that finds no handle checks nothing
     expect(files.flatMap(handleTruthTests)).toEqual([]);
   });

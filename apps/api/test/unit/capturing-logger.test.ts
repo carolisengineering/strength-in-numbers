@@ -5,15 +5,20 @@ import { describe, expect, it } from "vitest";
 import { capturingLogger } from "../helpers/capturing-logger.js";
 import { API_ROOT, parseTs, placeOf, rel, tsFilesUnder } from "./helpers/ts-program.js";
 
+/** `pino`, `lib.pino` or `pino.default`. */
+const isPino = (callee: ts.Expression): boolean =>
+  ts.isPropertyAccessExpression(callee) ? callee.name.text === "pino" || (callee.name.text === "default" && isPino(callee.expression)) : ts.isIdentifier(callee) && callee.text === "pino";
+
 /**
- * The `pino` calls that may build a capture logger by hand: any but `pino({ … })`, one object literal, which can't be
- * given somewhere to write (minor 1207). `capturing-logger.ts`, the shared helper, is the one file that may. Limit: the
- * call is found by the name `pino`, so an import renamed to something else isn't seen.
+ * The `pino` calls that may build a capture logger by hand: any but `pino({ … })`, one object literal, so none is handed
+ * a stream (minor 1207). `capturing-logger.ts`, the shared helper, is the one file that may. Limits: the call is found by
+ * the name `pino`, so an import renamed to something else isn't seen; nor is a capture set up inside the one object (a
+ * `write` method, `hooks`, `transport`), or through Fastify's own `logger` option.
  */
 function inlineCaptures(sf: ts.SourceFile): string[] {
   const found: string[] = [];
   const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "pino") {
+    if (ts.isCallExpression(node) && isPino(node.expression)) {
       const [options, ...rest] = node.arguments;
       if (options === undefined || !ts.isObjectLiteralExpression(options) || rest.length > 0) found.push(placeOf(sf, node));
     }
@@ -40,6 +45,8 @@ describe("minor 927 — one capture logger", () => {
     "pino({ level }, stream)",
     "pino({}, pino.destination(1))",
     "pino(stream)",
+    'lib.pino({ level: "debug" }, { write })',
+    'pino.default({ level: "debug" }, { write })',
   ])("minor 1207: %s is flagged", (call) => {
     expect(inlineCaptures(parseTs(`${API_ROOT}test/unit/fixture.ts`, `\nconst log = ${call};\n`))).toEqual([`test/unit/fixture.ts:2 ${call}`]);
   });

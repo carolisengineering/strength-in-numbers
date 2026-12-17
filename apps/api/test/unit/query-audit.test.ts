@@ -621,6 +621,16 @@ describe("minor 399 — an alias's callers list under its target", () => {
     expect(() => extractStatements([src("src/repositories/b.ts", `import x from "./x.mjs";\n${read}`)])).toThrow(/b\.ts: can't follow/);
   });
 
+  it.each(["mjs", "cjs", "mts", "cts", "jsx", "tsx"])("minor 1200 (Review focus 3): a name taken from a .%s file fails loudly, imported or re-exported", (ext) => {
+    expect(() => extractStatements([OWNERSHIP, readVia(`import { ownedA } from "./ownership.${ext}";`, "ownedA")])).toThrow(/b\.ts: can't follow/);
+    for (const line of [`export { ownedA } from "./ownership.${ext}";`, `export * from "./ownership.${ext}";`]) {
+      expect(() => extractStatements([OWNERSHIP, src("src/repositories/index.ts", line)]), line).toThrow(/index\.ts: can't follow/);
+    }
+    for (const line of [`import type { T } from "./ownership.${ext}";`, `import { type T } from "./ownership.${ext}";`, `import "./ownership.${ext}";`]) {
+      expect(() => extractStatements([OWNERSHIP, src("src/repositories/index.ts", line)]), line).not.toThrow();
+    }
+  });
+
   it("minor 799: a barrel gets only what its source exports", () => {
     const rows = extractStatements([
       src("src/repositories/ownership.ts", `const scope = Prisma.sql\`a.user_id = x\`;\n${OWNED_A}`),
