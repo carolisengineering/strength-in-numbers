@@ -230,6 +230,27 @@ describe("#399 — a save that never answers fails at REGROUP_SAVE_LIMIT_MS", ()
     expect((error as ApiError).requestId).toBe("");
   });
 
+  it("minor 1217: no signal since the page opened: a plain network error, not a timeout", async () => {
+    const queue = regroupQueueFor(new QueryClient(), KEY);
+    const h = hooks();
+    const only = watch(queue.enqueue({ patches: [at("a", 1)], op: move("a") }, h.value));
+    // TanStack's manager assumes online until the browser fires `offline`, which a page opened offline never hears.
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      expect(onlineManager.isOnline()).toBe(true);
+      await vi.advanceTimersByTimeAsync(REGROUP_SAVE_LIMIT_MS);
+    } finally {
+      onLine.mockRestore();
+    }
+    h.stops[0]!.gate.resolve();
+    await settle();
+
+    const error = (only.value as Extract<ChangeResult, { status: "failed" }>).error;
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).isNetworkError).toBe(true);
+    expect((error as ApiError).isTimedOut()).toBe(false);
+  });
+
   it("the change fails, its signal aborts, the change behind it is dropped, and the stop runs as failed", async () => {
     const queue = regroupQueueFor(new QueryClient(), KEY);
     const h = hooks();

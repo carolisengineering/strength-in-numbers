@@ -1,7 +1,7 @@
 import { onlineManager, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import type { SessionOp, SessionPatch } from "@sin/core";
 
-import { ApiError } from "../../api";
+import { ApiError, browserOnline } from "../../api";
 import { reportError } from "../../observability/reportError";
 import type { LayoutRow } from "./cache";
 import { withDeadline } from "./withDeadline";
@@ -100,7 +100,8 @@ async function upToLimit(work: Promise<void>): Promise<void> {
  * #399: the PATCH, or a failure once it has run `REGROUP_SAVE_LIMIT_MS` (its request aborted): `ApiError.timedOut` while
  * the phone is online, else `ApiError.network` (both with no request id; 1059). Minor 1072: the phone's state at the
  * limit is what the lifter lived through, so a banner shown late (the stop step can take up to the limit again, or a
- * parked failure is claimed later) still tells it.
+ * parked failure is claimed later) still tells it. Minor 1217: `onlineManager` assumes online until the browser fires
+ * `offline`, so a page opened with no signal needs the browser's own answer too.
  */
 async function sendWithLimit(hooks: QueueHooks, patch: SessionPatch): Promise<unknown> {
   const controller = new AbortController();
@@ -110,7 +111,7 @@ async function sendWithLimit(hooks: QueueHooks, patch: SessionPatch): Promise<un
     () => {
       controller.abort();
       const cause = new Error("regroup save timed out");
-      throw onlineManager.isOnline() ? ApiError.timedOut(cause) : ApiError.network("", cause);
+      throw onlineManager.isOnline() && browserOnline() ? ApiError.timedOut(cause) : ApiError.network("", cause);
     },
   );
 }

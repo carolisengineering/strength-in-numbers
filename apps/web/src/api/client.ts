@@ -97,7 +97,8 @@ export function routeTemplate(path: string): string {
     .join("/");
 }
 
-const browserOnline = (): boolean => typeof navigator === "undefined" || navigator.onLine !== false;
+/** The browser's own answer, true where it has none. Right on a page opened offline, unlike `onlineManager` (minor 1217). */
+export const browserOnline = (): boolean => typeof navigator === "undefined" || navigator.onLine !== false;
 
 /**
  * Is a token failure a lost session (log out, clear user data) rather than the network? Spec 06.2
