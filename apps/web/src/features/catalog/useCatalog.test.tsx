@@ -129,8 +129,6 @@ describe("AC22 — useCatalog() reflects the store, including picks", () => {
   });
 
   it("useCatalog() outside a provider throws an error that names the provider", () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-
     expect(() => renderHook(() => useCatalog())).toThrow(/<CatalogProvider>/);
   });
 });

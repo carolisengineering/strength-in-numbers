@@ -74,6 +74,8 @@ describe("10.1 AC18 — tolerant server states render without crashing", () => {
     expect(brackets()).toEqual(["first", "middle", "last", "first", "middle", "last", "first", "middle", "last"]);
     expect(error).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
+    error.mockRestore(); // the console guard sees nothing while a spy is in place
+    warn.mockRestore();
   });
 });
 
