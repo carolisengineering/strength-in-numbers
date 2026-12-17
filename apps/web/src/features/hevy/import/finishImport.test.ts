@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { HevyImportResult } from "@sin/core";
 import { fakeImportApi, makeImportWorkout, testApiClient } from "../../../test/hevyImportFakes";
 import { server } from "../../../test/msw/server";
+import { quiet } from "../../../test/quiet";
 import { deferred } from "../../../test/workoutHarness";
 import { finishImport, needsFinish } from "./finishImport";
 import { createHevyImportClient } from "./hevyImportClient";
@@ -87,7 +88,7 @@ describe("20.1 AC22 — no overlap (Review Focus 6)", () => {
     const gate = deferred<void>();
     const finished = finishImport({ ...client, finish: async (signal) => (await gate.promise, client.finish(signal)) });
     const batch = importLane.run(() => client.importBatch({ dryRun: false, workouts: [makeImportWorkout("a")] }));
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await quiet();
     expect(fake.log).toEqual([]);
     gate.resolve(undefined);
     await finished;

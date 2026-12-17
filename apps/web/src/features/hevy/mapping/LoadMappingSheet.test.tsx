@@ -8,6 +8,7 @@ import { API_BASE_URL, stubAccountEnv, unstubAccountEnv } from "../../../test/ac
 import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
 import { USER_ID, VALID_KEY, clearHevyKey, renderHevyScreen, templatesHandler, setInstantPacing, userInfoOk } from "../../../test/hevyHarness";
 import { server } from "../../../test/msw/server";
+import { quiet } from "../../../test/quiet";
 import { findSheetError, sheetBody, sheetRow } from "../../../test/sheetHelpers";
 import { TREATMENT_LABELS } from "../labels";
 import { hevyClientFor } from "../sharedClient";
@@ -283,7 +284,7 @@ describe("Minor 184 — leaving mid-read stops the Hevy reads", () => {
     await waitFor(() => expect(asked).toContain(2));
     unmount();
     release();
-    await new Promise((r) => setTimeout(r, 50));
+    await quiet();
     expect(asked).not.toContain(3);
   });
 
@@ -437,7 +438,7 @@ describe("Minor 197 — the sheet's progress comes from the shared read", () => 
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(queryClient.getQueryState(["hevy", "templates"])?.fetchStatus).toBe("idle"));
     pages.release(2);
-    await new Promise((r) => setTimeout(r, 30));
+    await quiet();
     expect(pages.asked).not.toContain(3);
   });
 
@@ -490,7 +491,7 @@ describe("Minor 201 — a file read that fails after the sheet is closed shows n
     await userEvent.upload(within(dialog).getByLabelText("Choose a file"), slow);
     await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
     fail();
-    await new Promise((r) => setTimeout(r, 20));
+    await quiet();
     await userEvent.click(await screen.findByRole("button", { name: "Load a file" }));
     const again = await screen.findByRole("dialog", { name: "Load a mapping file" });
     expect(within(again).queryByText(FILE_READ_FAILED)).toBeNull();
@@ -540,7 +541,7 @@ describe("17.10 AC15, AC3 — the load sheet's row (Review Focus 1)", () => {
     await userEvent.click(sheetRow().getByRole("button", { name: "Cancel" }));
     expect(await within(dialog).findByLabelText("Choose a file")).toBeInTheDocument();
     release();
-    await new Promise((r) => setTimeout(r, 50));
+    await quiet();
     expect(asked).not.toContain(3);
     expect(screen.getByRole("dialog", { name: "Load a mapping file" })).toBeInTheDocument();
     expect(puts).toEqual([]);

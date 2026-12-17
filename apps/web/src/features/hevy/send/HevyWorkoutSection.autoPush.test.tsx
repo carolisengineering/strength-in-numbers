@@ -6,6 +6,7 @@ import { API_BASE_URL } from "../../../test/accountHarness";
 import { EXERCISE_A, EXERCISE_B, sendFixture } from "../../../test/hevySendFakes";
 import { cleanupSendScreen, setupSendScreen, WORKOUT_ID } from "../../../test/hevySendHarness";
 import { server } from "../../../test/msw/server";
+import { quiet } from "../../../test/quiet";
 import { makeSet, makeWorkoutDetail } from "../../../test/workoutFixtures";
 import { renderApp } from "../../../test/workoutHarness";
 import { HEVY_AUTO_PUSH_KEY, setHevyAutoPush } from "../../../ui/hevyAutoPush";
@@ -76,7 +77,7 @@ describe("20.2 AC25 — the needs-matching line", () => {
     setupSendScreen(auth, { detail: threeUnmatched(), mapping: NO_PAIRS });
     renderApp(HISTORY);
     await sendButton();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await quiet();
     expect(screen.queryByText(/need(s)? matching/)).toBeNull();
     expect(reads.n).toBe(0);
   });
@@ -101,7 +102,7 @@ describe("20.2 AC25 — the needs-matching line", () => {
     server.use(http.get(`${API_BASE_URL}/v1/hevy/mapping`, () => new Response(null, { status: 503 })));
     renderApp(HISTORY);
     expect(await sendButton()).toBeEnabled();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await quiet();
     expect(screen.queryByText(/need(s)? matching/)).toBeNull();
   });
 

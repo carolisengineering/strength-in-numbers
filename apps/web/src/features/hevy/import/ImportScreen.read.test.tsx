@@ -9,6 +9,7 @@ import { hevyFixtures } from "../../../test/hevyFixtures";
 import { setInstantPacing, userInfoOk, USER_ID, VALID_KEY } from "../../../test/hevyHarness";
 import { fakeHevyApi, fakeImportApi, generateHevyWorkouts, type HevyFakeFixture } from "../../../test/hevyImportFakes";
 import { server } from "../../../test/msw/server";
+import { quiet } from "../../../test/quiet";
 import { pinTimeZone } from "../../../test/timeZone";
 import { createWorkoutFake } from "../../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../../test/workoutHarness";
@@ -228,7 +229,7 @@ describe("20.1 AC15 — dropped on unmount", () => {
     await screen.findByText("Reading Hevy… workouts, page 1 of 4");
     await act(() => router.navigate("/app/profile"));
     const sent = hevy.log.length;
-    await new Promise((r) => setTimeout(r, 30));
+    await quiet();
     expect(hevy.log.length).toBe(sent);
     await act(() => router.navigate(HEVY_IMPORT_PATH));
     expect(await screen.findByRole("button", { name: "Start" })).toBeInTheDocument();

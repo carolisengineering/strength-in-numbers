@@ -12,6 +12,7 @@ import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
 import { setInstantPacing, userInfoOk, USER_ID, VALID_KEY } from "../../../test/hevyHarness";
 import { fakeHevyApi, fakeImportApi } from "../../../test/hevyImportFakes";
 import { server } from "../../../test/msw/server";
+import { quiet } from "../../../test/quiet";
 import { createWorkoutFake } from "../../../test/workoutFake";
 import { makeRoutine, routineId } from "../../../test/workoutFixtures";
 import { cleanupApp, prepareApp, renderApp } from "../../../test/workoutHarness";
@@ -282,7 +283,7 @@ describe("20.1 AC10 — saving the names", () => {
     expect(await screen.findByText("Creating exercises… 0 of 2")).toHaveAttribute("role", "status");
     await act(() => router.navigate("/app/profile"));
     release();
-    await new Promise((r) => setTimeout(r, 50));
+    await quiet();
     expect(creates).toBe(1);
     expect(mapping.patches).toHaveLength(0);
   });

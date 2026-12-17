@@ -6,6 +6,7 @@ import { hevyFixtures } from "../../../test/hevyFixtures";
 import { setInstantPacing, VALID_KEY } from "../../../test/hevyHarness";
 import { fakeHevyApi, generateHevyWorkouts, type HevyFakeFixture } from "../../../test/hevyImportFakes";
 import { server } from "../../../test/msw/server";
+import { quiet } from "../../../test/quiet";
 import { HevyError } from "../client/hevyErrors";
 import { HEVY_GET_RETRY_WAITS_MS } from "../client/pacer";
 import { hevyTemplatesQuery } from "../mapping/useHevyTemplates";
@@ -94,7 +95,7 @@ describe("20.1 AC3 — reading order and progress", () => {
     });
     await expect(done).rejects.toMatchObject({ kind: "aborted" });
     const sent = s.fake.log.length;
-    await new Promise((r) => setTimeout(r, 20));
+    await quiet();
     expect(s.fake.log.length).toBe(sent);
     expect(s.fake.log.filter((r) => r.path === "/v1/workouts").map((r) => r.page)).toEqual([1, 2]);
   });

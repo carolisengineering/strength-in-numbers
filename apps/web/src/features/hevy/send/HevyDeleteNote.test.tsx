@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { API_BASE_URL, ME, makeQueryClient } from "../../../test/accountHarness";
 import { cleanupSendScreen, setupSendScreen, WORKOUT_ID } from "../../../test/hevySendHarness";
 import { server } from "../../../test/msw/server";
+import { quiet } from "../../../test/quiet";
 import { renderApp } from "../../../test/workoutHarness";
 import { ME_QUERY_KEY } from "../../me/useMe";
 import { LastSetDialog } from "../../workouts/edit/LastSetDialog";
@@ -43,12 +44,12 @@ describe("20.2 AC18 — delete note", () => {
   it("no note for a workout not in Hevy, or a link read that fails", async () => {
     setupSendScreen(auth);
     const { dialog } = await openDelete();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await quiet();
     expect(within(dialog).queryByText(NOTE)).toBeNull();
     cleanup();
     server.use(http.get(`${API_BASE_URL}/v1/workouts/:id/hevy-link`, () => HttpResponse.json({ type: "about:blank", title: "Boom", status: 500 }, { status: 500 })));
     const again = await openDelete();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await quiet();
     expect(within(again.dialog).queryByText(NOTE)).toBeNull();
     expect(within(again.dialog).queryByRole("alert")).toBeNull();
   });
@@ -56,7 +57,7 @@ describe("20.2 AC18 — delete note", () => {
   it("not the owner: no note and no link request", async () => {
     const s = setupSendScreen(auth, { owner: false });
     const { dialog } = await openDelete();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await quiet();
     expect(within(dialog).queryByText(NOTE)).toBeNull();
     expect(linkReads(s)).toEqual([]);
   });
