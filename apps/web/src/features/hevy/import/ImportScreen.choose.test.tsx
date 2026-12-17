@@ -268,12 +268,11 @@ describe("20.1 AC10 — saving the names", () => {
     const { mapping } = setup({ workouts: [hevyWorkout("w1", 1, ["R", "Seated Row"], ["C", "Cable Fly"])], templates: two });
     let creates = 0;
     let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve)); // before the request, so a release can't come too early
     server.use(
       http.post(`${API_BASE_URL}/v1/exercises`, async () => {
         creates += 1;
-        await new Promise<void>((resolve) => {
-          release = resolve;
-        });
+        await held;
         return HttpResponse.json({ error: "held" }, { status: 503 });
       }),
     );

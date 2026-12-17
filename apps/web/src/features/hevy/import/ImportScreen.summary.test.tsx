@@ -205,11 +205,10 @@ describe("20.1 AC13 — code review 3: a slow Back to names", () => {
     await user.click(await screen.findByRole("button", { name: "Continue" }));
     await summaryHeading();
     let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve)); // before the request, so a release can't come too early
     server.use(
       http.get(MAPPING_URL, async () => {
-        await new Promise<void>((resolve) => {
-          release = resolve;
-        });
+        await held;
         return HttpResponse.json({ pairs: GENERATED_TEMPLATE_IDS.map(pairOf), sectionRules: [] });
       }),
     );
