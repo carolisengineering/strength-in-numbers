@@ -43,6 +43,15 @@ export function tsFilesUnder(dir: string): string[] {
   return out;
 }
 
+/** One file's syntax tree, with no type checker: enough for a scan of how something is written. */
+export const parseTs = (file: string, text: string): ts.SourceFile => ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+
+/** How a scan names a place: `<path relative to apps/api>:<line> <source, at most 60 characters>`. */
+export function placeOf(sf: ts.SourceFile, node: ts.Node): string {
+  const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+  return `${rel(sf.fileName)}:${line} ${node.getText(sf).replace(/\s+/g, " ").slice(0, 60)}`;
+}
+
 let parsedConfigMemo: ts.ParsedCommandLine | undefined;
 const parsedConfig = (): ts.ParsedCommandLine =>
   (parsedConfigMemo ??= ts.getParsedCommandLineOfConfigFile(`${API_ROOT}tsconfig.json`, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => undefined })!);
