@@ -336,7 +336,11 @@ describe("minor 639 — a finish after the workout on screen was swapped", () =>
     fake.setOffline(true);
     window.dispatchEvent(new Event("offline"));
     await tapFinish(user);
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/app/workouts/${other}`));
+    // The summary replaces its own entry once, to clear the tap's `saved`. Leaving before that would be undone by it.
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(`/app/workouts/${other}`);
+      expect(router.state.location.state ?? {}).not.toHaveProperty("saved");
+    });
     await act(() => router.navigate("/app/workouts"));
 
     expect(await screen.findByRole("region", { name: waitingTitle(1) })).toBeInTheDocument();

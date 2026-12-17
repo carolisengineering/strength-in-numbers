@@ -67,7 +67,9 @@ const PRISMA_RUNTIME_FILE = /[\\/]@prisma[\\/]client[\\/]runtime[\\/]/;
  * `Pick<Prisma.TransactionClient, "workout">` is the same type as `Pick<PrismaClient, "workout">` structurally, and only
  * the type it narrows tells them apart. A generic alias (`type Only<T, K> = Pick<T, K>`) is read through the arguments
  * it is given here (minor 801); an argument that wraps a parameter (`Pick<Partial<T>, K>`) is left to the structural
- * check.
+ * check. So a generic alias over `Omit` given Prisma's own list (`Without<PrismaClient, ITXClientDenyList>`) is flagged
+ * though it is a transaction client: TypeScript has replaced the list's name with its strings by then, and a
+ * hand-written list must stay flagged. Write `Prisma.TransactionClient` instead (minor 1202).
  */
 export function bareClientUses(p: ts.Program, files: readonly string[]): string[] {
   const checker = p.getTypeChecker();

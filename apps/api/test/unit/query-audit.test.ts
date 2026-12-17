@@ -578,6 +578,59 @@ describe("minor 399 — an alias's callers list under its target", () => {
     expect(() => extractStatements([src("src/repositories/ownership.ts", OWNED_A), readVia('import * as path from "node:path";', "ownedA")])).not.toThrow();
   });
 
+  const OWNERSHIP = src("src/repositories/ownership.ts", OWNED_A);
+
+  it.each([
+    ["kept whole", 'const own = await import("./ownership.js");', "own.ownedA"],
+    ["destructured", 'const { ownedA } = await import("./ownership.js");', "ownedA"],
+  ])("minor 1199: a relative import() in a file with a statement fails loudly (%s)", (_how, line, name) => {
+    expect(() => extractStatements([OWNERSHIP, readVia(line, name)])).toThrow(/b\.ts: can't follow .*import\("\.\/ownership\.js"\)/);
+  });
+
+  it("minor 1199 (Review focus 1): a relative import() in a file with no statement passes, and so does a package's anywhere", () => {
+    expect(() => extractStatements([OWNERSHIP, src("src/main.ts", 'await import("./server.js");')])).not.toThrow();
+    expect(() => extractStatements([OWNERSHIP, readVia('const fs = await import("node:fs");\nimport { ownedA } from "./ownership.js";', "ownedA")])).not.toThrow();
+  });
+
+  it("minor 1201: a default reached by name fails loudly, imported or re-exported", () => {
+    expect(() => extractStatements([OWNERSHIP, readVia('import { default as x } from "./ownership.js";', "x")])).toThrow(/b\.ts: can't follow/);
+    for (const line of ['export { default as x } from "./ownership.js";', 'export { default } from "./ownership.js";']) {
+      expect(() => extractStatements([OWNERSHIP, src("src/repositories/index.ts", line)]), line).toThrow(/index\.ts: can't follow/);
+    }
+  });
+
+  it("minor 1201 (Review focus 2): a type-only default passes", () => {
+    expect(() => extractStatements([OWNERSHIP, readVia('import { type default as T, ownedA } from "./ownership.js";', "ownedA")])).not.toThrow();
+    expect(() => extractStatements([OWNERSHIP, src("src/repositories/index.ts", 'export { type default as T } from "./ownership.js";')])).not.toThrow();
+  });
+
+  it.each([
+    ["export default function", "export default function scope(u: string) { return Prisma.sql`a.user_id = ${u}`; }"],
+    ["export { scope as default }", "function scope(u: string) { return Prisma.sql`a.user_id = ${u}`; }\nexport { scope as default };"],
+  ])("minor 1201: an export * hands on no default (%s)", (_how, text) => {
+    const rows = extractStatements([src("src/repositories/scope.ts", text), src("src/repositories/index.ts", 'export * from "./scope.js";')]);
+    const { knownAs } = rows.find((r) => r.kind === "fragment")!;
+    expect(knownAs).toContain("src/repositories/scope.ts#scope");
+    expect(knownAs!.filter((key) => key.startsWith("src/repositories/index.ts#"))).toEqual([]);
+  });
+
+  it("minor 1200: a JSON import is skipped, and any other extension still fails (Review focus 3)", () => {
+    const read = 'export async function read(db: unknown) { return db.$queryRaw`SELECT 1 FROM "b"`; }';
+    const rows = extractStatements([src("src/repositories/b.ts", `import data from "./data.json" with { type: "json" };\n${read}`)]);
+    expect(rows.map((r) => r.key)).toEqual(["src/repositories/b.ts#read#1"]);
+    expect(() => extractStatements([src("src/repositories/b.ts", `import x from "./x.mjs";\n${read}`)])).toThrow(/b\.ts: can't follow/);
+  });
+
+  it.each(["mjs", "cjs", "mts", "cts", "jsx", "tsx"])("minor 1200 (Review focus 3): a name taken from a .%s file fails loudly, imported or re-exported", (ext) => {
+    expect(() => extractStatements([OWNERSHIP, readVia(`import { ownedA } from "./ownership.${ext}";`, "ownedA")])).toThrow(/b\.ts: can't follow/);
+    for (const line of [`export { ownedA } from "./ownership.${ext}";`, `export * from "./ownership.${ext}";`]) {
+      expect(() => extractStatements([OWNERSHIP, src("src/repositories/index.ts", line)]), line).toThrow(/index\.ts: can't follow/);
+    }
+    for (const line of [`import type { T } from "./ownership.${ext}";`, `import { type T } from "./ownership.${ext}";`, `import "./ownership.${ext}";`]) {
+      expect(() => extractStatements([OWNERSHIP, src("src/repositories/index.ts", line)]), line).not.toThrow();
+    }
+  });
+
   it("minor 799: a barrel gets only what its source exports", () => {
     const rows = extractStatements([
       src("src/repositories/ownership.ts", `const scope = Prisma.sql\`a.user_id = x\`;\n${OWNED_A}`),
@@ -595,7 +648,7 @@ describe("minor 399 — an alias's callers list under its target", () => {
     expect(rows.find((r) => r.key === OWNED_A_KEY)!.callers).toEqual(["src/repositories/b.ts#read#1"]);
   });
 
-  it("minor 797: a real export * cycle resolves a name declared inside it", { timeout: 5_000 }, () => {
+  it("minor 797: a real export * cycle resolves a name declared inside it", () => {
     const rows = extractStatements([
       src("src/repositories/x.ts", `${OWNED_A}\nexport * from "./y.js";`),
       src("src/repositories/y.ts", 'export * from "./x.js";'),
@@ -604,7 +657,7 @@ describe("minor 399 — an alias's callers list under its target", () => {
     expect(rows.find((r) => r.key === "src/repositories/x.ts#ownedA#1")!.callers).toEqual(["src/repositories/b.ts#read#1"]);
   });
 
-  it("minor 797: two export * sources declaring one name credit the first", { timeout: 5_000 }, () => {
+  it("minor 797: two export * sources declaring one name credit the first", () => {
     const rows = extractStatements([
       src("src/repositories/a.ts", 'export const scope = (u: string) => Prisma.sql`"a".user_id = ${u}::uuid`;'),
       src("src/repositories/z.ts", 'export const scope = (u: string) => Prisma.sql`"z".user_id = ${u}::uuid`;'),
@@ -731,6 +784,13 @@ describe("minor 1024 — the check compares the whole document", () => {
     const failures = checkAuditDocument(edited, extracted, UNSAFE_ALLOWLIST);
     expect(failures).toHaveLength(1);
     expect(failures[0]).toContain(WRITE_COMMAND);
+  });
+
+  it("minor 1197: a missing final newline fails, and the message names it as one example", () => {
+    const failures = checkAuditDocument(md.trimEnd(), extracted, UNSAFE_ALLOWLIST);
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toContain("for example");
+    expect(failures[0]).toContain("the final newline");
   });
 
   it("minor 1024: rows classified by hand without re-running --write fail on the stale summary", () => {

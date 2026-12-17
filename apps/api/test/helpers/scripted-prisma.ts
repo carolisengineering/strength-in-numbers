@@ -80,13 +80,16 @@ export class ScriptedPrisma extends ScriptedClient {
   };
 }
 
+const ROUTINE_LOCK = /^\s*SELECT r\.id FROM "routine" r\b/;
+
 /**
  * Spec 09.3 §6.2: every live finish attempt first locks its one-off routine, if any. The tests' workouts come from
- * no one-off, so that lock matches nothing: it is answered with `[]` and needs no queued row.
+ * no one-off, so that lock matches nothing: it is answered with `[]` and needs no queued row. The statement must start
+ * with the lock's own SELECT: one that only contains it takes its queued answer (minor 1210).
  */
 export class RoutineLockAwarePrisma extends ScriptedPrisma {
   protected override answer(sql: string): unknown[] | undefined {
-    return sql.includes('FROM "routine" r') && sql.includes("FOR UPDATE") ? [] : undefined;
+    return ROUTINE_LOCK.test(sql) && sql.includes("FOR UPDATE") ? [] : undefined;
   }
 }
 
@@ -127,7 +130,7 @@ export class QueuedPrisma extends ScriptedClient {
  */
 export interface RawStub {
   $queryRaw: (strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown>;
-  $executeRaw?: (strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown>;
+  $executeRaw: (strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown>;
   $transaction?: <T>(fn: (tx: unknown) => Promise<T>) => Promise<T>;
 }
 

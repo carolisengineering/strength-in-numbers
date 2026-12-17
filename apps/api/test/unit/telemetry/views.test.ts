@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import ts from "typescript";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { metrics } from "@opentelemetry/api";
@@ -12,7 +13,7 @@ import {
   registerProcessStartTime,
 } from "../../../src/telemetry/metrics.js";
 import { TestMetricReader, metricPoints, counterTotal } from "../../helpers/telemetry.js";
-import { API_ROOT, rel, srcFiles } from "../helpers/ts-program.js";
+import { API_ROOT, parseTs, placeOf, srcFiles } from "../helpers/ts-program.js";
 
 let reader: TestMetricReader;
 let provider: MeterProvider;
@@ -143,21 +144,51 @@ describe("INSTRUMENTS — every sin.* instrument is kept", () => {
 /**
  * Minor 880: the keep-View test above proves every `INSTRUMENTS` name is kept, but not that a create call reads it. A
  * literal name (or a constant outside the table) would make an instrument with no `keep` View, which exports nothing.
- * Syntax only: every `meter.create*` call in `src` must name its instrument as `INSTRUMENTS.<key>`.
+ * Syntax only, and every mention counts, not only every call (minor 1203): a name like `createCounter` in `src`, as an
+ * identifier or a string, must be the method of a direct call that names its instrument as `INSTRUMENTS.<key>`. So an
+ * index by string, a destructured method and a bound one are all flagged. `INSTRUMENTS` must be the table itself: the
+ * one declared at the top of `telemetry/metrics.ts`, or its unrenamed import. Limit: a method name built at run time.
  */
 const CREATE_INSTRUMENT = /^create(Counter|UpDownCounter|Histogram|Gauge|ObservableGauge|ObservableCounter|ObservableUpDownCounter)$/;
+
+/** Whether `name` declares something called `INSTRUMENTS` that isn't the table: a variable, a parameter, an import… */
+function shadowsInstruments(sf: ts.SourceFile, name: ts.Identifier): boolean {
+  const declared = name.parent;
+  if (name.text !== "INSTRUMENTS") return false;
+  if (ts.isImportSpecifier(declared)) {
+    const from = declared.parent.parent.parent.moduleSpecifier;
+    const isTable = ts.isStringLiteral(from) && from.text.startsWith(".") && resolve(dirname(sf.fileName), from.text) === `${API_ROOT}src/telemetry/metrics.js`;
+    return declared.name === name && (declared.propertyName !== undefined || !isTable);
+  }
+  if (ts.isVariableDeclaration(declared) && declared.name === name) {
+    const topLevel = ts.isVariableStatement(declared.parent.parent) && ts.isSourceFile(declared.parent.parent.parent);
+    return !(topLevel && sf.fileName === `${API_ROOT}src/telemetry/metrics.ts`);
+  }
+  return (
+    (ts.isParameter(declared) ||
+      ts.isBindingElement(declared) ||
+      ts.isImportClause(declared) ||
+      ts.isNamespaceImport(declared) ||
+      ts.isFunctionDeclaration(declared) ||
+      ts.isClassDeclaration(declared) ||
+      ts.isEnumDeclaration(declared)) &&
+    declared.name === name
+  );
+}
 
 function instrumentNames(sf: ts.SourceFile): { issues: string[]; keys: string[] } {
   const issues: string[] = [];
   const keys: string[] = [];
   const visit = (node: ts.Node) => {
-    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && CREATE_INSTRUMENT.test(node.expression.name.text)) {
-      const name = node.arguments[0];
+    if (ts.isIdentifier(node) && shadowsInstruments(sf, node)) issues.push(placeOf(sf, node.parent));
+    if ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && CREATE_INSTRUMENT.test(node.text)) {
+      const method = node.parent;
+      const call = ts.isPropertyAccessExpression(method) && method.name === node && ts.isCallExpression(method.parent) && method.parent.expression === method ? method.parent : undefined;
+      const name = call?.arguments[0];
       if (name !== undefined && ts.isPropertyAccessExpression(name) && ts.isIdentifier(name.expression) && name.expression.text === "INSTRUMENTS" && Object.hasOwn(INSTRUMENTS, name.name.text)) {
         keys.push(name.name.text);
       } else {
-        const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-        issues.push(`${rel(sf.fileName)}:${line} ${node.getText(sf).slice(0, 60)}`);
+        issues.push(placeOf(sf, call ?? method));
       }
     }
     ts.forEachChild(node, visit);
@@ -166,12 +197,10 @@ function instrumentNames(sf: ts.SourceFile): { issues: string[]; keys: string[] 
   return { issues, keys };
 }
 
-const parse = (file: string, text: string) => ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-
 describe("minor 880 — every instrument is created from INSTRUMENTS", () => {
   it("minor 880: a create call with a literal name, or a name outside INSTRUMENTS, is flagged", () => {
     const found = instrumentNames(
-      parse(
+      parseTs(
         `${API_ROOT}src/telemetry/fixture.ts`,
         'const NAME = "sin.other";\nmeter.createCounter("sin.new.thing");\nmeter.createHistogram(NAME);\nmeter.createGauge(INSTRUMENTS.nope);\nmeter\n  .createCounter(INSTRUMENTS.setsLogged);\n',
       ),
@@ -184,17 +213,42 @@ describe("minor 880 — every instrument is created from INSTRUMENTS", () => {
     expect(found.keys).toEqual(["setsLogged"]);
   });
 
+  const issuesOf = (text: string, file = "src/telemetry/fixture.ts") => instrumentNames(parseTs(`${API_ROOT}${file}`, text)).issues;
+
+  it.each([
+    ["a string index, even with a good key", 'meter["createCounter"](INSTRUMENTS.setsLogged);', 'meter["createCounter"]'],
+    ["destructured", "const { createCounter } = meter;", "createCounter"],
+    ["destructured and renamed", "const { createCounter: make } = meter;", "createCounter: make"],
+    ["bound", "const make = meter.createCounter.bind(meter);", "meter.createCounter"],
+    ["another INSTRUMENTS", 'const INSTRUMENTS = { x: "sin.x" };', 'INSTRUMENTS = { x: "sin.x" }'],
+    ["another name imported as INSTRUMENTS", 'import { OTHER as INSTRUMENTS } from "./metrics.js";', "OTHER as INSTRUMENTS"],
+    ["INSTRUMENTS imported from elsewhere", 'import { INSTRUMENTS } from "./other.js";', "INSTRUMENTS"],
+    ["INSTRUMENTS imported from another metrics.js", 'import { INSTRUMENTS } from "../other/metrics.js";', "INSTRUMENTS"],
+    ["a parameter named INSTRUMENTS", "function f(INSTRUMENTS: T) {}", "INSTRUMENTS: T"],
+  ])("minor 1203: %s is flagged", (_how, line, source) => {
+    expect(issuesOf(`\n${line}\n`)).toEqual([`src/telemetry/fixture.ts:2 ${source}`]);
+  });
+
+  it("minor 1203: the table's own import and declaration are not flagged, and a second declaration there is", () => {
+    expect(issuesOf('import { INSTRUMENTS } from "./metrics.js";\nmeter.createCounter(INSTRUMENTS.setsLogged);\n')).toEqual([]);
+    expect(issuesOf('import { INSTRUMENTS } from "../telemetry/metrics.js";\n', "src/db/fixture.ts")).toEqual([]);
+    expect(issuesOf("export const INSTRUMENTS = {};\n", "src/telemetry/metrics.ts")).toEqual([]);
+    expect(issuesOf("export const INSTRUMENTS = {};\nfunction f() {\n  const INSTRUMENTS = {};\n}\n", "src/telemetry/metrics.ts")).toEqual([
+      "src/telemetry/metrics.ts:3 INSTRUMENTS = {}",
+    ]);
+  });
+
   it("Review Focus 5: a sin.* string that isn't an instrument name is not flagged", () => {
     const appRole = `${API_ROOT}src/db/app-role.ts`;
-    expect(instrumentNames(parse(appRole, readFileSync(appRole, "utf8")))).toEqual({ issues: [], keys: [] });
-    expect(instrumentNames(parse(`${API_ROOT}src/fixture.ts`, 'span.setAttribute("sin.request_id", id);\n'))).toEqual({ issues: [], keys: [] });
+    expect(instrumentNames(parseTs(appRole, readFileSync(appRole, "utf8")))).toEqual({ issues: [], keys: [] });
+    expect(instrumentNames(parseTs(`${API_ROOT}src/fixture.ts`, 'span.setAttribute("sin.request_id", id);\n'))).toEqual({ issues: [], keys: [] });
   });
 
   it("minor 880: every create call in src names an INSTRUMENTS key, and every key is created", () => {
     const issues: string[] = [];
     const keys = new Set<string>();
     for (const file of srcFiles()) {
-      const found = instrumentNames(parse(file, readFileSync(file, "utf8")));
+      const found = instrumentNames(parseTs(file, readFileSync(file, "utf8")));
       issues.push(...found.issues);
       for (const k of found.keys) keys.add(k);
     }

@@ -2,24 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { uuidv7 } from "uuidv7";
 import { NotFoundError } from "../../src/errors/app-error.js";
-import { workoutRepoOver } from "../helpers/scripted-prisma.js";
-
-// Its own stub, not the shared one: it inlines nested SQL fragments into `calls`, and the reads open no transaction.
-class ScriptedPrisma {
-  calls: { sql: string }[] = [];
-  private queue: Array<() => unknown[]> = [];
-  queueRows(rows: unknown[]): void {
-    this.queue.push(() => rows);
-  }
-  $queryRaw = (strings: TemplateStringsArray, ...values: unknown[]): Promise<unknown[]> => {
-    // Interpolated Prisma.Sql / Prisma.raw fragments (e.g. workoutSectionsJson) count as statement text.
-    const fragments = values.map((v) => (typeof v === "object" && v !== null && "sql" in v ? String((v as { sql: unknown }).sql) : "?"));
-    this.calls.push({ sql: strings.reduce((acc, part, i) => acc + part + (fragments[i] ?? ""), "") });
-    const next = this.queue.shift();
-    if (!next) throw new Error("ScriptedPrisma: no queued response");
-    return Promise.resolve(next());
-  };
-}
+import { ScriptedPrisma, workoutRepoOver } from "../helpers/scripted-prisma.js";
 
 const wRow = (overrides: Record<string, unknown> = {}) => ({
   id: uuidv7(),

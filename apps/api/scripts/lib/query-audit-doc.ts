@@ -190,6 +190,6 @@ export function checkAuditDocument(md: string, extracted: readonly Extracted[], 
   if (rows.length > 0) return rows;
   if (writeAudit(parseAudit(md), extracted) === md) return [];
   return [
-    `docs/security/query-audit.md: the summary, a callers list, the anchored list or the intro differs from what \`${WRITE_COMMAND}\` writes. Run it and commit the result.`,
+    `docs/security/query-audit.md: differs from what \`${WRITE_COMMAND}\` writes (for example the summary, a callers list, the anchored list, the intro, a cell's spacing or the final newline). Run it and commit the result.`,
   ];
 }

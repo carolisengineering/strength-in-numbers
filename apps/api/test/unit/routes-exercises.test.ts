@@ -27,7 +27,6 @@ const DTO_KEYS = [
   "updatedAt",
 ].sort();
 
-
 /** #17: `Vary` keeps the CORS plugin's `Origin` and carries no `Authorization`
  * (`private` + a per-caller content `ETag` already keep one caller's body from another). */
 function expectVaryTokens(vary: unknown): void {
