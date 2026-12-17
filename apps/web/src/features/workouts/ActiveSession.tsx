@@ -61,7 +61,7 @@ import { supersetRows, type SupersetRow } from "./supersetRows";
 import { finishStatsFor, formatMinutes } from "./finishStats";
 import { FinishDialogBody, type FinishOneOff } from "./FinishDialog";
 import { finishEndedAt } from "./timestamps";
-import { beginFinishTap, currentFinishTap, endFinishTap } from "./finishTap";
+import { beginFinishTap } from "./finishTap";
 import { useCurrentExercise } from "./useCurrentExercise";
 import { useSessionReveal } from "./useSessionReveal";
 import { useGonePath } from "./useGonePath";
@@ -182,6 +182,8 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   // Synchronous guards: React state would not have updated before a second tap lands.
   const structureLock = useStructureLock(regroup.isSaving);
   const finishLock = useRef(false);
+  // Minor 639: ends this screen's latest Finish tap, and only that one. The workout shown can change under this screen.
+  const endTap = useRef<(() => void) | null>(null);
   const discardLock = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -190,9 +192,8 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
       mounted.current = false;
       // Spec 06.7: a tap that navigated keeps the guard until this screen is gone (code review: clearing it right after
       // navigate() could let the Workouts screen draw the waiting card for a frame before the route commits).
-      if (currentFinishTap() === workout.id) endFinishTap();
+      endTap.current?.();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the mount's workout
   }, []);
 
   const exercises = useMemo(
@@ -453,7 +454,15 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
       const next = entry || state ? { ...entry, ...state } : undefined;
       void navigate(`/app/workouts/${workout.id}`, next === undefined ? undefined : { state: next });
     } else if (queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active)?.id === workout.id) {
-      queryClient.removeQueries({ queryKey: WORKOUT_KEYS.active });
+      if (state) {
+        queryClient.removeQueries({ queryKey: WORKOUT_KEYS.active });
+        return;
+      }
+      // The finish landed after the lifter left, and the landing left this entry to the tap (minor 632). If they're back on
+      // Workouts, that screen is reading it: a removed query keeps its last answer on screen, the finished workout as
+      // live. So a `null`, with any read already out canceled, as the landing does (minors 627, 639).
+      void queryClient.cancelQueries({ queryKey: WORKOUT_KEYS.active, exact: true });
+      queryClient.setQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active, null);
     }
   }
 
@@ -482,7 +491,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
         showIncomplete(incomplete);
         return;
       }
-      beginFinishTap(workout.id);
+      endTap.current = beginFinishTap(workout.id);
       const outcome = await finish.mutateAsync({
         id: workout.id,
         endedAt: finishEndedAt(workout.startedAt, workout.plannedDurationSeconds, new Date()),
@@ -506,9 +515,9 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
       else if (outcome.status === "queued") afterFinished({ saved: outcome.reason });
       // A refused finish stays here, and a tap whose screen already left has nothing to keep: end the guard now. A tap
       // that navigated ends it when this screen unmounts.
-      if (outcome.status === "refused" || !mounted.current) endFinishTap();
+      if (outcome.status === "refused" || !mounted.current) endTap.current?.();
     } catch (error) {
-      endFinishTap();
+      endTap.current?.();
       setFinishOpen(false);
       setEndEarlyOpen(false);
       reportUnexpected("finish", error);

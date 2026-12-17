@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { http, HttpResponse } from "msw";
@@ -9,11 +9,13 @@ import { server } from "../../test/msw/server";
 import { catalog } from "../../test/routineFixtures";
 import { makeRoutine, makeRoutineItem, makeSet, makeWorkoutDetail, routineId } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
-import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
+import { cleanupApp, deferred, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
+import { finishButton } from "../../test/sessionHelpers";
 import { formatStartedAt } from "./format";
 import { GONE_BODY, GONE_CONFIRM, GONE_DISCARD, GONE_TITLE, KEEP_OPEN, START_BLOCKED_MESSAGE, WAITING_OFFLINE, WAITING_ONLINE, landedLine, waitingTitle } from "./messages";
 import { LANDED_KEY } from "./outbox/landedStore";
 import { outboxKey } from "./outbox/outbox";
+import { WORKOUT_KEYS } from "./queries";
 import { stubOnline } from "../../test/onlineStub";
 import { auth } from "../../test/authStub";
 
@@ -288,5 +290,53 @@ describe("06.7 AC18 — code review: the blocked warning doesn't outlive the fin
     online.set(true);
     window.dispatchEvent(new Event("online"));
     await waitFor(() => expect(screen.queryByText(START_BLOCKED_MESSAGE)).toBeNull());
+  });
+});
+
+describe("minor 639 — a finish after the workout on screen was swapped", () => {
+  const oneSet = (name: string) => [{ modality: "weight_reps" as const, name, sets: [makeSet({ setNumber: 1 })] }];
+  type User = Awaited<ReturnType<typeof startLiveSession>>["user"];
+  async function tapFinish(user: User) {
+    await user.click(finishButton());
+    await user.click(within(screen.getByRole("dialog", { name: "Finish workout?" })).getByRole("button", { name: "Finish" }));
+  }
+
+  it("minor 639: swapped to another workout, finished offline, the waiting card shows", async () => {
+    const { fake, router, queryClient, user } = await startLiveSession(auth, { exercises: oneSet("X") });
+    // Started on another device: the same ActiveSession draws it, with no remount.
+    fake.state.active = makeWorkoutDetail({ exercises: oneSet("Y") });
+    const other = fake.state.active.id;
+    await act(() => queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active }));
+    await screen.findByRole("article", { name: "Y" });
+
+    online.set(false);
+    fake.setOffline(true);
+    window.dispatchEvent(new Event("offline"));
+    await tapFinish(user);
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/app/workouts/${other}`));
+    await act(() => router.navigate("/app/workouts"));
+
+    expect(await screen.findByRole("region", { name: waitingTitle(1) })).toBeInTheDocument();
+    expect(screen.queryByText("Loading your workout…")).toBeNull();
+  });
+
+  it("Review focus 1: leaving while the tap waits shows the waiting card", async () => {
+    const { router, user } = await startLiveSession(auth, { exercises: oneSet("X") });
+    const gate = deferred<void>();
+    server.use(
+      http.patch(`${API_BASE_URL}/v1/workouts/:id`, async () => {
+        await gate.promise;
+        return undefined; // on to the fake, which finishes it
+      }),
+    );
+    await tapFinish(user);
+    await act(() => router.navigate("/app/history"));
+    await act(() => router.navigate("/app/workouts"));
+    expect(await screen.findByRole("region", { name: waitingTitle(1) })).toBeInTheDocument();
+
+    gate.resolve();
+    expect(await screen.findByRole("button", { name: "Start empty workout" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: waitingTitle(1) })).toBeNull();
+    expect(router.state.location.pathname).toBe("/app/workouts");
   });
 });

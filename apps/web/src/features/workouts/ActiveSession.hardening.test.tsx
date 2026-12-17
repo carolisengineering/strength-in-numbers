@@ -188,7 +188,7 @@ describe("06.4 AC1 — finish success does not depend on the parent's render tim
     await act(() => router.navigate("/app/profile")); // switch tab mid-request
     gate.resolve();
 
-    await waitFor(() => expect(queryClient.getQueryData(WORKOUT_KEYS.active)).toBeUndefined());
+    await waitFor(() => expect(queryClient.getQueryData(WORKOUT_KEYS.active)).toBeNull());
     expect(router.state.location.pathname).toBe("/app/profile"); // no yank back across screens
     await act(() => router.navigate("/app/workouts"));
     expect(screen.queryByRole("heading", { name: "Workout" })).not.toBeInTheDocument();
