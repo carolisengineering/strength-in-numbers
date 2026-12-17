@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import ts from "typescript";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { metrics } from "@opentelemetry/api";
@@ -156,7 +157,8 @@ function shadowsInstruments(sf: ts.SourceFile, name: ts.Identifier): boolean {
   if (name.text !== "INSTRUMENTS") return false;
   if (ts.isImportSpecifier(declared)) {
     const from = declared.parent.parent.parent.moduleSpecifier;
-    return declared.name === name && (declared.propertyName !== undefined || !ts.isStringLiteral(from) || !from.text.endsWith("/metrics.js"));
+    const isTable = ts.isStringLiteral(from) && from.text.startsWith(".") && resolve(dirname(sf.fileName), from.text) === `${API_ROOT}src/telemetry/metrics.js`;
+    return declared.name === name && (declared.propertyName !== undefined || !isTable);
   }
   if (ts.isVariableDeclaration(declared) && declared.name === name) {
     const topLevel = ts.isVariableStatement(declared.parent.parent) && ts.isSourceFile(declared.parent.parent.parent);
@@ -221,6 +223,7 @@ describe("minor 880 — every instrument is created from INSTRUMENTS", () => {
     ["another INSTRUMENTS", 'const INSTRUMENTS = { x: "sin.x" };', 'INSTRUMENTS = { x: "sin.x" }'],
     ["another name imported as INSTRUMENTS", 'import { OTHER as INSTRUMENTS } from "./metrics.js";', "OTHER as INSTRUMENTS"],
     ["INSTRUMENTS imported from elsewhere", 'import { INSTRUMENTS } from "./other.js";', "INSTRUMENTS"],
+    ["INSTRUMENTS imported from another metrics.js", 'import { INSTRUMENTS } from "../other/metrics.js";', "INSTRUMENTS"],
     ["a parameter named INSTRUMENTS", "function f(INSTRUMENTS: T) {}", "INSTRUMENTS: T"],
   ])("minor 1203: %s is flagged", (_how, line, source) => {
     expect(issuesOf(`\n${line}\n`)).toEqual([`src/telemetry/fixture.ts:2 ${source}`]);
@@ -228,6 +231,7 @@ describe("minor 880 — every instrument is created from INSTRUMENTS", () => {
 
   it("minor 1203: the table's own import and declaration are not flagged, and a second declaration there is", () => {
     expect(issuesOf('import { INSTRUMENTS } from "./metrics.js";\nmeter.createCounter(INSTRUMENTS.setsLogged);\n')).toEqual([]);
+    expect(issuesOf('import { INSTRUMENTS } from "../telemetry/metrics.js";\n', "src/db/fixture.ts")).toEqual([]);
     expect(issuesOf("export const INSTRUMENTS = {};\n", "src/telemetry/metrics.ts")).toEqual([]);
     expect(issuesOf("export const INSTRUMENTS = {};\nfunction f() {\n  const INSTRUMENTS = {};\n}\n", "src/telemetry/metrics.ts")).toEqual([
       "src/telemetry/metrics.ts:3 INSTRUMENTS = {}",

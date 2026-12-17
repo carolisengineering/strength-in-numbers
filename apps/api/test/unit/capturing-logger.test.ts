@@ -55,8 +55,8 @@ describe("minor 927 — one capture logger", () => {
     expect(inlineCaptures(parseTs(`${API_ROOT}test/unit/fixture.ts`, `const log = ${call};\n`))).toEqual([]);
   });
 
-  it("minor 927: no test file builds a capture logger inline", () => {
-    const files = tsFilesUnder("test").filter((f) => rel(f) !== "test/helpers/capturing-logger.ts");
-    expect(files.flatMap((f) => inlineCaptures(parseTs(f, readFileSync(f, "utf8"))))).toEqual([]);
+  it("minor 927: no test file builds a capture logger inline; the scan finds the shared helper's own", () => {
+    const flagged = tsFilesUnder("test").filter((f) => inlineCaptures(parseTs(f, readFileSync(f, "utf8"))).length > 0);
+    expect(flagged.map(rel)).toEqual(["test/helpers/capturing-logger.ts"]);
   });
 });
