@@ -87,7 +87,7 @@ describe("createConsoleGuard (refactor 2 PR 8c)", () => {
     expect(() => guard.end()).not.toThrow();
   });
 
-  it("Review focus 1: an error between tests is charged to no test, and fails the file at its end", () => {
+  it("Review focus 1: an error logged between tests is charged to neither, and fails the file at its end", () => {
     const { guard, fake } = setup();
     guard.start();
     guard.end();

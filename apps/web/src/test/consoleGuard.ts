@@ -5,7 +5,11 @@ import { afterAll, afterEach, beforeEach } from "vitest";
 /**
  * Refactor 2 PR 8c: a test fails when the code it runs logs a `console.error` nobody expected.
  *
- * The same text lives in three more places, because the packages can't share test code; change them together:
+ * What it can't do: an error is charged to the test running when it is logged, so one from an earlier test's unfinished
+ * work blames the test after it (only an error between tests is charged to the file). It sees nothing while a test's own
+ * spy is in place. And when it fails a test, Vitest skips any cleanup function that test's `beforeEach` returned.
+ *
+ * The same text lives in four places, because the packages can't share test code; change them together:
  * `packages/core/test/console-guard.ts`, `apps/api/test/helpers/console-guard.ts`, `tools/loadtest/test/console-guard.ts`
  * and `apps/web/src/test/consoleGuard.ts`.
  */
@@ -64,7 +68,7 @@ export function createConsoleGuard(target: { error: (...args: unknown[]) => void
       const ended = test;
       test = null;
       const problems = [
-        ...listed("unexpected console.error (expect it with expectConsoleError, or fix what logs it)", ended?.unexpected ?? []),
+        ...listed("unexpected console.error (expect it with expectConsoleError, or fix what logs it: this test, or an earlier test's unfinished work)", ended?.unexpected ?? []),
         ...listed("expected console.error never came", ended?.expected ?? []),
       ];
       if (problems.length > 0) throw new Error(problems.join("\n"));

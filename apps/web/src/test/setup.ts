@@ -50,11 +50,13 @@ afterEach(() => {
 // missing `server.use(...)` from silently hitting the network.
 beforeAll(() => {
   server.listen({
-    onUnhandledRequest: (request, print) => {
-      // A test may end with a request still on its way, and its handlers go with it. That is no missing handler: refuse
-      // the request (never the network) without the error MSW would log (refactor 2 PR 8c).
-      if (outlivedItsTest(request)) throw new Error(`${request.method} ${request.url} outlived its test`);
-      print.error();
+    onUnhandledRequest: (request) => {
+      // A test may end with a request still on its way, and its handlers go with it. That is no missing handler, so it
+      // isn't an error (refactor 2 PR 8c). A `beforeAll` after the file's first test is taken for such a request too.
+      if (!outlivedItsTest(request)) console.error(`No MSW handler for ${request.method} ${request.url}`);
+      // As MSW's own "error" setting does: the fetch rejects. Returning would send the request to the real network, and
+      // any other thrown value would answer it with a 500.
+      throw Response.error();
     },
   });
   countRequests();

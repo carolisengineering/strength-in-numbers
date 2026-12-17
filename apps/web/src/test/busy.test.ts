@@ -1,4 +1,6 @@
 import { http, HttpResponse } from "msw";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 
 import { outlivedItsTest, resetBusy, startBusy } from "./busy";
@@ -18,6 +20,22 @@ function held() {
     }),
   );
   return release;
+}
+
+/** A real server on this machine: a request MSW lets through is counted and answered. */
+async function withLiveServer(run: (url: string, hits: () => number) => Promise<void>) {
+  let count = 0;
+  const live = createServer((_request, response) => {
+    count += 1;
+    response.end("{}");
+  });
+  await new Promise<void>((resolve) => live.listen(0, "127.0.0.1", resolve));
+  try {
+    await run(`http://127.0.0.1:${(live.address() as AddressInfo).port}/v1/thing`, () => count);
+  } finally {
+    live.closeAllConnections();
+    await new Promise((resolve) => live.close(resolve));
+  }
 }
 
 describe("outlivedItsTest (refactor 2 PR 8c)", () => {
@@ -44,13 +62,20 @@ describe("outlivedItsTest (refactor 2 PR 8c)", () => {
     await Promise.all([old, mine]);
   });
 
-  it("a request sent after its test ended is refused without MSW's error; the next test's missing handler is still an error", async () => {
-    resetBusy();
-    // The console guard fails this test if MSW logs here.
-    const late = await fetch(URL).catch((error: unknown) => error);
-    expect(late instanceof Response ? late.status : 0).not.toBe(200);
-    startBusy();
-    expectConsoleError("intercepted a request without a matching request handler");
-    await expect(fetch(URL)).rejects.toThrow();
+  it("a request sent after its test ended is refused without an error, and never reaches the network", async () => {
+    await withLiveServer(async (url, hits) => {
+      resetBusy();
+      // The console guard fails this test if anything is logged here.
+      await expect(fetch(url)).rejects.toThrow();
+      expect(hits()).toBe(0);
+    });
+  });
+
+  it("a missing handler is an error, and the request never reaches the network", async () => {
+    await withLiveServer(async (url, hits) => {
+      expectConsoleError(`No MSW handler for GET ${url}`);
+      await expect(fetch(url)).rejects.toThrow();
+      expect(hits()).toBe(0);
+    });
   });
 });
