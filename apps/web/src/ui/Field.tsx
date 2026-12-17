@@ -40,8 +40,8 @@ export interface FieldProps {
 }
 
 /**
- * The one "has an aside" rule: the label line, the stepper's group and the Time group (minor 1127). True when React
- * draws something: not `null`, `undefined`, a boolean or `""`.
+ * The one "has an aside" rule: the label line, the stepper's group and the Time group (minor 1127). True unless
+ * the aside is `null`, `undefined`, a boolean or `""`; an element counts even if it renders nothing.
  */
 export function hasAside(aside: ReactNode): boolean {
   return aside !== null && aside !== undefined && typeof aside !== "boolean" && aside !== "";
