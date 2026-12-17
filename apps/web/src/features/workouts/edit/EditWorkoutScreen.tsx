@@ -328,6 +328,7 @@ function EditBody({
       // cached workout, so a section 404 still reads as "That section no longer exists".
       const state = queryClient.getQueryState<WorkoutDetail>(WORKOUT_KEYS.detail(workoutId));
       const gone = state?.status === "error" && isWorkoutGone(state.error);
+      // `landed` matters only with the workout gone, so only that answer is reported as landed (minor 1265).
       return { workout: gone ? null : state?.data, landed: gone };
     },
     onGone: onVanished,

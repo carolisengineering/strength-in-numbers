@@ -23,7 +23,7 @@ export interface SectionBanner {
 export interface SectionReread {
   /** What the screen holds after the read (absent or another workout = gone). */
   workout: WorkoutDetail | null | undefined;
-  /** True only when this read got the server's answer; a failed or paused one leaves an old answer behind (minor 1265). */
+  /** Read only when the workout is gone: true when this read got that from the server, not from an old answer (minor 1265). */
   landed: boolean;
 }
 

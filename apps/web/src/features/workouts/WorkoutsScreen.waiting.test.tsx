@@ -18,6 +18,8 @@ import { outboxKey } from "./outbox/outbox";
 import { WORKOUT_KEYS } from "./queries";
 import { stubOnline } from "../../test/onlineStub";
 import { auth } from "../../test/authStub";
+import { observability } from "../../test/observabilityStub";
+import { FINISH_WAIT_MS } from "./outbox/finish";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -301,6 +303,27 @@ describe("minor 639 — a finish after the workout on screen was swapped", () =>
     await user.click(within(screen.getByRole("dialog", { name: "Finish workout?" })).getByRole("button", { name: "Finish" }));
   }
 
+  /** Hold the finish's `PATCH` until the returned `open()`, then let the fake finish the workout. */
+  function holdFinish() {
+    const gate = deferred<void>();
+    server.use(
+      http.patch(`${API_BASE_URL}/v1/workouts/:id`, async () => {
+        await gate.promise;
+        return undefined; // on to the fake, which finishes it
+      }),
+    );
+    return { open: () => gate.resolve() };
+  }
+  /** Whether the live session is drawn, even for one commit, from now on. */
+  function watchForSession() {
+    let seen = false;
+    const observer = new MutationObserver(() => {
+      if (document.querySelector("[data-session-bar]") !== null) seen = true;
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return { stop: () => (observer.disconnect(), seen) };
+  }
+
   it("minor 639: swapped to another workout, finished offline, the waiting card shows", async () => {
     const { fake, router, queryClient, user } = await startLiveSession(auth, { exercises: oneSet("X") });
     // Started on another device: the same ActiveSession draws it, with no remount.
@@ -320,23 +343,43 @@ describe("minor 639 — a finish after the workout on screen was swapped", () =>
     expect(screen.queryByText("Loading your workout…")).toBeNull();
   });
 
-  it("Review focus 1: leaving while the tap waits shows the waiting card", async () => {
+  it("Review focus 1: leaving while the tap waits shows the waiting card, then Start, never the session", async () => {
     const { router, user } = await startLiveSession(auth, { exercises: oneSet("X") });
-    const gate = deferred<void>();
-    server.use(
-      http.patch(`${API_BASE_URL}/v1/workouts/:id`, async () => {
-        await gate.promise;
-        return undefined; // on to the fake, which finishes it
-      }),
-    );
+    expect(document.querySelector("[data-session-bar]")).not.toBeNull(); // what `watchForSession` looks for
+    const finish = holdFinish();
     await tapFinish(user);
     await act(() => router.navigate("/app/history"));
     await act(() => router.navigate("/app/workouts"));
     expect(await screen.findByRole("region", { name: waitingTitle(1) })).toBeInTheDocument();
 
-    gate.resolve();
+    const session = watchForSession();
+    finish.open();
     expect(await screen.findByRole("button", { name: "Start empty workout" })).toBeInTheDocument();
+    expect(session.stop()).toBe(false);
     expect(screen.queryByRole("region", { name: waitingTitle(1) })).toBeNull();
     expect(router.state.location.pathname).toBe("/app/workouts");
+  });
+
+  it("…and the same when the finish lands only after the tap's wait is over", async () => {
+    const { router, user } = await startLiveSession(auth, { exercises: oneSet("X") });
+    const finish = holdFinish();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    try {
+      await tapFinish(user);
+      await act(() => router.navigate("/app/history"));
+      await act(() => router.navigate("/app/workouts"));
+      await screen.findByRole("region", { name: waitingTitle(1) });
+      await act(() => vi.advanceTimersByTimeAsync(FINISH_WAIT_MS));
+      expect(screen.getByRole("region", { name: waitingTitle(1) })).toBeInTheDocument();
+
+      const session = watchForSession();
+      finish.open();
+      expect(await screen.findByRole("button", { name: "Start empty workout" })).toBeInTheDocument();
+      expect(session.stop()).toBe(false);
+      // The tap had given up waiting: this landing was a queued one.
+      expect(observability.track).toHaveBeenCalledWith("workout_finished", expect.objectContaining({ queued: true }));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

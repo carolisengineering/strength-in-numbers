@@ -40,6 +40,11 @@ const subscribe = (listener: () => void) => {
   };
 };
 
+/** Is a Finish tap on this workout in progress? Read outside React, by the finish's landing. */
+export function isFinishTapping(workoutId: string): boolean {
+  return current?.workoutId === workoutId;
+}
+
 /** The workout whose Finish tap is in progress, or `null`. */
 export function useFinishTap(): string | null {
   return useSyncExternalStore(subscribe, () => current?.workoutId ?? null);

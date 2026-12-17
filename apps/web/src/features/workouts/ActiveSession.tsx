@@ -455,15 +455,9 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
       const next = entry || state ? { ...entry, ...state } : undefined;
       void navigate(`/app/workouts/${workout.id}`, next === undefined ? undefined : { state: next });
     } else if (queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active)?.id === workout.id) {
-      if (state) {
-        queryClient.removeQueries({ queryKey: WORKOUT_KEYS.active });
-        return;
-      }
-      // The finish landed after the lifter left, and the landing left this entry to the tap (minor 632). If they're back on
-      // Workouts, that screen is reading it: a removed query keeps its last answer on screen, the finished workout as
-      // live. So a `null`, with any read already out canceled, as the landing does (minors 627, 639).
-      void queryClient.cancelQueries({ queryKey: WORKOUT_KEYS.active, exact: true });
-      queryClient.setQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active, null);
+      // The lifter left and the finish is still queued (a landed one's entry is already `null`, `finishLanding`). Removed,
+      // not `null`: the server still has the workout live. The render its landing causes reads the entry afresh.
+      queryClient.removeQueries({ queryKey: WORKOUT_KEYS.active });
     }
   }
 
