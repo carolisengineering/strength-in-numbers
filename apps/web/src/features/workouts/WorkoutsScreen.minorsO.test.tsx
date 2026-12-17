@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { API_BASE_URL } from "../../test/catalogHarness";
 import { resetDesktop, setDesktop } from "../../test/desktop";
 import { server } from "../../test/msw/server";
+import { quiet } from "../../test/quiet";
 import { catalog, pushA } from "../../test/routineFixtures";
 import { makeWorkoutDetail } from "../../test/workoutFixtures";
 import { createWorkoutFake } from "../../test/workoutFake";
@@ -46,7 +47,7 @@ describe("minor 666 — a slow start from the list pane doesn't pull the lifter 
     await act(() => router.navigate("/app/history"));
     held.resolve();
     // The start lands (Workouts would show the session on return), but nothing navigates.
-    await new Promise((r) => setTimeout(r, 100));
+    await quiet();
     expect(router.state.location.pathname).toBe("/app/history");
     await act(() => router.navigate("/app/workouts"));
     expect(await screen.findByRole("heading", { level: 1, name: "Workout" })).toBeInTheDocument();

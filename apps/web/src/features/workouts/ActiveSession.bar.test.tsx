@@ -4,6 +4,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { quiet } from "../../test/quiet";
 import { card, logButton, makeCurrent, optionsButton, restBetweenSets, setPosts } from "../../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { problemResponse } from "../../test/workoutFake";
@@ -110,7 +111,7 @@ describe("17.1 AC15 — superset alternation through the bar", () => {
     await user.dblClick(button);
     await waitFor(() => expect(isCurrent(/^B,/)).toBe(true));
     await waitFor(() => expect(setPosts(fake)).toHaveLength(1));
-    await new Promise((resolve) => setTimeout(resolve, 100)); // let a second (wrong) log reach the fake if one was sent
+    await quiet(); // let a second (wrong) log reach the fake if one was sent
     expect(setPosts(fake)).toHaveLength(1);
   });
 });
@@ -146,7 +147,7 @@ describe("minor 429 (code review) — a held Enter presses nothing twice", () =>
       await waitFor(() => expect(setPosts(fake)).toHaveLength(1));
       vi.setSystemTime(Date.now() + 1_000);
       expect(press(true).defaultPrevented).toBe(true);
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await quiet();
       expect(setPosts(fake)).toHaveLength(1);
     } finally {
       vi.useRealTimers();

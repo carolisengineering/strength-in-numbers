@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { API_BASE_URL } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
+import { quiet } from "../../test/quiet";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { withoutHarnessHooks } from "../../test/markup";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
@@ -250,7 +251,7 @@ describe("AC23 — Log set", () => {
     await user.dblClick(logButton("X"));
 
     await waitFor(() => expect(setPosts(fake)).toHaveLength(1));
-    await new Promise((r) => setTimeout(r, 50));
+    await quiet();
     expect(setPosts(fake)).toHaveLength(1);
     expect(row.getAllByRole("button", { name: /60 kg × 8/ })).toHaveLength(1);
   });

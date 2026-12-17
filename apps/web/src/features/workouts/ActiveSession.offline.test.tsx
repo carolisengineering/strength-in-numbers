@@ -6,6 +6,7 @@ import { http, HttpResponse } from "msw";
 import { localStorageAdapter } from "../../storage/storage";
 import { API_BASE_URL, USER_ID } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
+import { quiet } from "../../test/quiet";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
@@ -380,7 +381,7 @@ describe("06.2 AC12 — a stale /active read that lands after a sync does not hi
     window.dispatchEvent(new Event("online")); // now the outbox drains: the create syncs
     await waitFor(() => expect(fake.state.active!.exercises[0]!.sets).toHaveLength(2));
     gate.resolve();
-    await new Promise((r) => setTimeout(r, 50));
+    await quiet();
 
     expect(card().getAllByRole("button", { name: /× 5/ })).toHaveLength(1);
     focusManager.setFocused(undefined);

@@ -1,10 +1,11 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { localStorageAdapter, memoryStorageAdapter } from "../../storage/storage";
 import { USER_ID } from "../../test/catalogHarness";
+import { quiet } from "../../test/quiet";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { cleanupApp, deferred, fakeClient, makeQueryClient, prepareApp, renderApp } from "../../test/workoutHarness";
@@ -18,6 +19,7 @@ import { WorkoutClientContext } from "./queries";
 import { auth } from "../../test/authStub";
 
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   cleanupApp();
 });
@@ -43,7 +45,6 @@ const storedDrafts = () => {
   const raw = storage.get(DRAFTS_KEY);
   return raw === null ? null : JSON.parse(raw);
 };
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const typeInto = async (user: ReturnType<typeof userEvent.setup>, label: string, value: string) => {
   await user.clear(field(label));
   await user.type(field(label), value);
@@ -51,17 +52,17 @@ const typeInto = async (user: ReturnType<typeof userEvent.setup>, label: string,
 
 describe("06.5 AC6 — only an edited draft is persisted", () => {
   it("an untouched row writes nothing, even after the debounce", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true }); // before the mount, so a write it scheduled is seen
     await setup();
-    await wait(DRAFT_DEBOUNCE_MS + 100);
+    await act(() => vi.advanceTimersByTimeAsync(DRAFT_DEBOUNCE_MS + 1));
     expect(storedDrafts()).toBeNull();
   });
 
   it("one edit is written after the debounce", async () => {
     const { user } = await setup();
     await typeInto(user, "Reps", "11");
-    await waitFor(() => expect(storedDrafts()?.byExercise).toBeDefined());
-    const [entry] = Object.values(storedDrafts().byExercise) as { reps: string }[];
-    expect(entry!.reps).toBe("11");
+    // On a slow machine the debounce can pass mid-typing and store part of the edit first.
+    await waitFor(() => expect(Object.values(storedDrafts()?.byExercise ?? {})).toMatchObject([{ reps: "11" }]));
     expect(storedDrafts().userId).toBe(USER_ID);
   });
 });
@@ -187,7 +188,7 @@ describe("06.5 AC10 — finish, discard and the gone path drop the workout's dra
     await user.click(finishButton());
     await user.click(within(screen.getByRole("dialog", { name: "Finish workout?" })).getByRole("button", { name: "Finish" }));
     await waitFor(() => expect(fake.requests.filter((r) => r.method === "GET" && /^\/v1\/workouts\/[^/]+$/.test(r.path) && !r.path.endsWith("/active"))).toHaveLength(1));
-    await new Promise((r) => setTimeout(r, 50));
+    await quiet();
     expect(storedDrafts()).not.toBeNull();
   });
 

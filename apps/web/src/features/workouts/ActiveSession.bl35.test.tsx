@@ -7,6 +7,7 @@ import type { WorkoutDetail } from "@sin/core";
 import { localStorageAdapter } from "../../storage/storage";
 import { API_BASE_URL, USER_ID } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
+import { quiet } from "../../test/quiet";
 import { pinTimeZone } from "../../test/timeZone";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
@@ -233,7 +234,7 @@ describe("BL-35 (06.1 AC24, AC25, AC29; 06.2 AC17, §6.1) — removing an exerci
 
     act(() => onlineManager.setOnline(true));
     await act(() => queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active }));
-    await act(() => new Promise((r) => setTimeout(r, 20)));
+    await quiet();
     expect(screen.getByRole("heading", { name: "Workout" })).toBeInTheDocument();
     expect(screen.queryByText(/out of date|already finished/)).toBeNull();
     expect(stored()).toEqual(before);
@@ -267,7 +268,7 @@ describe("BL-35 (06.1 AC24, AC25, AC29; 06.2 AC17, §6.1) — removing an exerci
 
     expect(await row.findByText("Couldn't save")).toBeInTheDocument();
     await waitFor(() => expect(reads() - before).toBe(1));
-    await act(() => new Promise((r) => setTimeout(r, 20)));
+    await quiet();
     expect(row.getByText("Couldn't save")).toBeInTheDocument();
     expect(localStorageAdapter().get(outboxKey(USER_ID)) ?? "").toContain(rowId);
   });
@@ -294,7 +295,7 @@ describe("BL-35 (06.1 AC24, AC25, AC29; 06.2 AC17, §6.1) — removing an exerci
     window.dispatchEvent(new Event("online"));
 
     await waitFor(() => expect(outboxOps().find((o) => o.kind === "finish")?.status).toBe("failed"));
-    await act(() => new Promise((r) => setTimeout(r, 50)));
+    await quiet();
     expect(outboxOps().find((o) => o.kind === "create")).toMatchObject({ status: "failed", workoutExerciseId: rowId });
   });
 
@@ -400,7 +401,7 @@ describe("minor 979 — a gone call acts for the workout its caller belongs to",
     observability.track.mockClear();
 
     gate.resolve();
-    await act(() => new Promise((r) => setTimeout(r, 50)));
+    await quiet();
 
     expect(stored()).toEqual(before);
     expect(conflictKinds()).toEqual([]);
@@ -437,7 +438,7 @@ describe("minor 1213 — an unconfirmed add's banner stays on its own workout", 
     await waitFor(() => expect(screen.queryByRole("article", { name: "Row" })).not.toBeInTheDocument());
 
     gate.resolve();
-    await act(() => new Promise((r) => setTimeout(r, 50)));
+    await quiet();
 
     expect(screen.queryByText(UNCONFIRMED)).toBeNull();
     expect(card("Squat")).toBeInTheDocument();
@@ -512,13 +513,15 @@ describe("minor 1265 — only a landed re-read confirms a workout gone", () => {
     const { reads, heal } = failReads();
     observability.track.mockClear();
     gate.resolve();
-    await act(() => new Promise((r) => setTimeout(r, 100)));
+    await quiet();
     expect(reads.seen).toBeGreaterThan(0);
     expect(screen.queryByText(GONE_TEXT)).toBeNull();
     expect(stored()).toEqual(before);
     expect(conflictKinds()).toEqual([{ kind: "unchecked" }]);
 
     heal();
+    // The screen knows a newer read by its timestamp, and this file's Date moves in 20 ms steps: the read lands later.
+    vi.setSystemTime(Date.now() + 1_000);
     await act(() => queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active }));
     expect(await screen.findByText(GONE_TEXT)).toBeInTheDocument();
     expect(stored()).toEqual([null, null]);

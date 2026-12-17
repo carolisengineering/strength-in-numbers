@@ -2,6 +2,7 @@ import type { PlannedSet } from "@sin/core";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { quiet } from "../../test/quiet";
 import { makeSet, type ExerciseSpec } from "../../test/workoutFixtures";
 import { type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
@@ -98,13 +99,13 @@ describe("17.2 AC3 — the plain Finish dialog shows the flag by construction", 
     const { user, queryClient } = await setup([ex("A", { plannedSets: planned(1), sets: working(1) })]);
     await user.click(finishButton());
     expect(within(finishDialog()).queryByText(/planned sets? not logged/)).toBeNull();
-    await act(async () => {
+    act(() => {
       const active = queryClient.getQueryData<{ exercises: { plannedSets: PlannedSet[] }[] }>(WORKOUT_KEYS.active)!;
       const next = structuredClone(active);
       next.exercises[0]!.plannedSets = planned(2);
       queryClient.setQueryData(WORKOUT_KEYS.active, next);
-      await new Promise((resolve) => setTimeout(resolve, 20)); // the cache notifies on a timer
     });
+    await quiet(); // the cache notifies on a timer
     const dialog = finishDialog();
     const text = dialog.textContent ?? "";
     expect(await within(dialog).findByText("1 planned set not logged")).toBeInTheDocument();
@@ -138,12 +139,12 @@ describe("17.2 AC6 — the dialog duration is captured when it opens", () => {
     expect(statTexts(finishDialog())[0]).toBe("41 minduration");
     vi.setSystemTime(START + 51 * 60_000);
     // A re-render while open (new cache data, as a late outbox settle would): the number must not move with the clock.
-    await act(async () => {
+    act(() => {
       const next = structuredClone(queryClient.getQueryData<{ updatedAt: string }>(WORKOUT_KEYS.active)!);
       next.updatedAt = new Date(START + 52 * 60_000).toISOString(); // a changed value, so structural sharing does not skip the render
       queryClient.setQueryData(WORKOUT_KEYS.active, next);
-      await new Promise((resolve) => setTimeout(resolve, 20)); // the cache notifies on a timer
     });
+    await quiet(); // the cache notifies on a timer
     expect(statTexts(finishDialog())[0]).toBe("41 minduration");
     await user.click(within(finishDialog()).getByRole("button", { name: "Keep logging" }));
     await user.click(finishButton());

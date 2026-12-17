@@ -8,6 +8,7 @@ import { HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Modality } from "@sin/core";
+import { quiet } from "../../test/quiet";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, fakeClient, makeQueryClient, prepareApp, renderApp, wrapperWith } from "../../test/workoutHarness";
@@ -161,7 +162,7 @@ describe("17.5 AC18 — the first tap asks (live sheet)", () => {
     await user.type(reps, "{Control>}a{/Control}9");
     await user.click(within(dialog()).getByRole("button", { name: "Delete set" }));
     await user.type(reps, "{Enter}");
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await quiet();
     expect(requests(fake, "PATCH")).toHaveLength(0);
     expect(within(dialog()).getByText(/will be removed/)).toBeInTheDocument();
     expect(reps).toHaveValue("9");

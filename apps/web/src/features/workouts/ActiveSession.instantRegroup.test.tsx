@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { API_BASE_URL } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
+import { quiet } from "../../test/quiet";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { problemResponse, type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, renderApp, startLiveSession } from "../../test/workoutHarness";
@@ -378,7 +379,7 @@ describe("10.8 AC7 — no read redraws the list while the queue saves", () => {
 
     focusManager.setFocused(false);
     focusManager.setFocused(true);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => setTimeout(resolve, 20)); // not quiet(): the move's PATCH is held open
     expect(names()).toEqual(["A", "C", "B"]);
     expect(activeReads(fake) - reads).toBe(0); // the focus read waits for the queue
 
@@ -517,7 +518,7 @@ describe("minor 1060 — a parked failure across screens (#413, #399)", () => {
 
     await toWorkouts(user);
     await waitFor(() => expect(names()).toEqual(["D", "E"]));
-    await act(() => new Promise((r) => setTimeout(r, 50)));
+    await quiet();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(regroupQueueFor(queryClient, WORKOUT_KEYS.active).parked()).toBeNull(); // claimed and dropped
   });

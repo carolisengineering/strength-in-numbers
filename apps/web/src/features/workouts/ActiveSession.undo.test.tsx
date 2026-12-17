@@ -5,6 +5,7 @@ import type { UserEvent } from "@testing-library/user-event";
 import type { MouseEvent } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { quiet } from "../../test/quiet";
 import { card, deleteSetIn, logButton, makeCurrent, openSetOptions, optionsButton, restBetweenSets } from "../../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { problemResponse, type WorkoutFake } from "../../test/workoutFake";
@@ -293,7 +294,7 @@ describe("17.5 AC5, AC7 — Undo is the same delete, online or off", () => {
     await waitFor(() => expect(rows("A", /47\.5 kg × 6/)).toHaveLength(1));
     await waitFor(() => expect(status().textContent).toBe("Set 2 undone"));
     goOnline(fake);
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await quiet();
     expect(posts(fake)).toHaveLength(0);
     expect(deletes(fake)).toHaveLength(0);
   });
