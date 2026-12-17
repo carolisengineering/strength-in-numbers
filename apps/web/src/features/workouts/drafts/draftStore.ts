@@ -80,7 +80,7 @@ export function createDraftStore(deps: DraftStoreDeps): DraftStore {
   const file = new StoredFile(storage, DRAFTS_KEY, parseDraftFile);
 
   function dropStored(): void {
-    file.write(null); // a failed remove is ignored either way: the value is not read again
+    file.write(null); // a failed remove is ignored either way: the value is not read again in this page view
   }
 
   function load(): void {
@@ -91,7 +91,7 @@ export function createDraftStore(deps: DraftStoreDeps): DraftStore {
     }
     if (read.kind === "absent") return;
     if (read.kind === "unreadable") {
-      // The read tried to remove it; a remove that threw is not reported: the value is not read again.
+      // The read tried to remove it; a remove that threw is not reported: the value is not read again in this page view.
       reportOnce(new Error("unreadable drafts"), "read", read.reason);
       return;
     }

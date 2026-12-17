@@ -58,7 +58,8 @@ export function createRestStore(deps: RestStoreDeps): RestStore {
   const file = new StoredFile(storage, REST_KEY, parseRestFile);
 
   function drop(): void {
-    file.write(null); // a failed remove is ignored: the value is not read again
+    const removed = file.write(null);
+    if (!removed.ok) reportOnce(removed.error, "remove");
   }
 
   function load(): RestTimer | null {
@@ -67,9 +68,13 @@ export function createRestStore(deps: RestStoreDeps): RestStore {
       reportOnce(read.error, "read");
       return null;
     }
-    // Stale or tampered values are the normal case, so silent: unreadable (the read tried to remove it), another user,
-    // another workout, a moved clock.
-    if (read.kind !== "value") return null;
+    // Stale or tampered values are the normal case, so dropped silently: unreadable (the read tried to remove it), another
+    // user, another workout, a moved clock, an expired rest. Only a remove that fails is reported, once (minor 1288).
+    if (read.kind === "unreadable") {
+      if (!read.removed) reportOnce(read.removeError, "remove");
+      return null;
+    }
+    if (read.kind === "absent") return null;
     const data = read.value;
     if (data.userId !== userId || data.workoutId !== workoutId || data.startedAt > now() + FUTURE_TOLERANCE_MS) {
       drop();
