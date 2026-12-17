@@ -470,3 +470,69 @@ describe("refactor 2 PR 3b-2 review — a codec's throw and a reporter's throw",
     stop();
   });
 });
+
+describe("minor 1216 — a throwing listener doesn't silence the others", () => {
+  const throws = (message: string) => () => {
+    throw new Error(message);
+  };
+  /** Two listeners that throw, then one that counts. */
+  function subscribeThree(pref: DevicePreference<boolean>) {
+    const last = vi.fn();
+    const stops = [pref.subscribe(throws("one")), pref.subscribe(throws("two")), pref.subscribe(last)];
+    return { last, stop: () => stops.forEach((each) => each()) };
+  }
+
+  it("minor 1216: this tab's write: every listener hears it, then the first error comes out", () => {
+    const pref = new DevicePreference(KEY, onOff, memoryStorageAdapter(), watchExternalWrites);
+    const { last, stop } = subscribeThree(pref);
+    expect(() => pref.write(true)).toThrow("one");
+    expect(last).toHaveBeenCalledOnce();
+    expect(pref.read()).toBe(true);
+    stop();
+  });
+
+  it("minor 1216: another tab's write: the same", () => {
+    let otherTab!: () => void;
+    const pref = new DevicePreference(KEY, onOff, memoryStorageAdapter(), (_key, onWrite) => {
+      otherTab = onWrite;
+      return () => {};
+    });
+    const { last, stop } = subscribeThree(pref);
+    expect(() => otherTab()).toThrow("one");
+    expect(last).toHaveBeenCalledOnce();
+    stop();
+  });
+
+  it("Review focus 5: a refused write is held and told to onRefused before a listener's error comes out", () => {
+    const { adapter, fail } = throwingAdapter();
+    fail.set = true;
+    const onRefused = vi.fn();
+    const pref = new DevicePreference(KEY, onOff, adapter, watchExternalWrites, { onRefused });
+    const stop = pref.subscribe(throws("one"));
+    expect(() => pref.write(true)).toThrow("one");
+    expect(pref.read()).toBe(true);
+    expect(onRefused.mock.calls).toEqual([["write"]]);
+    stop();
+    pref.resetForTests();
+  });
+});
+
+describe("minor 1218 — one function subscribed twice", () => {
+  it("minor 1218: each subscription counts, and ending one leaves the other", () => {
+    const pref = new DevicePreference(KEY, onOff, memoryStorageAdapter(), watchExternalWrites);
+    const listener = vi.fn();
+    const first = pref.subscribe(listener);
+    const second = pref.subscribe(listener);
+    pref.write(true);
+    expect(listener).toHaveBeenCalledTimes(2);
+
+    first();
+    first();
+    listener.mockClear();
+    externalWrite(KEY);
+    expect(listener).toHaveBeenCalledOnce();
+
+    second();
+    expect(listeners.live()).toBe(0);
+  });
+});
