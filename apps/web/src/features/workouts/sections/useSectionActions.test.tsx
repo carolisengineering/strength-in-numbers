@@ -71,7 +71,7 @@ function setup(overrides: Partial<WorkoutClient> = {}, workout: WorkoutDetail = 
     announce: vi.fn((t: string) => order.push(`announce:${t}`)),
     refetch: vi.fn(async () => {
       order.push("refetch");
-      return qc.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
+      return { workout: qc.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active), landed: true };
     }),
     onGone: vi.fn(),
     offlineText: OFFLINE,
@@ -349,7 +349,7 @@ describe("10.6 AC13 / AC14 — failures", () => {
     const { user, deps, qc } = setup({ updateSection: vi.fn(async () => Promise.reject(api(404, "not-found"))) });
     deps.refetch.mockImplementation(async () => {
       qc.setQueryData(WORKOUT_KEYS.active, null);
-      return null;
+      return { workout: null, landed: true };
     });
     await user.click(screen.getByRole("button", { name: "Open edit Warm-up" }));
     await user.type(sheet("Edit section").getByLabelText("Name"), "!");
@@ -357,6 +357,19 @@ describe("10.6 AC13 / AC14 — failures", () => {
     await waitFor(() => expect(deps.onGone).toHaveBeenCalledTimes(1));
     // Minor 811: the branch already re-read and saw the workout gone, so the gone path needn't read again.
     expect(deps.onGone).toHaveBeenCalledWith({ refetched: true });
+  });
+
+  it("minor 1265: a re-read that didn't land doesn't claim it did", async () => {
+    const { user, deps, qc } = setup({ updateSection: vi.fn(async () => Promise.reject(api(404, "not-found"))) });
+    deps.refetch.mockImplementation(async () => {
+      qc.setQueryData(WORKOUT_KEYS.active, null);
+      return { workout: null, landed: false };
+    });
+    await user.click(screen.getByRole("button", { name: "Open edit Warm-up" }));
+    await user.type(sheet("Edit section").getByLabelText("Name"), "!");
+    await user.click(sheet("Edit section").getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(deps.onGone).toHaveBeenCalledTimes(1));
+    expect(deps.onGone).toHaveBeenCalledWith({ refetched: false });
   });
 
   it("update 500: the sheet stays open with Couldn't save, Save is the retry", async () => {
@@ -502,7 +515,7 @@ describe("10.6 AC13 — code review fixes", () => {
     deps.refetch.mockImplementation(async () => {
       const fresh = { ...workout, exercises: workout.exercises.filter((e) => e.id !== bench.id) };
       qc.setQueryData(WORKOUT_KEYS.active, fresh);
-      return fresh;
+      return { workout: fresh, landed: true };
     });
     await act(async () => actions().setExerciseSection(bench, workout.sections[0]!.id));
     expect(deps.refetch).toHaveBeenCalledTimes(1);
@@ -514,7 +527,7 @@ describe("10.6 AC13 — code review fixes", () => {
     const qc = makeQueryClient();
     const workout = baseWorkout();
     qc.setQueryData(WORKOUT_KEYS.active, workout);
-    const deps = { setBanner: vi.fn(), announce: vi.fn(), refetch: vi.fn(async () => workout), onGone: vi.fn(), offlineText: OFFLINE, onMoved: vi.fn() };
+    const deps = { setBanner: vi.fn(), announce: vi.fn(), refetch: vi.fn(async () => ({ workout, landed: true })), onGone: vi.fn(), offlineText: OFFLINE, onMoved: vi.fn() };
     const mutations = {
       add: vi.fn(),
       update: vi.fn(),

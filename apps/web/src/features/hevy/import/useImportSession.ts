@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { lineageRootId, translateHevyRoutine } from "@sin/core";
 
 import { ApiError } from "../../../api";
-import { reportError } from "../../../observability/reportError";
 import { CreatedExerciseLedger } from "../../catalog/createdExerciseLedger";
 import { useCatalog } from "../../catalog/useCatalog";
 import { ME_QUERY_KEY, useMe } from "../../me/useMe";
@@ -229,7 +228,7 @@ export function useImportSession() {
         if (check.signal.aborted) return;
         const network = err instanceof ApiError && err.isNetworkError;
         const failure = err instanceof ImportReplyError ? "reply" : network ? "network" : "failed";
-        if (hevyReportable(err)) reportError(err, { source: "hevy-import", op: "summary" });
+        if (hevyReportable(err)) reportHevyError(err, { source: "hevy-import", op: "summary" });
         dispatch({ type: "checkFailed", generation: gen, failure });
       },
     );
@@ -349,7 +348,7 @@ export function useImportSession() {
     try {
       await body(signal);
     } catch (err) {
-      reportError(err, { source: "hevy-import", op: "run" });
+      reportHevyError(err, { source: "hevy-import", op: "run" });
       if (!signal.aborted) dispatch({ type: "runFailed" });
     } finally {
       io.end();
@@ -373,11 +372,11 @@ export function useImportSession() {
               dispatch({ type: "batchDone", generation: gen, results, nextDate: batches[index + 1]?.[0]?.startTime ?? null });
             },
             paused: (_index, reason, err) => {
-              if (hevyReportable(err)) reportError(err, { source: "hevy-import", op: "batch" });
+              if (hevyReportable(err)) reportHevyError(err, { source: "hevy-import", op: "batch" });
               dispatch({ type: "runPaused", generation: gen, reason });
             },
             stopped: (_index, reason, err) => {
-              if (err !== undefined && hevyReportable(err)) reportError(err, { source: "hevy-import", op: "batch" });
+              if (err !== undefined && hevyReportable(err)) reportHevyError(err, { source: "hevy-import", op: "batch" });
               // O3 / D19: a deleted account hands over to the layout (CLAUDE.md "Account lifecycle UI").
               if (err instanceof ApiError && err.status === 403 && err.type === "account-deleted") void queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
               dispatch({ type: "runStopped", generation: gen, reason });

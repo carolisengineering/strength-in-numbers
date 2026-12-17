@@ -107,6 +107,35 @@ describe("17.1 AC46 — stored, validated and restored", () => {
   });
 });
 
+describe("minor 1288 — a stored rest that can't be removed is reported once", () => {
+  const STALE: [string, string][] = [
+    ["an unreadable value", "{"],
+    ["another user's", JSON.stringify(file({ userId: "u2" }))],
+    ["an expired one", JSON.stringify(file({ startedAt: T - 120_000 }))],
+  ];
+
+  it.each(STALE)("minor 1288: %s whose remove throws is one `remove` report", (_label, raw) => {
+    const inner = memoryStorageAdapter({ [REST_KEY]: raw });
+    const storage: StorageAdapter = {
+      ...inner,
+      remove: () => {
+        throw new Error("denied");
+      },
+    };
+    const report = vi.fn();
+    expect(createRestStore({ storage, ...base, report }).get()).toBeNull();
+    expect(report.mock.calls).toEqual([[expect.any(Error), "remove"]]);
+  });
+
+  it.each(STALE)("Review focus 4: %s that removes cleanly is silent", (_label, raw) => {
+    const storage = memoryStorageAdapter({ [REST_KEY]: raw });
+    const report = vi.fn();
+    expect(createRestStore({ storage, ...base, report }).get()).toBeNull();
+    expect(storage.get(REST_KEY)).toBeNull();
+    expect(report).not.toHaveBeenCalled();
+  });
+});
+
 describe("17.1 AC47 — it ends with the workout and the user", () => {
   it("the key is user data, so logout clears it, and no new prefix is needed (AC51)", () => {
     expect(isUserDataKey(REST_KEY)).toBe(true);

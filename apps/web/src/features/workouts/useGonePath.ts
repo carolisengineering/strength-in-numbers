@@ -170,6 +170,10 @@ async function run(
  * quiet if its read landed or the mark still holds (minors 1066, 1069). A call whose read didn't land hands its doubt
  * on unless another call of this workout already did since it began (minors 961, 1067).
  *
+ * Call it from a handler or a passive effect, never during render or from a layout effect: the latest arguments are
+ * written in this screen's own layout effect, which runs after its children's, so an earlier call would read the last
+ * render's (minor 1293).
+ *
  * Nobody awaits the path, so every throw in it is reported under `gone-path` (#436): a re-read that throws is one that
  * didn't land, no step before a hand-back can keep it from happening, and an `onGone` that throws leaves no mark, so
  * the next failure tries again.

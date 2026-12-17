@@ -19,6 +19,8 @@ export interface FinishLandingDeps {
   rest?: Pick<RestStores, "clearWorkout">;
   /** Finish op ids a Finish tap is still waiting on, within its budget: their landing was never shown as "saved on this phone". */
   waiting: ReadonlySet<string>;
+  /** Whether the screen that tapped Finish on this workout is still up (`isFinishTapping`). */
+  tapping: (workoutId: string) => boolean;
   /** AC27: where a landing the lifter didn't see is remembered for the one-time line. */
   landed?: Pick<LandedStore, "add">;
   /** AC27: true while the summary of that workout is open (it updates in place instead). */
@@ -40,7 +42,7 @@ function withoutRecords(updated: UpdatedWorkout): Omit<UpdatedWorkout, "newRecor
  * entry unless the summary is open (AC27), (7) the Hevy event (`landed` and `ours` only, D9; once per workout per page
  * load, in `finishEvents`).
  */
-export function createFinishLanding({ queryClient, drafts, rest, waiting, landed, viewing, now = Date.now }: FinishLandingDeps) {
+export function createFinishLanding({ queryClient, drafts, rest, waiting, tapping, landed, viewing, now = Date.now }: FinishLandingDeps) {
   return (op: FinishOp, result: FinishSyncResult): void => {
     const id = op.workoutId;
     const active = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
@@ -62,9 +64,10 @@ export function createFinishLanding({ queryClient, drafts, rest, waiting, landed
     applyFinishedCaches(queryClient, id, result.outcome === "landed" ? result.updated.newRecords : null);
 
     // (3) A `null`, not a removal: the Workouts screen's mounted observer needs it to show Start (06.4 D1). Not while
-    // a Finish tap waits on this op (minor 632): nulling it would unmount `ActiveSession` mid-tap and show Start; the
-    // tap opens the summary, which clears the entry on mount (06.4 D1), or clears it itself after an unmount.
-    if (active?.id === id && !waiting.has(op.id)) {
+    // a Finish tap waits on this op with its screen still up (minor 632): nulling it would unmount `ActiveSession` mid-tap
+    // and show Start; the tap opens the summary, which clears the entry on mount (06.4 D1). A lifter who left mid-tap has
+    // no such screen, and may be back on Workouts, which would draw the finished workout as live (minor 639, review).
+    if (active?.id === id && !(waiting.has(op.id) && tapping(id))) {
       // Minor 627: a read of `/active` already in flight (a reconnect or focus refetch) read the server before this
       // finish committed; cancel it, or its live copy would land on top of the null.
       void queryClient.cancelQueries({ queryKey: WORKOUT_KEYS.active, exact: true });

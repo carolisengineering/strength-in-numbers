@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { z } from "zod";
 
 import { memoryStorageAdapter, type StorageAdapter } from "./storage";
-import { clearIfWorkout, StoredFile } from "./storedFile";
+import { clearIfWorkout, StoredFile, type StoredRead } from "./storedFile";
 
 const KEY = "sin:test:file";
 const Schema = z.object({ v: z.literal(1), workoutId: z.string() });
@@ -85,6 +85,10 @@ describe("minor 896 — a parse that returns undefined is refused like null", ()
     const storage = memoryStorageAdapter({ [KEY]: JSON.stringify({ v: 1, workoutId: "w1" }) });
     expect(new StoredFile<TestFile | undefined>(storage, KEY, () => undefined).read()).toStrictEqual({ kind: "unreadable", removed: true, reason: "refused" });
     expect(storage.get(KEY)).toBeNull();
+  });
+
+  it("minor 1289: a value read is never undefined, in its type too", () => {
+    expectTypeOf<Extract<StoredRead<string | undefined>, { kind: "value" }>["value"]>().toEqualTypeOf<string>();
   });
 
   it.each([0, "", false])("Review Focus 1: a falsy value that isn't null still reads as a value (%j)", (v) => {

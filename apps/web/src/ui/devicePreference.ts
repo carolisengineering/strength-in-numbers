@@ -55,7 +55,8 @@ export class DevicePreference<T> {
   private unwatchHold: (() => void) | null = null;
   /** Stops the one watcher every subscriber hears another tab through; `null` while nothing subscribes (minor 1136). */
   private unwatchSubscribers: (() => void) | null = null;
-  private readonly listeners = new Set<() => void>();
+  /** One entry per `subscribe`, so a function subscribed twice counts twice (minor 1218). */
+  private readonly subscriptions = new Set<{ listener: () => void }>();
   private readonly storage: StorageAdapter;
   /** How it hears another tab's write to its key; returns the stop. */
   private readonly watch: typeof watchExternalWrites;
@@ -116,24 +117,24 @@ export class DevicePreference<T> {
     }
     // Told after the hold is set, so a reporter can't change what the page holds or keep the listeners from hearing.
     if (storageRefused) this.refused("write");
-    for (const listener of [...this.listeners]) listener();
+    this.tell();
   }
 
   /** Hear this instance's writes and another tab's (which clears a held value). Returns the unsubscribe. */
   subscribe(listener: () => void): () => void {
-    this.listeners.add(listener);
+    const entry = { listener };
+    this.subscriptions.add(entry);
     this.unwatchSubscribers ??= this.watch(this.key, () => {
       // Clear the hold once, and stop its watcher with it (minor 1089): one removed mid-event doesn't run, so a refused
       // write in a listener below holds, with a fresh watcher, instead of being dropped later in this event (by the
       // old hold watcher, or by another subscriber's watcher before minor 1136).
       this.held = null;
       this.stopWatchingHold();
-      // A listener another one unsubscribed during this event isn't called.
-      for (const each of [...this.listeners]) if (this.listeners.has(each)) each();
+      this.tell();
     });
     return () => {
-      this.listeners.delete(listener);
-      if (this.listeners.size === 0) {
+      this.subscriptions.delete(entry);
+      if (this.subscriptions.size === 0) {
         this.unwatchSubscribers?.();
         this.unwatchSubscribers = null;
       }
@@ -145,6 +146,23 @@ export class DevicePreference<T> {
     this.refusalsTold.clear();
     this.held = null;
     this.stopWatchingHold();
+  }
+
+  /**
+   * Call every listener, then throw the first error one threw, so a listener that throws doesn't keep the rest from
+   * hearing the change (minor 1216). One that another unsubscribed meanwhile isn't called.
+   */
+  private tell(): void {
+    let failure: { error: unknown } | null = null;
+    for (const entry of [...this.subscriptions]) {
+      if (!this.subscriptions.has(entry)) continue;
+      try {
+        entry.listener();
+      } catch (error) {
+        failure ??= { error };
+      }
+    }
+    if (failure !== null) throw failure.error;
   }
 
   private refused(op: "read" | "write"): void {

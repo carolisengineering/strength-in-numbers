@@ -8,6 +8,7 @@ import { applyEditedCaches } from "../records/cache";
 import { withSetRemoved } from "./cache";
 import { createDraftStores } from "./drafts/draftStore";
 import { createFinishLanding } from "./finishLanding";
+import { isFinishTapping } from "./finishTap";
 import { watchLandedReads } from "./landedReads";
 import { createLandedStore } from "./outbox/landedStore";
 import { LandedStoreContext } from "./outbox/LandedStoreContext";
@@ -107,7 +108,7 @@ export function WorkoutClientProvider({ userId, storage, children }: WorkoutClie
       onFinishFailed: reportRefusedFinish,
       onDiscarded: (ops) => applyDiscarded(queryClient, ops),
       // Spec 06.7 AC14: the one place a finish's landing effects run.
-      onFinishSynced: createFinishLanding({ queryClient, drafts, rest: restTimers, waiting: finishWaits, landed, viewing }),
+      onFinishSynced: createFinishLanding({ queryClient, drafts, rest: restTimers, waiting: finishWaits, tapping: isFinishTapping, landed, viewing }),
     });
     const client = createQueuedWorkoutClient({
       rest,

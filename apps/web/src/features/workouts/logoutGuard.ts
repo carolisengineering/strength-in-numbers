@@ -96,11 +96,10 @@ export function createLogoutGuard(deps: { outbox: GuardOutbox; proceed: () => vo
     emit({ phase: "warning", unsaved });
   }
 
-  /** Every move toward `proceed` re-reads the outbox once more (AC18c). Returns true when it left the phase. */
+  /** Every move toward `proceed` reads the outbox at that moment (AC18c). Returns true when it left the phase. */
   function settleIfEmpty(): boolean {
     if (!isEmpty()) return false;
-    if (isEmpty()) finish();
-    else warn(count());
+    finish();
     return true;
   }
 

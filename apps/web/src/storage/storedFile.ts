@@ -3,7 +3,7 @@ import type { StorageAdapter } from "./storage";
 /** What a read found. Each store decides what to report and what to do about it; this file never reports. */
 export type StoredRead<T> =
   | { kind: "absent" }
-  | { kind: "value"; value: T }
+  | { kind: "value"; value: NonNullable<T> }
   /** Bad JSON (`json`), or a value the parse refused (null or undefined) or threw on (`refused`); the read removed the key. */
   | { kind: "unreadable"; removed: true; reason: UnreadableReason }
   /** The same, but the remove threw: the bad value may still be stored. */

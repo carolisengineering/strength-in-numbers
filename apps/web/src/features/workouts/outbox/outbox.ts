@@ -239,7 +239,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     }
     if (read.kind === "absent") return "absent";
     if (read.kind === "unreadable") {
-      // The read tried to remove it; a remove that threw is not reported: the value is not read again.
+      // The read tried to remove it; a remove that threw is not reported: the value is not read again in this page view.
       // Refactor 2 PR 3a final review: the description drops the message, so the reason tells the two reads apart.
       reportError(new Error("unreadable outbox"), { source: "workout-storage", op: "read", reason: "unreadable" });
       return "bad";

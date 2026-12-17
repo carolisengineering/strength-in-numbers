@@ -19,6 +19,14 @@ export interface SectionBanner {
   retry?: () => void;
 }
 
+/** A screen's re-read of its workout. */
+export interface SectionReread {
+  /** What the screen holds after the read (absent or another workout = gone). */
+  workout: WorkoutDetail | null | undefined;
+  /** Read only when the workout is gone: true when this read got that from the server, not from an old answer (minor 1265). */
+  landed: boolean;
+}
+
 /** What a screen injects (Spec 10.6 §6.3): its mutation set, lock, banner, status line, refetch and gone path. */
 export interface SectionActionDeps {
   workout: WorkoutDetail;
@@ -28,9 +36,12 @@ export interface SectionActionDeps {
   setBanner(banner: SectionBanner | null): void;
   /** The screen's one polite status line. */
   announce(text: string): void;
-  /** Re-read the workout; resolves to the fresh detail (absent or another workout = gone). */
-  refetch(): Promise<WorkoutDetail | null | undefined>;
-  /** `{ refetched: true }` when the caller has already re-read and seen the workout gone, so the gone path doesn't read again (minor 811). */
+  /** Re-read the workout, and say whether the read landed. */
+  refetch(): Promise<SectionReread>;
+  /**
+   * `refetched` is true when the caller's own re-read landed and showed the workout gone, so the gone path doesn't read
+   * again (minor 811); false when that read didn't land, so it does (minor 1265).
+   */
   onGone(options?: { refetched?: boolean }): void;
   offlineText: string;
   /**
@@ -250,10 +261,11 @@ export function useSectionActions(deps: SectionActionDeps): SectionActions {
         }
         return;
       case "missing": {
-        const fresh = await refetch();
+        const { workout: fresh, landed } = await refetch();
         if (!fresh || fresh.id !== workout.id) {
           closeAll(null);
-          onGone({ refetched: true });
+          // Acts for this workout only because the await resumes before React draws the one the re-read brought (minor 1294).
+          onGone({ refetched: landed });
           return;
         }
         // A move's 404 can also mean the exercise is gone: the refetch already shows that, and the section is not.

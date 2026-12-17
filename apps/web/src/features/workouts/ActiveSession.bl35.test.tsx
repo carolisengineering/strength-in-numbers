@@ -17,6 +17,7 @@ import { DRAFTS_KEY } from "./drafts/draftStore";
 import { outboxKey } from "./outbox/outbox";
 import { WORKOUT_KEYS } from "./queries";
 import { REST_KEY } from "./restStore";
+import { SECTION_COPY } from "./sections/sectionCopy";
 import { stubOnline } from "../../test/onlineStub";
 import { auth } from "../../test/authStub";
 import { observability } from "../../test/observabilityStub";
@@ -53,6 +54,25 @@ async function setup() {
   await screen.findByRole("heading", { name: "Workout" });
   const rowId = active.exercises.find((e) => e.exerciseNameSnapshot === "Row")!.id;
   return { fake, active, rowId, ...app };
+}
+
+const bench = makeExercise({ id: exerciseId(1), name: "Bench Press" });
+
+/** `setup()` with Bench Press in the picker: this file's other tests add no exercise. */
+async function setupWithBench() {
+  const active = makeWorkoutDetail({ startedAt: "2026-10-18T09:05:00.000Z", localDate: "2026-10-18", tzOffsetMinutes: 60, exercises: [x(), y()] });
+  const fake = createWorkoutFake({ active, catalog: [bench] });
+  prepareApp({ auth, fake, catalog: [bench] });
+  const app = renderApp("/app/workouts");
+  await screen.findByRole("heading", { name: "Workout" });
+  return { fake, active, ...app };
+}
+
+/** Pick Bench Press in the Add exercise sheet. */
+async function addBench(user: App["user"]) {
+  await user.click(screen.getByRole("button", { name: "Add exercise" }));
+  const dialog = await screen.findByRole("dialog", { name: "Add exercise" });
+  await user.click(within(within(dialog).getByRole("region", { name: "All exercises" })).getByRole("button", { name: /Bench Press/ }));
 }
 
 /** A logged Squat set (the rest timer runs) and a typed Squat draft: the two things the gone path clears. */
@@ -393,18 +413,6 @@ describe("minor 979 — a gone call acts for the workout its caller belongs to",
 describe("minor 1213 — an unconfirmed add's banner stays on its own workout", () => {
   const UNCONFIRMED = /Couldn't confirm that exercise was added/;
 
-  const bench = makeExercise({ id: exerciseId(1), name: "Bench Press" });
-
-  /** `setup()` with Bench Press in the picker: this file's other tests add no exercise. */
-  async function setupWithBench() {
-    const active = makeWorkoutDetail({ startedAt: "2026-10-18T09:05:00.000Z", localDate: "2026-10-18", tzOffsetMinutes: 60, exercises: [x(), y()] });
-    const fake = createWorkoutFake({ active, catalog: [bench] });
-    prepareApp({ auth, fake, catalog: [bench] });
-    const app = renderApp("/app/workouts");
-    await screen.findByRole("heading", { name: "Workout" });
-    return { fake, active, ...app };
-  }
-
   async function addHeldThenFailing(app: Pick<App, "user">) {
     const gate = deferred<void>();
     server.use(
@@ -413,9 +421,7 @@ describe("minor 1213 — an unconfirmed add's banner stays on its own workout", 
         return problemResponse(500, "about:blank");
       }),
     );
-    await app.user.click(screen.getByRole("button", { name: "Add exercise" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add exercise" });
-    await app.user.click(within(within(dialog).getByRole("region", { name: "All exercises" })).getByRole("button", { name: /Bench Press/ }));
+    await addBench(app.user);
     return gate;
   }
 
@@ -442,5 +448,127 @@ describe("minor 1213 — an unconfirmed add's banner stays on its own workout", 
     const gate = await addHeldThenFailing(app);
     gate.resolve();
     expect(await screen.findByText(UNCONFIRMED)).toBeInTheDocument();
+  });
+});
+
+const GONE_TEXT = "That workout was already finished or removed.";
+/** Another workout, as another device would start it: Squat only. */
+const another = () =>
+  makeWorkoutDetail({ startedAt: "2026-10-18T09:05:00.000Z", localDate: "2026-10-18", tzOffsetMinutes: 60, exercises: [x()] });
+const SECTION_PATH = /^\/v1\/workout-sections\/[^/]+$/;
+/** `/active` answers 500 until `heal()`. */
+function failReads() {
+  const reads = { failing: true, seen: 0 };
+  server.use(
+    http.get(`${API_BASE_URL}/v1/workouts/active`, () => {
+      if (!reads.failing) return undefined;
+      reads.seen += 1;
+      return problemResponse(500, "about:blank");
+    }),
+  );
+  return { reads, heal: () => (reads.failing = false) };
+}
+/** A live workout whose Squat sits in one section, "Main". */
+async function setupWithSection() {
+  const active = makeWorkoutDetail({
+    startedAt: "2026-10-18T09:05:00.000Z",
+    localDate: "2026-10-18",
+    tzOffsetMinutes: 60,
+    sections: [{ name: "Main" }],
+    exercises: [{ ...x(), sectionIndex: 0 }, { ...y(), sectionIndex: 0 }],
+  });
+  const fake = createWorkoutFake({ active });
+  prepareApp({ auth, fake });
+  const app = renderApp("/app/workouts");
+  await screen.findByRole("heading", { name: "Workout" });
+  return { fake, active, rowId: active.exercises[1]!.id, ...app };
+}
+async function renameSection(user: App["user"]) {
+  await user.click(screen.getByRole("button", { name: "Edit section Main" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Edit section" }));
+  await user.type(dialog.getByLabelText("Name"), "!");
+  await user.click(dialog.getByRole("button", { name: "Save" }));
+}
+
+describe("minor 1265 — only a landed re-read confirms a workout gone", () => {
+  it("an add's 404 whose re-read fails, with no workout cached any more: nothing cleared or said until a read lands", async () => {
+    const app = await setupWithBench();
+    const { fake, queryClient, user } = app;
+    await draftAndRest({ ...app, rowId: app.active.exercises[1]!.id });
+    const before = stored();
+    const gate = deferred<void>();
+    server.use(
+      http.post(`${API_BASE_URL}/v1/workouts/:id/exercises`, async () => {
+        await gate.promise;
+        return problemResponse(404, "not-found");
+      }),
+    );
+    await addBench(user);
+
+    fake.state.active = null;
+    await act(() => queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active }));
+    await screen.findByRole("heading", { name: "Start a workout" });
+
+    const { reads, heal } = failReads();
+    observability.track.mockClear();
+    gate.resolve();
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+    expect(reads.seen).toBeGreaterThan(0);
+    expect(screen.queryByText(GONE_TEXT)).toBeNull();
+    expect(stored()).toEqual(before);
+    expect(conflictKinds()).toEqual([{ kind: "unchecked" }]);
+
+    heal();
+    await act(() => queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active }));
+    expect(await screen.findByText(GONE_TEXT)).toBeInTheDocument();
+    expect(stored()).toEqual([null, null]);
+  });
+
+  it("Review focus 2: a section 404 whose re-read fails keeps the workout and says the section is gone", async () => {
+    const app = await setupWithSection();
+    await draftAndRest(app);
+    const before = stored();
+    app.fake.failNext({ method: "PATCH", path: SECTION_PATH }, () => problemResponse(404, "not-found"));
+    const { reads } = failReads();
+    await renameSection(app.user);
+    expect(await screen.findByText(SECTION_COPY.sectionGone)).toBeInTheDocument();
+    expect(reads.seen).toBeGreaterThan(0);
+    expect(stored()).toEqual(before);
+    expect(card("Squat")).toBeInTheDocument();
+    expect(screen.queryByText(GONE_TEXT)).toBeNull();
+  });
+});
+
+describe("minor 1294 — a gone path decided on its own re-read acts before the next workout is drawn", () => {
+  async function expectHandedBack() {
+    expect(await screen.findByText(GONE_TEXT)).toBeInTheDocument();
+    expect(stored()).toEqual([null, null]);
+    expect(conflictKinds()).toEqual([{ kind: "gone" }]);
+    expect(card("Squat")).toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: "Row" })).not.toBeInTheDocument();
+  }
+
+  it("minor 1294: an add's 404, and the re-read brings another workout", async () => {
+    const app = await setupWithBench();
+    await draftAndRest({ ...app, rowId: app.active.exercises[1]!.id });
+    app.fake.failNext({ method: "POST", path: /^\/v1\/workouts\/[^/]+\/exercises$/ }, () => {
+      app.fake.state.active = another();
+      return problemResponse(404, "not-found");
+    });
+    observability.track.mockClear();
+    await addBench(app.user);
+    await expectHandedBack();
+  });
+
+  it("minor 1294: a section edit's 404, and the re-read brings another workout", async () => {
+    const app = await setupWithSection();
+    await draftAndRest(app);
+    app.fake.failNext({ method: "PATCH", path: SECTION_PATH }, () => {
+      app.fake.state.active = another();
+      return problemResponse(404, "not-found");
+    });
+    observability.track.mockClear();
+    await renameSection(app.user);
+    await expectHandedBack();
   });
 });

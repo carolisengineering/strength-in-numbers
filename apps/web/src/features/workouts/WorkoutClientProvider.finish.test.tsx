@@ -50,7 +50,7 @@ function setup(active?: WorkoutDetail | null) {
   const drafts = { clearWorkout: vi.fn() };
   const rest = { clearWorkout: vi.fn() };
   const waiting = new Set<string>();
-  const land = createFinishLanding({ queryClient, drafts, rest, waiting, now: () => NOW });
+  const land = createFinishLanding({ queryClient, drafts, rest, waiting, tapping: () => true, now: () => NOW });
   return { workout, queryClient, drafts, rest, waiting, land };
 }
 
@@ -229,7 +229,7 @@ describe("06.7 AC27 — a landing off-screen is remembered for the one-time line
     const queryClient = new QueryClient();
     queryClient.setQueryData(WORKOUT_KEYS.active, workout);
     const landed = { add: vi.fn() };
-    const land = createFinishLanding({ queryClient, waiting: new Set(), landed, viewing: () => isViewing });
+    const land = createFinishLanding({ queryClient, waiting: new Set(), tapping: () => true, landed, viewing: () => isViewing });
     return { land, landed };
   }
 
@@ -256,7 +256,7 @@ describe("06.7 AC27 — a landing off-screen is remembered for the one-time line
     const workout = twoLifts();
     const queryClient = new QueryClient();
     const landed = { add: vi.fn() };
-    createFinishLanding({ queryClient, waiting: new Set(), landed, viewing: () => false })(opOf(workout), {
+    createFinishLanding({ queryClient, waiting: new Set(), tapping: () => true, landed, viewing: () => false })(opOf(workout), {
       outcome: "landed",
       updated: updatedOf(workout, [recordOn(workout, 0, heaviest(105, 100))]),
     });
@@ -310,7 +310,7 @@ describe("06.7 AC14 — Review Focus 1: the effects have run before a waiting ta
     const queryClient = new QueryClient();
     queryClient.setQueryData(WORKOUT_KEYS.active, workout);
     const waiting = new Set<string>();
-    const land = createFinishLanding({ queryClient, waiting });
+    const land = createFinishLanding({ queryClient, waiting, tapping: () => true });
     const finish = vi.fn(async () => updatedOf(workout, []));
     const rest = fakeClient({ finish });
     const outbox = createOutbox({ storage: memoryStorageAdapter(), rest, userId: "u1", isOnline: () => true, onFinishSynced: land });
