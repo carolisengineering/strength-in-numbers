@@ -9,6 +9,7 @@ import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
 import { setInstantPacing, userInfoOk, USER_ID, VALID_KEY } from "../../../test/hevyHarness";
 import { fakeHevyApi, fakeImportApi, generateHevyWorkouts, GENERATED_TEMPLATE_IDS, type FakeImportOptions } from "../../../test/hevyImportFakes";
 import { server } from "../../../test/msw/server";
+import { quiet } from "../../../test/quiet";
 import { createWorkoutFake } from "../../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../../test/workoutHarness";
 import { HEVY_KEYS } from "../keys";
@@ -204,11 +205,10 @@ describe("20.1 AC13 — code review 3: a slow Back to names", () => {
     await user.click(await screen.findByRole("button", { name: "Continue" }));
     await summaryHeading();
     let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve)); // before the request, so a release can't come too early
     server.use(
       http.get(MAPPING_URL, async () => {
-        await new Promise<void>((resolve) => {
-          release = resolve;
-        });
+        await held;
         return HttpResponse.json({ pairs: GENERATED_TEMPLATE_IDS.map(pairOf), sectionRules: [] });
       }),
     );
@@ -216,7 +216,7 @@ describe("20.1 AC13 — code review 3: a slow Back to names", () => {
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(await screen.findByRole("heading", { level: 2, name: "Routines to copy" })).toBeInTheDocument();
     release();
-    await new Promise((r) => setTimeout(r, 100));
+    await quiet();
     expect(screen.getByRole("heading", { level: 2, name: "Routines to copy" })).toBeInTheDocument();
   });
 });

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { UpdatedWorkoutSchema, type PersonalRecord, type UpdatedWorkout, type WorkoutDetail } from "@sin/core";
 import { memoryStorageAdapter } from "../../storage/storage";
+import { quiet } from "../../test/quiet";
 import { makePersonalRecord, makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
 import { fakeClient } from "../../test/workoutHarness";
 import { RECORDS_KEYS } from "../records/queries";
@@ -74,7 +75,7 @@ describe("06.7 AC14 — an active read in flight at landing can't bring the work
     t.land(opOf(t.workout), { outcome: "landed", updated: updatedOf(t.workout) });
     expect(t.queryClient.getQueryData(WORKOUT_KEYS.active)).toBeNull();
     release(t.workout);
-    await new Promise((r) => setTimeout(r, 0));
+    await quiet({ queryClient: t.queryClient });
     expect(t.queryClient.getQueryData(WORKOUT_KEYS.active)).toBeNull();
   });
 });

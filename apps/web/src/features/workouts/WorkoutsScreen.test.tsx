@@ -235,7 +235,7 @@ describe("minor 1085 — a workout-finished whose read still shows the workout",
     // wait for that render before the read lands.
     await act(async () => {
       queryClient.setQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active, (d) => (d ? { ...d } : d));
-      await new Promise((r) => setTimeout(r, 20));
+      await new Promise((r) => setTimeout(r, 20)); // not quiet(): the test holds a read open
     });
 
     gate.resolve();
@@ -255,7 +255,7 @@ describe("minor 1085 — a workout-finished whose read still shows the workout",
     await act(async () => {
       await queryClient.cancelQueries({ queryKey: WORKOUT_KEYS.active });
       queryClient.setQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active, (d) => (d ? { ...d } : d));
-      await new Promise((r) => setTimeout(r, 20));
+      await new Promise((r) => setTimeout(r, 20)); // not quiet(): the test holds a read open
     });
     gate.resolve();
 

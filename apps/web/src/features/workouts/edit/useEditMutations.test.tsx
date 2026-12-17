@@ -3,6 +3,7 @@ import { useIsMutating } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
 import type { SetEntry, WorkoutDetail } from "@sin/core";
+import { quiet } from "../../../test/quiet";
 import { deferred, fakeClient, makeQueryClient, wrapperWith } from "../../../test/workoutHarness";
 import { makeSet, makeWorkoutDetail } from "../../../test/workoutFixtures";
 import { HISTORY_KEYS } from "../../history/queries";
@@ -156,7 +157,7 @@ describe("18.0 AC14 — a stale read never lands on a saved note or details (fin
     await act(() => result.current.mutateAsync({ workoutId: detail.id, body: { title: "New" } }));
     await act(async () => stale.resolve(detail));
     await waitFor(() => expect(detailOf(qc, detail.id).title).toBe("New"));
-    await new Promise((r) => setTimeout(r, 20));
+    await quiet();
     expect(detailOf(qc, detail.id).title).toBe("New");
   });
 
@@ -167,7 +168,7 @@ describe("18.0 AC14 — a stale read never lands on a saved note or details (fin
     const { result } = renderHook(() => useEditSetNote(), { wrapper: wrapperWith(qc, fakeClient(), edit) });
     await act(() => result.current.mutateAsync({ workoutId: detail.id, id: exercise.id, notes: "Slow" }));
     await act(async () => stale.resolve(detail));
-    await new Promise((r) => setTimeout(r, 20));
+    await quiet();
     expect(detailOf(qc, detail.id).exercises[0]!.notes).toBe("Slow");
   });
 });

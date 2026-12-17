@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, vi } from "vitest";
 import { resetUserDataWritesForTests } from "../storage/storage";
 import { resetDevicePreferencesForTests } from "../ui/devicePreference";
 import { auth, resetAuth } from "./authStub";
+import { countRequests, resetBusy } from "./busy";
 import { applyLocale } from "./locale";
 import { server } from "./msw/server";
 import { observability, resetObservability } from "./observabilityStub";
@@ -35,12 +36,15 @@ afterEach(() => {
   // The shared auth state and spies start each test fresh, as each file's own did once per file.
   resetAuth();
   resetObservability();
+  // `quiet()` watches this test's requests and query clients only.
+  resetBusy();
 });
 
 // Shared MSW lifecycle (Spec 04.0 §10). `error` on an unhandled request keeps a
 // missing `server.use(...)` from silently hitting the network.
 beforeAll(() => {
   server.listen({ onUnhandledRequest: "error" });
+  countRequests();
 });
 
 afterEach(() => {

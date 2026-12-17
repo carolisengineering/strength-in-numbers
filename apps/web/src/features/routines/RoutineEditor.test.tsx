@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ROUTINE_ITEMS_MAX } from "@sin/core";
 import { exerciseId } from "../../test/catalogFixtures";
+import { quiet } from "../../test/quiet";
 import { makeRoutine, makeRoutineItem, routineId } from "../../test/workoutFixtures";
 import { createWorkoutFake } from "../../test/workoutFake";
 import { addFromPicker } from "../../test/routineHarness";
@@ -58,7 +59,7 @@ describe("10.0 AC25 — editor shell and loading", () => {
     await user.type(name, "Push Heavy");
     fake.state.routines.delete(routineId(1));
     await act(() => queryClient.refetchQueries({ queryKey: ["routines", "list"] }));
-    await act(() => new Promise((r) => setTimeout(r, 50)));
+    await quiet();
     expect(screen.queryByText("That routine no longer exists")).toBeNull();
     expect(screen.getByLabelText("Name")).toHaveValue("Push Heavy");
     expect(screen.getByRole("heading", { level: 1, name: "Edit routine" })).toBeInTheDocument();

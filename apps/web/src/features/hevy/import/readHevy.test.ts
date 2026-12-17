@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HevyFolderPageSchema, HevyRoutinePageSchema, type HevyTemplate } from "@sin/core";
 import { QueryClient } from "@tanstack/react-query";
 
+import { watchClient } from "../../../test/busy";
 import { hevyFixtures } from "../../../test/hevyFixtures";
 import { setInstantPacing, VALID_KEY } from "../../../test/hevyHarness";
 import { fakeHevyApi, generateHevyWorkouts, type HevyFakeFixture } from "../../../test/hevyImportFakes";
 import { server } from "../../../test/msw/server";
+import { quiet } from "../../../test/quiet";
 import { HevyError } from "../client/hevyErrors";
 import { HEVY_GET_RETRY_WAITS_MS } from "../client/pacer";
 import { hevyTemplatesQuery } from "../mapping/useHevyTemplates";
@@ -21,7 +23,7 @@ function setup(over: HevyFakeFixture = {}) {
   const fake = fakeHevyApi({ templates, folders, routines, workouts: generateHevyWorkouts(34), ...over });
   server.use(...fake.handlers);
   const client = hevyClientFor(() => VALID_KEY);
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = watchClient(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   const templatesRead = (): Promise<HevyTemplate[]> => queryClient.fetchQuery(hevyTemplatesQuery(client));
   return { fake, client, queryClient, templatesRead };
 }
@@ -94,7 +96,7 @@ describe("20.1 AC3 — reading order and progress", () => {
     });
     await expect(done).rejects.toMatchObject({ kind: "aborted" });
     const sent = s.fake.log.length;
-    await new Promise((r) => setTimeout(r, 20));
+    await quiet();
     expect(s.fake.log.length).toBe(sent);
     expect(s.fake.log.filter((r) => r.path === "/v1/workouts").map((r) => r.page)).toEqual([1, 2]);
   });

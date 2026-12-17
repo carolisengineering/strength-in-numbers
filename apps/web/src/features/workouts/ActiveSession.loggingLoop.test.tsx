@@ -21,6 +21,7 @@ vi.mock("./useWorkoutMutations", async (importOriginal) => {
   };
 });
 
+import { quiet } from "../../test/quiet";
 import { addSetButton, card, deleteSetIn, logButton, makeCurrent, openSetOptions, restBetweenSets, showOptions, setPosts } from "../../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake } from "../../test/workoutFake";
@@ -310,7 +311,7 @@ describe("17.4 AC18 — the bar's guards still hold", () => {
     const { fake, user } = await setup([ex("A", { plannedSets: planned(1) }), ex("B", { plannedSets: planned(2) })]);
     await user.dblClick(logButton("A"));
     await waitFor(() => expect(scrolled()).toContain(panel("B")));
-    await new Promise((resolve) => setTimeout(resolve, 100)); // let a second (wrong) log reach the fake if one was sent
+    await quiet(); // let a second (wrong) log reach the fake if one was sent
     expect(setPosts(fake)).toHaveLength(1);
   });
 
@@ -345,7 +346,7 @@ describe("17.7 AC24 — the loop's guarantees hold with More open and Warm-up pr
     const { fake, user } = await prepared();
     await user.dblClick(logButton("A"));
     await waitFor(() => expect(scrolled()).toContain(panel(/^B,/)));
-    await new Promise((resolve) => setTimeout(resolve, 100)); // let a second (wrong) log reach the fake if one was sent
+    await quiet(); // let a second (wrong) log reach the fake if one was sent
     expect(setPosts(fake)).toHaveLength(1);
     expect(setPosts(fake)[0]!.body).toMatchObject({ setType: "warmup" });
     expect(screen.getByTestId("session-bar").querySelector(":scope > button")).toHaveFocus();
@@ -391,7 +392,7 @@ describe("17.4 AC16 — it doesn't fight the lifter", () => {
     scroll.mockClear();
     gate.resolve();
     await waitFor(() => expect(setPosts(fake)).toHaveLength(1));
-    await new Promise((resolve) => setTimeout(resolve, 50)); // let a wrong reveal happen if one is coming
+    await quiet(); // let a wrong reveal happen if one is coming
     expect(scrolled()).not.toContain(panel("A"));
   });
 
@@ -404,7 +405,7 @@ describe("17.4 AC16 — it doesn't fight the lifter", () => {
     scroll.mockClear();
     gate.resolve();
     await waitFor(() => expect(setPosts(fake)).toHaveLength(1));
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await quiet();
     expect(scrolled()).not.toContain(panel("B"));
   });
 });

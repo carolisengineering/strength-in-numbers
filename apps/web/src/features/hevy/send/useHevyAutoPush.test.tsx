@@ -9,6 +9,7 @@ import { API_BASE_URL, ME, makeQueryClient, stubAccountEnv, unstubAccountEnv } f
 import { clearHevyKey, setInstantPacing, USER_ID, VALID_KEY } from "../../../test/hevyHarness";
 import { fakeHevyLink, fakeHevyWrites, hevyApiHandlers, hevyLinkHandlers, sendFixture, WORKOUT_ID } from "../../../test/hevySendFakes";
 import { server } from "../../../test/msw/server";
+import { quiet } from "../../../test/quiet";
 import { finishButton } from "../../../test/sessionHelpers";
 import { createWorkoutFake } from "../../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../../test/workoutHarness";
@@ -98,8 +99,6 @@ function setupHook(opts: { detail?: WorkoutDetail; mapping?: HevyMapping; owner?
 type Hook = ReturnType<typeof setupHook>;
 const linkMethods = (s: Hook) => s.link.log.map((r) => r.method);
 const begins = (s: Hook) => s.link.log.filter((r) => r.method === "POST");
-/** Lets every read the event started settle (they are MSW round trips). */
-const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
 beforeEach(() => {
   stubAccountEnv();
@@ -125,7 +124,7 @@ describe("20.2 AC25 — preconditions", () => {
     const s = setupHook();
     emitWorkoutFinished({ workoutId: WORKOUT_ID });
     await waitFor(() => expect(linkMethods(s)).toContain("PUT"));
-    await settle();
+    await quiet();
     expect(linkMethods(s)).toEqual(["GET", "POST", "PUT"]);
     expect(s.hevy.writes().map((c) => c.op)).toEqual(["create"]);
     // The checks' read, then the send sequence's own fresh read right before its begin (minor 263 shares only the mapping).
@@ -136,7 +135,7 @@ describe("20.2 AC25 — preconditions", () => {
     setHevyAutoPush(false);
     const s = setupHook();
     emitWorkoutFinished({ workoutId: WORKOUT_ID });
-    await settle();
+    await quiet();
     expect(s.n).toEqual({ status: 0, mapping: 0 });
     expect(s.getById).not.toHaveBeenCalled();
     expect(s.link.log).toEqual([]);
@@ -147,7 +146,7 @@ describe("20.2 AC25 — preconditions", () => {
     const s = setupHook({ owner: false });
     emitWorkoutFinished({ workoutId: WORKOUT_ID });
     await waitFor(() => expect(s.n.status).toBe(1));
-    await settle();
+    await quiet();
     expect(s.getById).not.toHaveBeenCalled();
     expect(s.link.log).toEqual([]);
     expect(s.hevy.calls).toEqual([]);
@@ -156,7 +155,7 @@ describe("20.2 AC25 — preconditions", () => {
   it("no key on this device (the preference outlives logout, the key doesn't): no request at all", async () => {
     const s = setupHook({ key: false });
     emitWorkoutFinished({ workoutId: WORKOUT_ID });
-    await settle();
+    await quiet();
     expect(s.n).toEqual({ status: 0, mapping: 0 });
     expect(s.getById).not.toHaveBeenCalled();
     expect(s.link.log).toEqual([]);
@@ -167,7 +166,7 @@ describe("20.2 AC25 — preconditions", () => {
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     const s = setupHook();
     emitWorkoutFinished({ workoutId: WORKOUT_ID });
-    await settle();
+    await quiet();
     expect(s.link.log).toEqual([]);
     expect(s.hevy.calls).toEqual([]);
   });
@@ -176,7 +175,7 @@ describe("20.2 AC25 — preconditions", () => {
     const s = setupHook({ detail: sendFixture({ endedAt: null }).detail });
     emitWorkoutFinished({ workoutId: WORKOUT_ID });
     await waitFor(() => expect(s.getById).toHaveBeenCalled());
-    await settle();
+    await quiet();
     expect(s.link.log).toEqual([]);
     expect(s.hevy.calls).toEqual([]);
   });
@@ -186,7 +185,7 @@ describe("20.2 AC25 — preconditions", () => {
     const s = setupHook({ mapping: { ...mapping, pairs: mapping.pairs.slice(0, 1) } });
     emitWorkoutFinished({ workoutId: WORKOUT_ID });
     await waitFor(() => expect(s.n.mapping).toBe(1));
-    await settle();
+    await quiet();
     expect(s.link.log).toEqual([]);
     expect(s.hevy.calls).toEqual([]);
   });
@@ -196,7 +195,7 @@ describe("20.2 AC25 — preconditions", () => {
     s.link.link(WORKOUT_ID, "h9");
     emitWorkoutFinished({ workoutId: WORKOUT_ID });
     await waitFor(() => expect(linkMethods(s)).toEqual(["GET"]));
-    await settle();
+    await quiet();
     expect(linkMethods(s)).toEqual(["GET"]);
     expect(s.hevy.calls).toEqual([]);
   });
@@ -214,7 +213,7 @@ describe("20.2 AC25 — preconditions", () => {
     s.getById.mockRejectedValueOnce(apiError(404, "not-found", { requestId: "req-1" }));
     emitWorkoutFinished({ workoutId: WORKOUT_ID });
     await waitFor(() => expect(s.getById).toHaveBeenCalled());
-    await settle();
+    await quiet();
     expect(s.link.log).toEqual([]);
     expect(observability.reportError).not.toHaveBeenCalled();
   });
@@ -226,7 +225,7 @@ describe("20.2 AC25 — create only", () => {
     s.link.link(WORKOUT_ID, "h9", "sent", "v1:old");
     emitWorkoutFinished({ workoutId: WORKOUT_ID });
     await waitFor(() => expect(linkMethods(s)).toEqual(["GET"]));
-    await settle();
+    await quiet();
     expect(begins(s)).toEqual([]);
     expect(s.hevy.calls).toEqual([]);
   });
@@ -239,9 +238,11 @@ describe("20.2 AC28 — exactly once", () => {
     emitWorkoutFinished({ workoutId: WORKOUT_ID });
     emitWorkoutFinished({ workoutId: WORKOUT_ID });
     await waitFor(() => expect(s.hevy.calls.length + begins(s).length).toBeGreaterThan(0));
-    await settle();
+    // A real wait, not `quiet()`: Hevy's create is held open here, so a second run would overlap the first.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     s.release();
     await waitFor(() => expect(linkMethods(s)).toContain("PUT"));
+    await quiet();
     expect(begins(s)).toHaveLength(1);
     expect(s.hevy.writes()).toHaveLength(1);
   });
@@ -254,7 +255,7 @@ describe("20.2 AC28 — exactly once", () => {
     __forgetEmittedForTests();
     emitWorkoutFinished({ workoutId: WORKOUT_ID });
     await waitFor(() => expect(linkMethods(s).filter((m) => m === "GET").length).toBeGreaterThanOrEqual(2));
-    await settle();
+    await quiet();
     expect(begins(s)).toHaveLength(1);
     expect(s.hevy.writes()).toHaveLength(1);
   });
@@ -365,7 +366,7 @@ describe("#443 — auto-push turned off in another tab, with nothing Hevy mounte
 
     const s = setupHook();
     emitWorkoutFinished({ workoutId: WORKOUT_ID });
-    await settle();
+    await quiet();
 
     expect(s.n).toEqual({ status: 0, mapping: 0 });
     expect(s.getById).not.toHaveBeenCalled();
@@ -382,7 +383,7 @@ describe("refactor 2 PR 3b §4.4 — auto-push's failures are reported under the
     server.use(http.get(`${API_BASE_URL}/v1/hevy/mapping`, () => HttpResponse.json({ unexpected: true })));
     emitWorkoutFinished({ workoutId: WORKOUT_ID });
     await waitFor(() => expect(ops()).toEqual([{ source: "hevy-send", op: "auto-push-check" }]));
-    await settle();
+    await quiet();
     expect(s.link.log).toEqual([]);
   });
 
@@ -391,7 +392,7 @@ describe("refactor 2 PR 3b §4.4 — auto-push's failures are reported under the
     server.use(http.get(`${API_BASE_URL}/v1/hevy/mapping`, () => HttpResponse.error()));
     emitWorkoutFinished({ workoutId: WORKOUT_ID });
     await waitFor(() => expect(s.getById).toHaveBeenCalled());
-    await settle();
+    await quiet();
     expect(observability.reportError).not.toHaveBeenCalled();
   });
 
@@ -399,7 +400,7 @@ describe("refactor 2 PR 3b §4.4 — auto-push's failures are reported under the
     const s = setupHook({ owner: false });
     emitWorkoutFinished({ workoutId: WORKOUT_ID });
     await waitFor(() => expect(s.n.status).toBe(1));
-    await settle();
+    await quiet();
     expect(observability.reportError).not.toHaveBeenCalled();
   });
 
@@ -408,7 +409,7 @@ describe("refactor 2 PR 3b §4.4 — auto-push's failures are reported under the
     s.getById.mockRejectedValueOnce(new TypeError("odd"));
     emitWorkoutFinished({ workoutId: WORKOUT_ID });
     await waitFor(() => expect(s.getById).toHaveBeenCalled());
-    await settle();
+    await quiet();
     expect(s.link.log).toEqual([]);
     expect(observability.reportError).not.toHaveBeenCalled();
   });

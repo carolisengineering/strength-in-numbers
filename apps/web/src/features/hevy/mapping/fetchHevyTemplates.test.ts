@@ -20,6 +20,7 @@ function stubClient() {
   return { client, answerAll };
 }
 
+/** One turn of the event loop, for the query client to pause or resume a read; not a wait for "nothing happened". */
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 afterEach(() => {

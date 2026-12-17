@@ -7,6 +7,7 @@ import { API_BASE_URL, USER_ID } from "../test/catalogHarness";
 import { server } from "../test/msw/server";
 import { makeExercise } from "../test/catalogFixtures";
 import { resetDesktop, setDesktop } from "../test/desktop";
+import { quiet } from "../test/quiet";
 import { makePersonalRecord, makeProgressPoint } from "../test/workoutFixtures";
 import { createWorkoutFake, type WorkoutFakeOptions, type WorkoutFake } from "../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../test/workoutHarness";
@@ -136,7 +137,7 @@ describe("17.12 AC20 — the phone's Records view sends today's requests (AC30, 
   it("narrow /app/exercises/records reads the records list and nothing else (no catalog sync)", async () => {
     const { fake } = await setup(RECORDS_PATH, { wide: false });
     expect(await screen.findByRole("list", { name: "Exercises" })).toBeInTheDocument();
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    await quiet();
     const gets = fake.requests.filter((r) => r.method === "GET").map((r) => `${r.path}${r.search}`);
     expect(gets).toEqual(["/v1/personal-records"]);
   });
@@ -364,7 +365,7 @@ describe("minor 661 — the Exercises list is sorted once per change", () => {
     act(() => queryClient.setQueryData(EXERCISE_KEYS.usage, [{ rootId: "10000000-0000-4000-8000-0000000000ff", lastLoggedOn: "2026-10-10" }]));
     // The query's observers hear of it on a later tick: wait for the first sort, then long enough for any other.
     await waitFor(() => expect(builds).toHaveBeenCalled());
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    await quiet();
   }
 
   it("minor 661: wide, a usage change sorts once (the layout's), not again in the list and the prompt", async () => {

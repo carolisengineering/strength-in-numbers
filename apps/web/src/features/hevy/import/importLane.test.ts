@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { quiet } from "../../../test/quiet";
 import { importLane, resetImportLaneForTests } from "./importLane";
 
 afterEach(() => resetImportLaneForTests());
@@ -14,8 +15,6 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
-
 describe("20.1 AC20 — the lane", () => {
   it("starts a second call only after the first settles", async () => {
     const first = deferred();
@@ -29,7 +28,7 @@ describe("20.1 AC20 — the lane", () => {
       started.push("b");
       return "b";
     });
-    await tick();
+    await quiet();
     expect(started).toEqual(["a"]);
     first.resolve();
     expect(await a).toBe("a");

@@ -3,6 +3,7 @@ import type { WorkoutDetail } from "@sin/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { observability } from "../../test/observabilityStub";
+import { quiet } from "../../test/quiet";
 import { readSource } from "../../test/sourceScan";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
 import type { Outbox, OutboxState } from "./outbox/outbox";
@@ -20,14 +21,13 @@ function fakeOutbox(calls: string[] = []): Outbox & { getState: ReturnType<typeo
   return { getState } as unknown as Outbox & { getState: ReturnType<typeof vi.fn> };
 }
 
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
-
 const clients: QueryClient[] = [];
 afterEach(() => {
   for (const c of clients.splice(0)) c.clear();
 });
 
 function setup(workout: WorkoutDetail | null) {
+  // Not watched by quiet(): it would add its own isFetching calls to the ones a test here lists. No query here waits on a timer.
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   clients.push(queryClient);
   queryClient.setQueryData(WORKOUT_KEYS.active, workout);
@@ -58,7 +58,7 @@ describe("refactor 8a — writeActiveAndReproject, the provider's one synced-wri
     writeActiveAndReproject(queryClient, fakeOutbox(calls), workout.id, write, false);
     expect(cancel).toHaveBeenCalledWith({ queryKey: WORKOUT_KEYS.active });
     expect(write).not.toHaveBeenCalled(); // the write waits for the cancel
-    await flush();
+    await quiet();
 
     expect(queryClient.getQueryData<WorkoutDetail>(WORKOUT_KEYS.active)?.title).toBe("Written");
     expect(invalidate).toHaveBeenCalledWith({ queryKey: WORKOUT_KEYS.active });
@@ -69,7 +69,7 @@ describe("refactor 8a — writeActiveAndReproject, the provider's one synced-wri
     const workout = makeWorkoutDetail();
     const { queryClient, invalidate } = setup(workout);
     writeActiveAndReproject(queryClient, fakeOutbox(), workout.id, (d) => ({ ...d, title: "Written" }), false);
-    await flush();
+    await quiet();
     expect(queryClient.getQueryData<WorkoutDetail>(WORKOUT_KEYS.active)?.title).toBe("Written");
     expect(invalidate).not.toHaveBeenCalled();
   });
@@ -78,7 +78,7 @@ describe("refactor 8a — writeActiveAndReproject, the provider's one synced-wri
     const workout = makeWorkoutDetail();
     const { queryClient, invalidate } = setup(workout);
     writeActiveAndReproject(queryClient, fakeOutbox(), workout.id, (d) => d, true);
-    await flush();
+    await quiet();
     expect(invalidate).toHaveBeenCalledWith({ queryKey: WORKOUT_KEYS.active });
   });
 
@@ -88,14 +88,14 @@ describe("refactor 8a — writeActiveAndReproject, the provider's one synced-wri
     const outbox = fakeOutbox();
     const write = vi.fn((d: WorkoutDetail) => d);
     writeActiveAndReproject(queryClient, outbox, "not-the-cached-workout", write, false);
-    await flush();
+    await quiet();
     expect(queryClient.getQueryData(WORKOUT_KEYS.active)).toBe(other);
     expect(write).not.toHaveBeenCalled();
     expect(outbox.getState).not.toHaveBeenCalled();
 
     queryClient.setQueryData(WORKOUT_KEYS.active, null);
     writeActiveAndReproject(queryClient, outbox, other.id, write, false);
-    await flush();
+    await quiet();
     expect(queryClient.getQueryData(WORKOUT_KEYS.active)).toBeNull();
   });
 
@@ -123,7 +123,7 @@ describe("refactor 8a — writeActiveAndReproject, the provider's one synced-wri
     }) as never);
 
     writeActiveAndReproject(queryClient, fakeOutbox(calls), workout.id, (d) => d, false);
-    await flush();
+    await quiet();
     expect(calls).toEqual(["isFetching", "cancel", "canceled", "setQueryData", "getState", "setQueryData done"]);
   });
 });
@@ -134,7 +134,7 @@ describe("refactor 8a Review Focus 3 — each caller's extra re-read condition",
     const { queryClient, invalidate } = setup(workout);
     const op: NoteOp = { ...common(workout.id), workoutExerciseId: workout.exercises[0]!.id, kind: "note", body: { notes: "x" } };
     applyNoteSynced(queryClient, fakeOutbox(), op, null);
-    await flush();
+    await quiet();
     expect(invalidate).toHaveBeenCalledWith({ queryKey: WORKOUT_KEYS.active });
   });
 
@@ -144,7 +144,7 @@ describe("refactor 8a Review Focus 3 — each caller's extra re-read condition",
     const exercise = { ...workout.exercises[0]!, notes: "From the server" };
     const op: NoteOp = { ...common(workout.id), workoutExerciseId: exercise.id, kind: "note", body: { notes: "From the server" } };
     applyNoteSynced(queryClient, fakeOutbox(), op, exercise);
-    await flush();
+    await quiet();
     expect(queryClient.getQueryData<WorkoutDetail>(WORKOUT_KEYS.active)?.exercises[0]?.notes).toBe("From the server");
     expect(invalidate).not.toHaveBeenCalled();
   });
@@ -156,12 +156,12 @@ describe("refactor 8a Review Focus 3 — each caller's extra re-read condition",
 
     const gone = setup(workout);
     applySectionSynced(gone.queryClient, fakeOutbox(), op, null, true);
-    await flush();
+    await quiet();
     expect(gone.invalidate).toHaveBeenCalledWith({ queryKey: WORKOUT_KEYS.active });
 
     const kept = setup(workout);
     applySectionSynced(kept.queryClient, fakeOutbox(), op, { ...workout.sections[0]!, name: "Renamed" }, false);
-    await flush();
+    await quiet();
     expect(kept.queryClient.getQueryData<WorkoutDetail>(WORKOUT_KEYS.active)?.sections[0]?.name).toBe("Renamed");
     expect(kept.invalidate).not.toHaveBeenCalled();
   });
@@ -179,7 +179,7 @@ describe("refactor 8a Review Focus 3 — each caller's extra re-read condition",
       body: { clientGeneratedId: "k1", weight: 60, weightUnit: "kg", reps: 12, isComplete: true },
     };
     applySynced(queryClient, fakeOutbox(), op, row);
-    await flush();
+    await quiet();
     expect(queryClient.getQueryData<WorkoutDetail>(WORKOUT_KEYS.active)?.exercises[0]?.sets.map((s) => s.id)).toEqual([row.id]);
     expect(invalidate).not.toHaveBeenCalled();
   });
@@ -209,8 +209,7 @@ describe("refactor 2 F §2.3 — a synced write that throws", () => {
         },
         false,
       );
-      await flush();
-      await flush();
+      await quiet();
     } finally {
       process.off("unhandledRejection", unhandled);
     }

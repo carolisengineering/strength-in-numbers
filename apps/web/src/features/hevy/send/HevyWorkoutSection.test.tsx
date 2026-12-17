@@ -10,6 +10,7 @@ import { cleanupSendScreen, setupSendScreen, WORKOUT_ID } from "../../../test/he
 import { sendFixture } from "../../../test/hevySendFakes";
 import { makeSet } from "../../../test/workoutFixtures";
 import { server } from "../../../test/msw/server";
+import { quiet } from "../../../test/quiet";
 import { inTimeZone } from "../../../test/timeZone";
 import { renderApp } from "../../../test/workoutHarness";
 import { HEVY_KEYS } from "../keys";
@@ -507,9 +508,7 @@ describe("refactor 2 PR 3b-1 final review — a mapping the send can't read is r
     const begin = () => observability.reportError.mock.calls.filter(([, c]) => (c as { op: string }).op === "begin");
     fireEvent.click(await sendButton());
     await waitFor(() => expect(begin()).toHaveLength(1));
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
-    });
+    await quiet();
     expect(reads).toBeGreaterThan(before);
     const sendFailure = begin()[0]![0];
     // The send's failure is the watcher's error now, and it was reported once, under the send's op.

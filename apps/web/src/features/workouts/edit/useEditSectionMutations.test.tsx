@@ -3,6 +3,7 @@ import { useIsMutating } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
 import type { WorkoutDetail, WorkoutExercise, WorkoutSection } from "@sin/core";
+import { quiet } from "../../../test/quiet";
 import { deferred, fakeClient, makeQueryClient, wrapperWith } from "../../../test/workoutHarness";
 import { makeWorkoutDetail } from "../../../test/workoutFixtures";
 import { HISTORY_KEYS } from "../../history/queries";
@@ -153,7 +154,7 @@ describe("10.6 AC18 — edit writes", () => {
     );
     await act(() => result.current.m.setSection(detail.exercises[2]!.id, detail.sections[0]!.id).then(() => undefined));
     await act(async () => stale.resolve(detail));
-    await new Promise((r) => setTimeout(r, 20));
+    await quiet();
     expect(detailOf(qc, detail.id).exercises.map((e) => e.id)).toEqual(moved.exercises.map((e) => e.id));
   });
 });

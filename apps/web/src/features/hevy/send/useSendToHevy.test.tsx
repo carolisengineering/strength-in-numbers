@@ -23,6 +23,7 @@ import { useHevyLink } from "./useHevyLink";
 import { setSendSleepForTests, useSendRunner, useSendToHevy } from "./useSendToHevy";
 import { auth } from "../../../test/authStub";
 import { observability } from "../../../test/observabilityStub";
+import { quiet } from "../../../test/quiet";
 
 const STATUS_OK = http.get(`${API_BASE_URL}/v1/hevy/status`, () => HttpResponse.json({ enabled: true, pairCount: 2, linkCount: 0, recordsStale: false }));
 
@@ -87,7 +88,7 @@ describe("20.2 AC2 — link query options", () => {
   it("with the default 404 status (not the owner), no link request is made", async () => {
     const s = setup({ status: false });
     const { result } = renderHook(() => useHevyLink(WORKOUT_ID), { wrapper: s.wrapper });
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await quiet();
     expect(result.current.fetchStatus).toBe("idle");
     expect(linkRequests(s.link, "GET")).toEqual([]);
   });

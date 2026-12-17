@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { localStorageAdapter } from "../../storage/storage";
 import { chooseSegment, segmented, segmentValue } from "../../test/controls";
+import { quiet } from "../../test/quiet";
 import { card, logButton, openSetOptions } from "../../test/sessionHelpers";
 import { makeSet, type ExerciseSpec } from "../../test/workoutFixtures";
 import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
@@ -134,7 +135,7 @@ describe("17.1 AC23 — set type and unit stay reachable", () => {
       });
       expect(event.defaultPrevented).toBe(true);
     }
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await quiet();
     expect(fake.requests.filter((r) => r.method === "POST" && r.path.endsWith("/sets"))).toHaveLength(0);
   });
 
@@ -423,8 +424,9 @@ describe("17.7 AC9 — a unit change converts nothing", () => {
     expect(segmentValue("Distance unit", card("X"))).toBe("km");
     await chooseSegment(user, "Distance unit", "mi", card("X"));
     expect(panel().getByLabelText("Distance")).toHaveValue("2");
-    await waitFor(() => expect(JSON.parse(localStorageAdapter().get(DRAFTS_KEY) ?? "{}").byExercise).toBeTruthy());
-    const stored = JSON.parse(localStorageAdapter().get(DRAFTS_KEY)!);
-    expect(Object.values(stored.byExercise as Record<string, { distance: string; distanceUnit: string }>)[0]).toMatchObject({ distance: "2", distanceUnit: "mi" });
+    // On a slow machine the debounce can pass mid-edit and store the first part of it, still in km.
+    await waitFor(() =>
+      expect(Object.values(JSON.parse(localStorageAdapter().get(DRAFTS_KEY) ?? "{}").byExercise ?? {})).toMatchObject([{ distance: "2", distanceUnit: "mi" }]),
+    );
   });
 });

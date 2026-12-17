@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { WorkoutDetail } from "@sin/core";
 
 import { memoryStorageAdapter } from "../../storage/storage";
+import { watchClient } from "../../test/busy";
+import { quiet } from "../../test/quiet";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
 import { createOutbox, type TestableOutbox } from "./outbox/outbox";
 import { OutboxContext } from "./outbox/OutboxContext";
@@ -48,7 +50,7 @@ const refused = (id: string): FinishOp => ({
 });
 
 function setup() {
-  const queryClient = new QueryClient();
+  const queryClient = watchClient(new QueryClient());
   const outbox: TestableOutbox = createOutbox({ storage: memoryStorageAdapter(), rest: {} as never, userId: "u1", isOnline: () => true });
   const reads: ReturnType<typeof deferred>[] = [];
   const refetchActive = vi.fn(() => {
@@ -116,7 +118,7 @@ const NOOP = () => {};
  * records `flagsDrawn` on each commit that shows flags (a layout effect: a render React discards never paints).
  */
 function screenSetup(initial: WorkoutDetail = WORKOUT) {
-  const queryClient = new QueryClient();
+  const queryClient = watchClient(new QueryClient());
   queryClient.setQueryData(WORKOUT_KEYS.active, initial);
   const outbox: TestableOutbox = createOutbox({ storage: memoryStorageAdapter(), rest: {} as never, userId: "u1", isOnline: () => true });
   const reads: ReturnType<typeof deferred>[] = [];
@@ -168,7 +170,7 @@ describe("06.7 AC29, minor 1125 — a newer workout committed before the re-read
     };
     queryClient.setQueryData(WORKOUT_KEYS.active, f); // the re-read's write
     queryClient.setQueryData(WORKOUT_KEYS.active, n); // a newer object that still holds the flagged set
-    await act(() => new Promise((r) => setTimeout(r, 0))); // N commits
+    await quiet(); // N commits
 
     await resolveRead(0);
 

@@ -172,7 +172,7 @@ describe("06.7 AC30 — the gone card", () => {
     holdActive();
     renderApp("/app/workouts");
     // With the active read held, nothing may decide "gone" from the inherited 404 alone.
-    await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 100)); // not quiet(), for that reason
     expect(screen.queryByRole("region", { name: GONE_TITLE })).toBeNull();
   });
 

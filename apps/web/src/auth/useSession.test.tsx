@@ -19,9 +19,11 @@ vi.mock("@auth0/auth0-react", () => ({
 }));
 
 import { resetConfigCache } from "../config";
+import { watchClient } from "../test/busy";
 import { server } from "../test/msw/server";
 import { useSession } from "./useSession";
 import { API_BASE_URL, AUTH0_AUDIENCE, ME, stubWebEnv } from "../test/env";
+import { quiet } from "../test/quiet";
 
 let getCalls = 0;
 
@@ -48,9 +50,7 @@ afterEach(() => {
 });
 
 function renderSession(path = "/app/profile") {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
+  const queryClient = watchClient(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>{children}</MemoryRouter>
@@ -101,7 +101,7 @@ describe("AC4 — useSession() surface (Spec 04.1 §2 / §6.3)", () => {
 
     expect(result.current.isAuthenticated).toBe(false);
     expect(result.current.user).toBeUndefined();
-    await new Promise((r) => setTimeout(r, 20));
+    await quiet();
     expect(getCalls).toBe(0);
     expect(auth.state.getAccessTokenSilently).not.toHaveBeenCalled();
   });

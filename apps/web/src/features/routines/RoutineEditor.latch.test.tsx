@@ -17,6 +17,7 @@ vi.mock("react-router", async (original) => {
   };
 });
 
+import { quiet } from "../../test/quiet";
 import { catalog } from "../../test/routineFixtures";
 import { addFromPicker } from "../../test/routineHarness";
 import { createWorkoutFake } from "../../test/workoutFake";
@@ -40,7 +41,7 @@ describe("10.0 AC32 — a successful save stays latched", () => {
     await user.click(save);
     await waitFor(() => expect(fake.state.routines.size).toBe(1));
     save.click(); // the late second tap, on the still-mounted button
-    await new Promise((r) => setTimeout(r, 50));
+    await quiet();
     expect(fake.requests.filter((r) => r.method === "POST" && r.path === "/v1/routines")).toHaveLength(1);
   });
 });

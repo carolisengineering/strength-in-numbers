@@ -5,6 +5,7 @@ import type { Routine } from "@sin/core";
 
 import { exerciseId } from "../../test/catalogFixtures";
 import { resetDesktop, setDesktop } from "../../test/desktop";
+import { quiet } from "../../test/quiet";
 import { catalog } from "../../test/routineFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
 import { makeRoutine, makeRoutineItem, makeRoutineSection, routineId, sectionId } from "../../test/workoutFixtures";
@@ -289,7 +290,7 @@ describe("10.10 AC5 — the copy is unsaved until Save", () => {
     fake.state.routines.delete(full.id);
     await queryClient.refetchQueries({ queryKey: ["routines", "list"] });
     await waitFor(() => expect(fake.requests.some((r) => r.method === "GET" && r.path === `/v1/routines/${full.id}`)).toBe(true));
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await quiet();
     expect(screen.queryByText("That routine no longer exists")).toBeNull();
     expect(nameField()).toHaveValue("Push A light");
   });

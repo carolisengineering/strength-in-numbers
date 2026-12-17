@@ -23,6 +23,7 @@ vi.mock("./templatesProgress", async (importOriginal) => {
 });
 import { useMappingMutations, type PairInput } from "./useMappingMutations";
 import { auth } from "../../../test/authStub";
+import { quiet } from "../../../test/quiet";
 
 const MAPPING_URL = `${API_BASE_URL}/v1/hevy/mapping`;
 const TEMPLATES_URL = "https://api.hevyapp.com/v1/exercise_templates";
@@ -151,7 +152,7 @@ describe("20.0 AC19 — templates in memory only", () => {
 
   it("without a key the query does not run", async () => {
     const { result } = renderHook(() => useHevyTemplates(), { wrapper: wrapperFor(makeQueryClient()) });
-    await new Promise((r) => setTimeout(r, 20));
+    await quiet();
     expect(result.current.fetchStatus).toBe("idle");
     expect(requests.filter((r) => r.url.startsWith(TEMPLATES_URL))).toEqual([]);
   });

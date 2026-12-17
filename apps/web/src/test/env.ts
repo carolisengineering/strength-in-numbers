@@ -2,6 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { vi } from "vitest";
 
 import { resetConfigCache } from "../config";
+import { watchClient } from "./busy";
 
 /**
  * The web tests' environment, written once: the API origin, the signed-in user, the `/v1/me` body,
@@ -38,9 +39,10 @@ export function stubWebEnv(): void {
 /**
  * A query client with retries and window-focus refetches off. `staleTime` is set only when given:
  * the workout harness passes 30 000 (the app's own default), the account harness passes nothing.
+ * `quiet()` watches it.
  */
 export function makeTestQueryClient(opts: { staleTime?: number } = {}): QueryClient {
-  return new QueryClient({
+  return watchClient(new QueryClient({
     defaultOptions: {
       queries: {
         retry: false,
@@ -49,5 +51,5 @@ export function makeTestQueryClient(opts: { staleTime?: number } = {}): QueryCli
       },
       mutations: { retry: false },
     },
-  });
+  }));
 }

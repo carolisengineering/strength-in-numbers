@@ -7,6 +7,7 @@ import { setInstantPacing, USER_ID } from "../../../test/hevyHarness";
 import { generateHevyWorkouts } from "../../../test/hevyImportFakes";
 import { importButton, realBatches, setupImportRun, toSummary } from "../../../test/hevyImportRun";
 import { server } from "../../../test/msw/server";
+import { quiet } from "../../../test/quiet";
 import { pinTimeZone } from "../../../test/timeZone";
 import { cleanupApp } from "../../../test/workoutHarness";
 import { HEVY_KEYS } from "../keys";
@@ -49,10 +50,9 @@ describe("20.1 AC16 — progress", () => {
   });
 
   it("the status text changes once per batch", async () => {
-    // A small delay puts each reply in its own task, as a real network does (without it MSW answers all three at once).
-    const { workouts, imports: options } = sixty();
-    const { imports } = setupImportRun(auth, { workouts, imports: { ...options, delayMs: 5 } });
-    const release = imports.gateRealBatch(1);
+    // Each reply waits until the line before it is on screen, so no two land in one render.
+    const { imports } = setupImportRun(auth, sixty());
+    const release = [1, 2, 3].map((k) => imports.gateRealBatch(k));
     const { user } = await toSummary();
     await user.click(importButton());
     const region = await waitFor(() => runStatus());
@@ -62,7 +62,11 @@ describe("20.1 AC16 — progress", () => {
       if (text !== seen[seen.length - 1]) seen.push(text);
     });
     observer.observe(region, { subtree: true, childList: true, characterData: true });
-    release();
+    release[0]!();
+    await waitFor(() => expect(region).toHaveTextContent("25 of 59"));
+    release[1]!();
+    await waitFor(() => expect(region).toHaveTextContent("50 of 59"));
+    release[2]!();
     await screen.findByRole("heading", { level: 2, name: "Done" }, { timeout: 5000 });
     observer.disconnect();
     // The last batch's line and the step change to the finish land in one render.
@@ -179,7 +183,7 @@ describe("20.1 AC20 — stop and leave", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Hevy" })).toBeInTheDocument();
     release();
     await waitFor(() => expect(imports.links.size).toBe(50));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await quiet();
     expect(realBatches(imports)).toHaveLength(2);
   });
 

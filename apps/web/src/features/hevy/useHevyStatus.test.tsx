@@ -7,6 +7,7 @@ import { server } from "../../test/msw/server";
 import { HEVY_KEYS } from "./keys";
 import { HEVY_PATH } from "./paths";
 import { auth } from "../../test/authStub";
+import { quiet } from "../../test/quiet";
 
 const STATUS_URL = `${API_BASE_URL}/v1/hevy/status`;
 const ENABLED = { enabled: true, pairCount: 0, linkCount: 0, recordsStale: false };
@@ -28,7 +29,7 @@ afterEach(() => {
 /** Waits for the status read to settle (it is the only request Profile makes here). */
 async function settled() {
   await waitFor(() => expect(statusCalls).toBe(1));
-  await new Promise((r) => setTimeout(r, 20));
+  await quiet();
 }
 const noHevy = () => {
   expect(screen.queryByText(/hevy/i)).toBeNull();

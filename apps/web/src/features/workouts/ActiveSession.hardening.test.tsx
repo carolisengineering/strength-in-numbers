@@ -25,6 +25,7 @@ import { routes } from "../../app/router";
 import { API_BASE_URL } from "../../test/catalogHarness";
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { server } from "../../test/msw/server";
+import { quiet } from "../../test/quiet";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
 import { cleanupApp, deferred, makeQueryClient, prepareApp, renderApp } from "../../test/workoutHarness";
@@ -120,7 +121,7 @@ describe("06.4 AC1 — finish success does not depend on the parent's render tim
     expect(screen.queryByText("Loading your workout…")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Start a workout" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Workout" })).toBeInTheDocument();
-    await new Promise((r) => setTimeout(r, 20));
+    await quiet();
     expect(activeReads(fake)).toBe(reads);
     // The summary's cache is seeded by the hook; the active entry is the destination's to clear.
     expect(queryClient.getQueryData<{ endedAt: string | null }>(WORKOUT_KEYS.detail(id))?.endedAt).not.toBeNull();
@@ -144,7 +145,7 @@ describe("06.4 AC1 — finish success does not depend on the parent's render tim
 
     expect(screen.queryByText("Loading your workout…")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Workout" })).toBeInTheDocument();
-    await new Promise((r) => setTimeout(r, 20));
+    await quiet();
     expect(activeReads(fake)).toBe(reads);
     expect(queryClient.getQueryData<{ endedAt: string | null }>(WORKOUT_KEYS.detail(id))?.endedAt).not.toBeNull();
   });
@@ -224,7 +225,7 @@ describe("06.4 AC7 — an add-exercise 404 costs one GET /v1/workouts/active", (
 
     expect(await screen.findByRole("heading", { name: "Start a workout" })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("That workout was already finished or removed.");
-    await new Promise((r) => setTimeout(r, 20));
+    await quiet();
     expect(activeReads(fake) - before).toBe(1);
   });
 
@@ -235,7 +236,7 @@ describe("06.4 AC7 — an add-exercise 404 costs one GET /v1/workouts/active", (
     await pickBench(user);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("That exercise isn't available");
-    await new Promise((r) => setTimeout(r, 20));
+    await quiet();
     expect(activeReads(fake) - before).toBe(1);
   });
 });
@@ -342,7 +343,7 @@ describe("06.4 AC10 — a set write answering 404 while the workout still exists
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /Set 1/ })).not.toBeInTheDocument());
     expect(x.queryByRole("button", { name: /60 kg × 8/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/out of date|already finished/)).not.toBeInTheDocument();
-    await new Promise((r) => setTimeout(r, 20));
+    await quiet();
     expect(activeReads(fake)).toBe(before);
     expect(observability.track).toHaveBeenCalledWith("set_deleted", { modality: "weight_reps", viaUndo: false });
     expect(fake.state.active).not.toBeNull(); // the workout itself is still active
@@ -421,7 +422,7 @@ describe("06.4 AC3 — scroll-into-view uses a ref, on the first flagged row onl
 
     // Y's row is now the first flagged, but no second reveal happens: Y stays collapsed (Spec 17.1 AC17, once per diagnosis).
     expect(within(screen.getByRole("article", { name: "Y" })).queryByRole("form")).toBeNull();
-    await new Promise((r) => setTimeout(r, 20));
+    await quiet();
     // Only row reveals count here; the Delete set confirm brings its own question into view (final review #1).
     expect(scrolled.filter((el) => !/^Delete set \d+\?/.test(el.textContent ?? ""))).toHaveLength(1);
   });

@@ -33,6 +33,7 @@ vi.mock("./useWorkoutMutations", async (importOriginal) => {
 });
 
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
+import { quiet } from "../../test/quiet";
 import { card, logButton, makeCurrent, setPosts } from "../../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake } from "../../test/workoutFake";
@@ -88,7 +89,7 @@ describe("minor 767 — Undo doesn't pull the lifter back from a card they moved
     gate.resolve();
     // The DELETE is sent once the delete is queued, which is after the point where Undo would move.
     await waitFor(() => expect(fake.requests.some((r) => r.method === "DELETE" && r.path.startsWith("/v1/sets/"))).toBe(true));
-    await new Promise((r) => setTimeout(r, 50)); // let a wrong move render if one is coming
+    await quiet(); // let a wrong move render if one is coming
     expect(within(card(/^B/)).getByRole("form", { name: "Log a set of B" })).toBeInTheDocument();
     expect(within(card(/^A/)).queryByRole("form")).toBeNull();
   });
@@ -108,7 +109,7 @@ describe("minor 711 — every open card sheet keeps the Undo offer off", () => {
     await screen.findByRole("dialog");
     gate.resolve();
     await waitFor(() => expect(setPosts(fake)).toHaveLength(1));
-    await new Promise((r) => setTimeout(r, 50)); // let a wrong offer render if one is coming
+    await quiet(); // let a wrong offer render if one is coming
     expect(undoButton()).toBeNull();
     // jsdom's dialog shim ignores Escape; the sheet's own Cancel closes it.
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));

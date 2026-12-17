@@ -22,6 +22,7 @@ vi.mock("react-router", async (original) => {
 });
 
 import { importCatalog } from "../../../test/importFixtures";
+import { quiet } from "../../../test/quiet";
 import { addFromPicker } from "../../../test/routineHarness";
 import { createWorkoutFake } from "../../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../../test/workoutHarness";
@@ -61,7 +62,7 @@ describe("minor 1299 — the fallback after a failed import unwind leaves no red
     // The import's session went with its layout, so its pending redirect did too: one Back lands in the import (the
     // fallback's known history limit, documented on it), and nothing sends the lifter back to the routine's page.
     await screen.findByRole("heading", { level: 1, name: PASTE_TITLE });
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await quiet();
     expect(router.state.location.pathname).toBe(IMPORT_PATH);
   });
 });

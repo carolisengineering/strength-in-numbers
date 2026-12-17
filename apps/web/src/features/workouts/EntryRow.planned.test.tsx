@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { segmentChoice } from "../../test/controls";
 import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PlannedSet } from "@sin/core";
 
 import { localStorageAdapter } from "../../storage/storage";
@@ -15,7 +15,7 @@ import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workou
 import { type WorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { card, deleteSetIn, logButton, makeCurrent, openSetOptions, optionsButton, restBetweenSets, setPosts } from "../../test/sessionHelpers";
-import { DRAFTS_KEY } from "./drafts/draftStore";
+import { DRAFTS_KEY, DRAFT_DEBOUNCE_MS } from "./drafts/draftStore";
 import { findIncompleteWorkingSets } from "./incomplete";
 import { WORKOUT_KEYS } from "./queries";
 import { auth } from "../../test/authStub";
@@ -23,6 +23,7 @@ import { observability } from "../../test/observabilityStub";
 import { cssRuleBody } from "../../test/sourceScan";
 
 afterEach(() => {
+  vi.useRealTimers();
   cleanupApp();
 });
 
@@ -274,9 +275,10 @@ describe("10.2 AC20 — a queued set counts at once (06.2)", () => {
 
 describe("10.2 AC26 — an untouched prefill is not a set", () => {
   it("sends no request on mount and stores nothing", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true }); // before the mount, so a write it scheduled is seen
     const { fake } = await setup([bench({ sets: [logged(1)] })]);
     const before = Object.keys(window.localStorage).sort();
-    await new Promise((r) => setTimeout(r, 400)); // past Spec 06.5's draft debounce
+    await act(() => vi.advanceTimersByTimeAsync(DRAFT_DEBOUNCE_MS + 1)); // past Spec 06.5's draft debounce
     expect(setPosts(fake)).toHaveLength(0);
     // The app's own startup writes (catalog cache, …) are already in; an untouched row adds nothing to them.
     // (Spec 06.5 reverses the old "even a typed draft is never stored": an EDITED draft is now persisted.)

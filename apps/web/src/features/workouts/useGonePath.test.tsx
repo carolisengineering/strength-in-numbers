@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WorkoutDetail } from "@sin/core";
 
 import { observability } from "../../test/observabilityStub";
+import { quiet } from "../../test/quiet";
 import { deferred } from "../../test/workoutHarness";
 import { WORKOUT_KEYS } from "./queries";
 import { useGonePath } from "./useGonePath";
@@ -37,7 +38,8 @@ function setup(read: () => Promise<WorkoutDetail | null>) {
   return { queryClient, queryFn, drafts, restStores, onGone, hook, gone: hook.result.current };
 }
 
-const settle = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Until the re-read the test holds open has started. */
+const readHeld = (s: ReturnType<typeof setup>) => waitFor(() => expect(s.queryClient.isFetching()).toBe(1));
 
 const conflicts = () => observability.track.mock.calls.filter(([name]) => name === "workout_conflict");
 
@@ -63,7 +65,7 @@ describe("useGonePath — the live screen's BL-35 gone path", () => {
     s.gone(W, "gone");
     s.gone(W, "gone");
     await waitFor(() => expect(s.onGone).toHaveBeenCalled());
-    await new Promise((r) => setTimeout(r, 20));
+    await quiet({ queryClient: s.queryClient });
     expect(s.onGone).toHaveBeenCalledTimes(1);
     expect(s.drafts.clearWorkout).toHaveBeenCalledTimes(1);
     expect(conflicts()).toHaveLength(1);
@@ -104,9 +106,9 @@ describe("useGonePath — the live screen's BL-35 gone path", () => {
     await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
     s.gone(W, "gone");
     s.gone(W, "finished");
-    await settle(10);
+    await readHeld(s);
     release(live(W)); // the re-read lands still live: without the after-re-read check it would track stale-target
-    await settle(30);
+    await quiet({ queryClient: s.queryClient });
     expect(s.onGone).toHaveBeenCalledTimes(1);
     expect(conflicts()).toEqual([["workout_conflict", { kind: "finished" }]]);
   });
@@ -118,7 +120,7 @@ describe("useGonePath — the live screen's BL-35 gone path", () => {
     await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(1));
     s.hook.rerender();
     s.hook.result.current(W, "finished");
-    await settle(20);
+    await quiet({ queryClient: s.queryClient });
     expect(s.onGone).toHaveBeenCalledTimes(1);
     expect(s.drafts.clearWorkout).toHaveBeenCalledTimes(1);
   });
@@ -183,7 +185,7 @@ describe("#447 — a hand-back that didn't take can be tried again", () => {
     answer = null;
     await s.queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active });
     s.gone(W, "finished");
-    await settle(20);
+    await quiet({ queryClient: s.queryClient });
     expect(s.onGone).toHaveBeenCalledTimes(1);
   });
 
@@ -201,7 +203,7 @@ describe("#447 — a hand-back that didn't take can be tried again", () => {
     await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(1));
     void s.queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active });
     s.gone(W, "finished");
-    await settle(20);
+    await new Promise((r) => setTimeout(r, 20)); // not quiet(): the refetch is held open for good
     expect(s.onGone).toHaveBeenCalledTimes(1);
   });
 });
@@ -286,7 +288,7 @@ describe("minors 961, 1067 — a doubt is handed on once", () => {
     s.gone(W, "gone");
     s.gone(W, "gone");
     await waitFor(() => expect(s.onGone).toHaveBeenCalled());
-    await settle(20);
+    await quiet({ queryClient: s.queryClient });
     expect(s.onGone.mock.calls).toEqual([[{ unconfirmed: true }]]);
     expect(conflicts()).toEqual([["workout_conflict", { kind: "unchecked" }]]);
   });
@@ -302,7 +304,7 @@ describe("minors 961, 1067 — a doubt is handed on once", () => {
     s.gone(W, "gone");
     s.gone(W, "gone");
     await waitFor(() => expect(s.onGone).toHaveBeenCalled());
-    await settle(20);
+    await quiet({ queryClient: s.queryClient });
     expect(s.onGone.mock.calls).toEqual([[{ unconfirmed: true }]]);
     expect(conflicts()).toEqual([["workout_conflict", { kind: "unchecked" }]]);
   });
@@ -333,7 +335,7 @@ describe("minors 1066, 1068 — after another call's hand-back", () => {
     });
     await waitFor(() => expect(s.queryClient.getQueryData(WORKOUT_KEYS.active)).toEqual(live(W)));
     s.gone(W, "gone");
-    await settle(10);
+    await readHeld(s);
     s.gone(W, "finished");
     await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(1));
     fail = true;
@@ -357,7 +359,7 @@ describe("minors 1066, 1068 — after another call's hand-back", () => {
     s.gone(W, "finished");
     await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(1));
     reread.reject(error);
-    await settle(20);
+    await quiet({ queryClient: s.queryClient });
     expect(s.onGone).toHaveBeenCalledTimes(1);
     expect(conflicts()).toEqual([["workout_conflict", { kind: "finished" }]]);
     expect(observability.reportError.mock.calls).toEqual([[error, { source: "workouts", op: "gone-path" }]]);
@@ -378,7 +380,7 @@ describe("minor 1069 — the counter is per workout", () => {
     s.gone(W, "gone"); // W's call, its read held
     answer = live(B);
     s.hook.rerender({ workoutId: B });
-    await settle(10);
+    await readHeld(s);
     s.hook.result.current(B, "finished"); // B's hand-back, during W's read
     hold.resolve(null);
     await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(2));
@@ -420,7 +422,7 @@ describe("minors 979, 1070 — one gone function for the screen's life", () => {
     const reads = s.queryFn.mock.calls.length;
     s.gone(W, "finished");
     s.gone(W, "gone");
-    await settle(20);
+    await quiet({ queryClient: s.queryClient });
     expect(later).not.toHaveBeenCalled();
     expect(s.onGone).not.toHaveBeenCalled();
     expect(s.drafts.clearWorkout).not.toHaveBeenCalled();
@@ -442,7 +444,7 @@ describe("minor 1132 — a call whose onGone threw doesn't silence another", () 
       throw new Error("hand-back threw");
     });
     s.gone(W, "gone"); // its re-read is held
-    await settle(10);
+    await readHeld(s);
     s.gone(W, "finished"); // its onGone throws
     await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(1));
 
@@ -464,7 +466,7 @@ describe("minor 1132 — a call whose onGone threw doesn't silence another", () 
     s.gone(W, "gone");
 
     await waitFor(() => expect(s.onGone).toHaveBeenCalledTimes(2));
-    await settle(20);
+    await quiet({ queryClient: s.queryClient });
     expect(s.onGone.mock.calls).toEqual([[{ unconfirmed: true }], [{ unconfirmed: true }]]);
     expect(observability.reportError.mock.calls).toEqual([[error, { source: "workouts", op: "gone-path" }]]);
   });
