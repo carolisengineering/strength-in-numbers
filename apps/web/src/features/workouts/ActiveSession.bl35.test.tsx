@@ -538,3 +538,37 @@ describe("minor 1265 — only a landed re-read confirms a workout gone", () => {
     expect(screen.queryByText(GONE_TEXT)).toBeNull();
   });
 });
+
+describe("minor 1294 — a gone path decided on its own re-read acts before the next workout is drawn", () => {
+  async function expectHandedBack() {
+    expect(await screen.findByText(GONE_TEXT)).toBeInTheDocument();
+    expect(stored()).toEqual([null, null]);
+    expect(conflictKinds()).toEqual([{ kind: "gone" }]);
+    expect(card("Squat")).toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: "Row" })).not.toBeInTheDocument();
+  }
+
+  it("minor 1294: an add's 404, and the re-read brings another workout", async () => {
+    const app = await setupWithBench();
+    await draftAndRest({ ...app, rowId: app.active.exercises[1]!.id });
+    app.fake.failNext({ method: "POST", path: /^\/v1\/workouts\/[^/]+\/exercises$/ }, () => {
+      app.fake.state.active = another();
+      return problemResponse(404, "not-found");
+    });
+    observability.track.mockClear();
+    await addBench(app.user);
+    await expectHandedBack();
+  });
+
+  it("minor 1294: a section edit's 404, and the re-read brings another workout", async () => {
+    const app = await setupWithSection();
+    await draftAndRest(app);
+    app.fake.failNext({ method: "PATCH", path: SECTION_PATH }, () => {
+      app.fake.state.active = another();
+      return problemResponse(404, "not-found");
+    });
+    observability.track.mockClear();
+    await renameSection(app.user);
+    await expectHandedBack();
+  });
+});
