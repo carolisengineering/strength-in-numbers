@@ -2,6 +2,7 @@ import { act, createEvent, fireEvent, screen, waitFor, within } from "@testing-l
 import { afterEach, describe, expect, it } from "vitest";
 import { focusManager } from "@tanstack/react-query";
 
+import { expectConsoleError } from "../test/consoleGuard";
 import { resetDesktop, setDesktop } from "../test/desktop";
 import { quiet } from "../test/quiet";
 import { catalog, pushA } from "../test/routineFixtures";
@@ -416,8 +417,10 @@ describe("17.12 AC29 — code review: the open row still opens in a new tab", ()
     const open = rowOf("Push A");
     expect(open).toHaveAttribute("href", previewPath(A));
     const cmdClick = createEvent.click(open, { metaKey: true });
+    expectConsoleError("Not implemented: navigation"); // jsdom can't open the tab the click is left to
     fireEvent(open, cmdClick);
     expect(cmdClick.defaultPrevented).toBe(false);
+    await quiet(); // jsdom says so a turn later
     const plain = createEvent.click(open, { button: 0 });
     fireEvent(open, plain);
     expect(plain.defaultPrevented).toBe(true);

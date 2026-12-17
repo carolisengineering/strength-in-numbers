@@ -104,7 +104,6 @@ describe("17.10 AC1 — Sheet owns the row; sheets fill its slots", () => {
   });
 
   it("SheetActions outside a Sheet throws", () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
     expect(() => render(<SheetActions primary={<Button>Save</Button>} />)).toThrow(
       "SheetActions must be inside a Sheet",
     );

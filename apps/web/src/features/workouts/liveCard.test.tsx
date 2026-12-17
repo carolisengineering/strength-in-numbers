@@ -54,8 +54,6 @@ describe("useLiveCard — the card's screen-wide values", () => {
 
 describe("minor 981 — a live card needs its provider", () => {
   it("minor 981: in live mode with no provider it throws", () => {
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     expect(() => renderHook(() => useLiveCard())).toThrow("A live card needs LiveCardContext");
-    spy.mockRestore();
   });
 });

@@ -5,7 +5,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { API_BASE_URL } from "../../../test/accountHarness";
-import { USER_ID, VALID_KEY } from "../../../test/hevyHarness";
+import { templatesHandler, USER_ID, VALID_KEY } from "../../../test/hevyHarness";
 import { cleanupSendScreen, setupSendScreen, WORKOUT_ID } from "../../../test/hevySendHarness";
 import { sendFixture } from "../../../test/hevySendFakes";
 import { makeSet } from "../../../test/workoutFixtures";
@@ -434,7 +434,7 @@ describe("minor 258 — a follow-up keeps a way on", () => {
   it("a check that meets an unmatched exercise opens the sheet; closing it leaves Check Hevy, not a stuck Sending…", async () => {
     const { s, user } = await unsure();
     const { mapping } = sendFixture();
-    server.use(http.get(`${API_BASE_URL}/v1/hevy/mapping`, () => HttpResponse.json({ ...mapping, pairs: mapping.pairs.slice(0, 1) })));
+    server.use(http.get(`${API_BASE_URL}/v1/hevy/mapping`, () => HttpResponse.json({ ...mapping, pairs: mapping.pairs.slice(0, 1) })), templatesHandler([]));
     await user.click(within(await section()).getByRole("button", { name: "Check Hevy" }));
     const sheet = await screen.findByRole("dialog", { name: "Match exercises for Hevy" });
     await user.click(within(sheet).getAllByRole("button", { name: "Cancel" }).at(-1)!);

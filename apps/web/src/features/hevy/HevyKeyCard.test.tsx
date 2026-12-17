@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,6 +42,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  cleanup(); // first: the mounted screen would render again without its configuration
   server.events.removeAllListeners();
   clearHevyKey();
   window.localStorage.clear();

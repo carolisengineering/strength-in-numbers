@@ -4,6 +4,7 @@ export default defineConfig({
   test: {
     include: ["test/**/*.test.ts"],
     environment: "node",
+    setupFiles: ["./test/setup.ts"],
     typecheck: {
       // Type-level assertions (Spec 02 §2 AC5, AC9) live in test/types/*.test-d.ts
       // and run under `vitest --typecheck`.

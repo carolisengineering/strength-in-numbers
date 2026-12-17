@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { expectConsoleError } from "../helpers/console-guard.js";
 import { runThenClean } from "../integration/cross-user/run-then-clean.js";
 
 describe("minor 735 — a cleanup error never hides the case's own failure", () => {
@@ -8,7 +9,7 @@ describe("minor 735 — a cleanup error never hides the case's own failure", () 
   afterEach(() => vi.restoreAllMocks());
 
   it("a failing run and a failing cleanup reject with the run's error", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expectConsoleError("the cleanup failed too");
     await expect(runThenClean(fails("the case"), fails("the cleanup"))).rejects.toThrow("the case");
   });
 

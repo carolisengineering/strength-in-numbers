@@ -9,6 +9,7 @@ vi.mock("../../observability/reportError", () => ({ reportError: (...args: unkno
 
 import { RootErrorBoundary } from "../../app/RootErrorBoundary";
 import { stubAccountEnv, unstubAccountEnv } from "../../test/accountHarness";
+import { expectConsoleError } from "../../test/consoleGuard";
 import { HEVY_USER_INFO_URL, OTHER_KEY, clearHevyKey, renderHevyScreen, setInstantPacing, userInfoOk } from "../../test/hevyHarness";
 import { server } from "../../test/msw/server";
 import { HevyError } from "./client/hevyErrors";
@@ -118,7 +119,8 @@ describe("20.0 AC7 — the key never leaves the device", () => {
   });
 
   it("a HevyError that reaches the root error boundary shows nothing of the key", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    expectConsoleError("HevyError: Hevy request failed: bad_key"); // React's
+    expectConsoleError("React Router caught the following error during render HevyError: Hevy request failed: bad_key");
     function Thrower(): never {
       throw new HevyError("bad_key", { status: 401 });
     }
