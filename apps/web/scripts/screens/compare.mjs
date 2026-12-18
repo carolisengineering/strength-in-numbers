@@ -13,7 +13,7 @@ import path from "node:path";
 import { setImmediate } from "node:timers";
 import { fileURLToPath } from "node:url";
 
-import { compareRuns, failureText, parseCompareArgs, runReason, supportsFixedClock, writeCompareReport } from "./compareRuns.mjs";
+import { compareRuns, failureText, fileAtCommit, parseCompareArgs, runReason, supportsFixedClock, writeCompareReport } from "./compareRuns.mjs";
 import { cacheKey, isDirty, keyInputs, lookup, notViteCache, prune, storeBytes, storeRoot, withTempWorktree } from "./store.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -79,15 +79,15 @@ function resolveCommit(ref) {
   }
 }
 
-/** A commit's harness files, each "" when missing: what decides whether its runs compare, and how it exits. */
+/**
+ * A commit's harness files, each "" when missing: what decides whether its runs compare, and how it exits. Minor 1182:
+ * the read's limit is 64 MiB, because capture.mjs is past 300 KB and git's default is 1 MiB.
+ */
 function harnessAt(commit) {
-  const show = (file) => {
-    try {
-      return git(repo, "show", `${commit}:apps/web/scripts/screens/${file}`);
-    } catch {
-      return "";
-    }
-  };
+  const show = (file) =>
+    fileAtCommit(() =>
+      execFileSync("git", ["show", `${commit}:apps/web/scripts/screens/${file}`], { cwd: repo, encoding: "utf8", maxBuffer: 64 * 1024 ** 2, stdio: ["ignore", "pipe", "pipe"] }).trim(),
+    );
   return { data: show("data.mjs"), capture: show("capture.mjs"), run: show("run.mjs") };
 }
 
@@ -182,7 +182,7 @@ async function main() {
   const head = args.head ? { ...(await runAt(args.head, "head")), label: args.head } : await runHere();
   await signalsHeard();
   if (interrupted) return 130;
-  if (head.reason === "install" || head.reason === "build" || head.reason === "setup") {
+  if (head.reason === "install" || head.reason === "build" || head.reason === "setup" || head.reason === "stopped") {
     console.error(`${failureText("head", head.reason)}; nothing compared`);
     return 2;
   }

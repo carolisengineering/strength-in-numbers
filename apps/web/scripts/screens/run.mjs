@@ -16,7 +16,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { RUN_SETUP_FAILED } from "./compareRuns.mjs";
-import { VITE_CACHE, cacheKey, currentKey, isDirty, keep, keyInputs, lookup, storeRoot } from "./store.mjs";
+import { VITE_CACHE, cacheKey, currentKey, isDirty, keep, keyInputs, lookup, selectionFrom, storeRoot } from "./store.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, "../..");
@@ -66,6 +66,14 @@ function emptyOut() {
 // Minors 1043, 1049: emptied before anything can fail, so a run that can't start leaves nothing to be mistaken for
 // its output.
 emptyOut();
+
+// Minor 1037: a theme or device the tool doesn't have stops the run before anything starts.
+try {
+  selectionFrom(process.env);
+} catch (e) {
+  console.error(`screens: ${e.message}`);
+  process.exit(RUN_SETUP_FAILED);
+}
 
 // #459: the store (store.mjs, README). A tree with uncommitted changes under the keyed paths never reads or writes
 // it, because its key can't name what it draws.

@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { insertIndexForSection, resultIssues, roundTimeIssues, sectionForNewExercise, timerChangeKeepsRecorded, timersEqual } from "@sin/core";
 
 import * as D from "./data.mjs";
+import { selectionFrom } from "./store.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, "../..");
@@ -25,9 +26,9 @@ const BASE = process.argv[2] ?? "http://localhost:5287";
 // Spec 20.0: Hevy's paths also start with /v1/, so the fake SIN API answers only on the app's own origin.
 const SIN_ORIGIN = new URL(BASE).origin;
 const isSinApi = (u) => u.origin === SIN_ORIGIN && u.pathname.startsWith("/v1/");
-// SCREENS_THEMES=light (or dark) and SCREENS_DEVICES=mobile (or desktop) narrow a run; default is all four.
-const THEMES = (process.env.SCREENS_THEMES ?? "light,dark").split(",").map((s) => s.trim()).filter(Boolean);
-const DEVICE_FILTER = (process.env.SCREENS_DEVICES ?? "mobile,desktop").split(",").map((s) => s.trim());
+// SCREENS_THEMES=light (or dark) and SCREENS_DEVICES=mobile (or desktop) narrow a run; default is all four. Minor 1037:
+// the run goes in the tool's own order (light, dark; mobile, desktop) whatever order was typed, as the store's key does.
+const { themes: THEMES, devices: DEVICE_FILTER } = selectionFrom(process.env);
 // Minor 512: every context the run opens, until it closes, so a step that throws can close what it left open.
 const openContexts = new Set();
 /** The one way to open a context: tracked until it closes (by the step, by `tryStep` after a throw, or with the browser). */

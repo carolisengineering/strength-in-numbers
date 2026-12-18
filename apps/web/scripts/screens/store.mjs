@@ -33,11 +33,26 @@ function oidAt(repoRoot, ref, rel) {
   }
 }
 
-const listOf = (value, fallback) => (value ?? fallback).split(",").map((s) => s.trim()).filter(Boolean).sort();
+/**
+ * Minor 1037: the names `value` lists, in `allowed`'s order and each once, whatever order and repeats were typed, so the
+ * key and the run's report agree. `undefined` is all of them. An unknown name (case counts) or an empty list throws,
+ * naming the variable.
+ */
+export function selectionList(value, allowed, name) {
+  if (value === undefined) return [...allowed];
+  const typed = value.split(",").map((s) => s.trim()).filter(Boolean);
+  const unknown = typed.find((t) => !allowed.includes(t));
+  if (unknown !== undefined) throw new Error(`${name}: unknown name "${unknown}"; use ${allowed.join(", ")}`);
+  if (typed.length === 0) throw new Error(`${name}: names none; use ${allowed.join(", ")}`);
+  return allowed.filter((a) => typed.includes(a));
+}
 
-/** The run's selection, as run.mjs and capture.mjs read it, in one order. */
+/** The run's selection, as run.mjs and capture.mjs read it, in the tool's own order (light, dark; mobile, desktop). */
 export function selectionFrom(env) {
-  return { themes: listOf(env.SCREENS_THEMES, "light,dark"), devices: listOf(env.SCREENS_DEVICES, "mobile,desktop") };
+  return {
+    themes: selectionList(env.SCREENS_THEMES, ["light", "dark"], "SCREENS_THEMES"),
+    devices: selectionList(env.SCREENS_DEVICES, ["mobile", "desktop"], "SCREENS_DEVICES"),
+  };
 }
 
 /** Everything a run at `ref` draws from. */

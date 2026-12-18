@@ -74,6 +74,24 @@ describe("#459 — the store's key", () => {
     expect(selectionFrom({})).toEqual(selectionFrom({ SCREENS_THEMES: "dark, light", SCREENS_DEVICES: "desktop,mobile" }));
   });
 
+  it("minor 1037: the selection is in the tool's own order, each name once, whatever was typed", () => {
+    for (const typed of ["dark,light", " dark , light ", "light,dark,light"]) {
+      expect(selectionFrom({ SCREENS_THEMES: typed }).themes).toEqual(["light", "dark"]);
+      expect(keyAt({ SCREENS_THEMES: typed })).toBe(keyAt());
+    }
+    expect(selectionFrom({}).themes).toEqual(["light", "dark"]);
+    expect(selectionFrom({ SCREENS_THEMES: "light,light" }).themes).toEqual(["light"]);
+    expect(keyAt({ SCREENS_THEMES: "light,light" })).toBe(keyAt({ SCREENS_THEMES: "light" }));
+    expect(selectionFrom({ SCREENS_DEVICES: "desktop" }).devices).toEqual(["desktop"]);
+  });
+
+  it("minor 1037: an unknown or missing name stops the run and names the variable", () => {
+    expect(() => selectionFrom({ SCREENS_THEMES: "blue" })).toThrow(/SCREENS_THEMES: unknown name "blue"; use light, dark/);
+    expect(() => selectionFrom({ SCREENS_THEMES: "Light" })).toThrow(/SCREENS_THEMES: unknown name "Light"/);
+    expect(() => selectionFrom({ SCREENS_DEVICES: "tablet" })).toThrow(/SCREENS_DEVICES: unknown name "tablet"; use mobile, desktop/);
+    expect(() => selectionFrom({ SCREENS_THEMES: "" })).toThrow(/SCREENS_THEMES: names none/);
+  });
+
   it("isDirty sees uncommitted and untracked changes under the keyed paths only", () => {
     expect(isDirty(repo)).toBe(false);
     write("docs/x.md", "x");

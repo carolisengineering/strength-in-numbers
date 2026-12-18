@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -6,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 // @ts-expect-error — a plain .mjs build script with no types
-import { compareRuns, failureText, listFiles, normalizeReport, parseCompareArgs, runReason, supportsFixedClock, writeCompareReport } from "../../scripts/screens/compareRuns.mjs";
+import { compareRuns, failureText, fileAtCommit, listFiles, normalizeReport, parseCompareArgs, runReason, supportsFixedClock, writeCompareReport } from "../../scripts/screens/compareRuns.mjs";
 
 // #459: screens:compare byte-compares two runs and lists only the files that differ.
 const runDir = (files: Record<string, string>) => {
@@ -93,12 +94,37 @@ describe("minors 1039, 1044 — a comparable harness", () => {
   });
 });
 
+describe("minor 1182 — a commit's harness file", () => {
+  const thrower = (error: unknown) => () => {
+    throw error;
+  };
+
+  it("minor 1182: git's own 'not in this commit' answer means the file is missing", () => {
+    const repoRoot = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: SCREENS_DIR, encoding: "utf8" }).trim();
+    const show = () => execFileSync("git", ["show", "HEAD:apps/web/scripts/screens/no-such.mjs"], { cwd: repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    expect(fileAtCommit(show)).toBe("");
+    expect(fileAtCommit(thrower(Object.assign(new Error("Command failed"), { stderr: "fatal: path 'x' exists on disk, but not in 'abc123'\n" })))).toBe("");
+  });
+
+  it("minor 1182: any other failure is thrown, so a cut-off read never looks like a missing file", () => {
+    const tooBig = Object.assign(new Error("spawnSync git ENOBUFS"), { code: "ENOBUFS" });
+    expect(() => fileAtCommit(thrower(tooBig))).toThrow(tooBig);
+    expect(() => fileAtCommit(thrower(Object.assign(new Error("Command failed"), { stderr: "fatal: not a git repository" })))).toThrow("Command failed");
+    expect(fileAtCommit(() => "text")).toBe("text");
+  });
+});
+
 describe("minor 1040 — why a run failed", () => {
   it("minor 1040: runReason maps a run's exit status", () => {
     expect(runReason(0)).toBeNull();
     expect(runReason(3)).toBe("setup");
     expect(runReason(1)).toBe("checks");
-    expect(runReason(null)).toBe("checks");
+    expect(runReason(null)).toBe("stopped");
+  });
+
+  it("minor 1187: a run the system stopped (no exit status) says so, whatever its harness knows", () => {
+    expect(runReason(null, false)).toBe("stopped");
+    expect(failureText("head", "stopped")).toContain("stopped before it finished (killed or out of memory)");
   });
 
   it("Review Focus 3: a commit whose run.mjs predates the setup exit says it can't tell", () => {
@@ -107,8 +133,8 @@ describe("minor 1040 — why a run failed", () => {
   });
 
   it("minor 1040: each reason has its own text", () => {
-    const texts = (["install", "build", "setup", "checks", "unknown"] as const).map((r) => failureText("base", r) as string);
-    expect(new Set(texts).size).toBe(5);
+    const texts = (["install", "build", "setup", "checks", "unknown", "stopped"] as const).map((r) => failureText("base", r) as string);
+    expect(new Set(texts).size).toBe(6);
     for (const t of texts) expect(t.startsWith("base run ")).toBe(true);
     expect(failureText("head", "install")).toContain("install");
   });

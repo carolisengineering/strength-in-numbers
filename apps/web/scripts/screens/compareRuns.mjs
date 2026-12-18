@@ -11,7 +11,7 @@ const USAGE = "usage: screens:compare <base-ref> [--head <ref>] [--no-cache] | -
 /** run.mjs's exit when it couldn't start shooting (its package build, the port, Chromium or Vite); 1 is a failed check. */
 export const RUN_SETUP_FAILED = 3;
 
-/** @typedef {"install" | "build" | "setup" | "checks" | "unknown"} Reason */
+/** @typedef {"install" | "build" | "setup" | "checks" | "unknown" | "stopped"} Reason */
 
 /**
  * Why a run at a commit failed, from run.mjs's exit status: null when it passed. `knowsSetup` is false for a commit
@@ -20,6 +20,8 @@ export const RUN_SETUP_FAILED = 3;
  */
 export function runReason(status, knowsSetup = true) {
   if (status === 0) return null;
+  // Minor 1187: no status means a signal ended it (killed, or out of memory), whatever the harness would have said.
+  if (status === null) return "stopped";
   if (!knowsSetup) return "unknown";
   return status === RUN_SETUP_FAILED ? "setup" : "checks";
 }
@@ -30,7 +32,22 @@ const FAILURE_PHRASES = {
   setup: "could not start shooting (its package build, the port, Chromium or Vite; its output is above)",
   checks: "failed its checks",
   unknown: "failed: a check, or it could not start (this commit's harness doesn't say which; its output is above)",
+  stopped: "stopped before it finished (killed or out of memory)",
 };
+
+/**
+ * Minor 1182: a file at a commit, read by `show`, or "" when git says the commit doesn't have it. Any other failure
+ * (a read cut off by the output limit, git itself failing) is thrown, so it never reads as "this commit predates it".
+ */
+export function fileAtCommit(show) {
+  try {
+    return show();
+  } catch (error) {
+    const said = String(error?.stderr ?? "");
+    if (/does not exist|exists on disk, but not in/.test(said)) return "";
+    throw error;
+  }
+}
 
 /** The sentence for a failed run, naming the step (minors 1040, 1043). */
 export function failureText(side, reason) {
