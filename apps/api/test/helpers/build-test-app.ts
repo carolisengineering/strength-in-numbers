@@ -9,6 +9,7 @@ import type { RoutineRepository } from "../../src/repositories/routine.js";
 import type { AccountExportRepository } from "../../src/repositories/account-export.js";
 import type { HevyRepository } from "../../src/repositories/hevy.js";
 import type { HevyImportRepository } from "../../src/repositories/hevy-import.js";
+import type { ErrorTracker } from "../../src/error-tracking/tracker.js";
 import { RATE_LIMITS, type RateLimitConfig, type WriteGroup } from "../../src/plugins/rate-limit.js";
 import {
   FakeExerciseRepository,
@@ -66,6 +67,8 @@ export interface TestAppOptions<
   rateLimits?: RateLimitConfig;
   /** Spec 21.0 — passed through to `buildApp` (the cross-user route registry). */
   onRoute?: (route: RouteOptions) => void;
+  /** Spec 13.1 — passed through to `buildApp`; unset, the no-op tracker. */
+  errorTracker?: ErrorTracker;
 }
 
 /** Spec 05.2 — for tests that legitimately send more requests than production allows. */
@@ -121,6 +124,7 @@ export async function buildTestApp<
     hevyImportRepository: opts.hevyImportRepository ?? new FakeHevyImportRepository(),
     rateLimits: opts.rateLimits,
     ...(opts.onRoute ? { onRoute: opts.onRoute } : {}),
+    ...(opts.errorTracker ? { errorTracker: opts.errorTracker } : {}),
   };
   const app = await buildApp(deps);
   return { app, repo, exerciseRepo, workoutRepo, routineRepo };

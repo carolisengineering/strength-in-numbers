@@ -2,14 +2,20 @@ import type { FastifyInstance } from "fastify";
 import { NotFoundError, RateLimitedError, SyncTokenExpiredError } from "./app-error.js";
 import { normalizeError, problemResponse } from "./problem.js";
 import { rlsViolation } from "../repositories/pg-errors.js";
+import { NOOP_TRACKER, type ErrorTracker } from "../error-tracking/tracker.js";
+import { activeSpanIds } from "../telemetry/active-span.js";
 
 /**
  * Installs the RFC 9457 error + not-found handlers on a Fastify context
  * (Spec 01 §5). Called on the root app and again inside the `/v1` encapsulated
  * scope so schema-validation errors raised there are rendered as problem+json
  * (Fastify does not always cascade a parent error handler into a child context).
+ *
+ * Spec 13.1 AC5: a 5xx is also handed to the error tracker, beside its log line. Only the handler nearest the route
+ * runs, so registering twice still captures once. Nothing is awaited: the tracker never waits and never throws.
  */
-export function registerErrorContract(app: FastifyInstance): void {
+export function registerErrorContract(app: FastifyInstance, opts: { errorTracker?: ErrorTracker } = {}): void {
+  const tracker = opts.errorTracker ?? NOOP_TRACKER;
   app.setNotFoundHandler((request, reply) => {
     problemResponse(
       reply,
@@ -37,11 +43,17 @@ export function registerErrorContract(app: FastifyInstance): void {
       // Internal reason to the logs; the client only ever sees the generic body. A 42501 is a missing grant or a policy
       // refusing a row (Spec 21.1 §9): it gets its own line so a rollout step or a bug shows up by name.
       const violation = rlsViolation(err);
+      const route = request.routeOptions.url ?? null;
+      // The same sampled trace id the log line's mixin reads.
+      const traceId = activeSpanIds()?.trace_id;
+      const ids = { requestId: request.id, ...(traceId === undefined ? {} : { traceId }) };
       if (violation !== null) {
-        request.log.error({ sqlstate: violation.sqlstate, table: violation.table, route: request.routeOptions.url ?? null }, "rls_violation");
+        request.log.error({ sqlstate: violation.sqlstate, table: violation.table, route }, "rls_violation");
+        tracker.capture({ event: "rls_violation", err, route, sqlstate: violation.sqlstate, ...ids });
       } else {
         // The route template (never the URL, which can hold ids) and the slug, so the line stands alone.
-        request.log.error({ err, route: request.routeOptions.url ?? null, slug: problem.slug }, "request_error");
+        request.log.error({ err, route, slug: problem.slug }, "request_error");
+        tracker.capture({ event: "request_error", err, route, slug: problem.slug, ...ids });
       }
     } else {
       // #27 / BL-5: a 4xx is the client's mistake or ordinary traffic (a 404, a 409, a 422), so it logs at
