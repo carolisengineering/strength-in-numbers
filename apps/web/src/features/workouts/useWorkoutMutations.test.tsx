@@ -25,9 +25,7 @@ import {
   useUpdateSet,
 } from "./useWorkoutMutations";
 import { apiError, blankProblem } from "../../test/problems";
-
-const trackSpy = vi.hoisted(() => vi.fn());
-vi.mock("../../observability/track", () => ({ track: trackSpy }));
+import { observability } from "../../test/observabilityStub";
 
 const notFound = () => apiError(404, "not-found", { requestId: "r" });
 
@@ -138,13 +136,13 @@ describe("set writes", () => {
       ["an Undo", { viaUndo: true }, true],
       ["Delete set", {}, false],
     ])("%s", async (_label, extra, viaUndo) => {
-      trackSpy.mockClear();
+      observability.track.mockClear();
       const { qc, exercise } = seeded();
       const { result } = renderHook(() => useDeleteSet(), {
         wrapper: wrapperWith(qc, fakeClient({ deleteSet: async () => undefined })),
       });
       await act(() => result.current.mutateAsync({ id: exercise.sets[0]!.id, modality: "weight_reps", ...extra }));
-      expect(trackSpy).toHaveBeenCalledWith("set_deleted", { modality: "weight_reps", viaUndo });
+      expect(observability.track).toHaveBeenCalledWith("set_deleted", { modality: "weight_reps", viaUndo });
     });
   });
 
@@ -261,12 +259,12 @@ describe("06.7 AC14 — useFinishWorkout has no landing effects of its own", () 
     const { qc, detail } = seeded();
     const finishOrQueue = vi.fn(async () => ({ status: "landed" as const }));
     const { result } = renderHook(() => useFinishWorkout(), { wrapper: wrapperWith(qc, fakeClient({ finishOrQueue })) });
-    trackSpy.mockClear();
+    observability.track.mockClear();
     await act(() => result.current.mutateAsync({ id: detail.id, endedAt: "2026-10-02T11:00:00.000Z", keepRoutine: false, meta: META }));
     expect(finishOrQueue).toHaveBeenCalledWith(detail.id, { endedAt: "2026-10-02T11:00:00.000Z" }, META);
     expect(qc.getQueryData(WORKOUT_KEYS.detail(detail.id))).toBeUndefined();
     expect(qc.getQueryData(WORKOUT_KEYS.active)).toBe(detail);
-    expect(trackSpy).not.toHaveBeenCalled();
+    expect(observability.track).not.toHaveBeenCalled();
   });
 
   it("keepRoutine goes on the wire only as true (10.5 AC13)", async () => {
@@ -296,11 +294,11 @@ describe("06.7 AC15 — a queued outcome does only the queued effects, at hook l
       </Inner>
     );
     const { result } = renderHook(() => useFinishWorkout(), { wrapper });
-    trackSpy.mockClear();
+    observability.track.mockClear();
     await act(() => result.current.mutateAsync({ id: detail.id, endedAt: "2026-10-02T11:00:00.000Z", meta: META }));
     expect(qc.getQueryData<WorkoutDetail>(WORKOUT_KEYS.detail(detail.id))?.endedAt).toBe("2026-10-02T11:00:00.000Z");
     expect(rest.clearWorkout).toHaveBeenCalledWith(detail.id);
-    expect(trackSpy.mock.calls).toEqual([["workout_finish_queued", { reason: "offline" }]]);
+    expect(observability.track.mock.calls).toEqual([["workout_finish_queued", { reason: "offline" }]]);
   });
 });
 

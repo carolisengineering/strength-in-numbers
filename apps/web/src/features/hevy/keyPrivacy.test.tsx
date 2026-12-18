@@ -4,9 +4,6 @@ import { http, HttpResponse } from "msw";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const reported = vi.hoisted(() => ({ calls: [] as unknown[][] }));
-vi.mock("../../observability/reportError", () => ({ reportError: (...args: unknown[]) => void reported.calls.push(args) }));
-
 import { RootErrorBoundary } from "../../app/RootErrorBoundary";
 import { stubAccountEnv, unstubAccountEnv } from "../../test/accountHarness";
 import { expectConsoleError } from "../../test/consoleGuard";
@@ -14,6 +11,7 @@ import { HEVY_USER_INFO_URL, OTHER_KEY, clearHevyKey, renderHevyScreen, setInsta
 import { server } from "../../test/msw/server";
 import { HevyError } from "./client/hevyErrors";
 import { auth } from "../../test/authStub";
+import { observability } from "../../test/observabilityStub";
 
 /** A recognizable, valid-shaped key: any trace of it anywhere is a leak. */
 const PLANTED_KEY = "5ec7e7a1-0b5e-4c3d-9a8f-1234deadbeef";
@@ -28,7 +26,6 @@ beforeEach(() => {
   clearHevyKey();
   window.localStorage.clear();
   fetches = [];
-  reported.calls = [];
   server.events.on("request:start", async ({ request }) => {
     const headers = JSON.stringify([...request.headers.entries()]);
     const body = request.method === "GET" ? "" : await request.clone().text();
@@ -61,7 +58,7 @@ function leakSurface(queryClient: ReturnType<typeof renderHevyScreen>["queryClie
     .getQueryCache()
     .getAll()
     .map((q) => JSON.stringify({ key: q.queryKey, data: q.state.data, error: q.state.error instanceof Error ? [q.state.error.message, q.state.error.name, q.state.error.stack] : q.state.error }));
-  const reports = reported.calls.map(([err, ctx]) =>
+  const reports = observability.reportError.mock.calls.map(([err, ctx]) =>
     JSON.stringify({ message: (err as Error)?.message, name: (err as Error)?.name, stack: (err as Error)?.stack, ctx }),
   );
   return [...cache, ...reports, window.location.href].join("\n");
@@ -128,7 +125,7 @@ describe("20.0 AC7 — the key never leaves the device", () => {
     render(<RouterProvider router={router} />);
     await screen.findByRole("heading");
     expect(document.body.textContent).not.toContain(PLANTED_KEY);
-    expect(leakSurfaceOf(reported.calls)).not.toContain(PLANTED_KEY);
+    expect(leakSurfaceOf(observability.reportError.mock.calls)).not.toContain(PLANTED_KEY);
   });
 });
 

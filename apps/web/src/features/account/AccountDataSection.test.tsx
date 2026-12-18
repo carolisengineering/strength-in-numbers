@@ -7,10 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const saver = vi.hoisted(() => ({ saveBlob: vi.fn() }));
 vi.mock("./saveBlob", () => ({ saveBlob: saver.saveBlob }));
 
-const reporter = vi.hoisted(() => ({ reportError: vi.fn() }));
-vi.mock("../../observability/reportError", () => ({ reportError: reporter.reportError }));
-
 import { server } from "../../test/msw/server";
+import { observability } from "../../test/observabilityStub";
 import {
   EXPORT_FILENAME, EXPORT_URL, ME, ME_URL, exportOk, makeQueryClient, problem, stubAccountEnv, unstubAccountEnv,
 } from "../../test/accountHarness";
@@ -45,7 +43,6 @@ beforeEach(() => {
   auth.state.getAccessTokenSilently = vi.fn().mockResolvedValue("test-token");
   auth.state.logout = vi.fn();
   saver.saveBlob.mockReset();
-  reporter.reportError.mockReset();
   exportCalls = 0;
 });
 afterEach(unstubAccountEnv);
@@ -144,7 +141,7 @@ describe("12 AC9 — failure copy and Try again", () => {
     renderSection();
     await userEvent.click(section().getByRole("button", { name: "Download my data" }));
     expect(await section().findByText("Couldn't prepare your data.")).toBeInTheDocument();
-    expect(reporter.reportError).toHaveBeenCalledWith(expect.any(Error), { source: "account-export", op: "save-file" });
+    expect(observability.reportError).toHaveBeenCalledWith(expect.any(Error), { source: "account-export", op: "save-file" });
   });
 });
 
@@ -215,7 +212,7 @@ describe("12 AC11 — leaving the screen aborts; online-only", () => {
     unmount();
     await waitFor(() => expect(aborted).toBe(true));
     expect(saver.saveBlob).not.toHaveBeenCalled();
-    expect(reporter.reportError).not.toHaveBeenCalled();
+    expect(observability.reportError).not.toHaveBeenCalled();
   });
 
   it("does not wait for connectivity: with navigator offline the request is still attempted and fails visibly", async () => {

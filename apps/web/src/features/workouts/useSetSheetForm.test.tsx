@@ -159,7 +159,11 @@ describe("#414 — editing one field clears only that field's server message", (
       ),
     );
     expect(result.current.errors.minutes).toBe("Too long");
-    act(() => result.current.onChange("seconds", "5"));
+    // Minor 1295: a Time step writes both fields in one batch, as SetFields does.
+    act(() => {
+      result.current.onChange("minutes", "1");
+      result.current.onChange("seconds", "5");
+    });
     expect(result.current.errors).toEqual({ reps: "Too many" });
     act(() => result.current.applyServerErrors(TWO, LIVE_FALLBACK));
     act(() => result.current.onChange("setType", "warmup"));

@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { renderHook } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 
 import { filesUnder, stripCssComments } from "../test/sourceScan";
-import { DESKTOP_QUERY } from "./breakpoints";
+import { resetDesktop } from "../test/desktop";
+import { DESKTOP_QUERY, useIsDesktop } from "./breakpoints";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
 const rel = (path: string) => relative(SRC, path).split("\\").join("/");
@@ -153,5 +155,27 @@ describe("17.14 AC11 — a container query names its container and that containe
     const declared = css.some(({ text }) => new RegExp(`container:\\s*${name}\\s*/\\s*inline-size`).test(text));
     const queried = css.some(({ path, text }) => conditionsIn(path, text).some((c) => c.container === name));
     expect({ declared, queried }).toEqual({ declared: true, queried: true });
+  });
+});
+
+describe("minor 1280 — resetDesktop forgets the kept desktop list", () => {
+  it("minor 1280: a re-mocked matchMedia is read again after resetDesktop", () => {
+    const matchMedia = vi.fn((query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
+    vi.stubGlobal("matchMedia", matchMedia);
+    try {
+      const first = renderHook(() => useIsDesktop());
+      expect(first.result.current).toBe(false);
+      first.unmount();
+
+      matchMedia.mockImplementation((query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
+      resetDesktop();
+
+      const second = renderHook(() => useIsDesktop());
+      expect(second.result.current).toBe(true);
+      second.unmount();
+    } finally {
+      vi.unstubAllGlobals();
+      resetDesktop();
+    }
   });
 });
