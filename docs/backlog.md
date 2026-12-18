@@ -929,3 +929,34 @@ the sectioned list leaves the panel about 4 px less width. No zoom shot showed a
 
 **Done looks like:** at 320 × 568 and 16 px, a sectioned live workout's panel draws its steppers in one row, the two
 `ZOOM_KNOWN` rows for `light/mobile-320-reflow/z16-result-amrap` are removed, and the run stays green.
+
+## BL-43
+
+**A Sentry tunnel, if web error reports go missing.**
+
+**Status: Open, a pointer.** Spec 13.1 O3 (owner, 2026-12-14) chose no tunnel: the browser sends reports straight to
+Sentry's ingest host, so an ad blocker on a lifter's device may drop them. Details and the rejected tunnel design are in
+Spec 13.1 §6.5.
+
+**Done looks like:** decided again only if web reports seem to be missing (for example, a failure seen in the API's
+logs from the web with no matching `si-web` event).
+
+## BL-44
+
+**Source maps for the API.**
+
+**Status: Open, a pointer.** Spec 13.1 D13: the API's code is plain `tsc` output, so its event frames already name
+`dist/` files and lines, and the release is the commit to check out. Maps would only map `dist/*.js` back to
+`src/*.ts`.
+
+**Done looks like:** revisited if a bundler or minifier is ever added to the API build.
+
+## BL-45
+
+**An on-device buffer for web error reports made offline.**
+
+**Status: Open, a pointer.** Spec 13.1 D19 / O4 (owner, 2026-12-14): a report made while the device is offline is
+dropped. A buffer would store event data on the phone and add code, for failures that mostly show up again online.
+
+**Done looks like:** decided again only if offline-only failures turn out to matter (the outbox already protects the
+data itself).
