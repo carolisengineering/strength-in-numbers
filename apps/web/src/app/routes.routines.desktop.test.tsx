@@ -6,7 +6,7 @@ import { expectConsoleError } from "../test/consoleGuard";
 import { resetDesktop, setDesktop } from "../test/desktop";
 import { quiet } from "../test/quiet";
 import { catalog, pushA } from "../test/routineFixtures";
-import { makeRoutine, makeSet, makeWorkoutDetail, routineId } from "../test/workoutFixtures";
+import { makeRoutine, makeSet, makeWorkoutDetail, refusedFinishOp, routineId } from "../test/workoutFixtures";
 import { createWorkoutFake, problemResponse, type WorkoutFake } from "../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../test/workoutHarness";
 import { http } from "msw";
@@ -386,20 +386,7 @@ describe("17.12 AC26 — code review: what a live workout leaves behind keeps it
     const w = makeWorkoutDetail({ exercises: [{ modality: "weight_reps", name: "Bench", sets: [makeSet({ setNumber: 1 })] }] });
     const fake = createWorkoutFake({ routines: [pushA, pullB], catalog, active: null });
     prepareApp({ auth, fake, catalog });
-    const op = {
-      id: "finish-op",
-      kind: "finish",
-      workoutId: w.id,
-      userId: USER_ID,
-      status: "failed",
-      attempted: true,
-      attempts: 1,
-      nextAttemptAt: 0,
-      enqueuedAt: 0,
-      failure: { status: 404, type: "about:blank", requestId: "r-1" },
-      body: { endedAt: "2026-10-02T11:00:00.000Z" },
-      meta: { startedAt: w.startedAt, exerciseCount: 1, setCount: 1, endedEarly: false, unloggedPlannedSets: 0, hadPlannedDuration: false },
-    };
+    const op = refusedFinishOp(w, { status: 404, type: "about:blank", requestId: "r-1" }); // minor 1252 (final review)
     localStorageAdapter().set(outboxKey(USER_ID), JSON.stringify({ v: 1, userId: USER_ID, idMap: {}, ops: [op] }));
     renderApp("/app/workouts");
     expect(await screen.findByRole("heading", { name: GONE_TITLE })).toBeInTheDocument();
