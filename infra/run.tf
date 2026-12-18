@@ -65,6 +65,15 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "HEVY_ENABLED_USER_IDS"
         value = var.hevy_enabled_user_ids
       }
+      # Spec 13.1 AC16: error tracking stays off until the owner sets the si-api project's DSN (a public value). Then
+      # SENTRY_DSN, SENTRY_ENVIRONMENT = production and, while sentry_boot_check is on, SENTRY_BOOT_CHECK = 1.
+      dynamic "env" {
+        for_each = { for name, value in { "SENTRY_DSN" = var.sentry_api_dsn, "SENTRY_ENVIRONMENT" = "production", "SENTRY_BOOT_CHECK" = "1" } : name => value if var.sentry_api_dsn != "" && (name != "SENTRY_BOOT_CHECK" || var.sentry_boot_check) }
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
       env {
         name = "DATABASE_URL"
         value_source {
