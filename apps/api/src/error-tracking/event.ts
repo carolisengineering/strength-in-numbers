@@ -15,6 +15,8 @@ export interface CaptureInput {
   sqlstate?: string;
   requestId?: string;
   traceId?: string;
+  /** The same sampled span's id, so the event's trace context is this request's (with `traceId`). */
+  spanId?: string;
   origin?: "unhandledRejection" | "uncaughtException" | "startup";
 }
 
@@ -25,7 +27,11 @@ export interface ServerFrame {
   colno: number;
 }
 
-/** §5.2 without `event_id`, `timestamp` and `contexts`, which the SDK adds. */
+/**
+ * §5.2 without `event_id` and `timestamp`, which the SDK adds. `contexts.trace` is set from the request's own sampled
+ * span: the SDK's scope holds one trace for the whole process, and `pickServerEvent` keeps a trace context only when it
+ * matches the `trace_id` tag (final review).
+ */
 export interface ServerEvent {
   platform: "node";
   level: "fatal" | "error" | "info";
@@ -35,6 +41,7 @@ export interface ServerEvent {
   exception: { values: [{ type: string; value: string; stacktrace?: { frames: ServerFrame[] } }] };
   tags: Record<string, string>;
   fingerprint: string[];
+  contexts?: { trace: { trace_id: string; span_id: string } };
 }
 
 /** §5.2: the web list minus `debug_meta`, plus `server_name`; `contexts` is limited to `runtime` and `trace`. */
@@ -72,6 +79,7 @@ const CLASS_NAME = /^[A-Za-z]{1,40}$/;
 /** Review focus 2: the web's own request-id rule. A token's dots fail it, so a token sent as `X-Request-Id` stays home. */
 const REQUEST_ID = /^[A-Za-z0-9-]{8,64}$/;
 const TRACE_ID = /^[0-9a-f]{32}$/;
+const SPAN_ID = /^[0-9a-f]{16}$/;
 /** One of `callFrames`' lines: `at fn (file:line:col)` or `at file:line:col`. */
 const FRAME = /^at (?:(.+?) \((.+):(\d+):(\d+)\)|(?:async )?(.+):(\d+):(\d+))$/;
 
@@ -153,6 +161,9 @@ export function buildServerEvent(
     },
     tags,
     fingerprint: fingerprintOf(input),
+    ...(tags.trace_id !== undefined && input.spanId !== undefined && SPAN_ID.test(input.spanId)
+      ? { contexts: { trace: { trace_id: tags.trace_id, span_id: input.spanId } } }
+      : {}),
   };
 }
 
@@ -188,10 +199,15 @@ function pickTags(source: unknown): Plain | undefined {
   return out;
 }
 
-function pickContexts(source: unknown): Plain | undefined {
+/**
+ * `trace` is kept only when it is the event's own (its `trace_id` equals the `trace_id` tag): otherwise it is the SDK
+ * scope's, one id for the whole process, which would show every error since boot as one trace (final review).
+ */
+function pickContexts(source: unknown, traceId: unknown): Plain | undefined {
   if (!isPlain(source)) return undefined;
   const out: Plain = {};
-  const trace = pickScalars(source.trace, ["trace_id", "span_id", "parent_span_id"]);
+  const picked = pickScalars(source.trace, ["trace_id", "span_id", "parent_span_id"]);
+  const trace = picked !== undefined && typeof traceId === "string" && picked.trace_id === traceId ? picked : undefined;
   const runtime = pickScalars(source.runtime, ["name", "version"]);
   if (trace !== undefined) out.trace = trace;
   if (runtime !== undefined) out.runtime = runtime;
@@ -217,7 +233,7 @@ export function pickServerEvent(event: object): object {
   if (Array.isArray(source.fingerprint)) out.fingerprint = source.fingerprint.filter((p): p is string => typeof p === "string");
   const sdk = pickScalars(source.sdk, ["name", "version"]);
   if (sdk !== undefined) out.sdk = sdk;
-  const contexts = pickContexts(source.contexts);
+  const contexts = pickContexts(source.contexts, tags?.trace_id);
   if (contexts !== undefined) out.contexts = contexts;
   return out;
 }

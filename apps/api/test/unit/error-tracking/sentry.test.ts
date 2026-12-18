@@ -68,9 +68,35 @@ describe("Spec 13.1 AC8 — what one send puts on the wire", () => {
     expect(calls[0]!.init.method).toBe("POST");
     const event = eventOf(calls[0]!.body);
     for (const key of Object.keys(event)) expect(ALLOWED_SERVER_EVENT_KEYS).toContain(key);
-    expect(Object.keys(event.contexts as object).sort()).toEqual(["runtime", "trace"]);
+    // No sampled span here, so no trace context: the SDK scope's process-wide one is dropped (final review).
+    expect(Object.keys(event.contexts as object).sort()).toEqual(["runtime"]);
     expect(event.server_name).toBe("si-api");
     for (const canary of [EMAIL, TOKEN, "Raw query failed"]) expect(calls[0]!.body).not.toContain(canary);
+  });
+});
+
+describe("final review — an event's trace context is its own request's, or none", () => {
+  const TRACE = "0123456789abcdef0123456789abcdef";
+  const SPAN = "0123456789abcdef";
+
+  it("with no trace id, the wire carries no trace context (not the process-wide one the SDK's scope holds)", async () => {
+    const { calls, fetchImpl } = recordingFetch();
+    const sender = createSentrySender(ON, () => {}, { fetch: fetchImpl });
+    sender.send(requestError());
+    sender.send(buildServerEvent({ event: "request_error", err: new Error("x"), route: "/v1/b" }, { environment: "staging", release: SHA, suppressed: 0 }));
+    await sender.flush(2000);
+    expect(calls).toHaveLength(2);
+    for (const call of calls) expect(eventOf(call.body).contexts).not.toHaveProperty("trace");
+  });
+
+  it("with the request's sampled ids, the wire's trace context is exactly them, matching the trace_id tag", async () => {
+    const { calls, fetchImpl } = recordingFetch();
+    const sender = createSentrySender(ON, () => {}, { fetch: fetchImpl });
+    sender.send(buildServerEvent({ event: "request_error", err: new Error("x"), route: "/v1/a", traceId: TRACE, spanId: SPAN }, { environment: "staging", release: SHA, suppressed: 0 }));
+    await sender.flush(2000);
+    const event = eventOf(calls[0]!.body);
+    expect((event.tags as Record<string, string>).trace_id).toBe(TRACE);
+    expect((event.contexts as Record<string, unknown>).trace).toEqual({ trace_id: TRACE, span_id: SPAN });
   });
 });
 

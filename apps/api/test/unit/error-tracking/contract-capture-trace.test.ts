@@ -53,5 +53,8 @@ describe("Spec 13.1 §5.2 — the capture's traceId is the log line's trace_id",
     expect(line?.trace_id).toMatch(/^[0-9a-f]{32}$/);
     expect(captured).toHaveLength(1);
     expect(captured[0]!.traceId).toBe(line!.trace_id);
+    // Final review: the span id too, so the event's trace context is this request's.
+    expect(captured[0]!.spanId).toMatch(/^[0-9a-f]{16}$/);
+    expect(captured[0]!.spanId).toBe(line!.span_id);
   });
 });

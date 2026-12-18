@@ -44,9 +44,9 @@ export function registerErrorContract(app: FastifyInstance, opts: { errorTracker
       // refusing a row (Spec 21.1 §9): it gets its own line so a rollout step or a bug shows up by name.
       const violation = rlsViolation(err);
       const route = request.routeOptions.url ?? null;
-      // The same sampled trace id the log line's mixin reads.
-      const traceId = activeSpanIds()?.trace_id;
-      const ids = { requestId: request.id, ...(traceId === undefined ? {} : { traceId }) };
+      // The same sampled span the log line's mixin reads.
+      const span = activeSpanIds();
+      const ids = { requestId: request.id, ...(span === undefined ? {} : { traceId: span.trace_id, spanId: span.span_id }) };
       if (violation !== null) {
         request.log.error({ sqlstate: violation.sqlstate, table: violation.table, route }, "rls_violation");
         tracker.capture({ event: "rls_violation", err, route, sqlstate: violation.sqlstate, ...ids });

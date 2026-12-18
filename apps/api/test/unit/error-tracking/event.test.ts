@@ -92,7 +92,7 @@ describe("Spec 13.1 AC8 — the event holds only allow-listed, safe fields", () 
       breadcrumbs: [{ message: "x" }],
       message: "free text",
       contexts: { trace: { trace_id: TRACE, span_id: "b".repeat(16) }, runtime: { name: "node", version: "v22" }, os: { name: "Linux" } },
-      tags: { event: "request_error", email: EMAIL },
+      tags: { event: "request_error", email: EMAIL, trace_id: TRACE },
       exception: { values: [{ type: "Error", value: "request_error", mechanism: { type: "generic" }, stacktrace: { frames: [{ filename: "/a.js", lineno: 1, vars: { x: 1 } }] } }] },
       sdk: { name: "sentry.javascript.core", version: "11.27.0", packages: [{ name: "x" }] },
       fingerprint: ["request_error"],
@@ -102,10 +102,18 @@ describe("Spec 13.1 AC8 — the event holds only allow-listed, safe fields", () 
     expect(input).toEqual(before);
     for (const key of ["user", "request", "extra", "breadcrumbs", "message"]) expect(picked).not.toHaveProperty(key);
     expect(picked.contexts).toEqual({ trace: { trace_id: TRACE, span_id: "b".repeat(16) }, runtime: { name: "node", version: "v22" } });
-    expect(picked.tags).toEqual({ event: "request_error" });
+    expect(picked.tags).toEqual({ event: "request_error", trace_id: TRACE });
     expect(picked.exception).toEqual({ values: [{ type: "Error", value: "request_error", stacktrace: { frames: [{ filename: "/a.js", lineno: 1 }] } }] });
     expect(picked.sdk).toEqual({ name: "sentry.javascript.core", version: "11.27.0" });
     expect(JSON.stringify(picked)).not.toContain(EMAIL);
+  });
+
+  it("final review: a trace context that isn't the event's own (no matching trace_id tag) is dropped", () => {
+    const scopeTrace = { trace_id: "c".repeat(32), span_id: "d".repeat(16) };
+    const without = pickServerEvent({ tags: { event: "request_error" }, contexts: { trace: scopeTrace, runtime: { name: "node", version: "v22" } } }) as Record<string, unknown>;
+    expect(without.contexts).toEqual({ runtime: { name: "node", version: "v22" } });
+    const other = pickServerEvent({ tags: { event: "request_error", trace_id: TRACE }, contexts: { trace: scopeTrace } }) as Record<string, unknown>;
+    expect(other.contexts).toEqual({});
   });
 });
 
