@@ -33,11 +33,26 @@ function oidAt(repoRoot, ref, rel) {
   }
 }
 
-const listOf = (value, fallback) => (value ?? fallback).split(",").map((s) => s.trim()).filter(Boolean).sort();
+/**
+ * Minor 1037: the names `value` lists, in `allowed`'s order and each once, whatever order and repeats were typed, so the
+ * key and the run's report agree. `undefined` is all of them. An unknown name (case counts) or an empty list throws,
+ * naming the variable.
+ */
+export function selectionList(value, allowed, name) {
+  if (value === undefined) return [...allowed];
+  const typed = value.split(",").map((s) => s.trim()).filter(Boolean);
+  const unknown = typed.find((t) => !allowed.includes(t));
+  if (unknown !== undefined) throw new Error(`${name}: unknown name "${unknown}"; use ${allowed.join(", ")}`);
+  if (typed.length === 0) throw new Error(`${name}: names none; use ${allowed.join(", ")}`);
+  return allowed.filter((a) => typed.includes(a));
+}
 
-/** The run's selection, as run.mjs and capture.mjs read it, in one order. */
+/** The run's selection, as run.mjs and capture.mjs read it, in the tool's own order (light, dark; mobile, desktop). */
 export function selectionFrom(env) {
-  return { themes: listOf(env.SCREENS_THEMES, "light,dark"), devices: listOf(env.SCREENS_DEVICES, "mobile,desktop") };
+  return {
+    themes: selectionList(env.SCREENS_THEMES, ["light", "dark"], "SCREENS_THEMES"),
+    devices: selectionList(env.SCREENS_DEVICES, ["mobile", "desktop"], "SCREENS_DEVICES"),
+  };
 }
 
 /** Everything a run at `ref` draws from. */
@@ -55,13 +70,15 @@ export function keyInputs(repoRoot, ref = "HEAD", env = process.env) {
 }
 
 export function cacheKey(inputs) {
+  // The selection sorted (code review on minor 1037): runs kept before the run order changed, by an older commit's
+  // run.mjs, were keyed sorted, and a compare against that commit must still find them.
   const canonical = JSON.stringify([
     inputs.version,
     inputs.webTree,
     inputs.packagesTree,
     KEY_FILES.map((f) => [f, inputs.blobs[f] ?? null]),
-    inputs.selection.themes,
-    inputs.selection.devices,
+    [...inputs.selection.themes].sort(),
+    [...inputs.selection.devices].sort(),
     inputs.platform,
   ]);
   return createHash("sha256").update(canonical).digest("hex");
@@ -86,18 +103,29 @@ export function lookup(root, key) {
   return fs.existsSync(path.join(dir, "meta.json")) ? dir : null;
 }
 
-/** Copies `fromDir` in as `key`: to this run's own partial first, meta.json last, then renamed into place. */
+/**
+ * Copies `fromDir` in as `key`: to this run's own partial first, meta.json last, then renamed into place. Minor 1185:
+ * a failed copy, write or rename removes this run's partial before it throws, so nothing full-size is left to count
+ * toward the size warning. A rename that meets an entry (`ENOTEMPTY` / `EEXIST`) means another worktree kept the same
+ * key between the removal and the rename; it is the same run, so that entry is returned.
+ */
 export function keep(root, key, fromDir, meta) {
   const partial = path.join(root, `${key}.partial-${process.pid}-${randomBytes(4).toString("hex")}`);
   const final = path.join(root, key);
   fs.mkdirSync(root, { recursive: true });
-  fs.cpSync(fromDir, partial, { recursive: true, filter: notViteCache });
-  fs.writeFileSync(path.join(partial, "meta.json"), JSON.stringify({ ...meta, key, createdAt: new Date().toISOString() }, null, 1));
-  // The old entry stops being an entry first, so a crash mid-removal leaves nothing lookup finds.
-  fs.rmSync(path.join(final, "meta.json"), { force: true });
-  fs.rmSync(final, { recursive: true, force: true });
-  fs.renameSync(partial, final);
-  return final;
+  try {
+    fs.cpSync(fromDir, partial, { recursive: true, filter: notViteCache });
+    fs.writeFileSync(path.join(partial, "meta.json"), JSON.stringify({ ...meta, key, createdAt: new Date().toISOString() }, null, 1));
+    // The old entry stops being an entry first, so a crash mid-removal leaves nothing lookup finds.
+    fs.rmSync(path.join(final, "meta.json"), { force: true });
+    fs.rmSync(final, { recursive: true, force: true });
+    fs.renameSync(partial, final);
+    return final;
+  } catch (error) {
+    fs.rmSync(partial, { recursive: true, force: true });
+    if ((error?.code === "ENOTEMPTY" || error?.code === "EEXIST") && lookup(root, key)) return final;
+    throw error;
+  }
 }
 
 /** Keeps the newest `keepN` entries; removes the rest and any partial over an hour old. Returns the removed keys. */

@@ -4,6 +4,7 @@ import { lineageRootId, translateHevyRoutine } from "@sin/core";
 
 import { ApiError } from "../../../api";
 import { CreatedExerciseLedger } from "../../catalog/createdExerciseLedger";
+import { catalogSynced } from "../../catalog/catalogSynced";
 import { useCatalog } from "../../catalog/useCatalog";
 import { ME_QUERY_KEY, useMe } from "../../me/useMe";
 import { applyImportedCaches } from "../../records/cache";
@@ -57,7 +58,8 @@ export function useImportSession() {
   const queryClient = useQueryClient();
   const mapping = useHevyMapping();
   const catalog = useCatalog();
-  const synced = catalog.state.syncToken !== null;
+  // Minor 1331: this visit's refresh, not the stored copy, decides that a paired exercise is missing.
+  const synced = catalogSynced(catalog.state);
   const routinesList = useRoutines();
   const saveDeps = useSavePairingsDeps();
   /** One ledger per screen mount (never stored), so a second Continue reuses what an earlier one created. */

@@ -6,6 +6,7 @@ import { Button } from "../../../ui/Button";
 import { ConfirmDialog } from "../../../ui/ConfirmDialog";
 import { Screen } from "../../../ui/Screen";
 import { SearchInput } from "../../../ui/SearchInput";
+import { catalogSynced } from "../../catalog/catalogSynced";
 import { useCatalog } from "../../catalog/useCatalog";
 import { searchByName } from "../../catalog/visibility";
 import { HEVY_TYPE_LABELS, RULE_BADGES } from "../labels";
@@ -14,7 +15,9 @@ import {
   MAPPING_LOAD_FAILED,
   MAPPING_LOADING,
   NO_PAIRINGS,
+  PAIRINGS_CATALOG_FAILED,
   PAIRINGS_LOADING,
+  PAIRINGS_TRY_AGAIN,
   PAIRINGS_PATCH_FAILED,
   PAIRINGS_TITLE,
   REMOVE,
@@ -52,7 +55,7 @@ interface PendingRemove {
  */
 export function PairingsScreen() {
   const mapping = useHevyMapping();
-  const { state: catalog } = useCatalog();
+  const { state: catalog, refresh: refreshCatalog } = useCatalog();
   const { patch } = useMappingMutations();
   const [query, setQuery] = useState("");
   const [pendingRemove, setPendingRemove] = useState<PendingRemove | null>(null);
@@ -60,7 +63,11 @@ export function PairingsScreen() {
   // Minor 180: one polite status line, empty at first paint; focus moves to it after each write.
   const { text: announcementText, announce, ref: statusRef } = useAnnouncement();
 
-  const groups = useMemo(() => (mapping.data ? groupPairings(mapping.data, catalog.rows, { synced: catalog.syncToken !== null }) : null), [mapping.data, catalog.rows, catalog.syncToken]);
+  // Minor 1331: this visit's refresh, not the stored copy, decides that a paired exercise is gone.
+  const synced = catalogSynced(catalog);
+  // A refresh that failed this visit says so and offers Try again, never a loading line that doesn't end (code review).
+  const catalogFailed = !synced && catalog.status === "error";
+  const groups = useMemo(() => (mapping.data ? groupPairings(mapping.data, catalog.rows, { synced }) : null), [mapping.data, catalog.rows, synced]);
   const shown = useMemo(() => {
     if (groups === null) return [];
     if (query.trim() === "") return groups.exercises;
@@ -108,7 +115,15 @@ export function PairingsScreen() {
         <div className={styles.body}>
           <SearchInput label={SEARCH_EXERCISES} value={query} onChange={setQuery} />
           {failure !== null ? <p role="alert">{failure}</p> : null}
-          {groups.loading.length > 0 ? <p className={styles.muted}>{PAIRINGS_LOADING}</p> : null}
+          {groups.loading.length > 0 && !catalogFailed ? <p className={styles.muted}>{PAIRINGS_LOADING}</p> : null}
+          {groups.loading.length > 0 && catalogFailed ? (
+            <div className={styles.catalogFailed}>
+              <p role="alert">{PAIRINGS_CATALOG_FAILED}</p>
+              <Button variant="secondary" onClick={() => void refreshCatalog()}>
+                {PAIRINGS_TRY_AGAIN}
+              </Button>
+            </div>
+          ) : null}
           {groups.exercises.length + groups.deleted.length + groups.skipped.length + groups.placeholders.length + groups.loading.length === 0 ? (
             <p className={styles.muted}>{NO_PAIRINGS}</p>
           ) : null}

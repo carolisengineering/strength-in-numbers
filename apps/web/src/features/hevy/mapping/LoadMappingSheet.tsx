@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../../ui/Button";
 import { Sheet } from "../../../ui/Sheet";
 import { SheetActions, sheetError, type SheetError } from "../../../ui/SheetActions";
+import { catalogSynced } from "../../catalog/catalogSynced";
 import { useCatalog } from "../../catalog/useCatalog";
 import { hevyKindOf, reportHevyFailure } from "../client/hevyErrors";
 import { HEVY_KEYS } from "../keys";
@@ -79,7 +80,7 @@ export interface LoadMappingSheetProps {
  */
 export function LoadMappingSheet({ open, current, onClose, onLoaded }: LoadMappingSheetProps) {
   const client = useHevyClient();
-  const { state: catalog } = useCatalog();
+  const { state: catalog, refresh: refreshCatalog } = useCatalog();
   // The list as it is when the file resolves, not when it was picked: the Hevy read can take a while.
   const catalogNow = useRef(catalog);
   catalogNow.current = catalog;
@@ -132,8 +133,9 @@ export function LoadMappingSheet({ open, current, onClose, onLoaded }: LoadMappi
       return setStep({ kind: "choose", errors: big ? [FILE_TOO_BIG] : parsed.errors.map((e) => `${lineLabel(e.line)}: ${CSV_ERROR_COPY[e.code]}`) });
     }
     if (client === null) return setStep({ kind: "choose", errors: [NO_KEY_FOR_FILE] });
-    // Never against a list that has not synced: every line would be 'not found' and the replace would wipe the mapping.
-    if (catalogNow.current.syncToken === null) return setStep({ kind: "choose", errors: [CATALOG_NOT_READY] });
+    // Never against a list that has not synced this visit: a line would be 'not found' and the replace would drop it.
+    // The copy stored on the device doesn't count (minor 1331): it lacks what another device has made since.
+    if (!catalogSynced(catalogNow.current)) return notReady();
 
     setStep({ kind: "reading" });
     setLastPage(FIRST_PAGE);
@@ -152,8 +154,14 @@ export function LoadMappingSheet({ open, current, onClose, onLoaded }: LoadMappi
     }
     if (id !== readId.current) return;
     setStep({ kind: "checking" });
-    if (catalogNow.current.syncToken === null) return setStep({ kind: "choose", errors: [CATALOG_NOT_READY] });
+    if (!catalogSynced(catalogNow.current)) return notReady();
     setStep({ kind: "preview", resolved: resolveLines(parsed, { templates, catalog: catalogNow.current.rows }), error: null });
+  }
+
+  // "Try again in a moment" holds after a failed refresh too (code review): this asks again, joining one in flight.
+  function notReady() {
+    void refreshCatalog();
+    setStep({ kind: "choose", errors: [CATALOG_NOT_READY] });
   }
 
   async function save(resolved: Resolved) {

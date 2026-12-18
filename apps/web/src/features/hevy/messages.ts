@@ -153,6 +153,9 @@ export const sectionRulesRemovedLine = (n: number) =>
 export const SECTION_RULES_DROPPED_LABEL = "Section rules dropped";
 export const markerLine = (which: "warmup" | "workout", title: string) => `${which === "warmup" ? "Warmup marker" : "Workout marker"}: ${title}`;
 export const PAIRINGS_LOADING = "Loading your exercises…";
+/** Minor 1331 (code review): this visit's catalog refresh failed, so some pairs can't be placed yet. */
+export const PAIRINGS_CATALOG_FAILED = "Couldn't load your exercises. Check your connection and try again.";
+export const PAIRINGS_TRY_AGAIN = "Try again";
 export const sentAsDone = (title: string) => `${title} is now sent to Hevy.`;
 export const removedDone = (title: string) => `Removed ${title}.`;
 export const RULE_NOT_ALLOWED = "Untick the box above to pair these.";

@@ -8,7 +8,7 @@ import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
 import { renderHevyScreen } from "../../../test/hevyHarness";
 import { server } from "../../../test/msw/server";
 import { PAIRINGS_PATH } from "../paths";
-import { NO_PAIRINGS, PAIRINGS_LOADING, PAIRINGS_PATCH_FAILED, lastPairingBody, mappingRateLimited, removedDone, sentAsDone } from "../messages";
+import { NO_PAIRINGS, PAIRINGS_CATALOG_FAILED, PAIRINGS_LOADING, PAIRINGS_TRY_AGAIN, PAIRINGS_PATCH_FAILED, lastPairingBody, mappingRateLimited, removedDone, sentAsDone } from "../messages";
 import { PairingsScreen } from "./PairingsScreen";
 import { auth } from "../../../test/authStub";
 
@@ -146,10 +146,11 @@ describe("20.0 AC25 — actions", () => {
 });
 
 describe("Minor 179 — Pairings before the first catalog sync (Review Focus 3)", () => {
-  it("shows a loading line, not 'Exercises you deleted', for active pairs whose exercise isn't loaded yet", async () => {
+  // The sync here fails (503), so since minor 1331's code review the line is the failure with Try again, not loading.
+  it("shows the failed-sync line, not 'Exercises you deleted', for active pairs whose exercise isn't loaded yet", async () => {
     server.use(http.get(MAPPING_URL, () => HttpResponse.json({ pairs: [p("B1", "Bench Press (Barbell)", "exercise", BENCH.id, { exportAs: true })], sectionRules: [] })));
     renderHevyScreen(undefined, { unsyncedCatalog: true, path: PAIRINGS_PATH, routes: [{ path: PAIRINGS_PATH, element: <PairingsScreen /> }] });
-    expect(await screen.findByText(PAIRINGS_LOADING)).toBeInTheDocument();
+    expect(await screen.findByText(PAIRINGS_CATALOG_FAILED)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /Exercises you deleted/ })).toBeNull();
     expect(screen.queryByText(NO_PAIRINGS)).toBeNull();
     expect(screen.queryByRole("button", { name: /Remove pairing/ })).toBeNull();
@@ -195,5 +196,47 @@ describe("Minor 181 — Pairings' 429 says how long", () => {
     open();
     await userEvent.click(await screen.findByRole("button", { name: "Send as this: Bench Press - Close Grip (Barbell)" }));
     expect(await screen.findByText(mappingRateLimited(12_000))).toBeInTheDocument();
+  });
+});
+
+describe("minor 1331 — a catalog stored on the device is not this visit's", () => {
+  it("a pair to an exercise the stored copy lacks waits for the refresh instead of showing as deleted", async () => {
+    const NEW = makeExercise({ id: exerciseId(4), name: "New Press" });
+    server.use(http.get(MAPPING_URL, () => HttpResponse.json({ ...MAPPING, pairs: [...MAPPING.pairs, p("N1", "New Press (Barbell)", "exercise", NEW.id)] })));
+    // The gate exists before the refresh is sent, and opens in this test.
+    let openGate = () => {};
+    const gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    renderHevyScreen(undefined, {
+      catalog: [BENCH, ROW, GONE, NEW],
+      staleCatalog: { stored: [BENCH, ROW, GONE], gate },
+      path: PAIRINGS_PATH,
+      routes: [{ path: PAIRINGS_PATH, element: <PairingsScreen /> }],
+    });
+    expect(await screen.findByText(PAIRINGS_LOADING)).toBeInTheDocument();
+    expect(within(await group("Exercises you deleted (1)")).queryByText("New Press (Barbell)")).toBeNull();
+    openGate();
+    expect(within(await group("New Press")).getByText("New Press (Barbell)")).toBeInTheDocument();
+    expect(screen.queryByText(PAIRINGS_LOADING)).toBeNull();
+  });
+
+  it("when this visit's refresh fails, the loading line becomes a failure with Try again, which asks again (code review)", async () => {
+    const NEW = makeExercise({ id: exerciseId(4), name: "New Press" });
+    server.use(http.get(MAPPING_URL, () => HttpResponse.json({ ...MAPPING, pairs: [...MAPPING.pairs, p("N1", "New Press (Barbell)", "exercise", NEW.id)] })));
+    let down = true;
+    renderHevyScreen(undefined, {
+      catalog: [BENCH, ROW, GONE, NEW],
+      staleCatalog: { stored: [BENCH, ROW, GONE], gate: Promise.resolve(), failWhile: () => down },
+      path: PAIRINGS_PATH,
+      routes: [{ path: PAIRINGS_PATH, element: <PairingsScreen /> }],
+    });
+    expect(await screen.findByText(PAIRINGS_CATALOG_FAILED)).toBeInTheDocument();
+    expect(screen.queryByText(PAIRINGS_LOADING)).toBeNull();
+    expect(within(await group("Exercises you deleted (1)")).queryByText("New Press (Barbell)")).toBeNull();
+    down = false;
+    await userEvent.click(screen.getByRole("button", { name: PAIRINGS_TRY_AGAIN }));
+    expect(within(await group("New Press")).getByText("New Press (Barbell)")).toBeInTheDocument();
+    expect(screen.queryByText(PAIRINGS_CATALOG_FAILED)).toBeNull();
   });
 });

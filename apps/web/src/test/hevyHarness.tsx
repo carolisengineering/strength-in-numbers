@@ -95,14 +95,35 @@ export function clearHevyKey(): void {
  */
 export function renderHevyScreen(
   queryClient: QueryClient = makeQueryClient(),
-  opts: { catalog?: readonly Exercise[]; path?: string; routes?: { path: string; element: ReactElement }[]; unsyncedCatalog?: true } = {},
+  opts: {
+    catalog?: readonly Exercise[];
+    path?: string;
+    routes?: { path: string; element: ReactElement }[];
+    unsyncedCatalog?: true;
+    /**
+     * Minor 1331: the device holds `stored` (an older copy), and the refresh answers `catalog` only once `gate` settles.
+     * `failWhile`: each refresh answers 503 while it returns true.
+     */
+    staleCatalog?: { stored: readonly Exercise[]; gate: Promise<unknown>; failWhile?: () => boolean };
+  } = {},
 ): { queryClient: QueryClient; unmount: () => void } {
   const rows = [...(opts.catalog ?? [])];
   server.use(...catalogHandlers(rows));
+  const stale = opts.staleCatalog;
+  if (stale) {
+    server.use(
+      http.get(`${API_BASE_URL}/v1/exercises`, async () => {
+        if (stale.failWhile?.()) return HttpResponse.json({}, { status: 503 });
+        await stale.gate;
+        return HttpResponse.json({ exercises: rows, syncToken: "1.101" });
+      }),
+    );
+  }
   queryClient.setQueryData(ME_QUERY_KEY, ME);
   // `unsyncedCatalog`: nothing stored and the list request fails, so the catalog has never synced.
   if (opts.unsyncedCatalog) server.use(http.get(`${API_BASE_URL}/v1/exercises`, () => HttpResponse.json({}, { status: 503 })));
-  const storage = memoryStorageAdapter(opts.unsyncedCatalog ? {} : { [catalogKey(USER_ID)]: JSON.stringify({ version: 1, rows, syncToken: "1.100" }) });
+  const stored = stale ? [...stale.stored] : rows;
+  const storage = memoryStorageAdapter(opts.unsyncedCatalog ? {} : { [catalogKey(USER_ID)]: JSON.stringify({ version: 1, rows: stored, syncToken: "1.100" }) });
   const router = createMemoryRouter([{ path: "/", element: <HevyScreen /> }, ...(opts.routes ?? [])], { initialEntries: [opts.path ?? "/"] });
   const view = render(
     <QueryClientProvider client={queryClient}>
