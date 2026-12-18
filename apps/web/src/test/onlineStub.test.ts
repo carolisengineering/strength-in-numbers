@@ -3,10 +3,12 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { onlineManager } from "@tanstack/react-query";
+import ts from "typescript";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import { stubOnline } from "./onlineStub";
 import { filesUnder, stripTsComments } from "./sourceScan";
+import { parseSource } from "./tsScan";
 
 // Registered before the stub, as a file's own afterEach is: after hooks run as a stack, so this one runs after the
 // stub's reset and sees the browser back online.
@@ -54,24 +56,65 @@ describe("stubOnline", () => {
   });
 });
 
-/** Why a file's `stubOnline()` call is in the wrong place, or `null`. */
-function orderProblem(source: string): string | null {
-  const text = stripTsComments(source);
-  const call = text.indexOf("stubOnline(");
-  const ownAfter = /^afterEach\(/m.exec(text);
-  if (ownAfter !== null && ownAfter.index > call) return "called before the file's first top-level afterEach";
-  const offline = text.search(/\b(?:set|setOnline)\(false\)/);
-  if (offline !== -1 && offline < call) return "goes offline before the call";
+/** Code that takes the browser or TanStack offline (minor 1236: a bare `.set(false)` is anything's, so it doesn't count). */
+const GOES_OFFLINE = /\bsetOnline\(false\)|\.mockReturnValue\(false\)|Event\(\s*["']offline["']/;
+
+const isCallOf = (node: ts.Node, name: string): node is ts.CallExpression =>
+  ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === name;
+
+/**
+ * Why a file's `stubOnline()` call is in the wrong place, or `null`, read from the tree (minor 1236): the call comes
+ * after the file's first top-level `afterEach` (a statement of the file, however indented), nothing before the call
+ * goes offline, and no `beforeAll` goes offline anywhere (the stub's `beforeEach` would undo it before the first test).
+ */
+function orderProblem(fileName: string, source: string): string | null {
+  const file = parseSource(fileName, source);
+  let call: ts.CallExpression | undefined;
+  const beforeAlls: ts.CallExpression[] = [];
+  const visit = (node: ts.Node): void => {
+    if (call === undefined && isCallOf(node, "stubOnline")) call = node;
+    if (isCallOf(node, "beforeAll")) beforeAlls.push(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  if (call === undefined) return null;
+  const callAt = call.getStart(file);
+  const ownAfter = file.statements.find((statement) => ts.isExpressionStatement(statement) && isCallOf(statement.expression, "afterEach"));
+  if (ownAfter !== undefined && ownAfter.getStart(file) > callAt) return "called before the file's first top-level afterEach";
+  if (GOES_OFFLINE.test(stripTsComments(source.slice(0, callAt)))) return "goes offline before the call";
+  if (beforeAlls.some((b) => b.arguments.some((a) => GOES_OFFLINE.test(stripTsComments(a.getText(file)))))) return "goes offline in a beforeAll";
   return null;
 }
 
 describe("minor 947 — every caller calls stubOnline after its own afterEach", () => {
   it("minor 947: the order rule", () => {
-    expect(orderProblem("afterEach(() => cleanupApp());\nconst online = stubOnline();")).toBeNull();
-    expect(orderProblem("const online = stubOnline();\nafterEach(() => cleanupApp());")).toBe("called before the file's first top-level afterEach");
+    expect(orderProblem("x.test.ts", "afterEach(() => cleanupApp());\nconst online = stubOnline();")).toBeNull();
+    expect(orderProblem("x.test.ts", "const online = stubOnline();\nafterEach(() => cleanupApp());")).toBe("called before the file's first top-level afterEach");
     expect(
-      orderProblem("beforeEach(() => onlineManager.setOnline(false));\nafterEach(() => cleanupApp());\nconst online = stubOnline();"),
+      orderProblem("x.test.ts", "beforeEach(() => onlineManager.setOnline(false));\nafterEach(() => cleanupApp());\nconst online = stubOnline();"),
     ).toBe("goes offline before the call");
+  });
+
+  it("minor 1236: an indented top-level afterEach after the call is found", () => {
+    expect(orderProblem("x.test.ts", "const online = stubOnline();\n  afterEach(() => cleanupApp());")).toBe(
+      "called before the file's first top-level afterEach",
+    );
+  });
+
+  it("minor 1236: a spied navigator.onLine or an offline event before the call goes offline", () => {
+    for (const offline of ['vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)', 'window.dispatchEvent(new Event("offline"))']) {
+      const sample = `beforeEach(() => ${offline});\nafterEach(() => cleanupApp());\nconst online = stubOnline();`;
+      expect(orderProblem("x.test.ts", sample), offline).toBe("goes offline before the call");
+    }
+  });
+
+  it("minor 1236: a beforeAll that goes offline is found wherever it is", () => {
+    const sample = "afterEach(() => cleanupApp());\nconst online = stubOnline();\nbeforeAll(() => onlineManager.setOnline(false));";
+    expect(orderProblem("x.test.ts", sample)).toBe("goes offline in a beforeAll");
+  });
+
+  it("minor 1236: a bare set(false) on something else is not going offline", () => {
+    expect(orderProblem("x.test.ts", "const toggle = { set() {} };\ntoggle.set(false);\nafterEach(() => {});\nstubOnline();")).toBeNull();
   });
 
   it("minor 947: every caller in src follows it", () => {
@@ -82,7 +125,7 @@ describe("minor 947 — every caller calls stubOnline after its own afterEach", 
       .filter(({ source }) => source.includes("stubOnline("));
     expect(callers.length).toBeGreaterThanOrEqual(28);
     const problems = callers.flatMap(({ path, source }) => {
-      const problem = orderProblem(source);
+      const problem = orderProblem(path, source);
       return problem === null ? [] : [`${path}: ${problem}`];
     });
     expect(problems).toEqual([]);

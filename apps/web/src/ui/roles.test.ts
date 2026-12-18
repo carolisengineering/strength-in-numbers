@@ -12,6 +12,7 @@ const sheets = stylesheets(SRC)
   .map((s) => ({ path: relative(SRC, s.path), css: s.css }));
 const users = (pattern: RegExp) => sheets.filter((s) => pattern.test(s.css)).map((s) => s.path).sort();
 
+const SIGNAL_ROLE = /--color-(signal|on-signal|signal-soft|selected|on-selected)\b/;
 // A later spec that adds a use edits the list in the same change and justifies it in its §12.
 const SIGNAL_ALLOWED = [
   "ui/reset.css",
@@ -25,13 +26,11 @@ const SIGNAL_ALLOWED = [
   "ui/BackLink.module.css",
   "features/routines/SupersetBracket.module.css",
   "features/catalog/ExercisePicker.module.css",
-  "features/catalog/CreateExerciseForm.module.css",
   // Spec 10.4 AC28: "Go to the first one" beside a disabled Continue is an interactive text link.
   "features/routines/import/ImportNames.module.css",
   // Refactor PR 6a: the empty History and Records views' link to Workouts is interactive, moved from those screens'
   // stylesheets (which no longer name a teal token, so they left this list).
   "ui/EmptyState.module.css",
-  "features/workouts/FinishedWorkoutScreen.module.css",
   "features/workouts/RestLine.module.css",
   // Spec 17.1 D12: the current-set panel (signal-soft ground, teal set label) is the "do this next" surface.
   "features/workouts/EntryRow.module.css",
@@ -63,7 +62,12 @@ describe("AC6 — color roles stay single-meaning", () => {
   });
 
   it("uses teal (signal, selection) only where the spec allows it", () => {
-    expect(SIGNAL_ALLOWED).toEqual(expect.arrayContaining(users(/--color-(signal|on-signal|signal-soft|selected|on-selected)\b/)));
+    expect(SIGNAL_ALLOWED).toEqual(expect.arrayContaining(users(SIGNAL_ROLE)));
+  });
+
+  it("minor 1266: every SIGNAL_ALLOWED entry still names a signal or selection color", () => {
+    const stale = SIGNAL_ALLOWED.filter((path) => !sheets.some((s) => s.path === path && SIGNAL_ROLE.test(s.css)));
+    expect(stale).toEqual([]);
   });
 
   // The focus ring is teal too, but any focusable control may draw one, so --color-focus is free to use.

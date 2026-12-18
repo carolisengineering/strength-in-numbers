@@ -10,6 +10,10 @@ import { DISTANCE_UNIT_OPTIONS, WEIGHT_UNIT_OPTIONS } from "./unitOptions";
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const rel = (path: string) => relative(SRC, path).split("\\").join("/");
 
+/** Whether a source builds its own unit list: minor 445's names, or (minor 1267) an option whose value is a unit. */
+const buildsUnitList = (source: string): boolean =>
+  /\bWEIGHT_UNIT_CHOICES\b|\bUNIT_OPTIONS\b|\boptionsOf\b/.test(source) || /\bvalue:\s*["'](?:kg|lb|m|km|mi|ft)["']/.test(source);
+
 describe("minor 445 — one kg / lb list and one distance list", () => {
   it("minor 445: weight is kg then lb, each labeled by itself", () => {
     expect(WEIGHT_UNIT_OPTIONS).toEqual([
@@ -30,8 +34,12 @@ describe("minor 445 — one kg / lb list and one distance list", () => {
   it("minor 445: no other source builds a unit list", () => {
     const offenders = filesUnder(SRC, /\.tsx?$/)
       .map(rel)
-      .filter((path) => !path.includes(".test.") && !path.startsWith("test/"))
-      .filter((path) => /\bWEIGHT_UNIT_CHOICES\b|\bUNIT_OPTIONS\b|\boptionsOf\b/.test(stripTsComments(readFileSync(join(SRC, path), "utf8"))));
+      .filter((path) => !path.includes(".test.") && !path.startsWith("test/") && path !== "features/units/unitOptions.ts")
+      .filter((path) => buildsUnitList(stripTsComments(readFileSync(join(SRC, path), "utf8"))));
     expect(offenders).toEqual([]);
+  });
+
+  it("minor 1267: a list of unit options under another name is found", () => {
+    expect(buildsUnitList('const OPTS = [{ value: "kg", label: "kg" }];')).toBe(true);
   });
 });
