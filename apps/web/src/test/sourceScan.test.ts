@@ -141,6 +141,13 @@ describe("minors 1231, 1235 — importsOf", () => {
   it("minor 1235: a default beside a namespace binding is two names", () => {
     expect(importsOf('import D, * as ns from "x";')).toEqual([{ spec: "x", typeOnly: false, names: ["D", "* as ns"] }]);
   });
+
+  it("final review: typeof import(…) in a type is a type-only import", () => {
+    expect(importsOf('type M = typeof import("./m");\nconst n = await import("./n");')).toEqual([
+      { spec: "./m", typeOnly: true, names: [] },
+      { spec: "./n", typeOnly: false, names: [] },
+    ]);
+  });
 });
 
 describe("minors 1238, 1240 — stripTsComments after a colon and in JSX text", () => {
@@ -148,6 +155,10 @@ describe("minors 1238, 1240 — stripTsComments after a colon and in JSX text", 
     expect(stripTsComments("const o = { key:// note\n};")).toBe("const o = { key:\n};");
     expect(stripTsComments("<a>see https://x.test</a>")).toBe("<a>see https://x.test</a>");
     expect(stripTsComments("<a>mailto://x</a>")).toBe("<a>mailto://x</a>");
+  });
+
+  it("final review: a scheme off the list in JSX text loses the rest of its line", () => {
+    expect(stripTsComments("<a>chrome://settings</a>\n<b/>")).toBe("<a>chrome:\n<b/>");
   });
 
   it("minor 1240: a quote in JSX text misleads its own line too", () => {

@@ -42,9 +42,10 @@ const isFixedConst = (declaration: ts.Node | undefined): boolean =>
   isFixedString(declaration.initializer);
 
 /**
- * Minor 1248: whether the top-level exported `const` named `exported` in the module `spec` (relative to `fileName`) is
- * a fixed string. The module is read as `<spec>.ts`, `.tsx`, `/index.ts`, then `/index.tsx`; one that resolves to no
- * file, or holds no such `const`, is not fixed.
+ * Minor 1248: whether the top-level `const` the module `spec` (relative to `fileName`) exports as `exported` is a fixed
+ * string: an `export const`, or a top-level `const` named in a local `export { … }` list, renamed or not (final review).
+ * The module is read as `<spec>.ts`, `.tsx`, `/index.ts`, then `/index.tsx`; one that resolves to no file, or holds no
+ * such `const`, is not fixed.
  */
 function importedIsFixed(fileName: string, spec: string, exported: string, read: (absPath: string) => string | null): boolean {
   if (!spec.startsWith(".")) return false;
@@ -53,11 +54,22 @@ function importedIsFixed(fileName: string, spec: string, exported: string, read:
     const text = read(candidate);
     if (text === null) continue;
     const module = parseSource(candidate, text);
+    const fixedConstNamed = (name: string, exportedOnly: boolean): boolean =>
+      module.statements.some(
+        (statement) =>
+          ts.isVariableStatement(statement) &&
+          (!exportedOnly || (ts.getCombinedModifierFlags(statement.declarationList.declarations[0]!) & ts.ModifierFlags.Export) !== 0) &&
+          statement.declarationList.declarations.some((d) => ts.isIdentifier(d.name) && d.name.text === name && isFixedConst(d)),
+      );
+    if (fixedConstNamed(exported, true)) return true;
     return module.statements.some(
       (statement) =>
-        ts.isVariableStatement(statement) &&
-        (ts.getCombinedModifierFlags(statement.declarationList.declarations[0]!) & ts.ModifierFlags.Export) !== 0 &&
-        statement.declarationList.declarations.some((d) => ts.isIdentifier(d.name) && d.name.text === exported && isFixedConst(d)),
+        ts.isExportDeclaration(statement) &&
+        statement.moduleSpecifier === undefined &&
+        !statement.isTypeOnly &&
+        statement.exportClause !== undefined &&
+        ts.isNamedExports(statement.exportClause) &&
+        statement.exportClause.elements.some((e) => e.name.text === exported && fixedConstNamed((e.propertyName ?? e.name).text, false)),
     );
   }
   return false;
@@ -178,6 +190,13 @@ describe("minor 1248 — fixed names resolve in scope and through a relative imp
 
   it("minor 1248: an imported constant that isn't fixed is not one", () => {
     expect(fixedNames("x.tsx", importing, fromNames("export const NAME = `a-${x}`;"))).toEqual([]);
+  });
+
+  it("final review: a fixed constant exported through an export list is a fixed name", () => {
+    for (const module of ['const NAME = "fixed";\nexport { NAME };', 'const LOCAL = "fixed";\nexport { LOCAL as NAME };']) {
+      expect(fixedNames("x.tsx", importing, fromNames(module)), module).toHaveLength(1);
+    }
+    expect(fixedNames("x.tsx", importing, fromNames("const NAME = useId();\nexport { NAME };"))).toEqual([]);
   });
 
   it("minor 1248: an import that resolves to no file counts as not fixed, never as an error", () => {

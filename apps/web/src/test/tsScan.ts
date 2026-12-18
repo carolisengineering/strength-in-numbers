@@ -18,7 +18,8 @@ export function lineOf(file: ts.SourceFile, node: ts.Node): number {
 /**
  * Every call in `code` whose callee is `name(…)`, `x.name(…)` or `x?.name(…)` for a name in `names`, read with the
  * TypeScript compiler (as TSX for a `.tsx` file), so a call wrapped over lines is one call (minor 888's lesson). `line`
- * is the call's 1-based line. The regroup-read scan (minor 833) and the direct-report scan (minor 1065) read with it.
+ * is the call's 1-based line. `observability/reportUnexpected.test.ts` reads the feature reporters' and the Hevy
+ * reporters' calls with it.
  */
 export function callsNamed(fileName: string, code: string, names: readonly string[]): { call: ts.CallExpression; line: number }[] {
   const file = parseSource(fileName, code);

@@ -532,6 +532,8 @@ const CANCEL_CONSTANTS = /\b[A-Z_]*CANCEL[A-Z_]*\b|\b[A-Z][A-Z_]*(?:\.[A-Za-z_]+
 const DISMISS_LABEL_BEFORE = /dismissLabel\s*=\s*\{?\s*$/;
 const DEPENDENCY_HOOKS = new Set(["useEffect", "useLayoutEffect", "useCallback", "useMemo"]);
 const HANDLER_NAME = /^on[A-Z]/;
+/** An ALL-CAPS chain `CANCEL_CONSTANTS` already counts: dots only, no `?.`, brackets or line breaks. */
+const PLAIN_CAPS_CHAIN = /^[A-Z][A-Z_]*(?:\.[A-Za-z_]+)*\.cancel$/;
 
 /** The identifier, or `this`, an access chain starts from (`copy` in `copy.lastSet?.["cancel"]`). */
 function rootOf(node: ts.Expression): ts.Expression {
@@ -548,11 +550,16 @@ function rootOf(node: ts.Expression): ts.Expression {
   return inner;
 }
 
-/** Whether a `.cancel` access is a handler, never copy: a call, an `on…` / `dismissLabel` attribute, an `on…` key's value, or a hook's dependency. */
+/**
+ * Whether a `.cancel` access is a handler, never copy: a call, an `on…` / `dismissLabel` attribute, an `on…` key's value,
+ * or a hook's dependency. The walk stops at a function: a value used inside a handler's body is not the handler (final
+ * review: `onClick={() => setLabel(copy.cancel)}` is a Cancel).
+ */
 function isHandlerUse(access: ts.Expression): boolean {
   if (ts.isCallExpression(access.parent) && access.parent.expression === access) return true;
   if (ts.isPropertyAssignment(access.parent) && access.parent.initializer === access && HANDLER_NAME.test(access.parent.name.getText())) return true;
   for (let child: ts.Node = access, parent = access.parent; parent !== undefined; child = parent, parent = parent.parent) {
+    if (ts.isFunctionLike(parent)) return false;
     if (ts.isJsxAttribute(parent) && parent.initializer === child) {
       const name = parent.name.getText();
       return HANDLER_NAME.test(name) || name === "dismissLabel";
@@ -575,8 +582,9 @@ function isHandlerUse(access: ts.Expression): boolean {
  * Cancel wherever it sits, in any attribute, a `??` or a template, except as an `on…` handler or a `dismissLabel`.
  * Minor 1246: read from the tree, so `?.cancel` and `["cancel"]` count, and a handler is one however it is passed: a
  * call (`leave.cancel()`, `?.()`), anywhere in an `on…` or `dismissLabel` attribute (a ternary's branch too), an `on…`
- * key's value, or a `useEffect` / `useLayoutEffect` / `useCallback` / `useMemo` dependency. A chain from an ALL-CAPS
- * object is `CANCEL_CONSTANTS`', so only one starting at a lowercase name or `this` is read here.
+ * key's value, or a `useEffect` / `useLayoutEffect` / `useCallback` / `useMemo` dependency. A plain dotted chain from an
+ * ALL-CAPS object (`EDIT_COPY.lastSet.cancel`) is `CANCEL_CONSTANTS`'; one written with `?.` or brackets is read here
+ * (final review), so each Cancel counts once.
  */
 function aliasCancels(raw: string, fileName: string): number {
   const file = parseSource(fileName, raw);
@@ -588,7 +596,8 @@ function aliasCancels(raw: string, fileName: string): number {
     if (isCancel) {
       const root = rootOf((node as ts.PropertyAccessExpression | ts.ElementAccessExpression).expression);
       const lowercase = (ts.isIdentifier(root) && /^[a-z]/.test(root.text)) || root.kind === ts.SyntaxKind.ThisKeyword;
-      if (lowercase && !isHandlerUse(node as ts.Expression)) count += 1;
+      const capsNotDotted = ts.isIdentifier(root) && /^[A-Z][A-Z_]*$/.test(root.text) && !PLAIN_CAPS_CHAIN.test(node.getText(file));
+      if ((lowercase || capsNotDotted) && !isHandlerUse(node as ts.Expression)) count += 1;
     }
     ts.forEachChild(node, visit);
   };
@@ -700,6 +709,19 @@ describe("minor 1246 — the alias rule reads the tree", () => {
     for (const sample of ["<Button>{copy?.cancel}</Button>", '<Button>{copy["cancel"]}</Button>', "const label = copy.cancel;\n<Button>{label}</Button>"]) {
       expect(strayCancels(sample), sample).toBe(1);
     }
+  });
+
+  it("final review: a Cancel alias used as a value inside a handler's body is a Cancel", () => {
+    for (const sample of ["<Button onClick={() => setLabel(copy.cancel)}>Go</Button>", "const props = { onOpen: () => show(copy.cancel) };"]) {
+      expect(strayCancels(sample), sample).toBe(1);
+    }
+  });
+
+  it("final review: an ALL-CAPS copy object read through ?. or brackets is a Cancel, once", () => {
+    for (const sample of ["<Button>{EDIT_COPY.lastSet?.cancel}</Button>", '<Button>{EDIT_COPY["cancel"]}</Button>', "<Button>{C.cancel}</Button>"]) {
+      expect(strayCancels(sample), sample).toBe(1);
+    }
+    expect(strayCancels('<Sheet dismissLabel={EDIT_COPY["cancel"]} />')).toBe(0);
   });
 
   it("minor 1246: a handler in an object, a ternary or a dependency list, or an optional call, is not", () => {

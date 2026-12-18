@@ -98,7 +98,8 @@ export function hasTapTarget(css: string | undefined, selector: string): boolean
 /**
  * Block comments and `//` line comments. Comments only: strings, template text and regex literals are copied whole
  * (minor 945). A `//` right after a URL scheme (`http:`, `https:`, `ws:`, `wss:`, `ftp:`, `file:`, `mailto:`) is
- * kept, for a URL in JSX text; after any other colon (`key:// note`) it starts a comment (minor 1238). A quote in JSX
+ * kept, for a URL in JSX text; after any other colon (`key:// note`) it starts a comment (minor 1238), so a URL in JSX
+ * text with a scheme off that list (`chrome://settings`) loses the rest of its line (final review). A quote in JSX
  * text can mislead the reader up to its line's end, because a `"` or `'` string also ends at a newline: a `//` later
  * on that line is kept and a backtick on it is hidden (minor 1240).
  */
@@ -235,8 +236,9 @@ export interface ImportStatement {
 
 /**
  * Every `import … from "spec"`, `export { … } / * from "spec"`, side-effect `import "spec"` (no names) and dynamic
- * `import("spec")` with a string-literal argument (no names), in source order (minor 1231). A default beside a
- * namespace binding is two names, `["D", "* as ns"]` (minor 1235). Strip comments first.
+ * `import("spec")` with a string-literal argument (no names), in source order (minor 1231); a `typeof import("spec")`
+ * is type-only (final review). A default beside a namespace binding is two names, `["D", "* as ns"]` (minor 1235).
+ * Strip comments first.
  */
 export function importsOf(source: string): ImportStatement[] {
   const fromPattern = /\b(?:import\s+(type\s+)?([^;"']*?)|export\s+(type\s+)?(\{[^}]*\}|\*(?:\s+as\s+\w+)?))\s+from\s+["']([^"']+)["']/g;
@@ -255,7 +257,10 @@ export function importsOf(source: string): ImportStatement[] {
     };
   });
   for (const pattern of [/\bimport\s*(["'])([^"']+)\1/g, /\bimport\(\s*(["'])([^"']+)\1\s*\)/g]) {
-    for (const m of source.matchAll(pattern)) found.push({ index: m.index, statement: { spec: m[2]!, typeOnly: false, names: [] } });
+    for (const m of source.matchAll(pattern)) {
+      const typeOnly = /\btypeof\s+$/.test(source.slice(Math.max(0, m.index - 16), m.index));
+      found.push({ index: m.index, statement: { spec: m[2]!, typeOnly, names: [] } });
+    }
   }
   return found.sort((a, b) => a.index - b.index).map((f) => f.statement);
 }
