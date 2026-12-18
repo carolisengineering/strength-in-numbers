@@ -8,8 +8,9 @@ import { afterEach, beforeEach, vi } from "vitest";
  * it did when each file wrote it first in its own hook.
  *
  * A `beforeEach` installs the spy again, so a `vi.restoreAllMocks()` in one test can't remove it for the rest
- * (minor 947). A file goes offline inside a test, or in a hook registered after this call. `onlineStub.test.ts`
- * checks every caller's order.
+ * (minor 947). A file goes offline inside a test, or in a `beforeEach` registered after this call; never in a
+ * `beforeAll`, which this call's `beforeEach` undoes before the first test (minor 1236). `onlineStub.test.ts` checks
+ * every caller's order.
  */
 export function stubOnline(): { set(online: boolean): void } {
   let online = true;

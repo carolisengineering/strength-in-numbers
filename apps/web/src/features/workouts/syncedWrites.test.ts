@@ -185,11 +185,25 @@ describe("refactor 8a Review Focus 3 — each caller's extra re-read condition",
   });
 });
 
+/**
+ * Each `export` line's name when it declares one (minor 909), otherwise the whole trimmed line (minor 1284: `export {
+ * x }`, `export default`, `export enum` and any other form are named, so a new one fails the check).
+ */
+function exportedNames(source: string): string[] {
+  return [...source.matchAll(/^export\b.*$/gm)].map((m) => {
+    const named = /^export (?:async )?(?:function|const|let|class|interface|type) (\w+)/.exec(m[0]);
+    return named ? named[1]! : m[0].trim();
+  });
+}
+
 describe("minor 909 — the provider file is a Fast Refresh boundary", () => {
   it("Review Focus 5: WorkoutClientProvider.tsx exports only the component and its props type", () => {
     const source = readSource(import.meta.url, "./WorkoutClientProvider.tsx");
-    const names = [...source.matchAll(/^export (?:async )?(?:function|const|let|class|interface|type) (\w+)/gm)].map((m) => m[1]);
-    expect(names).toEqual(["WorkoutClientProviderProps", "WorkoutClientProvider"]);
+    expect(exportedNames(source)).toEqual(["WorkoutClientProviderProps", "WorkoutClientProvider"]);
+  });
+
+  it("minor 1284: any other export form is named", () => {
+    expect(exportedNames("export { x };\nexport default Foo;\nexport enum E {}")).toEqual(["export { x };", "export default Foo;", "export enum E {}"]);
   });
 });
 

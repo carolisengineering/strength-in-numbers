@@ -73,12 +73,9 @@ describe("minor 959 — setup never loads a module it mocks", () => {
       if (walked.has(file)) continue;
       walked.add(file);
       const source = stripTsComments(readFileSync(file, "utf8"));
-      // Type-only imports too: under verbatimModuleSyntax `import { type A } from "x"` still loads x.
-      const specs = [
-        ...importsOf(source).map((i) => i.spec),
-        ...[...source.matchAll(/\bimport\s*["']([^"']+)["']/g)].map((m) => m[1]!),
-        ...[...source.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)].map((m) => m[1]!),
-      ];
+      // Type-only imports too: under verbatimModuleSyntax `import { type A } from "x"` still loads x. `importsOf`
+      // reads side-effect and dynamic imports as well (minor 1231).
+      const specs = importsOf(source).map((i) => i.spec);
       const from = relative(src, file);
       for (const spec of specs) {
         if (spec === "@auth0/auth0-react") hits.push(`${from} → ${spec}`);

@@ -1,7 +1,10 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
+
+import { declarationOf, importBindings, parseSource } from "../test/tsScan";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -13,29 +16,10 @@ function sources(dir: string): string[] {
   });
 }
 
-/** A fixed string: `"…"`, `{"…"}`, a template with no interpolation (minor 721), `'…'` or `{'…'}` (minor 789). */
-const FIXED =
-  String.raw`(?:"[^"]*"|\{"[^"]*"\}|'[^']*'|\{'[^']*'\}|\{` + "`" + String.raw`(?:(?!\$\{)[^` + "`" + String.raw`])*` + "`" + String.raw`\})`;
-const FIXED_NAME = new RegExp(String.raw`\bname=` + FIXED);
-const FIXED_PREFIX = new RegExp(String.raw`\bidPrefix=` + FIXED);
-/**
- * Minor 789: a `const` whose whole value is one fixed string (double or single quotes, or a template with no `$`),
- * optionally typed or `as const`. Anything else (a call, a ternary, a `+`) is not fixed.
- */
-const FIXED_CONST = /\bconst\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*("[^"\n]*"|'[^'\n]*'|`[^`$]*`)\s*(?:as\s+const\s*)?(?:;|$)/gm;
-
-/** The names of the fixed-string constants in `text`. */
-function fixedConstants(text: string): Set<string> {
-  return new Set([...text.matchAll(FIXED_CONST)].map((m) => m[1]!));
-}
-
-/** `attr=` given a fixed string, or (minor 789) given in braces a constant that holds one. */
-function fixedAttribute(tag: string, attr: "name" | "idPrefix", fixed: RegExp, constants: Set<string>): string | null {
-  const hit = fixed.exec(tag);
-  if (hit) return hit[0];
-  const named = new RegExp(String.raw`\b${attr}=\{\s*([A-Za-z_$][\w$]*)\s*\}`).exec(tag);
-  return named && constants.has(named[1]!) ? named[0] : null;
-}
+/** The tree test's reader: a file's text, or `null` when there is none. */
+const readOrNull = (absPath: string): string | null => (existsSync(absPath) && statSync(absPath).isFile() ? readFileSync(absPath, "utf8") : null);
+/** The samples' reader: no file resolves. */
+const readNothing = (): null => null;
 
 /**
  * Minor 721: the components that build a Segmented's name from their `idPrefix` (checked below), so a fixed prefix
@@ -43,36 +27,107 @@ function fixedAttribute(tag: string, attr: "name" | "idPrefix", fixed: RegExp, c
  */
 const NAME_FROM_PREFIX = ["TimerFields", "SetFields"];
 
-/** Each fixed Segmented name in `text`, directly or through a listed component's prefix. */
-function fixedNames(text: string): string[] {
-  const found: string[] = [];
-  const constants = fixedConstants(text);
-  for (const tag of tagsOf(text, "Segmented")) {
-    const hit = fixedAttribute(tag, "name", FIXED_NAME, constants);
-    if (hit) found.push(hit);
+const unwrap = (node: ts.Expression): ts.Expression =>
+  ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node) ? unwrap(node.expression) : node;
+
+/** A string literal or a template with no substitution (minors 721, 789), with `as const` and parentheses unwrapped. */
+const isFixedString = (node: ts.Expression | undefined): boolean =>
+  node !== undefined && (ts.isStringLiteral(unwrap(node)) || ts.isNoSubstitutionTemplateLiteral(unwrap(node)));
+
+/** Whether a declaration is a `const` whose value is a fixed string. */
+const isFixedConst = (declaration: ts.Node | undefined): boolean =>
+  declaration !== undefined &&
+  ts.isVariableDeclaration(declaration) &&
+  (declaration.parent.flags & ts.NodeFlags.Const) !== 0 &&
+  isFixedString(declaration.initializer);
+
+/**
+ * Minor 1248: whether the top-level `const` the module `spec` (relative to `fileName`) exports as `exported` is a fixed
+ * string: an `export const`, or a top-level `const` named in a local `export { … }` list, renamed or not (final review).
+ * The module is read as `<spec>.ts`, `.tsx`, `/index.ts`, then `/index.tsx`; one that resolves to no file, or holds no
+ * such `const`, is not fixed.
+ */
+function importedIsFixed(fileName: string, spec: string, exported: string, read: (absPath: string) => string | null): boolean {
+  if (!spec.startsWith(".")) return false;
+  const base = resolve(dirname(fileName), spec);
+  for (const candidate of [`${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")]) {
+    const text = read(candidate);
+    if (text === null) continue;
+    const module = parseSource(candidate, text);
+    const fixedConstNamed = (name: string, exportedOnly: boolean): boolean =>
+      module.statements.some(
+        (statement) =>
+          ts.isVariableStatement(statement) &&
+          (!exportedOnly || (ts.getCombinedModifierFlags(statement.declarationList.declarations[0]!) & ts.ModifierFlags.Export) !== 0) &&
+          statement.declarationList.declarations.some((d) => ts.isIdentifier(d.name) && d.name.text === name && isFixedConst(d)),
+      );
+    if (fixedConstNamed(exported, true)) return true;
+    return module.statements.some(
+      (statement) =>
+        ts.isExportDeclaration(statement) &&
+        statement.moduleSpecifier === undefined &&
+        !statement.isTypeOnly &&
+        statement.exportClause !== undefined &&
+        ts.isNamedExports(statement.exportClause) &&
+        statement.exportClause.elements.some((e) => e.name.text === exported && fixedConstNamed((e.propertyName ?? e.name).text, false)),
+    );
   }
-  for (const component of NAME_FROM_PREFIX) {
-    for (const tag of tagsOf(text, component)) {
-      const hit = fixedAttribute(tag, "idPrefix", FIXED_PREFIX, constants);
-      if (hit) found.push(`<${component} ${hit}`);
-    }
-  }
-  return found;
+  return false;
 }
 
-/** Each opening tag of `component`, up to its `/>`. */
-function tagsOf(text: string, component: string): string[] {
-  const tags: string[] = [];
-  const start = new RegExp(`<${component}\\b`, "g");
-  for (let m = start.exec(text); m; m = start.exec(text)) tags.push(text.slice(m.index, text.indexOf("/>", m.index)));
-  return tags;
+/**
+ * An attribute's value is fixed when it is a string, a braced string or template with no substitution, a braced name
+ * whose declaration in scope is a fixed `const` (minor 789; minor 1248: the one in scope, not any in the file), or a
+ * name imported from a relative module whose exported `const` of that name is fixed (minor 1248).
+ */
+function isFixedValue(
+  initializer: ts.JsxAttributeValue | undefined,
+  file: ts.SourceFile,
+  fileName: string,
+  read: (absPath: string) => string | null,
+): boolean {
+  if (initializer === undefined) return false;
+  if (ts.isStringLiteral(initializer)) return true;
+  if (!ts.isJsxExpression(initializer) || initializer.expression === undefined) return false;
+  const value = unwrap(initializer.expression);
+  if (isFixedString(value)) return true;
+  if (!ts.isIdentifier(value)) return false;
+  const declaration = declarationOf(value);
+  if (isFixedConst(declaration)) return true;
+  if (declaration !== undefined && (ts.isImportSpecifier(declaration) || ts.isImportClause(declaration))) {
+    const binding = importBindings(file).get(value.text);
+    return binding !== undefined && importedIsFixed(fileName, binding.spec, binding.imported, read);
+  }
+  return false;
+}
+
+/**
+ * Each fixed Segmented name in a file, directly (`name`) or through a listed component's prefix (`idPrefix`), read from
+ * the tree (minor 1248): a `<Segmented>`, `<TimerFields>` or `<SetFields>` element, open or self-closing.
+ */
+function fixedNames(fileName: string, text: string, read: (absPath: string) => string | null): string[] {
+  const file = parseSource(fileName, text);
+  const found: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) {
+      const tag = node.tagName.getText(file);
+      const attr = tag === "Segmented" ? "name" : NAME_FROM_PREFIX.includes(tag) ? "idPrefix" : null;
+      for (const property of node.attributes.properties) {
+        if (attr === null || !ts.isJsxAttribute(property) || property.name.getText(file) !== attr) continue;
+        if (isFixedValue(property.initializer, file, fileName, read)) found.push(tag === "Segmented" ? property.getText(file) : `<${tag} ${property.getText(file)}`);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found;
 }
 
 describe("minors 444, 493 — a Segmented's radio name is never a fixed string", () => {
   it("every <Segmented …> passes a name built from useId (or a prefix that is), so two mounted strips never share a group", () => {
     const fixed: string[] = [];
     for (const file of sources(SRC)) {
-      for (const hit of fixedNames(readFileSync(file, "utf8"))) fixed.push(`${relative(SRC, file)}: ${hit}`);
+      for (const hit of fixedNames(file, readFileSync(file, "utf8"), readOrNull)) fixed.push(`${relative(SRC, file)}: ${hit}`);
     }
     expect(fixed).toEqual([]);
   });
@@ -87,10 +142,10 @@ describe("minors 444, 493 — a Segmented's radio name is never a fixed string",
 
   it("minor 721: the samples", () => {
     for (const sample of ["<Segmented name={`fixed`} />", '<Segmented name={"fixed"} />', '<TimerFields idPrefix="section-timer" />']) {
-      expect(fixedNames(sample), sample).toHaveLength(1);
+      expect(fixedNames("x.tsx", sample, readNothing), sample).toHaveLength(1);
     }
     for (const sample of ["<SetFields idPrefix={`edit-${set.id}`} />", "<TimerFields idPrefix={formId} />", "<Segmented name={id(\"weight-unit\")} />"]) {
-      expect(fixedNames(sample), sample).toEqual([]);
+      expect(fixedNames("x.tsx", sample, readNothing), sample).toEqual([]);
     }
   });
 });
@@ -104,7 +159,7 @@ describe("minor 789 — a fixed name in single quotes or in a constant", () => {
       "const NAME = 'fixed';\n<Segmented name={NAME} />",
       "const NAME = `fixed`;\n<TimerFields idPrefix={NAME} />",
     ]) {
-      expect(fixedNames(sample), sample).toHaveLength(1);
+      expect(fixedNames("x.tsx", sample, readNothing), sample).toHaveLength(1);
     }
   });
 
@@ -115,7 +170,36 @@ describe("minor 789 — a fixed name in single quotes or in a constant", () => {
       'const NAME = "a" + suffix;\n<Segmented name={NAME} />',
       "const NAME = `a-${suffix}`;\n<Segmented name={NAME} />",
     ]) {
-      expect(fixedNames(sample), sample).toEqual([]);
+      expect(fixedNames("x.tsx", sample, readNothing), sample).toEqual([]);
     }
+  });
+});
+
+describe("minor 1248 — fixed names resolve in scope and through a relative import", () => {
+  const fromNames = (text: string) => (absPath: string) => (absPath.endsWith("/names.ts") ? text : null);
+  const importing = 'import { NAME } from "./names";\n<Segmented name={NAME} />';
+
+  it("minor 1248: a constant in another function is not the one in scope", () => {
+    const sample = 'function A() { const NAME = "fixed"; }\nfunction B() { const NAME = useId(); return <Segmented name={NAME} />; }';
+    expect(fixedNames("x.tsx", sample, readNothing)).toEqual([]);
+  });
+
+  it("minor 1248: a fixed constant imported from a relative module is a fixed name", () => {
+    expect(fixedNames("x.tsx", importing, fromNames('export const NAME = "fixed";'))).toHaveLength(1);
+  });
+
+  it("minor 1248: an imported constant that isn't fixed is not one", () => {
+    expect(fixedNames("x.tsx", importing, fromNames("export const NAME = `a-${x}`;"))).toEqual([]);
+  });
+
+  it("final review: a fixed constant exported through an export list is a fixed name", () => {
+    for (const module of ['const NAME = "fixed";\nexport { NAME };', 'const LOCAL = "fixed";\nexport { LOCAL as NAME };']) {
+      expect(fixedNames("x.tsx", importing, fromNames(module)), module).toHaveLength(1);
+    }
+    expect(fixedNames("x.tsx", importing, fromNames("const NAME = useId();\nexport { NAME };"))).toEqual([]);
+  });
+
+  it("minor 1248: an import that resolves to no file counts as not fixed, never as an error", () => {
+    expect(fixedNames("x.tsx", importing, readNothing)).toEqual([]);
   });
 });

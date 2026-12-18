@@ -51,17 +51,35 @@ describe("20.0 AC31 — import boundaries", () => {
   });
 });
 
+/**
+ * A features/workouts file's imports of features/hevy that aren't `HevyWorkoutSection` / `HevyDeleteNote` from
+ * `hevy/send`. An import that names nothing (a side-effect or dynamic import) is a hit (minor 1231).
+ */
+function workoutsToHevyHits(path: string, source: string): string[] {
+  return importsOf(source)
+    .filter((i) => /(^|\/)hevy(\/|$)/.test(i.spec))
+    .filter(
+      (i) =>
+        !(
+          /^(\.\.\/)+hevy\/send$/.test(i.spec) &&
+          i.names.length > 0 &&
+          i.names.every((n) => n === "HevyWorkoutSection" || n === "HevyDeleteNote")
+        ),
+    )
+    .map((i) => `${path} → ${i.spec} {${i.names.join(", ")}}`);
+}
+
 describe("20.2 AC1 — import boundary", () => {
   it("features/workouts imports only HevyWorkoutSection and HevyDeleteNote, from features/hevy/send", () => {
     const hits = production
       .filter((path) => path.startsWith("features/workouts/"))
-      .flatMap((path) =>
-        importsOf(read(path))
-          .filter((i) => /(^|\/)hevy(\/|$)/.test(i.spec))
-          .filter((i) => !(/^(\.\.\/)+hevy\/send$/.test(i.spec) && i.names.every((n) => n === "HevyWorkoutSection" || n === "HevyDeleteNote")))
-          .map((i) => `${path} → ${i.spec} {${i.names.join(", ")}}`),
-      );
+      .flatMap((path) => workoutsToHevyHits(path, read(path)));
     expect(hits).toEqual([]);
+  });
+
+  it("minor 1231: a side-effect or dynamic import of hevy from workouts is a hit", () => {
+    expect(workoutsToHevyHits("x.ts", 'import "../hevy/send";')).toHaveLength(1);
+    expect(workoutsToHevyHits("x.ts", 'const m = import("../hevy/send");')).toHaveLength(1);
   });
 
   it("features/hevy imports from features/workouts only queries, finishEvents, or types", () => {
