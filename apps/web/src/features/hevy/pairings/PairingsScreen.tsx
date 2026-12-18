@@ -6,6 +6,7 @@ import { Button } from "../../../ui/Button";
 import { ConfirmDialog } from "../../../ui/ConfirmDialog";
 import { Screen } from "../../../ui/Screen";
 import { SearchInput } from "../../../ui/SearchInput";
+import { catalogSynced } from "../../catalog/catalogSynced";
 import { useCatalog } from "../../catalog/useCatalog";
 import { searchByName } from "../../catalog/visibility";
 import { HEVY_TYPE_LABELS, RULE_BADGES } from "../labels";
@@ -60,7 +61,9 @@ export function PairingsScreen() {
   // Minor 180: one polite status line, empty at first paint; focus moves to it after each write.
   const { text: announcementText, announce, ref: statusRef } = useAnnouncement();
 
-  const groups = useMemo(() => (mapping.data ? groupPairings(mapping.data, catalog.rows, { synced: catalog.syncToken !== null }) : null), [mapping.data, catalog.rows, catalog.syncToken]);
+  // Minor 1331: this visit's refresh, not the stored copy, decides that a paired exercise is gone.
+  const synced = catalogSynced(catalog);
+  const groups = useMemo(() => (mapping.data ? groupPairings(mapping.data, catalog.rows, { synced }) : null), [mapping.data, catalog.rows, synced]);
   const shown = useMemo(() => {
     if (groups === null) return [];
     if (query.trim() === "") return groups.exercises;

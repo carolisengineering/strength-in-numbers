@@ -197,3 +197,26 @@ describe("Minor 181 — Pairings' 429 says how long", () => {
     expect(await screen.findByText(mappingRateLimited(12_000))).toBeInTheDocument();
   });
 });
+
+describe("minor 1331 — a catalog stored on the device is not this visit's", () => {
+  it("a pair to an exercise the stored copy lacks waits for the refresh instead of showing as deleted", async () => {
+    const NEW = makeExercise({ id: exerciseId(4), name: "New Press" });
+    server.use(http.get(MAPPING_URL, () => HttpResponse.json({ ...MAPPING, pairs: [...MAPPING.pairs, p("N1", "New Press (Barbell)", "exercise", NEW.id)] })));
+    // The gate exists before the refresh is sent, and opens in this test.
+    let openGate = () => {};
+    const gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    renderHevyScreen(undefined, {
+      catalog: [BENCH, ROW, GONE, NEW],
+      staleCatalog: { stored: [BENCH, ROW, GONE], gate },
+      path: PAIRINGS_PATH,
+      routes: [{ path: PAIRINGS_PATH, element: <PairingsScreen /> }],
+    });
+    expect(await screen.findByText(PAIRINGS_LOADING)).toBeInTheDocument();
+    expect(within(await group("Exercises you deleted (1)")).queryByText("New Press (Barbell)")).toBeNull();
+    openGate();
+    expect(within(await group("New Press")).getByText("New Press (Barbell)")).toBeInTheDocument();
+    expect(screen.queryByText(PAIRINGS_LOADING)).toBeNull();
+  });
+});

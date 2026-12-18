@@ -1,3 +1,4 @@
+import { catalogSynced } from "../catalog/catalogSynced";
 import { useCatalog } from "../catalog/useCatalog";
 import { resolveExercise, type Resolution } from "./resolveExercise";
 
@@ -8,7 +9,7 @@ import { resolveExercise, type Resolution } from "./resolveExercise";
 export function useExercisePage(id: string): Resolution {
   const { state } = useCatalog();
   return resolveExercise(state.rows, id, {
-    synced: state.lastRefreshAt !== null,
+    synced: catalogSynced(state),
     failed: state.status === "error",
   });
 }

@@ -20,7 +20,7 @@ import { hevyKeyStore } from "../keyStore";
 import { EXERCISE_LIMIT_MESSAGE } from "../../catalog/fieldErrors";
 import { catalogKey } from "../../catalog/constants";
 import { localStorageAdapter } from "../../../storage/storage";
-import { PREPARING_FAILED } from "./messages";
+import { PREPARING, PREPARING_FAILED } from "./messages";
 import { HEVY_IMPORT_PATH } from "./paths";
 import { auth } from "../../../test/authStub";
 
@@ -388,5 +388,33 @@ describe("20.1 AC10 — saving the names", () => {
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByText(EXERCISE_LIMIT_MESSAGE)).toBeInTheDocument();
     expect(within(screen.getByRole("group", { name: "Seated Row" })).getByRole("radio", { name: "New exercise" })).toBeChecked();
+  });
+});
+
+describe("minor 1331 — a catalog stored on the device is not this visit's", () => {
+  it("a template paired to an exercise the stored copy lacks is not asked about once the refresh has it", async () => {
+    const NEW = makeExercise({ id: exerciseId(4), name: "New Press" });
+    const templates = [template("N", "New Press"), template("R", "Seated Row")];
+    const workouts = [hevyWorkout("w1", 1, ["N", "New Press"], ["R", "Seated Row"])];
+    const pairs: HevyPair[] = [
+      { hevyTemplateId: "N", hevyTitle: "New Press", hevyType: "weight_reps", role: "exercise", exerciseId: NEW.id, exerciseActive: true, measureRule: null, exportAs: false },
+    ];
+    setup({ workouts, templates, pairs, catalog: [BENCH] });
+    // The device holds [BENCH]; this visit's refresh has New Press, and answers once the gate opens in this test.
+    let openGate = () => {};
+    const gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    server.use(
+      http.get(`${API_BASE_URL}/v1/exercises`, async () => {
+        await gate;
+        return HttpResponse.json({ exercises: [BENCH, NEW], syncToken: "1.101" });
+      }),
+    );
+    await start();
+    await screen.findByRole("heading", { level: 2, name: new RegExp(`${PREPARING}|Pair exercises`) });
+    openGate();
+    expect(await screen.findByRole("group", { name: "Seated Row" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "New Press" })).toBeNull();
   });
 });

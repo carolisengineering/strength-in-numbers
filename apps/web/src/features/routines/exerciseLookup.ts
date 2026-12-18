@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo } from "react";
 import type { Exercise, Modality } from "@sin/core";
+import { catalogSynced } from "../catalog/catalogSynced";
 import { useCatalog } from "../catalog/useCatalog";
 
 /**
@@ -54,7 +55,7 @@ export function lookupIn(
 
 export function useExerciseLookup(): (id: string) => ExerciseInfo {
   const { state } = useCatalog();
-  const synced = state.lastRefreshAt !== null;
+  const synced = catalogSynced(state);
   const pending = useContext(PendingExercisesContext);
   return useMemo(() => lookupIn(state.rows, { synced, pending }), [state.rows, synced, pending]);
 }
