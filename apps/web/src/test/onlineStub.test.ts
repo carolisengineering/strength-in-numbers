@@ -65,7 +65,8 @@ const isCallOf = (node: ts.Node, name: string): node is ts.CallExpression =>
 /**
  * Why a file's `stubOnline()` call is in the wrong place, or `null`, read from the tree (minor 1236): the call comes
  * after the file's first top-level `afterEach` (a statement of the file, however indented), nothing before the call
- * goes offline, and no `beforeAll` goes offline anywhere (the stub's `beforeEach` would undo it before the first test).
+ * goes offline, and no `beforeAll` goes offline anywhere (the stub's `beforeEach` would undo it before the first test),
+ * through `GOES_OFFLINE` or the stub's own handle (`online.set(false)`, final review).
  */
 function orderProblem(fileName: string, source: string): string | null {
   const file = parseSource(fileName, source);
@@ -82,7 +83,18 @@ function orderProblem(fileName: string, source: string): string | null {
   const ownAfter = file.statements.find((statement) => ts.isExpressionStatement(statement) && isCallOf(statement.expression, "afterEach"));
   if (ownAfter !== undefined && ownAfter.getStart(file) > callAt) return "called before the file's first top-level afterEach";
   if (GOES_OFFLINE.test(stripTsComments(source.slice(0, callAt)))) return "goes offline before the call";
-  if (beforeAlls.some((b) => b.arguments.some((a) => GOES_OFFLINE.test(stripTsComments(a.getText(file)))))) return "goes offline in a beforeAll";
+  const handle = ts.isVariableDeclaration(call.parent) && ts.isIdentifier(call.parent.name) ? call.parent.name.text : null;
+  const setsHandleOffline = (node: ts.Node): boolean =>
+    (handle !== null &&
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === handle &&
+      node.expression.name.text === "set" &&
+      node.arguments[0]?.kind === ts.SyntaxKind.FalseKeyword) ||
+    ts.forEachChild(node, setsHandleOffline) === true;
+  const offlineIn = (arg: ts.Expression): boolean => GOES_OFFLINE.test(stripTsComments(arg.getText(file))) || setsHandleOffline(arg);
+  if (beforeAlls.some((b) => b.arguments.some(offlineIn))) return "goes offline in a beforeAll";
   return null;
 }
 
@@ -111,6 +123,22 @@ describe("minor 947 — every caller calls stubOnline after its own afterEach", 
   it("minor 1236: a beforeAll that goes offline is found wherever it is", () => {
     const sample = "afterEach(() => cleanupApp());\nconst online = stubOnline();\nbeforeAll(() => onlineManager.setOnline(false));";
     expect(orderProblem("x.test.ts", sample)).toBe("goes offline in a beforeAll");
+  });
+
+  it("final review: the stub's own handle set offline in a beforeAll is found", () => {
+    for (const sample of [
+      "afterEach(() => cleanupApp());\nconst online = stubOnline();\ndescribe('x', () => { beforeAll(() => online.set(false)); });",
+      "afterEach(() => cleanupApp());\nconst net = stubOnline();\nbeforeAll(() => {\n  net.set(false);\n});",
+    ]) {
+      expect(orderProblem("x.test.ts", sample), sample).toBe("goes offline in a beforeAll");
+    }
+    // Online again, or another object's set(false), is not.
+    for (const sample of [
+      "afterEach(() => cleanupApp());\nconst online = stubOnline();\nbeforeAll(() => online.set(true));",
+      "afterEach(() => cleanupApp());\nconst online = stubOnline();\nbeforeAll(() => toggle.set(false));",
+    ]) {
+      expect(orderProblem("x.test.ts", sample), sample).toBeNull();
+    }
   });
 
   it("minor 1236: a bare set(false) on something else is not going offline", () => {

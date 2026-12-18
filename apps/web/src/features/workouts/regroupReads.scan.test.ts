@@ -12,47 +12,47 @@ const SRC = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const EXEMPT = new Set(["features/workouts/outbox/queuedWorkoutClient.ts", "features/workouts/workoutClient.ts"]);
 
 const READS = new Set(["getActive", "getById"]);
+/** The hooks that hand out the workout client; any other `use…Client()` hands out another client. */
 const CLIENT_HOOKS = new Set(["useWorkoutClient", "useEditWorkoutClient"]);
 
 const unwrap = (node: ts.Expression): ts.Expression =>
   ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node) ? unwrap(node.expression) : node;
 
-/** Whether `node` is a call of one of the workout-client hooks. */
-const isClientCall = (node: ts.Expression): boolean => {
+/** Whether a type's text names another client (`HevyClient`, `Pick<RoutineClient, …>`), never the workout client. */
+const namesOtherClient = (type: ts.TypeNode | undefined): boolean =>
+  type !== undefined && !/\bWorkoutClient\b/.test(type.getText()) && /\w+Client\b/.test(type.getText());
+
+/** Whether `node` is a call of a `use…Client()` hook other than the workout client's. */
+const isOtherClientCall = (node: ts.Expression): boolean => {
   const inner = unwrap(node);
-  return ts.isCallExpression(inner) && ts.isIdentifier(inner.expression) && CLIENT_HOOKS.has(inner.expression.text);
+  return ts.isCallExpression(inner) && ts.isIdentifier(inner.expression) && /^use\w*Client$/.test(inner.expression.text) && !CLIENT_HOOKS.has(inner.expression.text);
 };
 
-/**
- * Minor 1245: whether a declaration holds a workout client: a variable set from `useWorkoutClient()` /
- * `useEditWorkoutClient()` (or from another client), or a variable or parameter whose type names `WorkoutClient`.
- */
-function holdsClient(declaration: ts.Node | undefined, seen = new Set<ts.Node>()): boolean {
+/** Whether a variable or parameter holds another client: typed as one, or set from another client's hook or holder. */
+function holdsOtherClient(declaration: ts.Node | undefined, seen = new Set<ts.Node>()): boolean {
   if (declaration === undefined || seen.has(declaration)) return false;
   seen.add(declaration);
   if (!ts.isVariableDeclaration(declaration) && !ts.isParameter(declaration)) return false;
-  if (declaration.type !== undefined && /\bWorkoutClient\b/.test(declaration.type.getText())) return true;
+  if (namesOtherClient(declaration.type)) return true;
   const init = declaration.initializer === undefined ? undefined : unwrap(declaration.initializer);
   if (init === undefined) return false;
-  if (isClientCall(init)) return true;
-  return ts.isIdentifier(init) && holdsClient(declarationOf(init), seen);
+  return isOtherClientCall(init) || (ts.isIdentifier(init) && holdsOtherClient(declarationOf(init), seen));
 }
 
-/** Whether a read's receiver (`x` in `x.getById(…)`) is a workout client. */
-const isClient = (receiver: ts.Expression): boolean => {
+/** Whether a read's receiver (`x` in `x.getById(…)`) is traced to another client. */
+const isOtherClient = (receiver: ts.Expression): boolean => {
   const inner = unwrap(receiver);
-  return isClientCall(inner) || (ts.isIdentifier(inner) && holdsClient(declarationOf(inner)));
+  return isOtherClientCall(inner) || (ts.isIdentifier(inner) && holdsOtherClient(declarationOf(inner)));
 };
 
-/** Whether a bare `getById` / `getActive` names a method destructured from a workout client. */
-function destructuredFromClient(name: ts.Identifier): boolean {
+/** Whether a bare `getById` / `getActive` names a method destructured from another client. */
+function destructuredFromOtherClient(name: ts.Identifier): boolean {
   const declaration = declarationOf(name);
   if (declaration === undefined || !ts.isBindingElement(declaration)) return false;
   const holder = declaration.parent.parent; // binding element → object binding pattern → its variable or parameter
-  if (ts.isParameter(holder)) return holder.type !== undefined && /\bWorkoutClient\b/.test(holder.type.getText());
+  if (ts.isParameter(holder)) return namesOtherClient(holder.type);
   if (!ts.isVariableDeclaration(holder)) return false;
-  if (holder.type !== undefined && /\bWorkoutClient\b/.test(holder.type.getText())) return true;
-  return holder.initializer !== undefined && isClient(holder.initializer);
+  return namesOtherClient(holder.type) || (holder.initializer !== undefined && isOtherClient(holder.initializer));
 }
 
 /** Whether `node` lies in the read a `readWhenRegroupIdle(…)` call is passed as its third argument. */
@@ -68,9 +68,10 @@ function insideGate(node: ts.Node): boolean {
 /**
  * Minor 833: each workout read in a file, gated when it lies in the read passed to `readWhenRegroupIdle` (its third
  * argument). A new workout read must go through the gate, or it can land a half-saved order (Spec 10.8 AC7).
- * Minor 1245: a read is `x.getActive(…)` / `x.getById(…)` (or `?.`) whose `x` is a workout client, or a bare
- * `getActive(…)` / `getById(…)` destructured from one; any other `getById` is not a workout read. `ungated` holds
- * `<fileName>:<line>`.
+ * Minor 1245: every `x.getActive(…)` / `x.getById(…)` (or `?.`) and bare `getActive(…)` / `getById(…)` is a workout
+ * read, unless its client is traced to another one: a `use…Client()` hook other than `useWorkoutClient` /
+ * `useEditWorkoutClient`, or a variable or parameter typed as another `…Client`. A client the scan can't trace (from
+ * an options object, props, `this`, a factory) still counts (final review). `ungated` holds `<fileName>:<line>`.
  */
 function readsOutsideGate(fileName: string, code: string): { gated: number; ungated: string[] } {
   const file = parseSource(fileName, code);
@@ -80,8 +81,8 @@ function readsOutsideGate(fileName: string, code: string): { gated: number; unga
     if (ts.isCallExpression(node)) {
       const callee = node.expression;
       const isRead =
-        (ts.isPropertyAccessExpression(callee) && READS.has(callee.name.text) && isClient(callee.expression)) ||
-        (ts.isIdentifier(callee) && READS.has(callee.text) && destructuredFromClient(callee));
+        (ts.isPropertyAccessExpression(callee) && READS.has(callee.name.text) && !isOtherClient(callee.expression)) ||
+        (ts.isIdentifier(callee) && READS.has(callee.text) && !destructuredFromOtherClient(callee));
       if (isRead) {
         if (insideGate(node)) gated += 1;
         else ungated.push(`${fileName}:${lineOf(file, node)}`);
@@ -110,7 +111,6 @@ describe("minor 833 — every workout read waits for the regroup queue (Spec 10.
   });
 
   it("minor 833: an ungated read is found", () => {
-    // Each sample declares its client: since minor 1245 a read is keyed on the workout client.
     expect(readsOutsideGate("x.ts", "const client = useWorkoutClient();\nconst q = { queryFn: () => client.getById(id) };")).toEqual({
       gated: 0,
       ungated: ["x.ts:2"],
@@ -133,7 +133,7 @@ describe("minor 833 — every workout read waits for the regroup queue (Spec 10.
   });
 });
 
-describe("minor 1245 — reads are keyed on the workout client", () => {
+describe("minor 1245 — another client's reads are not workout reads", () => {
   it("minor 1245: a read through a name destructured from the client is found", () => {
     expect(readsOutsideGate("x.ts", "const { getById } = useWorkoutClient();\nconst q = () => getById(id);")).toEqual({
       gated: 0,
@@ -156,5 +156,30 @@ describe("minor 1245 — reads are keyed on the workout client", () => {
       gated: 0,
       ungated: ["x.ts:1"],
     });
+  });
+
+  it("final review: a client the scan can't trace is still a workout read", () => {
+    for (const sample of [
+      "function f(target) { const { client } = target; return client.getById(id); }",
+      "function f(props) { return props.client.getActive(); }",
+      "class A { run() { return this.client.getById(id); } }",
+      "function f(c) { return c.getById(id); }",
+      "const client = makeClient();\nclient.getById(id);",
+      "let client;\nclient = useWorkoutClient();\nclient.getById(id);",
+    ]) {
+      expect(readsOutsideGate("x.ts", sample).ungated, sample).toHaveLength(1);
+    }
+  });
+
+  it("final review: a client traced to another client hook or typed as another client is no workout read", () => {
+    for (const sample of [
+      "function f(c: HevyClient) { return c.getById(id); }",
+      "const hevy: RoutineClient = make();\nhevy.getById(id);",
+      "useHevyClient().getById(id);",
+      "const { getById } = useHevyClient();\ngetById(id);",
+      "function f({ getById }: HevyClient) { return getById(id); }",
+    ]) {
+      expect(readsOutsideGate("x.ts", sample), sample).toEqual({ gated: 0, ungated: [] });
+    }
   });
 });
