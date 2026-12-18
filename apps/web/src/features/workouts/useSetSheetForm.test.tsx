@@ -169,4 +169,13 @@ describe("#414 — editing one field clears only that field's server message", (
     act(() => result.current.onChange("setType", "warmup"));
     expect(result.current.errors).toEqual({ weight: "Too heavy", reps: "Too many" });
   });
+
+  it("minor 1295: typing in Seconds alone hides Time's message", () => {
+    // The Seconds field calls onChange("seconds") by itself (SetFields), so Seconds must clear what Time's message sits on.
+    const { result } = renderForm();
+    act(() => result.current.applyServerErrors([{ path: "durationS", message: "Too long" }], LIVE_FALLBACK));
+    expect(result.current.errors.minutes).toBe("Too long");
+    act(() => result.current.onChange("seconds", "5"));
+    expect(result.current.errors).toEqual({});
+  });
 });

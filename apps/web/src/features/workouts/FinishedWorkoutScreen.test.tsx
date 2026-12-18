@@ -10,10 +10,10 @@ import { WORKOUT_KEYS } from "./queries";
 import { auth } from "../../test/authStub";
 import { observability } from "../../test/observabilityStub";
 import { findDeleteDialog } from "../../test/sessionHelpers";
-import { SLOW_TEST_LIMIT_MS } from "../../test/slowWaits";
+import { slowTestLimit } from "../../test/slowWaits";
 
-// Minor 1253: findDeleteDialog waits up to SLOW_WAIT_MS; the test's own limit must be longer.
-vi.setConfig({ testTimeout: SLOW_TEST_LIMIT_MS });
+// Minor 1253: a test here opens the delete dialog twice, each findDeleteDialog up to SLOW_WAIT_MS; the limit covers both.
+vi.setConfig({ testTimeout: slowTestLimit(2) });
 
 afterEach(() => {
   cleanupApp();

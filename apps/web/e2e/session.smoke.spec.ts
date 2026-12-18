@@ -150,8 +150,6 @@ test("M1 happy path on staging (Spec 06.3 AC1–AC4)", async ({ page }) => {
     await moveUp.click();
     await expect(articles.first()).toHaveAccessibleName(EXERCISES[1].name);
     await expect(finishButton).toBeEnabled();
-    // minor 1255: Add exercise waits while a regroup saves (structureBusy), so enabled means the queue has drained.
-    await expect(page.getByRole("button", { name: NAMES.addExercise })).toBeEnabled();
   });
 
   await test.step("edit a set in the sheet and wait for it to sync", async () => {

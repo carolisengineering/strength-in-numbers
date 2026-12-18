@@ -6,10 +6,11 @@ import { makeSet, makeWorkoutDetail } from "../test/workoutFixtures";
 import { createWorkoutFake } from "../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../test/workoutHarness";
 import { auth } from "../test/authStub";
-import { SLOW_TEST_LIMIT_MS } from "../test/slowWaits";
+import { slowTestLimit } from "../test/slowWaits";
 
-// Minor 1253: findDeleteDialog waits up to SLOW_WAIT_MS; the test's own limit must be longer.
-vi.setConfig({ testTimeout: SLOW_TEST_LIMIT_MS });
+// Minor 1253: a test here makes up to three SLOW_WAIT_MS waits (the summary twice, or the summary, findDeleteDialog
+// and Page not found), so its own limit covers all three.
+vi.setConfig({ testTimeout: slowTestLimit(3) });
 
 afterEach(() => cleanupApp());
 
