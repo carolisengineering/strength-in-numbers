@@ -261,6 +261,25 @@ describe("20.0 AC19 — never resolved against an exercise list that has not syn
   });
 });
 
+describe("minor 1331 — a catalog stored on the device is not this visit's (final review)", () => {
+  it("a file picked before this visit's refresh lands is refused, so a pair to an exercise the stored copy lacks isn't dropped", async () => {
+    // The gate exists before the refresh is sent, and opens in this test.
+    let openGate = () => {};
+    const gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    renderHevyScreen(undefined, { catalog: CATALOG, staleCatalog: { stored: [BENCH], gate } });
+    await userEvent.click(await screen.findByRole("button", { name: "Load a file" }));
+    const dialog = await screen.findByRole("dialog", { name: "Load a mapping file" });
+    await choose(dialog, csv(`exercise,T-ROW,,${ROW.id},,,`));
+    expect(await within(dialog).findByText(CATALOG_NOT_READY)).toBeInTheDocument();
+    expect(within(dialog).queryByRole("region", { name: "Preview" })).toBeNull();
+    openGate();
+    await quiet();
+    expect(puts).toEqual([]);
+  });
+});
+
 const HEVY_TEMPLATES = "https://api.hevyapp.com/v1/exercise_templates";
 
 describe("Minor 184 — leaving mid-read stops the Hevy reads", () => {
