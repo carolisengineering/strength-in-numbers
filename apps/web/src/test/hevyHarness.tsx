@@ -100,8 +100,11 @@ export function renderHevyScreen(
     path?: string;
     routes?: { path: string; element: ReactElement }[];
     unsyncedCatalog?: true;
-    /** Minor 1331: the device holds `stored` (an older copy), and the refresh answers `catalog` only once `gate` settles. */
-    staleCatalog?: { stored: readonly Exercise[]; gate: Promise<unknown> };
+    /**
+     * Minor 1331: the device holds `stored` (an older copy), and the refresh answers `catalog` only once `gate` settles.
+     * `failWhile`: each refresh answers 503 while it returns true.
+     */
+    staleCatalog?: { stored: readonly Exercise[]; gate: Promise<unknown>; failWhile?: () => boolean };
   } = {},
 ): { queryClient: QueryClient; unmount: () => void } {
   const rows = [...(opts.catalog ?? [])];
@@ -110,6 +113,7 @@ export function renderHevyScreen(
   if (stale) {
     server.use(
       http.get(`${API_BASE_URL}/v1/exercises`, async () => {
+        if (stale.failWhile?.()) return HttpResponse.json({}, { status: 503 });
         await stale.gate;
         return HttpResponse.json({ exercises: rows, syncToken: "1.101" });
       }),

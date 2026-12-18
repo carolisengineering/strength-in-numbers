@@ -280,6 +280,26 @@ describe("minor 1331 — a catalog stored on the device is not this visit's (fin
   });
 });
 
+describe("minor 1331 — a failed refresh is tried again (code review)", () => {
+  it("after this visit's refresh failed, picking a file starts another, so the next pick reaches the preview", async () => {
+    let down = true;
+    renderHevyScreen(undefined, { catalog: CATALOG, staleCatalog: { stored: [BENCH], gate: Promise.resolve(), failWhile: () => down } });
+    await userEvent.click(await screen.findByRole("button", { name: "Load a file" }));
+    const dialog = await screen.findByRole("dialog", { name: "Load a mapping file" });
+    await quiet();
+    const file = csv(`exercise,T-ROW,,${ROW.id},,,`);
+    await choose(dialog, file);
+    expect(await within(dialog).findByText(CATALOG_NOT_READY)).toBeInTheDocument();
+    // The server is back; nothing else on the screen mounts, so only the sheet can ask again.
+    down = false;
+    await choose(dialog, file, "again.csv");
+    expect(await within(dialog).findByText(CATALOG_NOT_READY)).toBeInTheDocument();
+    await quiet();
+    await choose(dialog, file, "third.csv");
+    expect(await within(dialog).findByRole("region", { name: "Preview" })).toBeInTheDocument();
+  });
+});
+
 const HEVY_TEMPLATES = "https://api.hevyapp.com/v1/exercise_templates";
 
 describe("Minor 184 — leaving mid-read stops the Hevy reads", () => {
