@@ -5,10 +5,12 @@ import { fileURLToPath } from "node:url";
 import { act, render, renderHook, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useId, useMemo, useState } from "react";
+import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 
 import { sheetBody, sheetErrorText, sheetRow } from "../test/sheetHelpers";
 import { cssRuleBody, stripCssComments } from "../test/sourceScan";
+import { parseSource } from "../test/tsScan";
 
 import { Button } from "./Button";
 import { Sheet } from "./Sheet";
@@ -483,7 +485,8 @@ const ALLOWED_717_BODY = "margin-bottom: 0";
 function strayNoticeEmptyRules(css: string): string[] {
   const stray: string[] = [];
   for (const m of stripCssComments(css).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    const selector = m[1]!.trim();
+    // Minor 1250: a selector wrapped over lines reads as written on one (whitespace collapsed, none inside parentheses).
+    const selector = m[1]!.trim().replace(/\s+/g, " ").replace(/\(\s/g, "(").replace(/\s\)/g, ")");
     if (!selector.includes(".notice:empty")) continue;
     const body = m[2]!.trim().replace(/;$/, "").trim();
     if (selector === ALLOWED_717 && body === ALLOWED_717_BODY) continue;
@@ -507,6 +510,14 @@ describe("minor 794 — only minor 717's rule may name .notice:empty", () => {
   it("minor 794: the tree's one rule is 717's", () => {
     expect(strayNoticeEmptyRules(css)).toEqual([]);
   });
+
+  it("minor 1250: 717's selector wrapped over lines is still 717's", () => {
+    const wrapped = '.messages:has(> .notice:empty):has(\n  > .status > [role="status"]:empty:only-child\n) {\n  margin-bottom: 0;\n}';
+    expect(strayNoticeEmptyRules(wrapped)).toEqual([]);
+    // A break between the two compounds is a descendant combinator, so a different selector: still stray.
+    const descendant = '.messages:has(> .notice:empty)\n  :has(> .status > [role="status"]:empty:only-child) { margin-bottom: 0 }';
+    expect(strayNoticeEmptyRules(descendant)).toHaveLength(1);
+  });
 });
 
 const sources = import.meta.glob(["../**/*.tsx", "!../**/*.test.tsx"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
@@ -519,27 +530,81 @@ const sources = import.meta.glob(["../**/*.tsx", "!../**/*.test.tsx"], { query: 
 const CANCEL_CONSTANTS = /\b[A-Z_]*CANCEL[A-Z_]*\b|\b[A-Z][A-Z_]*(?:\.[A-Za-z_]+)*\.cancel\b|"Cancel"|>\s*Cancel\s*</g;
 /** The text before a match that makes it a `dismissLabel` (minor 751: spaces allowed around `=` and inside `{`). */
 const DISMISS_LABEL_BEFORE = /dismissLabel\s*=\s*\{?\s*$/;
+const DEPENDENCY_HOOKS = new Set(["useEffect", "useLayoutEffect", "useCallback", "useMemo"]);
+const HANDLER_NAME = /^on[A-Z]/;
+
+/** The identifier, or `this`, an access chain starts from (`copy` in `copy.lastSet?.["cancel"]`). */
+function rootOf(node: ts.Expression): ts.Expression {
+  let inner = node;
+  while (
+    ts.isPropertyAccessExpression(inner) ||
+    ts.isElementAccessExpression(inner) ||
+    ts.isCallExpression(inner) ||
+    ts.isNonNullExpression(inner) ||
+    ts.isParenthesizedExpression(inner)
+  ) {
+    inner = inner.expression;
+  }
+  return inner;
+}
+
+/** Whether a `.cancel` access is a handler, never copy: a call, an `on…` / `dismissLabel` attribute, an `on…` key's value, or a hook's dependency. */
+function isHandlerUse(access: ts.Expression): boolean {
+  if (ts.isCallExpression(access.parent) && access.parent.expression === access) return true;
+  if (ts.isPropertyAssignment(access.parent) && access.parent.initializer === access && HANDLER_NAME.test(access.parent.name.getText())) return true;
+  for (let child: ts.Node = access, parent = access.parent; parent !== undefined; child = parent, parent = parent.parent) {
+    if (ts.isJsxAttribute(parent) && parent.initializer === child) {
+      const name = parent.name.getText();
+      return HANDLER_NAME.test(name) || name === "dismissLabel";
+    }
+    if (
+      ts.isArrayLiteralExpression(child) &&
+      ts.isCallExpression(parent) &&
+      parent.arguments[1] === child &&
+      ts.isIdentifier(parent.expression) &&
+      DEPENDENCY_HOOKS.has(parent.expression.text)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Minor 784: a lowercase alias of a copy object (`const copy = EDIT_COPY.lastSet; … {copy.cancel}`). Minor 788: it is a
- * Cancel wherever it sits, in any attribute, a `??` or a template, except as an `on…` handler
- * (`onClick={controller.cancel}`) or a `dismissLabel`. The lookbehind starts it at a name, so `EDIT_COPY.lastSet.cancel`
- * (counted above) isn't read again as `lastSet.cancel`; the lookahead skips a call (`leave.cancel()`), which is never copy.
+ * Cancel wherever it sits, in any attribute, a `??` or a template, except as an `on…` handler or a `dismissLabel`.
+ * Minor 1246: read from the tree, so `?.cancel` and `["cancel"]` count, and a handler is one however it is passed: a
+ * call (`leave.cancel()`, `?.()`), anywhere in an `on…` or `dismissLabel` attribute (a ternary's branch too), an `on…`
+ * key's value, or a `useEffect` / `useLayoutEffect` / `useCallback` / `useMemo` dependency. A chain from an ALL-CAPS
+ * object is `CANCEL_CONSTANTS`', so only one starting at a lowercase name or `this` is read here.
  */
-const ALIAS_CANCEL = /(?<![\w.$])[a-z]\w*(?:\.\w+)*\.cancel\b(?!\s*\()/g;
-const HANDLER_BEFORE = /(?:^|[^\w-])on[A-Z]\w*\s*=\s*\{\s*$/;
+function aliasCancels(raw: string, fileName: string): number {
+  const file = parseSource(fileName, raw);
+  let count = 0;
+  const visit = (node: ts.Node): void => {
+    const isCancel =
+      (ts.isPropertyAccessExpression(node) && node.name.text === "cancel") ||
+      (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && node.argumentExpression.text === "cancel");
+    if (isCancel) {
+      const root = rootOf((node as ts.PropertyAccessExpression | ts.ElementAccessExpression).expression);
+      const lowercase = (ts.isIdentifier(root) && /^[a-z]/.test(root.text)) || root.kind === ts.SyntaxKind.ThisKeyword;
+      if (lowercase && !isHandlerUse(node as ts.Expression)) count += 1;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return count;
+}
+
 /** Uses of a Cancel in a file that aren't a `dismissLabel` (import lists name the constants too; only uses count). */
-function strayCancels(raw: string): number {
+function strayCancels(raw: string, fileName = "x.tsx"): number {
   const source = raw.replace(/^import\b[\s\S]*?\bfrom\s+"[^"]+";$/gm, "");
   const before = (index: number) => source.slice(Math.max(0, index - 24), index);
   let others = 0;
   for (const match of source.matchAll(CANCEL_CONSTANTS)) {
     if (!DISMISS_LABEL_BEFORE.test(before(match.index))) others += 1;
   }
-  for (const match of source.matchAll(ALIAS_CANCEL)) {
-    const text = before(match.index);
-    if (!HANDLER_BEFORE.test(text) && !DISMISS_LABEL_BEFORE.test(text)) others += 1;
-  }
-  return others;
+  return others + aliasCancels(raw, fileName);
 }
 /**
  * A file that renders a Sheet, and each file it imports from its own folder (one hop): a Cancel drawn by a child is
@@ -567,7 +632,7 @@ describe("17.10 AC15, AC7 — every sheet uses the row", () => {
   it("in a sheet or a file it imports from its folder, Cancel is only the sheet's dismissLabel (minors 499, 500: no exception)", () => {
     const stray: string[] = [];
     for (const path of sheetFiles()) {
-      const others = strayCancels(sources[path]!);
+      const others = strayCancels(sources[path]!, path);
       if (others !== 0) stray.push(`${path}: ${others}`);
     }
     expect(stray).toEqual([]);
@@ -624,6 +689,25 @@ describe("minor 788 — every attribute but a handler or dismissLabel counts", (
       "onCancel={controller.cancel}",
       "<Sheet dismissLabel={copy.cancel} />",
       "<Button onClick={() => leave.cancel()}>Stop</Button>",
+    ]) {
+      expect(strayCancels(sample), sample).toBe(0);
+    }
+  });
+});
+
+describe("minor 1246 — the alias rule reads the tree", () => {
+  it("minor 1246: an optional, bracketed or stored Cancel alias is a Cancel", () => {
+    for (const sample of ["<Button>{copy?.cancel}</Button>", '<Button>{copy["cancel"]}</Button>', "const label = copy.cancel;\n<Button>{label}</Button>"]) {
+      expect(strayCancels(sample), sample).toBe(1);
+    }
+  });
+
+  it("minor 1246: a handler in an object, a ternary or a dependency list, or an optional call, is not", () => {
+    for (const sample of [
+      "const props = { onCancel: leave.cancel };",
+      "<Sheet onCancel={busy ? undefined : leave.cancel} />",
+      "useCallback(() => {}, [leave.cancel]);",
+      "leave.cancel?.();",
     ]) {
       expect(strayCancels(sample), sample).toBe(0);
     }
