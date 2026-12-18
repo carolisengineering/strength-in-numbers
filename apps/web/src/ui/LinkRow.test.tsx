@@ -1,9 +1,13 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
+import { cssRuleBody, stripCssComments } from "../test/sourceScan";
 import { LinkRow } from "./LinkRow";
 import styles from "./LinkRow.module.css";
 import selection from "./selectedRow.module.css";
@@ -69,5 +73,15 @@ describe("refactor PR 6a — LinkRow", () => {
     await userEvent.click(screen.getByRole("link", { name: "Bench press" }));
     expect(onClick).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("landed none")).not.toBeInTheDocument();
+  });
+});
+
+describe("minor 1281 — LinkRow keeps the focus ring", () => {
+  it("minor 1281: the row keeps reset.css's focus ring", () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const reset = stripCssComments(readFileSync(join(here, "reset.css"), "utf8"));
+    const row = stripCssComments(readFileSync(join(here, "LinkRow.module.css"), "utf8"));
+    expect(cssRuleBody(reset, ":focus-visible")).toMatch(/outline:\s*var\(--focus-ring-width\)/);
+    expect(row).not.toMatch(/outline\s*:\s*(none|0)\b/);
   });
 });
