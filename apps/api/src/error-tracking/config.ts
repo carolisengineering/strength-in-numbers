@@ -25,7 +25,9 @@ function dsnParses(dsn: string): URL | null {
   } catch {
     return null;
   }
-  return url.protocol === "https:" && url.username !== "" && /^\/\d+$/.test(url.pathname) ? url : null;
+  // The key as Sentry's own DSN parser takes it (word characters only), and no secret part (the old, private form):
+  // a key it refuses would otherwise log "enabled", print the DSN through console.error and fail every send.
+  return url.protocol === "https:" && /^\w+$/.test(url.username) && url.password === "" && /^\/\d+$/.test(url.pathname) ? url : null;
 }
 
 /** Spec 13.1 AC1, AC3, AC13: the settings, or why tracking is off. Never throws. */

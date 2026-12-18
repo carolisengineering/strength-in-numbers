@@ -23,6 +23,11 @@ describe("Spec 13.1 AC1 — the API's tracking is off unless every setting is ri
     [{ ...GOOD, SENTRY_DSN: "http://k@o1.ingest.us.sentry.io/2" }, "bad_dsn"],
     [{ ...GOOD, SENTRY_DSN: "https://o1.ingest.us.sentry.io/2" }, "bad_dsn"],
     [{ ...GOOD, SENTRY_DSN: "https://k@o1.ingest.us.sentry.io/abc" }, "bad_dsn"],
+    // Final review: a key Sentry's own parser refuses (it takes \w+) would log "enabled", fail every send and print the
+    // DSN through console.error; a key with a secret part is the old, private form.
+    [{ ...GOOD, SENTRY_DSN: "https://ab-cd@o1.ingest.us.sentry.io/2" }, "bad_dsn"],
+    [{ ...GOOD, SENTRY_DSN: "https://k%21@o1.ingest.us.sentry.io/2" }, "bad_dsn"],
+    [{ ...GOOD, SENTRY_DSN: "https://k:secret@o1.ingest.us.sentry.io/2" }, "bad_dsn"],
     [{ ...GOOD, SENTRY_DSN: "https://k@o1.ingest.de.sentry.io/2" }, "wrong_region"],
     [{ ...GOOD, SENTRY_DSN: "https://k@ingest.us.sentry.io.example.com/2" }, "wrong_region"],
     [GOOD, "enabled"],

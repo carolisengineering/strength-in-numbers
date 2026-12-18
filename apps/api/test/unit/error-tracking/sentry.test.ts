@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ErrorTrackingConfig } from "../../../src/error-tracking/config.js";
-import { ALLOWED_SERVER_EVENT_KEYS, buildServerEvent } from "../../../src/error-tracking/event.js";
+import { ALLOWED_SERVER_EVENT_KEYS, ALLOWED_SERVER_TAGS, buildServerEvent } from "../../../src/error-tracking/event.js";
 import { buildSentryClient, createSentrySender } from "../../../src/error-tracking/sentry.js";
 
 const DSN = "https://k@o1.ingest.us.sentry.io/2";
@@ -72,6 +72,31 @@ describe("Spec 13.1 AC8 — what one send puts on the wire", () => {
     expect(Object.keys(event.contexts as object).sort()).toEqual(["runtime"]);
     expect(event.server_name).toBe("si-api");
     for (const canary of [EMAIL, TOKEN, "Raw query failed"]) expect(calls[0]!.body).not.toContain(canary);
+  });
+
+  it("final review (§7 item 2): every nested key on the wire is allow-listed, so a key the SDK adds after beforeSend fails", async () => {
+    const { calls, fetchImpl } = recordingFetch();
+    const sender = createSentrySender(ON, () => {}, { fetch: fetchImpl });
+    sender.send(buildServerEvent(
+      { event: "request_error", err: new PrismaClientKnownRequestError(), route: "/v1/workouts/:id", slug: "internal", requestId: "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", traceId: "0123456789abcdef0123456789abcdef", spanId: "0123456789abcdef" },
+      { environment: "staging", release: SHA, suppressed: 2 },
+    ));
+    await sender.flush(2000);
+    const event = eventOf(calls[0]!.body) as Record<string, Record<string, unknown>>;
+    const keys = (o: unknown) => Object.keys(o as object).sort();
+    // Absent today (no SDK metadata is set); if a version adds it, only its name and version may pass.
+    for (const key of keys(event.sdk ?? {})) expect(["name", "version"]).toContain(key);
+    for (const tag of keys(event.tags)) expect(ALLOWED_SERVER_TAGS).toContain(tag);
+    expect(keys(event.contexts)).toEqual(["runtime", "trace"]);
+    expect(keys(event.contexts!.runtime)).toEqual(["name", "version"]);
+    expect(keys(event.contexts!.trace)).toEqual(["span_id", "trace_id"]);
+    const values = (event.exception as { values: Record<string, unknown>[] }).values;
+    expect(values).toHaveLength(1);
+    expect(keys(values[0])).toEqual(["stacktrace", "type", "value"]);
+    const frames = (values[0]!.stacktrace as { frames: Record<string, unknown>[] }).frames;
+    expect(frames.length).toBeGreaterThan(0);
+    for (const frame of frames) for (const key of keys(frame)) expect(["colno", "filename", "function", "lineno"]).toContain(key);
+    expect(keys(values[0]!.stacktrace)).toEqual(["frames"]);
   });
 });
 
