@@ -38,7 +38,8 @@ services:
       - key: OTEL_RESOURCE_ATTRIBUTES
         value: deployment.environment=staging
       # Spec 13.1 — error tracking, on: the si-api Sentry project (US region). A DSN is public: it only lets
-      # a client send events. To stop, remove both keys (docs/runbooks/error-tracking.md). SENTRY_BOOT_CHECK=1
+      # a client send events. To stop, set SENTRY_ENVIRONMENT to "off" (runbook docs/runbooks/error-tracking.md §8;
+      # deleting the keys may leave them set on the service). SENTRY_BOOT_CHECK=1
       # sends one test event at boot; set it in the dashboard for one deploy only, never here.
       - key: SENTRY_DSN
         value: https://288be8fb9e92e6818305ddb443aecaad@o4512625145413632.ingest.us.sentry.io/4512625172545536

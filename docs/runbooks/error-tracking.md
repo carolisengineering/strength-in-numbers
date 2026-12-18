@@ -50,8 +50,11 @@ In *Settings → Projects → si-api*:
 
    The app already sends no IP, user or request data; these are a second layer in case that ever changes.
 2. **Client Keys (DSN):** the project starts with one key. Rename it `staging`, and add a second key named
-   `production`. Two keys mean staging can be rate limited or switched off without touching production.
-   - On the `staging` key, set a **rate limit** (*Configure → Rate Limit*): 100 events per hour is plenty.
+   `production`. Two keys mean either can be switched off without touching the other.
+   - On **both** keys, set a **rate limit** (*Configure → Rate Limit*) of **100 events per hour**. The API limits
+     itself to 20 an hour, but it counts in memory, one process at a time. Crashes and failed boots are always sent,
+     so during a database outage every new start that fails its boot checks sends one, and the web app's retries
+     keep causing new starts. The key's limit is the cap that holds across processes.
    - A **DSN** is the key's URL, `https://<public key>@o<org id>.ingest.us.sentry.io/<project id>`. It is
      public by design: it can only send events, never read them. That is why it can sit in `render.yaml`. A
      leaked DSN can be spammed; the rate limit and the key's **Disable** switch cover that.
@@ -147,9 +150,12 @@ From fastest to slowest:
 
 1. **No deploy:** in Sentry, *Client Keys*, **Disable** the key. Sentry refuses its events within minutes; the API
    keeps running and logs at most one `error_tracking_failed { "stage": "send" }` an hour.
-2. **Config:** staging: remove `SENTRY_DSN` and `SENTRY_ENVIRONMENT` from `render.yaml`'s `si-api` block (a PR; if
-   only the dashboard is changed, the next blueprint sync puts them back). Production: set `sentry_api_dsn = ""`
-   and apply. Either way the API logs `error_tracking_disabled` and never loads Sentry.
+2. **Config:** staging: in `render.yaml`'s `si-api` block, change `SENTRY_ENVIRONMENT`'s value to `"off"` (quoted,
+   or YAML reads it as `false`), a value the API refuses (`bad_environment`). Don't just delete the two keys: Render
+   may not remove a variable from the service when it disappears from the file, so tracking could stay on. Change the
+   AC16 case in `apps/api/test/unit/error-tracking/wiring.test.ts` in the same PR. If only the dashboard is
+   changed, the next blueprint sync puts the old value back. Production: set `sentry_api_dsn = ""` and apply. Either
+   way the API logs `error_tracking_disabled` and never loads Sentry.
 3. **Code:** revert the PR. Nothing is stored in the app's database, so there is nothing to undo.
 
 ## 9. The web (Phase B) and source maps (Phase C)
