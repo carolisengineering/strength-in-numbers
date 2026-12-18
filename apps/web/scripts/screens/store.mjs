@@ -101,18 +101,29 @@ export function lookup(root, key) {
   return fs.existsSync(path.join(dir, "meta.json")) ? dir : null;
 }
 
-/** Copies `fromDir` in as `key`: to this run's own partial first, meta.json last, then renamed into place. */
+/**
+ * Copies `fromDir` in as `key`: to this run's own partial first, meta.json last, then renamed into place. Minor 1185:
+ * a failed copy, write or rename removes this run's partial before it throws, so nothing full-size is left to count
+ * toward the size warning. A rename that meets an entry (`ENOTEMPTY` / `EEXIST`) means another worktree kept the same
+ * key between the removal and the rename; it is the same run, so that entry is returned.
+ */
 export function keep(root, key, fromDir, meta) {
   const partial = path.join(root, `${key}.partial-${process.pid}-${randomBytes(4).toString("hex")}`);
   const final = path.join(root, key);
   fs.mkdirSync(root, { recursive: true });
-  fs.cpSync(fromDir, partial, { recursive: true, filter: notViteCache });
-  fs.writeFileSync(path.join(partial, "meta.json"), JSON.stringify({ ...meta, key, createdAt: new Date().toISOString() }, null, 1));
-  // The old entry stops being an entry first, so a crash mid-removal leaves nothing lookup finds.
-  fs.rmSync(path.join(final, "meta.json"), { force: true });
-  fs.rmSync(final, { recursive: true, force: true });
-  fs.renameSync(partial, final);
-  return final;
+  try {
+    fs.cpSync(fromDir, partial, { recursive: true, filter: notViteCache });
+    fs.writeFileSync(path.join(partial, "meta.json"), JSON.stringify({ ...meta, key, createdAt: new Date().toISOString() }, null, 1));
+    // The old entry stops being an entry first, so a crash mid-removal leaves nothing lookup finds.
+    fs.rmSync(path.join(final, "meta.json"), { force: true });
+    fs.rmSync(final, { recursive: true, force: true });
+    fs.renameSync(partial, final);
+    return final;
+  } catch (error) {
+    fs.rmSync(partial, { recursive: true, force: true });
+    if ((error?.code === "ENOTEMPTY" || error?.code === "EEXIST") && lookup(root, key)) return final;
+    throw error;
+  }
 }
 
 /** Keeps the newest `keepN` entries; removes the rest and any partial over an hour old. Returns the removed keys. */

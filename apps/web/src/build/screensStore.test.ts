@@ -4,7 +4,9 @@ import { release, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import fs from "node:fs";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // @ts-expect-error — a plain .mjs build script with no types
 import { cacheKey, currentKey, isDirty, keep, keyInputs, lookup, prune, selectionFrom, withTempWorktree } from "../../scripts/screens/store.mjs";
@@ -134,6 +136,67 @@ describe("minor 1036 — partials", () => {
     expect(lookup(root, "k1")).toBe(kept);
   });
 
+  const partials = () => readdirSync(root).filter((n) => n.includes(".partial-"));
+  const failsWith = (code: string) => Object.assign(new Error(code), { code });
+
+  it("minor 1185: a copy that fails halfway leaves no partial", () => {
+    const spy = vi.spyOn(fs, "cpSync").mockImplementationOnce((_from, to) => {
+      mkdirSync(to as string);
+      writeFileSync(join(to as string, "a.png"), "x");
+      throw new Error("disk full");
+    });
+    try {
+      expect(() => keep(root, "k1", run("one"), { commit: "c1" })).toThrow("disk full");
+    } finally {
+      spy.mockRestore();
+    }
+    expect(partials()).toEqual([]);
+    expect(lookup(root, "k1")).toBeNull();
+  });
+
+  it("minor 1185: a failed meta.json write leaves no partial", () => {
+    const spy = vi.spyOn(fs, "writeFileSync").mockImplementationOnce(() => {
+      throw new Error("disk full");
+    });
+    try {
+      expect(() => keep(root, "k1", run("one"), { commit: "c1" })).toThrow("disk full");
+    } finally {
+      spy.mockRestore();
+    }
+    expect(partials()).toEqual([]);
+  });
+
+  for (const code of ["ENOTEMPTY", "EEXIST"]) {
+    it(`minor 1185: a rename that meets an entry another run kept first (${code}) returns that entry`, () => {
+      const spy = vi.spyOn(fs, "renameSync").mockImplementationOnce(() => {
+        mkdirSync(join(root, "k1"), { recursive: true });
+        writeFileSync(join(root, "k1", "meta.json"), "{}");
+        throw failsWith(code);
+      });
+      let kept: string;
+      try {
+        kept = keep(root, "k1", run("one"), { commit: "c1" });
+      } finally {
+        spy.mockRestore();
+      }
+      expect(kept).toBe(join(root, "k1"));
+      expect(lookup(root, "k1")).toBe(kept);
+      expect(partials()).toEqual([]);
+    });
+  }
+
+  it("minor 1185: any other rename failure is thrown, and still leaves no partial", () => {
+    const spy = vi.spyOn(fs, "renameSync").mockImplementationOnce(() => {
+      throw failsWith("EACCES");
+    });
+    try {
+      expect(() => keep(root, "k1", run("one"), { commit: "c1" })).toThrow("EACCES");
+    } finally {
+      spy.mockRestore();
+    }
+    expect(partials()).toEqual([]);
+  });
+
   it("Review Focus 5: prune leaves a partial younger than an hour and removes an older one", () => {
     for (const name of ["k1.partial-11-aa", "k2.partial-12-bb", "k3.partial"]) mkdirSync(join(root, name), { recursive: true });
     ageBy(join(root, "k2.partial-12-bb"), TWO_HOURS);
@@ -155,16 +218,28 @@ describe("minor 1038 — the OS version is in the key", () => {
 
 describe("minor 1047 — a failed worktree add", () => {
   it("minor 1047: withTempWorktree leaks no temp folder when git worktree add fails", async () => {
-    const temps = () => readdirSync(tmpdir()).filter((n) => n.startsWith("sin-screens-base-")).sort();
-    const before = temps();
-    let called = false;
-    await expect(
-      withTempWorktree(repo, "no-such-commit", () => {
-        called = true;
-      }),
-    ).rejects.toThrow();
-    expect(called).toBe(false);
-    expect(temps()).toEqual(before);
+    // Minor 1184: its own temporary folder (os.tmpdir() reads TMPDIR on each call), so a screens:compare running at the
+    // same time can't add a folder to the list.
+    const ownTmp = realpathSync(mkdtempSync(join(tmpdir(), "sin-store-tmp-")));
+    const oldTmp = process.env.TMPDIR;
+    process.env.TMPDIR = ownTmp;
+    try {
+      const temps = () => readdirSync(tmpdir()).filter((n) => n.startsWith("sin-screens-base-")).sort();
+      expect(tmpdir()).toBe(ownTmp);
+      const before = temps();
+      let called = false;
+      await expect(
+        withTempWorktree(repo, "no-such-commit", () => {
+          called = true;
+        }),
+      ).rejects.toThrow();
+      expect(called).toBe(false);
+      expect(temps()).toEqual(before);
+    } finally {
+      if (oldTmp === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = oldTmp;
+      rmSync(ownTmp, { recursive: true, force: true });
+    }
   });
 });
 
