@@ -36,21 +36,47 @@ const openContexts = new Set();
 // it to the instant at each step's start, so every run draws the same times. The Hevy steps run on a clock that
 // starts at the instant and then runs: their pacer and retries chain waits on real responses.
 const pausedContexts = new WeakSet();
+/** Minor 1045: the paused contexts whose page had no clock to pump (reported once each), and where it was missing. */
+const clockChecked = new WeakSet();
+const clockMissing = [];
 const SETTLE_TICK_MS = 1000; // past useNow's 1 s tick, DRAFT_DEBOUNCE_MS (300) and STEP_SETTLE_MS (700)
 const PUMP_MS = 25; // real time between the pump's zero-length advances
 const QUIET_MS = 150; // the network is quiet once nothing has started or ended for this long
-const HELD_MS = 1000; // a request open longer is one the fake API holds on purpose; it no longer counts
 const QUIET_CAP_MS = 3000;
 /** #459: each context's open requests (with when each started), and when one last started or ended. */
 const netOf = new WeakMap();
+/** Minor 1048: the requests the fake APIs leave unanswered on purpose. `networkQuiet` doesn't wait for them, and waits
+ * for every other request however slow, so a hold must go through `holdRequest` (the import's gate adds and removes its
+ * request itself). */
+const held = new WeakSet();
+/** Minor 1048: leaves the request unanswered, and says so to `networkQuiet`. */
+function holdRequest(route) {
+  held.add(route.request());
+}
+/** The page a request came from; null for a service worker's request, which has no frame. */
+function pageOf(request) {
+  try {
+    return request.frame().page();
+  } catch {
+    return null;
+  }
+}
+/** Minor 1048: a request still open at the cap that nobody held on purpose, printed once each. */
+const notQuietReported = new WeakSet();
 /** #459: waits (real time) until the page's requests have landed, so what an advance released is drawn. */
 async function networkQuiet(page) {
   const net = netOf.get(page.context());
+  if (!net) return;
   const start = Date.now();
-  while (net && Date.now() - start < QUIET_CAP_MS) {
-    const now = Date.now();
-    if ([...net.open.values()].every((at) => now - at >= HELD_MS) && now - net.last >= QUIET_MS) return;
+  const waitingOn = () => [...net.open.keys()].filter((r) => !held.has(r));
+  while (Date.now() - start < QUIET_CAP_MS) {
+    if (waitingOn().length === 0 && Date.now() - net.last >= QUIET_MS) return;
     await page.waitForTimeout(25); // browser: polling the context's request count
+  }
+  for (const r of waitingOn()) {
+    if (notQuietReported.has(r)) continue;
+    notQuietReported.add(r);
+    console.error(`  NETWORK NOT QUIET ${r.method()} ${new URL(r.url()).pathname}: open over 3 s and not held on purpose`);
   }
 }
 async function openContext(browser, options, { clock = "paused" } = {}) {
@@ -60,7 +86,26 @@ async function openContext(browser, options, { clock = "paused" } = {}) {
   const net = { open: new Map(), last: Date.now() };
   netOf.set(ctx, net);
   const settled = (r) => { net.open.delete(r); net.last = Date.now(); };
-  ctx.on("request", (r) => { net.open.set(r, Date.now()); net.last = Date.now(); });
+  // Minor 1048: a new document cancels the old one's requests, and a request canceled after the fake API answered it
+  // never reports finished or failed. So when a page's new document commits (its main frame navigates while a
+  // navigation request is pending; a same-document route change has none), that page's other open requests go. Not
+  // when the navigation starts: the old document's last requests can be reported just after it.
+  const navPending = new WeakMap();
+  ctx.on("page", (pg) => {
+    pg.on("framenavigated", (frame) => {
+      const nav = navPending.get(pg);
+      if (frame !== pg.mainFrame() || nav === undefined) return;
+      navPending.delete(pg);
+      for (const o of net.open.keys()) if (o !== nav && pageOf(o) === pg) net.open.delete(o);
+      net.last = Date.now();
+    });
+  });
+  ctx.on("request", (r) => {
+    const page = r.isNavigationRequest() ? pageOf(r) : null;
+    if (page && r.frame() === page.mainFrame()) navPending.set(page, r);
+    net.open.set(r, Date.now());
+    net.last = Date.now();
+  });
   ctx.on("requestfinished", settled);
   ctx.on("requestfailed", settled);
   await ctx.clock.install({ time: D.FIXED_NOW });
@@ -77,7 +122,20 @@ async function openContext(browser, options, { clock = "paused" } = {}) {
       for (const pg of ctx.pages()) {
         if (pumping.has(pg)) continue;
         pumping.add(pg);
-        pg.evaluate(() => globalThis.__pwClock?.controller?.runFor(0)).catch(() => {}).finally(() => pumping.delete(pg));
+        pg.evaluate(() => {
+          const kind = typeof globalThis.__pwClock?.controller?.runFor;
+          if (kind === "function") globalThis.__pwClock.controller.runFor(0);
+          return kind;
+        })
+          .then((kind) => {
+            // Minor 1045: if Playwright renames its clock global, the pump does nothing and the run only gets slow.
+            if (kind === "function" || clockChecked.has(ctx) || pg.url() === "about:blank") return;
+            clockChecked.add(ctx);
+            clockMissing.push(pg.url());
+            console.error(`  CLOCK: __pwClock.controller.runFor is not a function on ${pg.url()}; the pump can't fire due timers (did Playwright rename its clock global?)`);
+          })
+          .catch(() => {})
+          .finally(() => pumping.delete(pg));
       }
     }, PUMP_MS);
     ctx.on("close", () => clearInterval(pump));
@@ -125,7 +183,7 @@ async function hevyHandler(route) {
   const url = new URL(req.url());
   // Spec 20.2: a send's create and update, and Create in Hevy.
   if (req.method() === "POST" && url.pathname === "/v1/workouts") {
-    if (hevyWrite === "hold") return; // never fulfilled
+    if (hevyWrite === "hold") return holdRequest(route); // never fulfilled
     if (hevyWrite === "fail") {
       await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) });
       return;
@@ -147,7 +205,7 @@ async function hevyHandler(route) {
   }
   if (req.method() === "GET" && HEVY_LISTS[url.pathname]) {
     const page = Number(url.searchParams.get("page") ?? "1");
-    if (url.pathname === "/v1/workouts" && page === holdWorkoutsPage) return; // never fulfilled
+    if (url.pathname === "/v1/workouts" && page === holdWorkoutsPage) return holdRequest(route); // never fulfilled
     const [list, field] = HEVY_LISTS[url.pathname]();
     await route.fulfill(json(D.hevyPage(list, field, page)));
     return;
@@ -183,7 +241,7 @@ function makeHandler(state) {
     let res;
     if (state.hangWrites && m !== "GET") {
       console.log(`  (holding ${m} ${p} unanswered so the outbox keeps it pending)`);
-      return; // never fulfilled: the write stays in flight
+      return holdRequest(route); // never fulfilled: the write stays in flight
     }
     // Spec 07.5 AC40: `unitPreference` serves the lb account (27h).
     // Minor 816: a problem for /v1/me (the retry and closed-account screens).
@@ -206,9 +264,12 @@ function makeHandler(state) {
     else if (m === "POST" && p === "/v1/hevy/import/workouts") {
       const body = JSON.parse(req.postData() ?? "{}");
       if (body.dryRun !== false) res = json(D.hevyDryRun(body));
-      else if (state.importMode === "hold") return; // never fulfilled
+      else if (state.importMode === "hold") return holdRequest(route); // never fulfilled
       else if (state.importMode === "gate") {
+        // Minor 1048: held while the gate is shut, then counted again, so a wait after the release sees its answer.
+        held.add(req);
         await new Promise((release) => { state.releaseImport = release; });
+        held.delete(req);
         res = json(D.hevyRealRun(body));
       }
       else if (state.importMode === "fail") res = problem(500, "internal", "Internal error");
@@ -1435,7 +1496,7 @@ async function zoomPass(browser) {
     page.setDefaultTimeout(8000);
     page.on("pageerror", (err) => consoleErrors.push(`${device} ${page.url()}: PAGEERROR ${err.message.slice(0, 300)}`));
     // Spec 06.7: hold the finish's PATCH for the offline-finish screens (no other zoom screen finishes a workout).
-    await ctx.route((u) => isSinApi(u) && /^\/v1\/workouts\/[^/]+$/.test(u.pathname), (route) => (route.request().method() === "PATCH" ? undefined : route.fallback()));
+    await ctx.route((u) => isSinApi(u) && /^\/v1\/workouts\/[^/]+$/.test(u.pathname), (route) => (route.request().method() === "PATCH" ? holdRequest(route) : route.fallback()));
     for (const s of SCREENS) {
       await tryStep(`zoom ${device} ${s.name}`, async () => {
         const added = Object.keys(s.state ?? {});
@@ -3371,7 +3432,9 @@ try {
         const np = await nctx.newPage();
         np.setDefaultTimeout(8000);
         await np.goto(BASE + `/app/exercises/${id}`);
-        await np.getByText("First record").first().waitFor();
+        // Minor 1259: the page reads the exercise, its series and its records in a chain; settle, then allow the long wait.
+        await settle(np);
+        await np.getByText("First record").first().waitFor({ timeout: 15000 });
         await np.getByRole("region", { name: "Personal records" }).scrollIntoViewIfNeeded();
         await shoot(np, "mobile-320", "15n-exercise-narrow", "Exercise page at 320 x 568: records rows with was and First record wrap inside the row (Spec 17.11 AC7, AC10)");
         await checkExercisePage(np, `${theme}/mobile-320/15n-exercise-narrow`, { chart: false });
@@ -3739,7 +3802,7 @@ try {
         const fctx = await openContext(browser, { ...opts, colorScheme: theme, timezoneId: "America/Chicago", locale: "en-US" });
         await fctx.route(isSinApi, makeHandler({ active: true }));
         // Registered last, so it is asked first: hold the finish's PATCH, let every other request through.
-        await fctx.route((u) => isSinApi(u) && /^\/v1\/workouts\/[^/]+$/.test(u.pathname), (route) => (route.request().method() === "PATCH" ? undefined : route.fallback()));
+        await fctx.route((u) => isSinApi(u) && /^\/v1\/workouts\/[^/]+$/.test(u.pathname), (route) => (route.request().method() === "PATCH" ? holdRequest(route) : route.fallback()));
         await fctx.addInitScript(({ k, v }) => window.localStorage.setItem(k, v), { k: outboxKey, v: JSON.stringify({ v: 1, userId: D.me.id, idMap: {}, ops: [finishOp(status)] }) });
         const fp = await fctx.newPage();
         fp.setDefaultTimeout(8000);
@@ -3863,8 +3926,10 @@ try {
         await ip.getByRole("checkbox", { name: "Pull A" }).check();
         await ip.getByRole("button", { name: "Continue" }).click();
         await ip.getByRole("heading", { level: 2, name: "Pair exercises" }).waitFor();
+        // Minor 1335: settle as the step below does, then allow the long wait; `check` waits for the radio to be enabled.
+        await settle(ip);
         for (const name of ["Seated Row (Cable)", "Bicep Curl (Barbell)"]) {
-          await ip.getByRole("group", { name }).getByRole("radio", { name: "Skip this exercise (its sets are not imported)" }).check();
+          await ip.getByRole("group", { name }).getByRole("radio", { name: "Skip this exercise (its sets are not imported)" }).check({ timeout: 15000 });
         }
         await ip.getByRole("button", { name: "Continue" }).click();
         await ip.getByRole("heading", { level: 2, name: "Summary" }).waitFor();
@@ -3889,7 +3954,7 @@ try {
       await settle(flow.ip);
       await shoot(flow.ip, device, "hevy-import-names", "Pair exercises: the templates the mapping lacks, by usage, with the cap line (Spec 20.1 AC9)");
       for (const name of ["Seated Row (Cable)", "Bicep Curl (Barbell)"]) {
-        await flow.ip.getByRole("group", { name }).getByRole("radio", { name: "Skip this exercise (its sets are not imported)" }).check();
+        await flow.ip.getByRole("group", { name }).getByRole("radio", { name: "Skip this exercise (its sets are not imported)" }).check({ timeout: 15000 });
       }
       await flow.ip.getByRole("button", { name: "Continue" }).click();
       await flow.ip.getByRole("heading", { level: 2, name: "Summary" }).waitFor();
@@ -4355,6 +4420,11 @@ if (DEVICE_FILTER.includes("mobile") && (!exercisePage.some((e) => e.shot.endsWi
   process.exitCode = 1;
 }
 if (frontDoor.some((f) => f.violations.length)) process.exitCode = 1;
+// Minor 1045: a paused page with no clock to pump.
+if (clockMissing.length) {
+  console.error(`  CLOCK: no page clock to pump on ${clockMissing.length} page(s); first ${clockMissing[0]}`);
+  process.exitCode = 1;
+}
 if (planRows.some((r) => r.violations.length)) process.exitCode = 1;
 if (!planRows.some((r) => r.moveFocus !== undefined) || !planRows.some((r) => r.edgeMoveFocus !== undefined) || report.some((r) => r.note?.startsWith("SKIPPED routine item sheet") || r.note?.startsWith("SKIPPED plan rows 320"))) {
   console.error("  PLAN ROWS: a plan-row step did not run");
