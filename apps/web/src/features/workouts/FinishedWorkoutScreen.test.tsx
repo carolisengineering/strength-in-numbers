@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse } from "msw";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { USER_ID } from "../../test/catalogHarness";
 import { makePersonalRecord, makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
@@ -10,6 +10,10 @@ import { WORKOUT_KEYS } from "./queries";
 import { auth } from "../../test/authStub";
 import { observability } from "../../test/observabilityStub";
 import { findDeleteDialog } from "../../test/sessionHelpers";
+import { SLOW_TEST_LIMIT_MS } from "../../test/slowWaits";
+
+// Minor 1253: findDeleteDialog waits up to SLOW_WAIT_MS; the test's own limit must be longer.
+vi.setConfig({ testTimeout: SLOW_TEST_LIMIT_MS });
 
 afterEach(() => {
   cleanupApp();

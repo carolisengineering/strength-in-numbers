@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { card, deleteSetIn, findDeleteDialog, finishButton, openEditFromSummary } from "../test/sessionHelpers";
 import { resetDesktop, setDesktop } from "../test/desktop";
@@ -10,6 +10,10 @@ import { EDIT_COPY } from "../features/workouts/edit/editCopy";
 import { WORKOUT_KEYS } from "../features/workouts/queries";
 import { deletedHere, markDeletedHere } from "../features/workouts/summaryEntry";
 import { auth } from "../test/authStub";
+import { SLOW_TEST_LIMIT_MS } from "../test/slowWaits";
+
+// Minor 1253: findDeleteDialog waits up to SLOW_WAIT_MS; the test's own limit must be longer.
+vi.setConfig({ testTimeout: SLOW_TEST_LIMIT_MS });
 
 afterEach(() => {
   cleanupApp(); // clears the deleted-here set too

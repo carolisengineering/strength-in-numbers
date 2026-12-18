@@ -87,7 +87,7 @@ describe("10.8 AC1 — a move redraws before its PATCH answers", () => {
     await user.click(moveButton("B", "down"));
 
     await waitFor(() => expect(names()).toEqual(["A", "C", "B"]));
-    expect(hold.seen.sent).toBe(1);
+    await waitFor(() => expect(hold.seen.sent).toBe(1)); // minor 1256: the PATCH is sent after the redraw
     expect(patches(fake)).toEqual([]); // the server has not answered
 
     hold.open();
@@ -692,7 +692,7 @@ describe("minor 835 — a move in a second section redraws at once (10.8 AC1)", 
     await user.click(moveButton("D", "down"));
 
     await waitFor(() => expect(names()).toEqual(["A", "B", "C", "E", "D", "F"]));
-    expect(hold.seen.sent).toBe(1);
+    await waitFor(() => expect(hold.seen.sent).toBe(1)); // minor 1256
     expect(patches(fake)).toEqual([]);
 
     hold.open();

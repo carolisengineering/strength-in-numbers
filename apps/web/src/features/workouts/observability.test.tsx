@@ -10,6 +10,10 @@ import { cleanupApp, prepareApp, renderApp, startLiveSession } from "../../test/
 import { card as cardOf, deleteSetIn, discardWorkout, findDeleteDialog, finishButton, logButton, makeCurrent, optionsButton, restBetweenSets } from "../../test/sessionHelpers";
 import { auth } from "../../test/authStub";
 import { observability } from "../../test/observabilityStub";
+import { SLOW_TEST_LIMIT_MS } from "../../test/slowWaits";
+
+// Minor 1253: findDeleteDialog waits up to SLOW_WAIT_MS; the test's own limit must be longer.
+vi.setConfig({ testTimeout: SLOW_TEST_LIMIT_MS });
 
 // Distinctive on purpose, so a leak is unmistakable in a scan.
 const SECRET_NAME = "Zebra Overhead Press";

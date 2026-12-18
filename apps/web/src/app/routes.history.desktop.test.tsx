@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import type { InfiniteData } from "@tanstack/react-query";
 import type { WorkoutHistoryResponse } from "@sin/core";
 import { HttpResponse } from "msw";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { resetDesktop, setDesktop } from "../test/desktop";
 import { makeSet, makeWorkoutDetail, makeWorkoutSummary } from "../test/workoutFixtures";
@@ -11,6 +11,10 @@ import { cleanupApp, prepareApp, renderApp } from "../test/workoutHarness";
 import { auth } from "../test/authStub";
 import { findDeleteDialog } from "../test/sessionHelpers";
 import { HISTORY_KEYS } from "../features/history/queries";
+import { SLOW_TEST_LIMIT_MS } from "../test/slowWaits";
+
+// Minor 1253: findDeleteDialog waits up to SLOW_WAIT_MS; the test's own limit must be longer.
+vi.setConfig({ testTimeout: SLOW_TEST_LIMIT_MS });
 
 afterEach(() => {
   resetDesktop();

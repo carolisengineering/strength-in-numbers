@@ -7,6 +7,7 @@ import { createWorkoutFake } from "../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../test/workoutHarness";
 import { auth } from "../test/authStub";
 import { findDeleteDialog } from "../test/sessionHelpers";
+import { SLOW_WAIT_MS } from "../test/slowWaits";
 
 /**
  * Minor 805: Vitest doesn't stop a timed-out case, so its deleteFrom would go on clicking the next case's screen; it
@@ -34,8 +35,8 @@ const finished = (n: number, title: string) =>
 const OLDER = finished(2, "Older pull");
 const NEWER = finished(5, "Newer push");
 
-/** Minor 730, #385: each wait gets the suite's usual 5 s on a slow CI runner under coverage. */
-const WAIT_MS = 5000;
+/** Minor 730, #385: each wait gets the suite's usual 5 s on a slow CI runner under coverage (minor 1253: one constant). */
+const WAIT_MS = SLOW_WAIT_MS;
 /** #385: a case makes five such waits (four in deleteFrom, one after Back), so its own limit covers all five plus a margin. */
 const SLOW_RUNNER_LIMIT_MS = 5 * WAIT_MS + 5000;
 
@@ -66,7 +67,9 @@ async function deleteFrom(path: string, wide: boolean) {
   live();
   await app.user.click(within(dialog).getByRole("button", { name: "Delete" }));
   await waitFor(() => expect(app.router.state.location.pathname).toBe("/app/history"), { timeout: WAIT_MS });
-  return app;
+  // Minor 1258: a case that timed out during that last wait stops here, not in its next step.
+  live();
+  return { ...app, live };
 }
 
 describe("minor 654 — a delete from /app/history/:id replaces its entry, so Back never lands on the deleted workout", () => {
@@ -76,8 +79,9 @@ describe("minor 654 — a delete from /app/history/:id replaces its entry, so Ba
   ])(
     "%s",
     async (_label, wide) => {
-      const { router } = await deleteFrom(`/app/history/${NEWER.id}`, wide);
+      const { router, live } = await deleteFrom(`/app/history/${NEWER.id}`, wide);
       expect(router.state.historyAction).toBe("REPLACE");
+      live(); // minor 1258
       await router.navigate(-1);
       // minor 806: exactly History, as minor 696's tests in minorsO check
       await waitFor(() => expect(router.state.location.pathname).toBe("/app/history"), { timeout: WAIT_MS });
