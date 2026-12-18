@@ -11,6 +11,8 @@ import { createGracefulShutdown } from "./shutdown.js";
 import { createFatalHandler } from "./process-fatal.js";
 import { reportStartupFailure } from "./startup-failure.js";
 import { getTelemetryHandle } from "./telemetry/handle.js";
+import { parseErrorTrackingEnv } from "./error-tracking/config.js";
+import { createErrorTracker, NOOP_TRACKER, runBootCheck, type ErrorTracker } from "./error-tracking/tracker.js";
 
 /**
  * Composition root (Spec 01 §6.4). Loads config fail-fast, wires the real
@@ -18,6 +20,15 @@ import { getTelemetryHandle } from "./telemetry/handle.js";
  */
 /** Set once the logger exists, so a later boot failure is also a log line (refactor 2 PR 1 §3.4). */
 let bootLogger: ReturnType<typeof createLogger> | undefined;
+/**
+ * Spec 13.1: the no-op tracker until Sentry has loaded, then the real one. Everything holds `errorTracker`, which
+ * forwards to whichever it is now, so the crash handlers installed before the load still capture after it.
+ */
+let tracker: ErrorTracker = NOOP_TRACKER;
+const errorTracker: ErrorTracker = {
+  capture: (input) => tracker.capture(input),
+  flush: (ms) => tracker.flush(ms),
+};
 
 async function main(): Promise<void> {
   const config = loadConfig(process.env);
@@ -31,6 +42,7 @@ async function main(): Promise<void> {
   const fatal = createFatalHandler({
     logger,
     telemetry: getTelemetryHandle(),
+    errorTracker,
     onFatal: () => {
       crashed = true;
       listener.stopAccepting?.();
@@ -38,6 +50,12 @@ async function main(): Promise<void> {
   });
   process.on("unhandledRejection", (reason) => void fatal("unhandledRejection", reason));
   process.on("uncaughtException", (err) => void fatal("uncaughtException", err));
+
+  // Spec 13.1 AC1: off unless configured, and then Sentry loads here, after the crash handlers. AC13: the boot check
+  // sends its one event before the database checks, well before `listen`.
+  const errorTrackingConfig = parseErrorTrackingEnv(process.env);
+  tracker = await createErrorTracker({ config: errorTrackingConfig, logger });
+  await runBootCheck(errorTracker, errorTrackingConfig, logger);
 
   const prisma = createPrisma(config, logger);
   const poolMetrics = wirePoolMetrics(getTelemetryHandle(), prisma, config.databaseUrl); // Spec 13.3: only when telemetry is on
@@ -64,6 +82,7 @@ async function main(): Promise<void> {
       jwksUri: config.auth0.jwksUri,
     }),
     ...createRepositories(db),
+    errorTracker,
   });
 
   // Closing the listener refuses new connections; requests already in flight finish or are cut off by the exit.
@@ -76,6 +95,7 @@ async function main(): Promise<void> {
     telemetry: getTelemetryHandle(),
     beforeDisconnect: () => poolMetrics?.stop(),
     crashed: () => crashed,
+    errorTracker,
   });
   process.on("SIGTERM", (s) => void shutdown(s));
   process.on("SIGINT", (s) => void shutdown(s));
@@ -84,9 +104,12 @@ async function main(): Promise<void> {
   logger.info({ port: config.port, env: config.nodeEnv }, "api_listening");
 }
 
-main().catch((err: unknown) => {
+main().catch(async (err: unknown) => {
   // A ConfigError fails fast, before a port is bound (Spec 01 criterion 2); it comes before the logger, so it is the
-  // stderr line alone.
-  reportStartupFailure(err, bootLogger, (text) => process.stderr.write(text));
-  process.exit(1);
+  // stderr line alone. Spec 13.1 AC6: otherwise the failure is captured and flushed first, and the exit comes after.
+  try {
+    await reportStartupFailure(err, bootLogger, (text) => process.stderr.write(text), errorTracker);
+  } finally {
+    process.exit(1);
+  }
 });

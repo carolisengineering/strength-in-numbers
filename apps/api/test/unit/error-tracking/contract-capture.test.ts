@@ -158,7 +158,9 @@ describe("Spec 13.1 AC10 — a broken tracker never changes the answer", () => {
   async function answer(tracker: ErrorTracker | undefined) {
     const { app } = await buildTestApp({ workoutRepository: throwingDetail(new Error("boom")), ...(tracker ? { errorTracker: tracker } : {}) });
     const res = await app.inject({ method: "GET", url: `/v1/workouts/${WORKOUT_ID}`, headers: { ...BEARER, "x-request-id": "fixed-request-id-0001" } });
-    const { date: _date, ...headers } = res.headers;
+    // The date header is the one that may differ between two runs.
+    const headers = { ...res.headers };
+    delete headers.date;
     return { status: res.statusCode, body: res.body, headers };
   }
 

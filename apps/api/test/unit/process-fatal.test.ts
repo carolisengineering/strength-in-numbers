@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFatalHandler } from "../../src/process-fatal.js";
+import type { CaptureInput, ServerEvent } from "../../src/error-tracking/event.js";
+import { createErrorTracker, ERROR_FLUSH_MS, type ErrorTracker } from "../../src/error-tracking/tracker.js";
 import { createLogger } from "../../src/logging.js";
 import { capturingLogger } from "../helpers/capturing-logger.js";
 import { testConfig } from "../helpers/build-test-app.js";
@@ -126,6 +128,85 @@ describe("refactor 2 PR 1 §3.3 — a crash leaves a line", () => {
     expect(exit).toHaveBeenCalledWith(1);
     expect(lines.filter((l) => l.msg === "process_fatal")).toHaveLength(1);
 
+    release();
+    await first;
+  });
+});
+
+describe("Spec 13.1 AC6 — a crash is captured before the exit", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function recording(order: string[], flush: () => Promise<void> = async () => {}) {
+    const captured: CaptureInput[] = [];
+    const tracker: ErrorTracker = {
+      capture: (input) => {
+        order.push("capture");
+        captured.push(input);
+      },
+      flush: async (ms) => {
+        order.push(`tracker.flush ${ms}`);
+        await flush();
+      },
+    };
+    return { tracker, captured };
+  }
+
+  it.each(["unhandledRejection", "uncaughtException"] as const)("%s: line, onFatal, capture, tracker flush, telemetry flush, exit 1", async (origin) => {
+    const order: string[] = [];
+    const logger = { fatal: () => void order.push("line") };
+    const { tracker, captured } = recording(order);
+    const telemetry = { shutdown: async () => void order.push("telemetry") };
+    const err = new TypeError("boom");
+    await createFatalHandler({ logger, telemetry, errorTracker: tracker, onFatal: () => void order.push("onFatal"), exit: (code) => void order.push(`exit ${code}`) })(origin, err);
+    expect(order).toEqual(["line", "onFatal", "capture", `tracker.flush ${ERROR_FLUSH_MS}`, "telemetry", "exit 1"]);
+    expect(captured).toEqual([{ event: "process_fatal", err, origin }]);
+  });
+
+  it("a thrown non-Error is captured by its class alone", async () => {
+    const { tracker, sent } = await (async () => {
+      const sent: ServerEvent[] = [];
+      const t = await createErrorTracker({
+        config: { enabled: true, dsn: "https://k@o1.ingest.us.sentry.io/2", environment: "staging", release: undefined, bootCheck: false },
+        logger: { info: () => {}, warn: () => {} },
+        load: async () => ({ send: (e) => void sent.push(e), flush: async () => true }),
+      });
+      return { tracker: t, sent };
+    })();
+    await createFatalHandler({ logger: { fatal: () => {} }, errorTracker: tracker, exit: () => {} })("unhandledRejection", { token: "eyJ.SECRET.sig" });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.tags).toMatchObject({ event: "process_fatal", error_class: "Object", origin: "unhandledRejection" });
+    expect(JSON.stringify(sent[0])).not.toContain("SECRET");
+  });
+
+  it("a tracker flush that never settles: exit still comes at the 2 s bound", async () => {
+    vi.useFakeTimers();
+    const tracker = await createErrorTracker({
+      config: { enabled: true, dsn: "https://k@o1.ingest.us.sentry.io/2", environment: "staging", release: undefined, bootCheck: false },
+      logger: { info: () => {}, warn: () => {} },
+      load: async () => ({ send: () => {}, flush: () => new Promise(() => {}) }),
+    });
+    const exit = vi.fn<(code: number) => void>();
+    void createFatalHandler({ logger: { fatal: () => {} }, errorTracker: tracker, exit })("uncaughtException", new Error("x"));
+    await vi.advanceTimersByTimeAsync(ERROR_FLUSH_MS - 1);
+    expect(exit).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(exit).toHaveBeenCalledWith(1);
+  });
+
+  it("a second fatal during the flush exits at once, with no second capture", async () => {
+    const order: string[] = [];
+    let release!: () => void;
+    const { tracker, captured } = recording(order, () => new Promise<void>((r) => (release = r)));
+    const exit = vi.fn<(code: number) => void>();
+    const handle = createFatalHandler({ logger: { fatal: () => {} }, errorTracker: tracker, exit });
+    const first = handle("uncaughtException", new Error("one"));
+    await vi.waitFor(() => expect(order).toContain(`tracker.flush ${ERROR_FLUSH_MS}`));
+    await handle("unhandledRejection", new Error("two"));
+    expect(exit).toHaveBeenCalledTimes(1);
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(captured).toHaveLength(1);
     release();
     await first;
   });
