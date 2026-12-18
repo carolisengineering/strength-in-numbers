@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "../api/problem";
 import { observability } from "../test/observabilityStub";
 import { filesUnder } from "../test/sourceScan";
-import { callsNamed } from "../test/tsScan";
+import { callsNamed, importBindings, lineOf, parseSource } from "../test/tsScan";
 import { reportUnexpected } from "./reportUnexpected";
 import { reportUnexpected as reportWorkoutUnexpected } from "../features/workouts/reportUnexpected";
 import { reportRoutineUnexpected } from "../features/routines/reportRoutine";
@@ -190,8 +190,32 @@ const isLiteral = (node: ts.Expression): node is ts.StringLiteral | ts.NoSubstit
 /** The table's answer for one literal pair. */
 const opAgrees = (source: string, op: string): boolean => SOURCE_OF_OP[op] === source || (SHARED_OPS[op]?.includes(source) ?? false);
 
+const DIRECT_REPORTERS = new Set(["reportError", "reportHevyError"]);
+
 /**
- * Minor 1065, widened by refactor 2 PR 3a §3.2: the `reportError(error, context)` and `reportHevyError(error, context)`
+ * Minor 1247: every `reportError` / `reportHevyError` call in a file: by its own name, through an alias an import binds
+ * to either (`import { reportError as report }`), or as a property of any receiver (`obs.reportError(…)`).
+ */
+function reportCalls(path: string, code: string): { call: ts.CallExpression; line: number }[] {
+  const file = parseSource(path, code);
+  const aliases = new Set([...importBindings(file)].filter(([, b]) => DIRECT_REPORTERS.has(b.imported)).map(([local]) => local));
+  const found: { call: ts.CallExpression; line: number }[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node)) {
+      const callee = node.expression;
+      const reads =
+        (ts.isIdentifier(callee) && (DIRECT_REPORTERS.has(callee.text) || aliases.has(callee.text))) ||
+        (ts.isPropertyAccessExpression(callee) && DIRECT_REPORTERS.has(callee.name.text));
+      if (reads) found.push({ call: node, line: lineOf(file, node) });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found;
+}
+
+/**
+ * Minor 1065, widened by refactor 2 PR 3a §3.2 and minor 1247 (`reportCalls`): the `reportError(error, context)` and `reportHevyError(error, context)`
  * calls in one file, read with the TypeScript compiler, so a wrapped call is read whole. Every call needs options that
  * are an object literal, a literal `source` in `REPORT_SOURCES`, a literal `op` the tables agree with, and no other key
  * but a `REPORT_TAG_KEYS` one. In a `FORWARDERS` file a non-literal source, op or context is passed on (`forwarded`
@@ -202,8 +226,7 @@ function directReports(path: string, code: string): { ops: string[]; problems: s
   const problems: string[] = [];
   let forwarded = 0;
   const forwards = path in FORWARDERS;
-  for (const { call, line } of callsNamed(path, code, ["reportError", "reportHevyError"])) {
-    if (!ts.isIdentifier(call.expression)) continue;
+  for (const { call, line } of reportCalls(path, code)) {
     const at = `${path}:${line}`;
     const options = call.arguments[1];
     if (options === undefined || !ts.isObjectLiteralExpression(options)) {
@@ -526,6 +549,23 @@ describe("refactor 2 PR 3a §3.2 — every report call names a known source and 
     const path = "observability/makeReporter.ts";
     expect(directReports(path, 'reportError(error, { source: "workouts", op });')).toEqual({ ops: [], problems: [], forwarded: 1 });
     expect(directReports(path, 'reportError(error, { source: "nowhere", op });').problems).toEqual([`${path}:1: source nowhere is not in REPORT_SOURCES`]);
+  });
+});
+
+describe("minor 1247 — a namespaced or aliased report call is read", () => {
+  it("minor 1247: an aliased import's call is read", () => {
+    const code = 'import { reportError as report } from "../observability/reportError";\nreport(e, { source: "workouts", op: "new-op" });';
+    expect(directReports("x.ts", code).problems).toEqual(["x.ts:2: workouts new-op"]);
+  });
+
+  it("minor 1247: a namespaced call is read", () => {
+    const code = 'import * as obs from "../observability/reportError";\nobs.reportError(e, { source: "workouts", op: "new-op" });';
+    expect(directReports("x.ts", code).problems).toEqual(["x.ts:2: workouts new-op"]);
+  });
+
+  it("minor 1247 (read since PR 3a): a quoted op key is read, and a spread is named", () => {
+    expect(directReports("x.ts", 'reportError(e, { source: "app", "op": "boundary-root" });').problems).toEqual([]);
+    expect(directReports("x.ts", "reportError(e, { ...tags });").problems).toEqual(["x.ts:1: a spread or computed key", "x.ts:1: no op"]);
   });
 });
 
