@@ -2,6 +2,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
+
+import { parseErrorTrackingEnv } from "../../../src/error-tracking/config.js";
 
 import { placeholderIds } from "../../../../web/scripts/lib/prod-ids.mjs";
 
@@ -21,6 +24,18 @@ function blockAt(text: string, start: number): string {
   }
   throw new Error("unclosed block");
 }
+
+describe("Spec 13.1 AC16 — staging's settings: on", () => {
+  it("si-api sets SENTRY_ENVIRONMENT=staging and a DSN the parser accepts, and no SENTRY_BOOT_CHECK", () => {
+    const doc = parse(read("render.yaml")) as { services: { name: string; envVars: { key?: string; value?: string }[] }[] };
+    const api = doc.services.find((s) => s.name === "si-api")!;
+    const env = Object.fromEntries(api.envVars.filter((e) => e.key !== undefined).map((e) => [e.key!, e.value]));
+    expect(env.SENTRY_ENVIRONMENT).toBe("staging");
+    expect(env).not.toHaveProperty("SENTRY_BOOT_CHECK");
+    const config = parseErrorTrackingEnv({ SENTRY_DSN: env.SENTRY_DSN, SENTRY_ENVIRONMENT: env.SENTRY_ENVIRONMENT, NODE_ENV: "production" });
+    expect(config).toMatchObject({ enabled: true, environment: "staging" });
+  });
+});
 
 describe("Spec 13.1 AC16 — production's settings: empty until the owner sets a DSN", () => {
   it("run.tf names the three variables only inside one dynamic env block that depends on var.sentry_api_dsn", () => {
