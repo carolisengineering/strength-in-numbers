@@ -27,7 +27,7 @@ let consoleError: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   stubWebEnv();
-  // this file renders signed out (minor 960)
+  // this file renders signed out (minor 958)
   auth.state.isAuthenticated = false;
   consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 });

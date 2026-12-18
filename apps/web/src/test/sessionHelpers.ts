@@ -3,6 +3,7 @@ import type { UserEvent } from "@testing-library/user-event";
 import { vi } from "vitest";
 
 import { DOUBLE_TAP_MS } from "../features/workouts/logAction";
+import { SLOW_WAIT_MS } from "./slowWaits";
 import type { RecordedRequest, WorkoutFake } from "./workoutFake";
 
 /**
@@ -12,10 +13,11 @@ import type { RecordedRequest, WorkoutFake } from "./workoutFake";
 
 /**
  * #385, minor 804: the dialog opens after a click on Delete workout; on a slow coverage runner a synchronous read fails
- * at once, so every test reads it through here, with the suite's usual 5 s.
+ * at once, so every test reads it through here, with the suite's usual 5 s. Minor 1253: a test that calls it sets its
+ * own limit to `SLOW_TEST_LIMIT_MS`, so the wait can run out before the test does.
  */
 export function findDeleteDialog(): Promise<HTMLElement> {
-  return screen.findByRole("dialog", { name: "Delete this workout?" }, { timeout: 5000 });
+  return screen.findByRole("dialog", { name: "Delete this workout?" }, { timeout: SLOW_WAIT_MS });
 }
 
 /** An exercise, collapsed or current: its article keeps the exercise's name (or its superset label) either way. */

@@ -3,9 +3,6 @@ import { onlineManager } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LINK_CAP_MESSAGE, type SessionSlot, type WorkoutDetail } from "@sin/core";
 
-const tracked = vi.hoisted(() => ({ track: vi.fn() }));
-vi.mock("../../observability/track", () => ({ track: tracked.track }));
-
 import { observability } from "../../test/observabilityStub";
 import { deferred, fakeClient, makeQueryClient, wrapperWith } from "../../test/workoutHarness";
 import { makeWorkoutDetail } from "../../test/workoutFixtures";
@@ -16,7 +13,6 @@ import type { WorkoutClient } from "./workoutClient";
 import { blankProblem } from "../../test/problems";
 
 afterEach(() => {
-  tracked.track.mockReset();
   onlineManager.setOnline(true);
 });
 
@@ -101,9 +97,9 @@ describe("10.1 AC12 — sequential sending", () => {
     const { result } = setup(update);
     await act(async () => void (await result.current.run(slots(6, 6, null), { type: "move", id: "we1", direction: "down" })));
     expect(update).toHaveBeenCalledTimes(3);
-    expect(tracked.track.mock.calls).toEqual([["exercise_moved", { direction: "down" }]]);
+    expect(observability.track.mock.calls).toEqual([["exercise_moved", { direction: "down" }]]);
     await act(async () => void (await result.current.run(slots(null, null), { type: "toggleLink", index: 0 })));
-    expect(tracked.track).toHaveBeenCalledTimes(1);
+    expect(observability.track).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -123,7 +119,7 @@ describe("10.1 AC13, minor 837 — the first failure stops the plan", () => {
     expect(update).toHaveBeenCalledTimes(2);
     expect(invalidate).toHaveBeenCalledTimes(1);
     expect(outcome).toMatchObject({ status: "failed", retry: null, plainMove: false });
-    expect(tracked.track).not.toHaveBeenCalled();
+    expect(observability.track).not.toHaveBeenCalled();
   });
 
   it("Review Focus 3: a superset member's Move out of its superset (three PATCHes) is not a plain move", async () => {
@@ -182,7 +178,7 @@ describe("18.0 AC11 — regroup options", () => {
     expect(edit.updateWorkoutExercise).toHaveBeenCalledWith("we0", { position: 1 }, { signal: expect.any(AbortSignal) });
     expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([WORKOUT_KEYS.detail("w")]);
     expect(onDone).toHaveBeenCalledWith({ type: "move", id: "we0", direction: "down" });
-    expect(tracked.track).not.toHaveBeenCalled();
+    expect(observability.track).not.toHaveBeenCalled();
   });
 });
 
@@ -227,12 +223,12 @@ describe("#448 — a throw in one saved change's step doesn't skip the next", ()
 
   it("the live screen's exercise_moved throws once: the second move is still tracked, and the throw is reported", async () => {
     const thrown = new Error("track");
-    tracked.track.mockImplementationOnce(() => {
+    observability.track.mockImplementationOnce(() => {
       throw thrown;
     });
     const { outcomes } = await twoSavedMoves({});
     expect(outcomes).toEqual([{ status: "done" }, { status: "done" }]);
-    expect(tracked.track).toHaveBeenCalledTimes(2);
+    expect(observability.track).toHaveBeenCalledTimes(2);
     expect(observability.reportError).toHaveBeenCalledWith(thrown, { source: "workouts", op: "regroup" });
   });
 });
@@ -318,7 +314,7 @@ describe("10.8 AC12 — saved changes count when a later one fails", () => {
     expect(update).toHaveBeenCalledTimes(2);
     expect(outcomes[0]).toEqual({ status: "done" });
     expect(outcomes[1]).toMatchObject({ status: "failed" });
-    expect(tracked.track.mock.calls).toEqual([["exercise_moved", { direction: "down" }]]);
+    expect(observability.track.mock.calls).toEqual([["exercise_moved", { direction: "down" }]]);
   });
 
   it("onDone is called once, with the first op, after the re-read", async () => {
@@ -328,7 +324,7 @@ describe("10.8 AC12 — saved changes count when a later one fails", () => {
     expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ type: "move" }));
     expect(invalidate).toHaveBeenCalledTimes(1);
     expect(onDone.mock.invocationCallOrder[0]!).toBeGreaterThan(invalidate.mock.invocationCallOrder[0]!);
-    expect(tracked.track).not.toHaveBeenCalled();
+    expect(observability.track).not.toHaveBeenCalled();
   });
 
   it("minor 837: a plain move with a tap queued behind it fails with no retry and plainMove true", async () => {

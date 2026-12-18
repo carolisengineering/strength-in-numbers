@@ -1,11 +1,16 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { findDeleteDialog, openEditFromSummary } from "../test/sessionHelpers";
 import { makeSet, makeWorkoutDetail } from "../test/workoutFixtures";
 import { createWorkoutFake } from "../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../test/workoutHarness";
 import { auth } from "../test/authStub";
+import { slowTestLimit } from "../test/slowWaits";
+
+// Minor 1253: a test here makes up to three SLOW_WAIT_MS waits (the summary twice, or the summary, findDeleteDialog
+// and Page not found), so its own limit covers all three.
+vi.setConfig({ testTimeout: slowTestLimit(3) });
 
 afterEach(() => cleanupApp());
 

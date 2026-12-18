@@ -1,5 +1,6 @@
 import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
+// Playwright loads this file directly, so clearUserData.ts must stay free of Vite-only imports (minor 1277).
 import { LEGACY_OUTBOX_FILE, OUTBOX_FILE_PREFIX } from "../src/storage/clearUserData";
 
 /**

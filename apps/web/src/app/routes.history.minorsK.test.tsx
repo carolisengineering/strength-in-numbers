@@ -7,6 +7,7 @@ import { createWorkoutFake } from "../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../test/workoutHarness";
 import { auth } from "../test/authStub";
 import { findDeleteDialog } from "../test/sessionHelpers";
+import { SLOW_WAIT_MS } from "../test/slowWaits";
 
 /**
  * Minor 805: Vitest doesn't stop a timed-out case, so its deleteFrom would go on clicking the next case's screen; it
@@ -34,8 +35,8 @@ const finished = (n: number, title: string) =>
 const OLDER = finished(2, "Older pull");
 const NEWER = finished(5, "Newer push");
 
-/** Minor 730, #385: each wait gets the suite's usual 5 s on a slow CI runner under coverage. */
-const WAIT_MS = 5000;
+/** Minor 730, #385: each wait gets the suite's usual 5 s on a slow CI runner under coverage (minor 1253: one constant). */
+const WAIT_MS = SLOW_WAIT_MS;
 /** #385: a case makes five such waits (four in deleteFrom, one after Back), so its own limit covers all five plus a margin. */
 const SLOW_RUNNER_LIMIT_MS = 5 * WAIT_MS + 5000;
 
@@ -48,8 +49,8 @@ async function deleteFrom(path: string, wide: boolean) {
   if (wide) setDesktop(true);
   const fake = createWorkoutFake({ finished: [OLDER, NEWER], active: null });
   prepareApp({ auth, fake });
-  // #455 (minors 846, 899): the router starts on the workout, above /app/history, as if opened from the list.
-  // Rendering /app/history first drew the same workout's summary at desktop widths, and its Workout menu could be
+  // #455 (minors 846, 899): the router starts on the workout, with History below it, entered without the list's
+  // FROM_HOME state (minor 654's REPLACE branch). Rendering /app/history first drew the same workout's summary at desktop widths, and its Workout menu could be
   // clicked just before the :id route replaced it with a closed one.
   const app = renderApp(path, undefined, { entries: ["/app/history"] });
   // At desktop widths the list row also says "Newer push", so wait for the summary's own menu, not the text.
@@ -66,7 +67,9 @@ async function deleteFrom(path: string, wide: boolean) {
   live();
   await app.user.click(within(dialog).getByRole("button", { name: "Delete" }));
   await waitFor(() => expect(app.router.state.location.pathname).toBe("/app/history"), { timeout: WAIT_MS });
-  return app;
+  // Minor 1258: a case that timed out during that last wait stops here, not in its next step.
+  live();
+  return { ...app, live };
 }
 
 describe("minor 654 — a delete from /app/history/:id replaces its entry, so Back never lands on the deleted workout", () => {
@@ -76,8 +79,9 @@ describe("minor 654 — a delete from /app/history/:id replaces its entry, so Ba
   ])(
     "%s",
     async (_label, wide) => {
-      const { router } = await deleteFrom(`/app/history/${NEWER.id}`, wide);
+      const { router, live } = await deleteFrom(`/app/history/${NEWER.id}`, wide);
       expect(router.state.historyAction).toBe("REPLACE");
+      live(); // minor 1258
       await router.navigate(-1);
       // minor 806: exactly History, as minor 696's tests in minorsO check
       await waitFor(() => expect(router.state.location.pathname).toBe("/app/history"), { timeout: WAIT_MS });

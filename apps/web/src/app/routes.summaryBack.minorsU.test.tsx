@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { card, deleteSetIn, findDeleteDialog, finishButton, openEditFromSummary } from "../test/sessionHelpers";
 import { resetDesktop, setDesktop } from "../test/desktop";
@@ -10,6 +10,11 @@ import { EDIT_COPY } from "../features/workouts/edit/editCopy";
 import { WORKOUT_KEYS } from "../features/workouts/queries";
 import { deletedHere, markDeletedHere } from "../features/workouts/summaryEntry";
 import { auth } from "../test/authStub";
+import { slowTestLimit } from "../test/slowWaits";
+
+// Minor 1253: a test here makes up to three SLOW_WAIT_MS waits (the summary twice, or the summary, findDeleteDialog
+// and Page not found), so its own limit covers all three.
+vi.setConfig({ testTimeout: slowTestLimit(3) });
 
 afterEach(() => {
   cleanupApp(); // clears the deleted-here set too

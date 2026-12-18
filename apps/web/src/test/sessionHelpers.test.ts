@@ -18,6 +18,13 @@ function syncDeleteReads(file: string, text: string): string[] {
   return [...text.matchAll(SYNC_DELETE_READ)].map((m) => `${file}:${text.slice(0, m.index).split("\n").length}`);
 }
 
+/** Minor 1253: a file that waits for the delete dialog sets a test limit longer than its waits (`src/test/slowWaits.ts`). */
+const SETS_SLOW_LIMIT = /vi\.setConfig\(\{\s*testTimeout:\s*(?:SLOW_TEST_LIMIT_MS|slowTestLimit\(\d+\))\s*\}\)|\bSLOW_RUNNER_LIMIT_MS\b/;
+const CALLS_DELETE_DIALOG = /\bfindDeleteDialog\(/;
+
+/** Whether a test file that waits for the delete dialog leaves Vitest's default 5 s limit in place. */
+const missesSlowLimit = (text: string): boolean => CALLS_DELETE_DIALOG.test(text) && !SETS_SLOW_LIMIT.test(text);
+
 afterEach(() => {
   vi.useRealTimers();
 });
@@ -59,5 +66,24 @@ describe("minor 804 — every test waits for the delete dialog", () => {
     expect(syncDeleteReads("c", `\n\n${read("get", "(\n  ", "\n  ")}`)).toEqual(["c:3"]);
     expect(syncDeleteReads("d", read("find"))).toEqual([]);
     expect(syncDeleteReads("e", read("query"))).toEqual([]);
+  });
+});
+
+describe("minor 1253, final review — a file that waits for the delete dialog sets its own limit", () => {
+  it("minor 1253: every test file that calls findDeleteDialog sets a slow-wait test limit", () => {
+    const offenders = filesUnder(SRC, /\.test\.tsx?$/)
+      .filter((path) => missesSlowLimit(readFileSync(path, "utf8")))
+      .map(rel);
+    expect(offenders).toEqual([]);
+  });
+
+  it("minor 1253: the check flags a call with no limit, and passes either limit form", () => {
+    // Built from parts, so this file's own text holds no call the scan would read.
+    const call = `await ${"findDeleteDialog"}();`;
+    expect(missesSlowLimit(call)).toBe(true);
+    expect(missesSlowLimit(`vi.setConfig({ testTimeout: SLOW_TEST_LIMIT_MS });\n${call}`)).toBe(false);
+    expect(missesSlowLimit(`vi.setConfig({ testTimeout: slowTestLimit(3) });\n${call}`)).toBe(false);
+    expect(missesSlowLimit(`it("x", async () => { ${call} }, SLOW_RUNNER_LIMIT_MS);`)).toBe(false);
+    expect(missesSlowLimit("vi.setConfig({ testTimeout: 5000 });")).toBe(false);
   });
 });

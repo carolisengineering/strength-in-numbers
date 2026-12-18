@@ -75,6 +75,9 @@ export function setThemePreference(pref: ThemePreference, storage?: StorageAdapt
   instanceFor(storage).write(pref);
 }
 
+/** The stops of the followers still running, so the test reset can end them (minor 1137). */
+const followers = new Set<() => void>();
+
 /**
  * Minor 1088: another tab's write to the theme is re-applied to the page right away, a held choice included (Spec 17.0
  * §6.1); this tab's own writes re-apply the value it has just applied. Started by `bootstrap()` for the page's life.
@@ -89,9 +92,6 @@ export function followThemeAcrossTabs(): () => void {
   followers.add(stop);
   return stop;
 }
-
-/** The stops of the followers still running, so the test reset can end them (minor 1137). */
-const followers = new Set<() => void>();
 
 /**
  * Hears every write to the device's theme, this tab's and another's, so Profile's open strip shows what the page shows

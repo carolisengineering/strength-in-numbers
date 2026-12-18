@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ROUTINE_NOT_APPLIED_NOTICE } from "../features/workouts/WorkoutsScreen";
 import { findDeleteDialog, finishButton } from "../test/sessionHelpers";
@@ -7,6 +7,10 @@ import { makeSet, makeWorkoutDetail } from "../test/workoutFixtures";
 import { createWorkoutFake } from "../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../test/workoutHarness";
 import { auth } from "../test/authStub";
+import { slowTestLimit } from "../test/slowWaits";
+
+// Minor 1253: deleteHere waits for the summary, then findDeleteDialog, each up to SLOW_WAIT_MS; the limit covers both.
+vi.setConfig({ testTimeout: slowTestLimit(2) });
 
 afterEach(() => cleanupApp());
 

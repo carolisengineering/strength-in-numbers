@@ -46,7 +46,6 @@ describe("minor 781 — the card reports its sheet through useReportOpen", () =>
     expect(report.reported).toEqual([]);
     await user.click(within(card("Bench press")).getByRole("button", { name: /60 kg × 5/ }));
     await screen.findByRole("dialog", { name: /^Set 1/ });
-    expect(report.reported).toEqual([true]);
     expect(report.reported).toEqual([true]); // minor 795: no close before Cancel
     await user.click(sheetRow().getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /^Set 1/ })).toBeNull());

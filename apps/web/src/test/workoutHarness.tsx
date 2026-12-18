@@ -8,6 +8,7 @@ import { vi } from "vitest";
 import type { Exercise } from "@sin/core";
 import { routes } from "../app/router";
 import { resetConfigCache } from "../config";
+import { stopCatalogStoresForTests } from "../features/catalog/catalogStore";
 import { catalogKey } from "../features/catalog/constants";
 import { clearUserData } from "../storage/clearUserData";
 import { localStorageAdapter } from "../storage/storage";
@@ -118,6 +119,7 @@ export function prepareApp({ auth, fake, catalog = [], unitPreference = "kg" }: 
 }
 
 export function cleanupApp(): void {
+  stopCatalogStoresForTests(); // minor 1261: first, so a sync still in flight can't write after the clear below
   clearUserData(localStorageAdapter());
   resetConfigCache();
   resetDeletedHereForTests(); // minor 770's set lives for the page load, which in tests is the whole file

@@ -2,15 +2,20 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import type { InfiniteData } from "@tanstack/react-query";
 import type { WorkoutHistoryResponse } from "@sin/core";
 import { HttpResponse } from "msw";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { resetDesktop, setDesktop } from "../test/desktop";
 import { makeSet, makeWorkoutDetail, makeWorkoutSummary } from "../test/workoutFixtures";
 import { createWorkoutFake, problemResponse, type WorkoutFake } from "../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../test/workoutHarness";
 import { auth } from "../test/authStub";
-import { findDeleteDialog } from "../test/sessionHelpers";
+import { card, findDeleteDialog, optionsButton } from "../test/sessionHelpers";
+import { EDIT_COPY } from "../features/workouts/edit/editCopy";
 import { HISTORY_KEYS } from "../features/history/queries";
+import { SLOW_TEST_LIMIT_MS } from "../test/slowWaits";
+
+// Minor 1253: findDeleteDialog waits up to SLOW_WAIT_MS; the test's own limit must be longer.
+vi.setConfig({ testTimeout: SLOW_TEST_LIMIT_MS });
 
 afterEach(() => {
   resetDesktop();
@@ -149,6 +154,31 @@ describe("17.12 AC18 — edit and delete work in the pane", () => {
     await setup(`/app/history/${NEWER.id}/edit`);
     const bar = await screen.findByTestId("edit-bar");
     expect(detailPane()).toContainElement(bar);
+  });
+
+  it("minor 1220: a failure banner on one workout's edit screen isn't on the next one's", async () => {
+    const twoLifts = (n: number, title: string) => {
+      const one = finished(n, title);
+      const lift = (name: string) => ({ modality: "weight_reps" as const, name, sets: [makeSet({ setNumber: 1, weight: 60, reps: 5 })] });
+      return makeWorkoutDetail({ ...one, exercises: [lift("Bench press"), lift("Row")] });
+    };
+    const newer = twoLifts(5, "Newer push");
+    const older = twoLifts(2, "Older pull");
+    // The older workout is read first, so its edit screen draws at once from the cache, with no loading state between.
+    const { user, router, fake } = await setup(`/app/history/${older.id}/edit`, [older, newer]);
+    expect(await within(detailPane()).findByText("Older pull")).toBeInTheDocument();
+    await act(() => router.navigate(`/app/history/${newer.id}/edit`));
+    expect(await within(detailPane()).findByText("Newer push")).toBeInTheDocument();
+    await within(detailPane()).findByTestId("edit-bar");
+    fake.failNext({ method: "PATCH", path: /\/workout-exercises\// }, () => problemResponse(500, "about:blank"));
+    await user.click(optionsButton("Bench press"));
+    await user.click(within(card("Bench press")).getByRole("button", { name: "Move down" }));
+    expect(await within(detailPane()).findByText(EDIT_COPY.retry["move-exercise"])).toBeInTheDocument();
+
+    await act(() => router.navigate(`/app/history/${older.id}/edit`));
+    expect(await within(detailPane()).findByText("Older pull")).toBeInTheDocument();
+    await within(detailPane()).findByTestId("edit-bar");
+    expect(screen.queryByText(EDIT_COPY.retry["move-exercise"])).toBeNull();
   });
 
   it("deleting from the summary lands on /app/history showing the next newest, and never reads the deleted one", async () => {

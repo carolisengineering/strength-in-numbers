@@ -6,7 +6,7 @@ import { ApiError } from "../../api/problem";
 import { memoryStorageAdapter, type StorageAdapter } from "../../storage/storage";
 import { exerciseId, makeExercise } from "../../test/catalogFixtures";
 import { observability } from "../../test/observabilityStub";
-import { createCatalogStore } from "./catalogStore";
+import { createCatalogStore, stopCatalogStoresForTests } from "./catalogStore";
 import { CATALOG_REFRESH_STALE_MS, catalogKey, recentsKey } from "./constants";
 import { blankProblem } from "../../test/problems";
 
@@ -626,5 +626,62 @@ describe("minor 1190 — the store keeps why its last refresh failed", () => {
     await store.refresh(true);
     expect(store.lastRefreshFailure()).toBeNull();
     expect(Object.keys(store.getState()).sort()).toEqual(["lastRefreshAt", "recentIds", "rows", "status", "syncToken"]);
+  });
+});
+
+describe("minor 1261 — a stopped store writes nothing", () => {
+  it("minor 1261: a sync answered after stopCatalogStoresForTests writes neither state nor storage", async () => {
+    const { store, request, storage } = setup({ storage: seeded([squat], "1.100") });
+    const held = deferred<unknown>();
+    request.mockReturnValueOnce(held.promise);
+    const refreshing = store.refresh();
+
+    stopCatalogStoresForTests();
+    held.resolve(okBody([squat, bench], "1.200"));
+    await refreshing;
+
+    expect(JSON.parse(storage.get(catalogKey(USER)) ?? "null").syncToken).toBe("1.100");
+    expect(store.getState().syncToken).toBe("1.100");
+  });
+
+  it("minor 1261: a store made after the stop syncs normally", async () => {
+    stopCatalogStoresForTests();
+    const { store, request, storage } = setup({ storage: seeded([squat], "1.100") });
+    request.mockResolvedValueOnce(okBody([bench], "1.200"));
+
+    await store.refresh();
+
+    expect(store.getState().syncToken).toBe("1.200");
+    expect(JSON.parse(storage.get(catalogKey(USER)) ?? "null").syncToken).toBe("1.200");
+  });
+});
+
+describe("minor 1261, final review — the stop is test-only and covers every write", () => {
+  it("minor 1261: outside tests a store isn't kept, so the stop leaves it syncing", async () => {
+    vi.stubEnv("MODE", "production");
+    try {
+      const { store, request } = setup({ storage: seeded([squat], "1.100") });
+      stopCatalogStoresForTests();
+      request.mockResolvedValueOnce(okBody([bench], "1.200"));
+      await store.refresh();
+      expect(store.getState().syncToken).toBe("1.200");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("minor 1261: a create answered after the stop writes neither state nor storage", async () => {
+    const { store, post, storage } = setup({ storage: seeded([squat], "1.100") });
+    const held = deferred<unknown>();
+    post.mockReturnValueOnce(held.promise);
+    const creating = store.createCustom({ name: "Bench Press", modality: "weight_reps" } as never);
+
+    stopCatalogStoresForTests();
+    held.resolve(bench);
+    await creating;
+
+    expect(store.getState().rows.map((r) => r.id)).toEqual([squat.id]);
+    expect(JSON.parse(storage.get(catalogKey(USER)) ?? "null").rows.map((r: Exercise) => r.id)).toEqual([squat.id]);
+    expect(storage.get(recentsKey(USER))).toBe(recentsEnvelope([]));
   });
 });

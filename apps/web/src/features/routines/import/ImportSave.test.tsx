@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { buildImportPlan, readWorkoutText, type RoutineWrite } from "@sin/core";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
@@ -237,5 +237,25 @@ describe("minor 821 — a retry whose exercise-list refresh fails stops (#418)",
     expect(await screen.findByText(SAVE_FAILED)).toBeInTheDocument();
     expect(exercisePosts()).toEqual(["Hand Release Pushups", "Front Raise"]);
     await waitFor(() => expect(save()).toBeEnabled());
+  });
+
+  it("minor 1192: offline, a retry whose list refresh fails says the offline line", async () => {
+    const { user, fake, exercisePosts } = start();
+    fake.failNext({ method: "POST", path: EXERCISES }, () => problemResponse(500, "about:blank"), 1, 1);
+    await toEditor(user);
+    await user.click(save());
+    expect(await screen.findByText(createFailed("Front Raise"))).toBeInTheDocument();
+    await waitFor(() => expect(save()).toBeEnabled());
+    fake.failNext({ method: "GET", path: EXERCISES }, () => problemResponse(500, "about:blank"));
+    onlineManager.setOnline(false);
+    try {
+      await user.click(save());
+      expect(await screen.findByText(OFFLINE_SAVE)).toBeInTheDocument();
+      expect(screen.queryByText(SAVE_FAILED)).toBeNull();
+      expect(exercisePosts()).toEqual(["Hand Release Pushups", "Front Raise"]);
+      await waitFor(() => expect(save()).toBeEnabled());
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 });

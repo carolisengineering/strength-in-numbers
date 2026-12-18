@@ -164,7 +164,7 @@ export function MatchForHevySheet({
         took(exercise, draft, reply.id);
       });
     } catch (err) {
-      // A key saved or removed in another tab cancels the fresh read; nothing was sent, so the card keeps its step (minor 1148).
+      // A key saved or removed here (useHevyKey removes the templates query), or a cleared cache, cancels the fresh read; nothing was sent, so the card keeps its step (minor 1148).
       if (isCancelledError(err)) return;
       if (err instanceof HevyError && err.kind === "limit") {
         dispatchMatch({ type: "createLimited", id, error: C.templateLimit });
@@ -210,7 +210,7 @@ export function MatchForHevySheet({
         }
       });
     } catch (err) {
-      // A key saved or removed in another tab cancels the fresh read; nothing was sent, so the card keeps its step (minor 1148).
+      // A key saved or removed here (useHevyKey removes the templates query), or a cleared cache, cancels the fresh read; nothing was sent, so the card keeps its step (minor 1148).
       if (isCancelledError(err)) return;
       reportHevyFailure(err, "check-template", "hevy-send");
       dispatchMatch({ type: "setCheckFailure", id, failure: hevyFailureSentence(hevyKindOf(err)) });

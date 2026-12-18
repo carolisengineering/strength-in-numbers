@@ -7,12 +7,11 @@ const api = vi.hoisted(() => ({ requestBlob: vi.fn() }));
 vi.mock("../../auth/useApi", () => ({ useApi: () => api }));
 const saver = vi.hoisted(() => ({ saveBlob: vi.fn() }));
 vi.mock("./saveBlob", () => ({ saveBlob: saver.saveBlob }));
-const reporter = vi.hoisted(() => ({ reportError: vi.fn() }));
-vi.mock("../../observability/reportError", () => ({ reportError: reporter.reportError }));
 
 import { useExportAccount } from "./useExportAccount";
 import { watchClient } from "../../test/busy";
 import { quiet } from "../../test/quiet";
+import { observability } from "../../test/observabilityStub";
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <QueryClientProvider client={watchClient(new QueryClient({ defaultOptions: { mutations: { retry: false } } }))}>{children}</QueryClientProvider>
@@ -21,7 +20,6 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 beforeEach(() => {
   api.requestBlob.mockReset();
   saver.saveBlob.mockReset();
-  reporter.reportError.mockReset();
 });
 
 describe("12 AC11 — a response that lands after the screen is gone", () => {
@@ -46,7 +44,7 @@ describe("12 AC11 — a response that lands after the screen is gone", () => {
     await quiet();
 
     expect(saver.saveBlob).not.toHaveBeenCalled();
-    expect(reporter.reportError).not.toHaveBeenCalled();
+    expect(observability.reportError).not.toHaveBeenCalled();
   });
 
   it("a failure that lands after unmount is not reported either", async () => {
@@ -63,6 +61,6 @@ describe("12 AC11 — a response that lands after the screen is gone", () => {
     await quiet();
 
     expect(saver.saveBlob).not.toHaveBeenCalled();
-    expect(reporter.reportError).not.toHaveBeenCalled();
+    expect(observability.reportError).not.toHaveBeenCalled();
   });
 });

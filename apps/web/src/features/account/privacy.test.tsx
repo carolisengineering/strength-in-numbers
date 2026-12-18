@@ -6,9 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const saver = vi.hoisted(() => ({ saveBlob: vi.fn() }));
 vi.mock("./saveBlob", () => ({ saveBlob: saver.saveBlob }));
-const seams = vi.hoisted(() => ({ reportError: vi.fn(), track: vi.fn() }));
-vi.mock("../../observability/reportError", () => ({ reportError: seams.reportError }));
-vi.mock("../../observability/track", () => ({ track: seams.track }));
 
 import { server } from "../../test/msw/server";
 import { ACCOUNT_URL, EXPORT_URL, makeQueryClient, problem, stubAccountEnv, unstubAccountEnv } from "../../test/accountHarness";
@@ -17,6 +14,7 @@ import { AccountDataSection } from "./AccountDataSection";
 import { DeleteAccountSection } from "./DeleteAccountSection";
 import { useExportAccount } from "./useExportAccount";
 import { auth } from "../../test/authStub";
+import { observability } from "../../test/observabilityStub";
 
 // Distinctive text that must never reach an observability seam or the console (Spec 12 AC24, D10).
 const SECRET_NAME = "ZZ-secret-lifter-export.json";
@@ -38,7 +36,7 @@ const consoleSpies = () =>
 
 /** Everything the seams and the console received, flattened, so one assertion covers all of it. */
 const observed = (spies: ReturnType<typeof consoleSpies>): string =>
-  JSON.stringify([seams.reportError.mock.calls, seams.track.mock.calls, ...spies.map((s) => s.mock.calls)], (_k, v) =>
+  JSON.stringify([observability.reportError.mock.calls, observability.track.mock.calls, ...spies.map((s) => s.mock.calls)], (_k, v) =>
     v instanceof Error ? { name: v.name, message: v.message } : v,
   );
 
@@ -47,8 +45,6 @@ beforeEach(() => {
   auth.state.getAccessTokenSilently = vi.fn().mockResolvedValue("test-token");
   auth.state.logout = vi.fn();
   saver.saveBlob.mockReset();
-  seams.reportError.mockReset();
-  seams.track.mockReset();
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -94,9 +90,9 @@ describe("12 AC24 — no export content, name or message text reaches track / re
 
     expect(observed(spies)).not.toContain("ZZ-secret");
     // The save failure is the only thing reported, with the static tag and nothing else.
-    expect(seams.reportError).toHaveBeenCalledTimes(1);
-    expect(seams.reportError.mock.calls[0]![1]).toEqual({ source: "account-export", op: "save-file" });
-    expect(seams.track).not.toHaveBeenCalled();
+    expect(observability.reportError).toHaveBeenCalledTimes(1);
+    expect(observability.reportError.mock.calls[0]![1]).toEqual({ source: "account-export", op: "save-file" });
+    expect(observability.track).not.toHaveBeenCalled();
   });
 
   it("across the delete failure paths", async () => {
@@ -114,7 +110,7 @@ describe("12 AC24 — no export content, name or message text reaches track / re
     await within(screen.getByRole("dialog")).findByRole("alert");
 
     expect(observed(spies)).not.toContain("ZZ-secret");
-    expect(seams.reportError).not.toHaveBeenCalled();
-    expect(seams.track).not.toHaveBeenCalled();
+    expect(observability.reportError).not.toHaveBeenCalled();
+    expect(observability.track).not.toHaveBeenCalled();
   });
 });

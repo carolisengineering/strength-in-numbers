@@ -3,16 +3,13 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CreateSet, SetEntry, WorkoutExerciseDetail } from "@sin/core";
 
-const trackSpy = vi.hoisted(() => vi.fn());
-vi.mock("../../observability/track", () => ({ track: trackSpy }));
-
+import { observability } from "../../test/observabilityStub";
 import { fakeClient, makeQueryClient, wrapperWith } from "../../test/workoutHarness";
 import { makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
 import { DraftStoresContext } from "./drafts/DraftStoreContext";
 import { EntryRow, type DraftRestore, type LoggedEvent } from "./EntryRow";
 
 afterEach(() => {
-  trackSpy.mockReset();
   vi.useRealTimers();
   cleanup();
 });
@@ -149,7 +146,7 @@ describe("17.5 AC11 — the undone set's values come back", () => {
     await waitFor(() => expect(creates).toHaveLength(1));
     expect(creates[0]).toMatchObject({ weight: 47.5, reps: 6, setType: "warmup" });
     expect(creates[0]!.clientGeneratedId).not.toBe(key);
-    await waitFor(() => expect(trackSpy).toHaveBeenCalledWith("set_logged", expect.objectContaining({ edited: false })));
+    await waitFor(() => expect(observability.track).toHaveBeenCalledWith("set_logged", expect.objectContaining({ edited: false })));
   });
 
   it("the next log's draft follows seedDraft, not the restored type", async () => {

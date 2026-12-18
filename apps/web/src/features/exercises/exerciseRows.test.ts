@@ -132,7 +132,7 @@ describe("17.12 AC21 — mostRecentLoggedId", () => {
 
   it.each([
     ["logged rows first: the newest", [squat, bench, curl], new Map([[exerciseId(1), "2026-10-01"], [exerciseId(3), "2026-10-20"]]), exerciseId(3)],
-    ["none logged: null, never the A–Z first row", [squat, bench, curl], new Map<string, string>(), null],
+    ["none logged: null, never the A–Z first row (minor 663)", [squat, bench, curl], new Map<string, string>(), null],
     ["usage for exercises not in the list only: null", [squat], new Map([[exerciseId(9), "2026-10-01"]]), null],
     ["an empty list: null", [], new Map([[exerciseId(1), "2026-10-01"]]), null],
   ])("%s", (_label, visible, usage, expected) => {

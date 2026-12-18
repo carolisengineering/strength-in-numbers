@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { segmentChoice } from "../../../test/controls";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
@@ -8,7 +8,7 @@ import { API_BASE_URL } from "../../../test/catalogHarness";
 import { server } from "../../../test/msw/server";
 import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../../test/workoutFake";
-import { cleanupApp, deferred, prepareApp, renderApp } from "../../../test/workoutHarness";
+import { cleanupApp, deferred, prepareApp, renderApp, startLiveSession } from "../../../test/workoutHarness";
 import { addSetButton, card, deleteSetIn, editDoneButton } from "../../../test/sessionHelpers";
 import { sheetBody, sheetErrorRegion, sheetRow, sheet } from "../../../test/sheetHelpers";
 import { WORKOUT_KEYS } from "../queries";
@@ -103,6 +103,29 @@ describe("minor 433 — the row writes the delete question", () => {
     const s = sheet("New set · Bench Press");
     expect(s.queryByRole("button", { name: "Delete set" })).toBeNull();
     expect(s.queryByText(/will be removed/)).toBeNull();
+  });
+
+  it("minor 433: both set sheets write the same delete question", async () => {
+    // Minor 1264: SetSheetActions writes the question from its `deletes` prop; each sheet passes its own set and type.
+    const expected = "Delete set 2? 80 kg × 5 will be removed.";
+    const asked = async (user: ReturnType<typeof open>["user"], dialog: HTMLElement) => {
+      await user.click(within(dialog).getByRole("button", { name: "Delete set" }));
+      return within(dialog).getByText(/will be removed/).textContent;
+    };
+
+    const edit = open();
+    await ready();
+    await openSet(edit.user, /80 kg × 5/);
+    const onEdit = await asked(edit.user, screen.getByRole("dialog", { name: /^Set 2/ }));
+    cleanup();
+    cleanupApp();
+
+    const live = await startLiveSession(auth, { exercises: [bench()], unitPreference: "kg" });
+    await live.user.click(within(card("Bench Press")).getByRole("button", { name: /80 kg × 5/ }));
+    const onLive = await asked(live.user, screen.getByRole("dialog", { name: /^Set 2/ }));
+
+    expect(onEdit).toBe(onLive);
+    expect(onLive).toBe(expected);
   });
 });
 

@@ -1,4 +1,4 @@
-import { DESKTOP_QUERY } from "../ui/breakpoints";
+import { DESKTOP_QUERY, resetDesktopListForTests } from "../ui/breakpoints";
 
 /**
  * Spec 17.12: wide-width tests. jsdom's `window.matchMedia` is `undefined`, so every test runs the phone layout by default.
@@ -52,6 +52,7 @@ export function setDesktop(next: boolean): void {
 export function resetDesktop(): void {
   wide = false;
   listeners.clear();
+  resetDesktopListForTests(); // minor 1280: before the return below, so a fake installed by hand is read again too
   if (original === null) return;
   if (original) Object.defineProperty(window, "matchMedia", original);
   else delete (window as { matchMedia?: unknown }).matchMedia;

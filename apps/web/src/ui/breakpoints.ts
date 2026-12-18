@@ -36,3 +36,8 @@ const getSnapshot = (): boolean => desktopList()?.matches ?? false;
 export function useIsDesktop(): boolean {
   return useSyncExternalStore(subscribe, getSnapshot, () => false);
 }
+
+/** Test-only (minor 1280): forget the kept list, so a test that re-mocks the same `matchMedia` is read again. */
+export function resetDesktopListForTests(): void {
+  kept = null;
+}

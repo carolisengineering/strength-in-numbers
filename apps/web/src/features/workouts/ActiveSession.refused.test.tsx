@@ -6,7 +6,7 @@ import { localStorageAdapter } from "../../storage/storage";
 import { API_BASE_URL, USER_ID } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
 import { deleteSetIn, finishButton, logButton } from "../../test/sessionHelpers";
-import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
+import { makeSet, makeWorkoutDetail, refusedFinishOp, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { ALL_FIXED, REFUSED_LEAD, REFUSED_OTHER, incompleteAtTap, refusedBlocked, refusedIncomplete } from "./messages";
@@ -193,7 +193,7 @@ describe("06.7 AC29 — Review Focus 3 and 4: a set refused behind a waiting fin
 });
 
 describe("06.7 AC29 — final review: the blocked banner counts sets, not ops", () => {
-  async function seeded(ops: (w: { id: string; exercises: { id: string }[] }) => unknown[]) {
+  async function seeded(ops: (w: { id: string; startedAt: string; exercises: { id: string }[] }) => unknown[]) {
     const active = makeWorkoutDetail({ exercises: oneSet });
     const fake = createWorkoutFake({ active });
     prepareApp({ auth, fake });
@@ -203,13 +203,8 @@ describe("06.7 AC29 — final review: the blocked banner counts sets, not ops", 
   }
   const base = (w: { id: string }, id: string) => ({ id, workoutId: w.id, userId: USER_ID, status: "failed", attempted: true, attempts: 1, nextAttemptAt: 0, enqueuedAt: 0, failure: { status: 422, type: "validation-error", requestId: "r" } });
   const KEY = "30000000-0000-4000-8000-0000000000a1";
-  const finishBlockedBy = (w: { id: string; startedAt?: string }, root: string) => ({
-    ...base(w, "finish-op"),
-    kind: "finish",
-    failure: { status: 422, type: "validation-error", requestId: "r", blockedBy: root },
-    body: { endedAt: "2026-10-02T11:00:00.000Z" },
-    meta: { startedAt: "2026-10-02T10:00:00.000Z", exerciseCount: 1, setCount: 2, endedEarly: false, unloggedPlannedSets: 0, hadPlannedDuration: false },
-  });
+  const finishBlockedBy = (w: { id: string; startedAt: string }, root: string) =>
+    refusedFinishOp(w, { status: 422, type: "validation-error", requestId: "r", blockedBy: root }, { meta: { setCount: 2 } });
 
   it("a set created and then edited, refused together (two ops), reads one set", async () => {
     await seeded((w) => [
@@ -236,20 +231,7 @@ describe("06.7 AC17, minor 1080 — the tap-time banner counts the sets flagged 
     });
     const fake = createWorkoutFake({ active });
     prepareApp({ auth, fake });
-    const refusedOp = {
-      id: "f-1080",
-      workoutId: active.id,
-      userId: USER_ID,
-      status: "failed",
-      attempted: true,
-      attempts: 1,
-      nextAttemptAt: 0,
-      enqueuedAt: 0,
-      kind: "finish",
-      failure: { status: 409, type: "incomplete-working-sets", requestId: "r" },
-      body: { endedAt: "2026-10-02T11:00:00.000Z" },
-      meta: { startedAt: "2026-10-02T10:00:00.000Z", exerciseCount: 1, setCount: 3, endedEarly: false, unloggedPlannedSets: 0, hadPlannedDuration: false },
-    };
+    const refusedOp = refusedFinishOp(active, { status: 409, type: "incomplete-working-sets", requestId: "r" }, { id: "f-1080", meta: { setCount: 3 } });
     localStorageAdapter().set(outboxKey(USER_ID), JSON.stringify({ v: 1, userId: USER_ID, idMap: {}, ops: [refusedOp] }));
     const gate = deferred<void>();
     let reads = 0;
@@ -287,20 +269,7 @@ describe("minor 974 — the refused banner scrolls after the panel's reveal (06.
     const active = makeWorkoutDetail({ exercises: oneSet });
     const fake = createWorkoutFake({ active });
     prepareApp({ auth, fake });
-    const refused = {
-      id: "finish-op",
-      kind: "finish",
-      workoutId: active.id,
-      userId: USER_ID,
-      status: "failed",
-      attempted: true,
-      attempts: 1,
-      nextAttemptAt: 0,
-      enqueuedAt: 0,
-      failure: { status: 400, type: "bad-request", requestId: "r-974" },
-      body: { endedAt: "2026-10-02T11:00:00.000Z" },
-      meta: { startedAt: active.startedAt, exerciseCount: 1, setCount: 1, endedEarly: false, unloggedPlannedSets: 0, hadPlannedDuration: false },
-    };
+    const refused = refusedFinishOp(active, { status: 400, type: "bad-request", requestId: "r-974" });
     localStorageAdapter().set(outboxKey(USER_ID), JSON.stringify({ v: 1, userId: USER_ID, idMap: {}, ops: [refused] }));
     scrollIntoView.mockClear();
     renderApp("/app/workouts");

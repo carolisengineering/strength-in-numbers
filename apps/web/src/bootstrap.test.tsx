@@ -138,6 +138,14 @@ describe("minor 1137 — the test reset stops bootstrap's theme follower", () =>
     act(() => {
       bootstrap(root);
     });
+    // Minor 1244: the follower is running before the reset, so the expectation after it can fail.
+    window.localStorage.setItem("sin:pref:theme", "dark");
+    window.dispatchEvent(new StorageEvent("storage", { key: "sin:pref:theme", storageArea: window.localStorage }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    window.localStorage.removeItem("sin:pref:theme");
+    window.dispatchEvent(new StorageEvent("storage", { key: "sin:pref:theme", storageArea: window.localStorage }));
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+
     resetThemeForTests();
     window.localStorage.setItem("sin:pref:theme", "dark");
     window.dispatchEvent(new StorageEvent("storage", { key: "sin:pref:theme", storageArea: window.localStorage }));

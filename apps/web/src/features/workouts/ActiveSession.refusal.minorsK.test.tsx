@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { localStorageAdapter } from "../../storage/storage";
 import { API_BASE_URL, USER_ID } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
-import { makeSet, makeWorkoutDetail, type ExerciseSpec } from "../../test/workoutFixtures";
+import { makeSet, makeWorkoutDetail, refusedFinishOp, type ExerciseSpec } from "../../test/workoutFixtures";
 import { createWorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutHarness";
 import { REFUSED_LEAD, REFUSED_OTHER, finishLocked, refusedBlocked, refusedIncomplete } from "./messages";
@@ -24,15 +24,11 @@ afterEach(() => {
 const oneSet: ExerciseSpec[] = [{ modality: "weight_reps", name: "X", sets: [makeSet({ setNumber: 1, weight: 60, reps: 8 })] }];
 const KEY = "30000000-0000-4000-8000-0000000000a1";
 const KEY2 = "30000000-0000-4000-8000-0000000000a2";
-type W = { id: string; exercises: { id: string }[] };
+type W = { id: string; startedAt: string; exercises: { id: string }[] };
 const base = (w: W, id: string) => ({ id, workoutId: w.id, userId: USER_ID, status: "failed", attempted: true, attempts: 1, nextAttemptAt: 0, enqueuedAt: 0, failure: { status: 422, type: "validation-error", requestId: "r" } });
-const finishOp = (w: W, id: string, failure: Record<string, unknown>) => ({
-  ...base(w, id),
-  kind: "finish",
-  failure: { requestId: "r", ...failure },
-  body: { endedAt: "2026-10-02T11:00:00.000Z" },
-  meta: { startedAt: "2026-10-02T10:00:00.000Z", exerciseCount: 1, setCount: 2, endedEarly: false, unloggedPlannedSets: 0, hadPlannedDuration: false },
-});
+// Minor 1252 (final review): the shared refused-finish fixture, typed as the outbox's own op.
+const finishOp = (w: W, id: string, failure: { status: number; type: string; blockedBy?: string }) =>
+  refusedFinishOp(w, { requestId: "r", ...failure }, { id, meta: { setCount: 2 } });
 const createOp = (w: W, id: string, key: string) => ({ ...base(w, id), kind: "create", workoutExerciseId: w.exercises[0]!.id, target: { clientGeneratedId: key }, body: { clientGeneratedId: key, weight: 60, weightUnit: "kg", reps: 5, isComplete: true } });
 const updateOp = (w: W, id: string, key: string) => ({ ...base(w, id), kind: "update", workoutExerciseId: w.exercises[0]!.id, target: { clientGeneratedId: key }, body: { reps: 6 } });
 

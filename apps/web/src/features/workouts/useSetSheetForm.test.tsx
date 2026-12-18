@@ -159,10 +159,23 @@ describe("#414 — editing one field clears only that field's server message", (
       ),
     );
     expect(result.current.errors.minutes).toBe("Too long");
-    act(() => result.current.onChange("seconds", "5"));
+    // Minor 1295: a Time step writes both fields in one batch, as SetFields does.
+    act(() => {
+      result.current.onChange("minutes", "1");
+      result.current.onChange("seconds", "5");
+    });
     expect(result.current.errors).toEqual({ reps: "Too many" });
     act(() => result.current.applyServerErrors(TWO, LIVE_FALLBACK));
     act(() => result.current.onChange("setType", "warmup"));
     expect(result.current.errors).toEqual({ weight: "Too heavy", reps: "Too many" });
+  });
+
+  it("minor 1295: typing in Seconds alone hides Time's message", () => {
+    // The Seconds field calls onChange("seconds") by itself (SetFields), so Seconds must clear what Time's message sits on.
+    const { result } = renderForm();
+    act(() => result.current.applyServerErrors([{ path: "durationS", message: "Too long" }], LIVE_FALLBACK));
+    expect(result.current.errors.minutes).toBe("Too long");
+    act(() => result.current.onChange("seconds", "5"));
+    expect(result.current.errors).toEqual({});
   });
 });

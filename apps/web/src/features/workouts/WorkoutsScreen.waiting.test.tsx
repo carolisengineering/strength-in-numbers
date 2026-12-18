@@ -7,7 +7,7 @@ import { localStorageAdapter } from "../../storage/storage";
 import { API_BASE_URL, USER_ID } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
 import { catalog } from "../../test/routineFixtures";
-import { makeRoutine, makeRoutineItem, makeSet, makeWorkoutDetail, routineId } from "../../test/workoutFixtures";
+import { makeRoutine, makeRoutineItem, makeSet, makeWorkoutDetail, refusedFinishOp, routineId } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
 import { cleanupApp, deferred, prepareApp, renderApp, startLiveSession } from "../../test/workoutHarness";
 import { finishButton } from "../../test/sessionHelpers";
@@ -34,17 +34,18 @@ const workoutOf = () =>
   makeWorkoutDetail({ startedAt: STARTED, exercises: [{ modality: "weight_reps", name: "Bench", sets: [makeSet({ setNumber: 1 }), makeSet({ setNumber: 2 })] }] });
 
 function finishOp(w: WorkoutDetail, status: "queued" | "failed", failureStatus = 422) {
+  // Minor 1252: a refused finish is the shared fixture.
+  if (status === "failed") return refusedFinishOp(w, { status: failureStatus, type: "about:blank", requestId: "r-1" }, { meta: { setCount: 2 } });
   return {
     id: "finish-op",
     kind: "finish",
     workoutId: w.id,
     userId: USER_ID,
     status,
-    attempted: status === "failed",
-    attempts: status === "failed" ? 1 : 0,
+    attempted: false,
+    attempts: 0,
     nextAttemptAt: 0,
     enqueuedAt: 0,
-    ...(status === "failed" ? { failure: { status: failureStatus, type: "about:blank", requestId: "r-1" } } : {}),
     body: { endedAt: "2026-10-02T11:00:00.000Z" },
     meta: { startedAt: w.startedAt, exerciseCount: 1, setCount: 2, endedEarly: false, unloggedPlannedSets: 0, hadPlannedDuration: false },
   };

@@ -110,7 +110,7 @@ describe("06.7 AC23 — the summary says the workout is saved on this phone", ()
 });
 
 describe("06.7 AC24 — the summary has a waiting state", () => {
-  it("no records, no Workout menu (the edit line in its place), no Hevy section", async () => {
+  it("no records, no Workout menu (the edit line in its place), no Hevy section (minor 643)", async () => {
     const { active } = seed({ offline: true });
     const { queryClient } = renderApp(`/app/workouts/${active.id}`, { saved: "offline" });
     await screen.findByRole("heading", { level: 1, name: "Workout summary" });

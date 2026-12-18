@@ -26,7 +26,8 @@ import {
   type WorkoutDetail,
   type WorkoutSummary,
 } from "@sin/core";
-import type { OutboxOp } from "../features/workouts/outbox/ops";
+import type { FinishMeta, FinishOp, OpFailure, OutboxOp } from "../features/workouts/outbox/ops";
+import { USER_ID } from "./env";
 
 let counter = 0;
 const nextId = (): string => `10000000-0000-4000-8000-${String(++counter).padStart(12, "0")}`;
@@ -321,7 +322,7 @@ export function makeOutboxOp<K extends OutboxOp["kind"]>(kind: K, over: Partial<
     nextAttemptAt: 0,
     enqueuedAt: 0,
   };
-  const clientGeneratedId = `30000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const clientGeneratedId = `3f000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
   const byKind: OpOf = {
     create: {
       ...common,
@@ -338,4 +339,37 @@ export function makeOutboxOp<K extends OutboxOp["kind"]>(kind: K, over: Partial<
     finish: { ...common, kind: "finish", body: { endedAt: "2026-11-08T10:15:00.000Z" }, meta: FINISH_META },
   };
   return { ...byKind[kind], ...over };
+}
+
+/**
+ * Minor 1252: a finish op the server refused, as the outbox stores it for the signed-in test user: failed after one
+ * send, on `workout`, ended at 11:00 on the fixtures' day. `over` sets any other field; its `meta` is merged into the
+ * default (one exercise, one set, the workout's start), so a case names only the counts it means.
+ */
+export function refusedFinishOp(
+  workout: { id: string; startedAt: string },
+  failure: Omit<OpFailure, "requestId"> & { requestId: string },
+  over: Omit<Partial<FinishOp>, "meta"> & { meta?: Partial<FinishMeta> } = {},
+): FinishOp {
+  const { meta, ...rest } = over;
+  return makeOutboxOp("finish", {
+    id: "finish-op",
+    workoutId: workout.id,
+    userId: USER_ID,
+    status: "failed",
+    attempted: true,
+    attempts: 1,
+    failure,
+    body: { endedAt: "2026-10-02T11:00:00.000Z" },
+    meta: {
+      startedAt: workout.startedAt,
+      exerciseCount: 1,
+      setCount: 1,
+      endedEarly: false,
+      unloggedPlannedSets: 0,
+      hadPlannedDuration: false,
+      ...meta,
+    },
+    ...rest,
+  });
 }
