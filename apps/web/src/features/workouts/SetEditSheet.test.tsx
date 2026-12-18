@@ -416,7 +416,7 @@ describe("17.10 AC14 — 17.5's confirm sits in the row (Review Focus 2)", () =>
 });
 
 describe("minor 908 — the live sheet's fallback sentence", () => {
-  // Note 1: on the live screen a set edit goes through the outbox, so the sheet's own fallback is reached only over
+  // On the live screen a set edit goes through the outbox, so the sheet's own fallback is reached only over
   // REST; the sheet is rendered alone on a client whose updateSet answers the 422.
   it("minor 908: a 422 with no field errors shows \"Couldn't save the set — check the values and try again\"", async () => {
     const updateSet = vi.fn(() =>

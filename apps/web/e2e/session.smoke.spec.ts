@@ -127,7 +127,7 @@ test("M1 happy path on staging (Spec 06.3 AC1–AC4)", async ({ page }) => {
 
     // Minor 829, Spec 10.8 AC10: jsdom keeps focus on a re-inserted node, so only a real browser shows that
     // `useKeepMoveFocus` gives it back. Pull-up stops 4th of 5: on the last card Move down is disabled, and nothing is
-    // given back. The presses go through page.keyboard (Note 4): locator.press would focus the button first and hide a
+    // given back. The presses go through page.keyboard: locator.press would focus the button first and hide a
     // focus lost between two quick presses.
     const moved = await makeCurrent(page, EXERCISES[1].name);
     const options = moved.getByRole("button", { name: NAMES.options(EXERCISES[1].name) });

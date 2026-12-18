@@ -49,8 +49,8 @@ async function deleteFrom(path: string, wide: boolean) {
   if (wide) setDesktop(true);
   const fake = createWorkoutFake({ finished: [OLDER, NEWER], active: null });
   prepareApp({ auth, fake });
-  // #455 (minors 846, 899): the router starts on the workout, above /app/history, as if opened from the list.
-  // Rendering /app/history first drew the same workout's summary at desktop widths, and its Workout menu could be
+  // #455 (minors 846, 899): the router starts on the workout, with History below it, entered without the list's
+  // FROM_HOME state (minor 654's REPLACE branch). Rendering /app/history first drew the same workout's summary at desktop widths, and its Workout menu could be
   // clicked just before the :id route replaced it with a closed one.
   const app = renderApp(path, undefined, { entries: ["/app/history"] });
   // At desktop widths the list row also says "Newer push", so wait for the summary's own menu, not the text.
