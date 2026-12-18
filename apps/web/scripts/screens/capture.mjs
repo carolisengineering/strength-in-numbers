@@ -62,8 +62,10 @@ function pageOf(request) {
     return null;
   }
 }
-/** Minor 1048: a request still open at the cap that nobody held on purpose, printed once each. */
+/** Minor 1048: a request still open at the cap that nobody held on purpose, printed once each; any fails the run
+ * (final review), so a missed hold is loud, never a slow pass. */
 const notQuietReported = new WeakSet();
+const notQuiet = [];
 /** #459: waits (real time) until the page's requests have landed, so what an advance released is drawn. */
 async function networkQuiet(page) {
   const net = netOf.get(page.context());
@@ -77,6 +79,7 @@ async function networkQuiet(page) {
   for (const r of waitingOn()) {
     if (notQuietReported.has(r)) continue;
     notQuietReported.add(r);
+    notQuiet.push(`${r.method()} ${new URL(r.url()).pathname}`);
     console.error(`  NETWORK NOT QUIET ${r.method()} ${new URL(r.url()).pathname}: open over 3 s and not held on purpose`);
   }
 }
@@ -4461,6 +4464,11 @@ if (DEVICE_FILTER.includes("mobile") && (!exercisePage.some((e) => e.shot.endsWi
   process.exitCode = 1;
 }
 if (frontDoor.some((f) => f.violations.length)) process.exitCode = 1;
+// Minor 1048: a request nobody held on purpose stayed open past the cap.
+if (notQuiet.length) {
+  console.error(`  NETWORK NOT QUIET: ${notQuiet.length} request(s) open over 3 s and not held on purpose; first ${notQuiet[0]}`);
+  process.exitCode = 1;
+}
 // Minor 1045: a paused page with no clock to pump.
 if (clockMissing.length) {
   console.error(`  CLOCK: no page clock to pump on ${clockMissing.length} page(s); first ${clockMissing[0]}`);
