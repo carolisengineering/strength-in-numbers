@@ -128,6 +128,34 @@ describe("minor 943 — importsOf reads a default binding beside braces, and inl
   });
 });
 
+describe("minors 1231, 1235 — importsOf", () => {
+  it("minor 1231: a side-effect import and a dynamic import are read, with no names", () => {
+    const source = 'import "./a.css";\nimport { b } from "./b";\nconst c = await import("./c");';
+    expect(importsOf(source)).toEqual([
+      { spec: "./a.css", typeOnly: false, names: [] },
+      { spec: "./b", typeOnly: false, names: ["b"] },
+      { spec: "./c", typeOnly: false, names: [] },
+    ]);
+  });
+
+  it("minor 1235: a default beside a namespace binding is two names", () => {
+    expect(importsOf('import D, * as ns from "x";')).toEqual([{ spec: "x", typeOnly: false, names: ["D", "* as ns"] }]);
+  });
+});
+
+describe("minors 1238, 1240 — stripTsComments after a colon and in JSX text", () => {
+  it("minor 1238: a // after a colon is kept only after a URL scheme", () => {
+    expect(stripTsComments("const o = { key:// note\n};")).toBe("const o = { key:\n};");
+    expect(stripTsComments("<a>see https://x.test</a>")).toBe("<a>see https://x.test</a>");
+    expect(stripTsComments("<a>mailto://x</a>")).toBe("<a>mailto://x</a>");
+  });
+
+  it("minor 1240: a quote in JSX text misleads its own line too", () => {
+    expect(stripTsComments("<p>don't // kept</p>")).toBe("<p>don't // kept</p>");
+    expect(stripTsComments("<p>don't `x</p>\nconst a = 1; // c")).toBe("<p>don't `x</p>\nconst a = 1; ");
+  });
+});
+
 describe("readSource", () => {
   it("reads a file relative to the calling module", () => {
     expect(readSource(import.meta.url, "./sourceScan.test.ts")).toContain('describe("readSource"');

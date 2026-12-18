@@ -17,6 +17,7 @@ import { EDIT_COPY } from "./editCopy";
 import { stubOnline } from "../../../test/onlineStub";
 import { auth } from "../../../test/authStub";
 import { sheet } from "../../../test/sheetHelpers";
+import { importsOf, stripTsComments } from "../../../test/sourceScan";
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -25,6 +26,9 @@ afterEach(() => {
   cleanupApp();
 });
 const online = stubOnline();
+
+/** Whether a source imports anything named for ActiveSession: a binding, a re-export, a side-effect or a dynamic import. */
+const importsActiveSession = (source: string): boolean => importsOf(stripTsComments(source)).some((i) => /ActiveSession/.test(i.spec));
 
 const bench = makeExercise({ id: exerciseId(1), name: "Bench Press", modality: "weight_reps" });
 const set1 = () => [makeSet({ setNumber: 1, weight: 60, reps: 8 })];
@@ -127,10 +131,14 @@ describe("10.6 AC17 — same controls", () => {
   it("the edit screen is not a mode of ActiveSession, nor is the list it draws (import scan, minor 918)", () => {
     for (const file of ["EditWorkoutScreen.tsx", "../ExerciseList.tsx"]) {
       const source = readFileSync(resolve(__dirname, file), "utf8");
-      expect(source, file).not.toMatch(/from\s+["'][^"']*ActiveSession[^"']*["']/);
+      expect(importsActiveSession(source), file).toBe(false);
     }
     const screenSource = readFileSync(resolve(__dirname, "EditWorkoutScreen.tsx"), "utf8");
     expect(screenSource).not.toMatch(/sections\/useSectionMutations/);
+  });
+
+  it("minor 1268: a side-effect import of ActiveSession's stylesheet is found", () => {
+    expect(importsActiveSession('import "./ActiveSession.module.css";')).toBe(true);
   });
 });
 

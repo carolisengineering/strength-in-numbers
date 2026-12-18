@@ -67,6 +67,9 @@ const REGEX_AFTER = new Set(["(", ",", "=", ":", "[", "!", "&", "|", "?", "{", "
 /** Keywords a regex literal may follow (after any other word, a `/` divides). */
 const REGEX_AFTER_WORD = new Set(["return", "typeof", "case", "in", "of", "void", "delete", "throw", "new", "instanceof", "yield", "await", "else", "do"]);
 
+/** A URL scheme and its colon, ending the text before a `//` that is kept (minor 1238). */
+const URL_SCHEME_BEFORE = /(?<![\w.$])(?:https?|wss?|ftp|file|mailto):$/i;
+
 type ScanFrame = { kind: "template" } | { kind: "expr"; depth: number };
 
 /**
@@ -94,8 +97,10 @@ export function hasTapTarget(css: string | undefined, selector: string): boolean
 
 /**
  * Block comments and `//` line comments. Comments only: strings, template text and regex literals are copied whole
- * (minor 945). A `//` after a colon in code is kept, for a URL in JSX text. A quote in JSX text can mislead the
- * reader up to its line's end, because a `"` or `'` string also ends at a newline.
+ * (minor 945). A `//` right after a URL scheme (`http:`, `https:`, `ws:`, `wss:`, `ftp:`, `file:`, `mailto:`) is
+ * kept, for a URL in JSX text; after any other colon (`key:// note`) it starts a comment (minor 1238). A quote in JSX
+ * text can mislead the reader up to its line's end, because a `"` or `'` string also ends at a newline: a `//` later
+ * on that line is kept and a backtick on it is hidden (minor 1240).
  */
 export function stripTsComments(source: string): string {
   const n = source.length;
@@ -152,7 +157,7 @@ export function stripTsComments(source: string): string {
       continue;
     }
     if (c === "/" && next === "/") {
-      if (source[i - 1] === ":") {
+      if (URL_SCHEME_BEFORE.test(source.slice(Math.max(0, i - 12), i))) {
         out += "//";
         i += 2;
         code("/");
@@ -228,18 +233,29 @@ export interface ImportStatement {
   names: string[];
 }
 
-/** Every `import … from "spec"` and `export { … } / * from "spec"`, in source order. Strip comments first. */
+/**
+ * Every `import … from "spec"`, `export { … } / * from "spec"`, side-effect `import "spec"` (no names) and dynamic
+ * `import("spec")` with a string-literal argument (no names), in source order (minor 1231). A default beside a
+ * namespace binding is two names, `["D", "* as ns"]` (minor 1235). Strip comments first.
+ */
 export function importsOf(source: string): ImportStatement[] {
-  const pattern = /\b(?:import\s+(type\s+)?([^;]*?)|export\s+(type\s+)?(\{[^}]*\}|\*(?:\s+as\s+\w+)?))\s+from\s+["']([^"']+)["']/g;
-  return [...source.matchAll(pattern)].map((m) => {
+  const fromPattern = /\b(?:import\s+(type\s+)?([^;"']*?)|export\s+(type\s+)?(\{[^}]*\}|\*(?:\s+as\s+\w+)?))\s+from\s+["']([^"']+)["']/g;
+  const found: Array<{ index: number; statement: ImportStatement }> = [...source.matchAll(fromPattern)].map((m) => {
     const clause = m[2] ?? m[4]!;
     const brace = clause.indexOf("{");
-    const head = (brace === -1 ? clause : clause.slice(0, brace)).trim().replace(/,$/, "").trim();
+    const head = (brace === -1 ? clause : clause.slice(0, brace)).split(",").map((n) => n.trim()).filter((n) => n !== "");
     const braced = brace === -1 ? [] : (/\{([^}]*)\}/.exec(clause)?.[1] ?? "").split(",").map((n) => n.trim()).filter((n) => n !== "");
     return {
-      spec: m[5]!,
-      typeOnly: m[1] !== undefined || m[3] !== undefined,
-      names: [...(head === "" ? [] : [head]), ...braced.map((n) => n.replace(/^type\s+/, ""))],
+      index: m.index,
+      statement: {
+        spec: m[5]!,
+        typeOnly: m[1] !== undefined || m[3] !== undefined,
+        names: [...head, ...braced.map((n) => n.replace(/^type\s+/, ""))],
+      },
     };
   });
+  for (const pattern of [/\bimport\s*(["'])([^"']+)\1/g, /\bimport\(\s*(["'])([^"']+)\1\s*\)/g]) {
+    for (const m of source.matchAll(pattern)) found.push({ index: m.index, statement: { spec: m[2]!, typeOnly: false, names: [] } });
+  }
+  return found.sort((a, b) => a.index - b.index).map((f) => f.statement);
 }
