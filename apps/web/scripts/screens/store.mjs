@@ -70,13 +70,15 @@ export function keyInputs(repoRoot, ref = "HEAD", env = process.env) {
 }
 
 export function cacheKey(inputs) {
+  // The selection sorted (code review on minor 1037): runs kept before the run order changed, by an older commit's
+  // run.mjs, were keyed sorted, and a compare against that commit must still find them.
   const canonical = JSON.stringify([
     inputs.version,
     inputs.webTree,
     inputs.packagesTree,
     KEY_FILES.map((f) => [f, inputs.blobs[f] ?? null]),
-    inputs.selection.themes,
-    inputs.selection.devices,
+    [...inputs.selection.themes].sort(),
+    [...inputs.selection.devices].sort(),
     inputs.platform,
   ]);
   return createHash("sha256").update(canonical).digest("hex");

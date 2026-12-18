@@ -87,6 +87,15 @@ describe("#459 — the store's key", () => {
     expect(selectionFrom({ SCREENS_DEVICES: "desktop" }).devices).toEqual(["desktop"]);
   });
 
+  it("minor 1037 (code review): the key lists the selection sorted, as runs kept before the change were, so they still match", () => {
+    const inputs = keyInputs(repo, "HEAD", {});
+    const sorted = { ...inputs, selection: { themes: ["dark", "light"], devices: ["desktop", "mobile"] } };
+    expect(cacheKey(inputs)).toBe(cacheKey(sorted));
+    expect(cacheKey({ ...inputs, selection: { themes: ["light"], devices: ["mobile", "desktop"] } })).toBe(
+      cacheKey({ ...inputs, selection: { themes: ["light"], devices: ["desktop", "mobile"] } }),
+    );
+  });
+
   it("minor 1037: an unknown or missing name stops the run and names the variable", () => {
     expect(() => selectionFrom({ SCREENS_THEMES: "blue" })).toThrow(/SCREENS_THEMES: unknown name "blue"; use light, dark/);
     expect(() => selectionFrom({ SCREENS_THEMES: "Light" })).toThrow(/SCREENS_THEMES: unknown name "Light"/);
