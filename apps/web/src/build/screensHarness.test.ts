@@ -130,7 +130,8 @@ describe("#459 — waits and shots are repeatable", () => {
     const from = capture.indexOf("// #452: a section name breaks");
     const block = capture.slice(from, capture.indexOf("runs past its row", from));
     expect(from).toBeGreaterThan(-1);
-    expect(block).toContain("matchAll(/[^\\s\\-\\u2010/]+/g)");
+    // Minor 1186: an en dash, an em dash and a zero-width space are break points too.
+    expect(block).toContain("matchAll(/[^\\s\\-\\u2010\\u2013\\u2014\\u200B/]+/g)");
     expect(block).not.toContain("matchAll(/\\S+/g)");
   });
 

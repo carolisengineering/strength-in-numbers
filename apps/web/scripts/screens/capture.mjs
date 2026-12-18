@@ -808,6 +808,25 @@ async function checkFrontDoor(page, label) {
   frontDoor.push({ shot: label, ...m, violations });
   for (const v of violations) console.error(`  FRONT DOOR ${label}: ${v}`);
 }
+/**
+ * Minor 1191: the closed-account screen has no control, so `checkFrontDoor` (which measures one) can't run there. It
+ * fails the run when the page scrolls sideways or anything in <main> ends past the viewport.
+ */
+async function checkClosedAccount(page, label) {
+  const m = await page.evaluate(() => {
+    // The layout width, not innerWidth: a phone zooms out to fit a page wider than itself, and innerWidth grows with it.
+    const vw = document.documentElement.clientWidth;
+    const overflow = [...document.querySelectorAll("main *")]
+      .filter((el) => el.getBoundingClientRect().right > vw + 0.5)
+      .map((el) => `${el.tagName.toLowerCase()} "${(el.textContent ?? "").trim().slice(0, 40)}"`);
+    return { hscroll: document.documentElement.scrollWidth > document.documentElement.clientWidth, overflow };
+  });
+  const violations = [];
+  if (m.hscroll) violations.push("horizontal scroll");
+  for (const o of m.overflow) violations.push(`ends past the viewport: ${o}`);
+  frontDoor.push({ shot: label, ...m, violations });
+  for (const v of violations) console.error(`  FRONT DOOR ${label}: ${v}`);
+}
 // Spec 17.11 AC2, AC3, AC10: the exercise page at 390 × 844, scrolled to the top: the chart ends above the nav, the
 // page doesn't scroll sideways, and a closed "Exercise details" summary is a full tap target. The 320 × 568 step adds
 // the narrow checks (overflow and small targets). Violations go to `_report.json` under `exercisePage` and fail the run.
@@ -1310,7 +1329,8 @@ async function layoutChecks(page, { base16, needs = [] }) {
       }
       // #452: a section name breaks inside a word only when that word alone is wider than its row; its button moves
       // under it first. Each word's range must sit on one line unless its drawn width is more than the row's. Words
-      // split at spaces, hyphens and slashes, where a browser may break between them (minor 1119). It walks one text
+      // split at spaces, hyphens and slashes (minor 1119), and en dashes, em dashes and zero-width spaces (minor 1186),
+      // where a browser may break between them. It walks one text
       // node at a time, which holds while each name renders `{name}` as one text node; a word split across nodes would
       // hide a break (minor 1120).
       for (const nameEl of document.querySelectorAll("[data-section-name]")) {
@@ -1319,7 +1339,7 @@ async function layoutChecks(page, { base16, needs = [] }) {
         const row = nameEl.closest("h2")?.parentElement;
         const walker = document.createTreeWalker(nameEl, window.NodeFilter.SHOW_TEXT);
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          for (const match of node.data.matchAll(/[^\s\-\u2010/]+/g)) {
+          for (const match of node.data.matchAll(/[^\s\-\u2010\u2013\u2014\u200B/]+/g)) {
             const range = document.createRange();
             range.setStart(node, match.index);
             range.setEnd(node, match.index + match[0].length);
@@ -1501,6 +1521,8 @@ async function zoomPass(browser) {
     for (const s of SCREENS) {
       await tryStep(`zoom ${device} ${s.name}`, async () => {
         const added = Object.keys(s.state ?? {});
+        // Minor 1183: the values these keys had before this screen, put back after it; a key that wasn't there goes.
+        const before = new Map(added.filter((k) => k in zoomState).map((k) => [k, zoomState[k]]));
         Object.assign(zoomState, structuredClone(s.state ?? {}));
         try {
           await page.goto(BASE + "/app/profile");
@@ -1561,7 +1583,10 @@ async function zoomPass(browser) {
           if (s.name === "z5-history") await checkHistoryBadges(page, `${THEME}/${device}/${s.name}`);
           for (const v of violations) console.error(`  ZOOM ${shot}: ${v}`);
         } finally {
-          for (const k of added) delete zoomState[k];
+          for (const k of added) {
+            if (before.has(k)) zoomState[k] = before.get(k);
+            else delete zoomState[k];
+          }
         }
       });
     }
@@ -4183,9 +4208,10 @@ try {
     await anon.close();
 
     // Minor 816: the retry and closed-account screens, on the front door. Signed in; /v1/me answers a problem. The
-    // shown id is the client's X-Request-Id, so randomUUID is pinned to keep the shot the same on every run.
-    {
-      const signedIn = await openContext(browser, { ...opts, colorScheme: theme, timezoneId: "America/Chicago", locale: "en-US" });
+    // shown id is the client's X-Request-Id, so randomUUID is pinned to keep the shot the same on every run. One
+    // function opens both this context and the 320 px one below (minor 1191), so the two can't drift.
+    const meProblemContext = async (contextOptions) => {
+      const signedIn = await openContext(browser, { ...contextOptions, colorScheme: theme, timezoneId: "America/Chicago", locale: "en-US" });
       await signedIn.addInitScript(() => {
         Object.defineProperty(crypto, "randomUUID", { value: () => "0f0f0f0f-0000-4000-8000-000000000816", configurable: true });
       });
@@ -4193,6 +4219,10 @@ try {
       await signedIn.route(isSinApi, makeHandler(meState));
       const sp = await signedIn.newPage();
       sp.on("pageerror", (err) => consoleErrors.push(`${device} me-problem: PAGEERROR ${err.message.slice(0, 300)}`));
+      return { signedIn, meState, sp };
+    };
+    {
+      const { signedIn, meState, sp } = await meProblemContext(opts);
       await sp.goto(BASE + "/app");
       await sp.getByTestId("retry-screen").waitFor();
       await shoot(sp, device, "00f-retry", "Couldn't reach the server, on the front door (minor 816)");
@@ -4200,8 +4230,18 @@ try {
       meState.meProblem = problem(403, "account-deleted", "Account deleted");
       await sp.goto(BASE + "/app");
       await sp.getByTestId("account-deleted").waitFor();
-      // Review Focus 1: no control here, so checkFrontDoor (which measures one) isn't run; the report row is read.
       await shoot(sp, device, "00g-account-deleted", "This account has been closed, on the front door (minor 816)");
+      // Minor 1191: no control here, so checkFrontDoor (which measures one) can't run; this checks the width instead.
+      await checkClosedAccount(sp, `${theme}/${device}/00g-account-deleted`);
+      await signedIn.close();
+    }
+    // Minor 1191: the retry screen's request id at the smallest phone width, where only a CSS rule kept it in.
+    if (device === "mobile") {
+      const { signedIn, sp } = await meProblemContext({ ...opts, viewport: { width: 320, height: 568 } });
+      await sp.goto(BASE + "/app");
+      await sp.getByTestId("retry-screen").waitFor();
+      await shoot(sp, "mobile-320", "00f-retry-narrow", "Couldn't reach the server at 320 x 568: the request id wraps inside the column (minor 1191)");
+      await checkFrontDoor(sp, `${theme}/mobile-320/00f-retry-narrow`);
       await signedIn.close();
     }
 
