@@ -655,3 +655,33 @@ describe("minor 1261 — a stopped store writes nothing", () => {
     expect(JSON.parse(storage.get(catalogKey(USER)) ?? "null").syncToken).toBe("1.200");
   });
 });
+
+describe("minor 1261, final review — the stop is test-only and covers every write", () => {
+  it("minor 1261: outside tests a store isn't kept, so the stop leaves it syncing", async () => {
+    vi.stubEnv("MODE", "production");
+    try {
+      const { store, request } = setup({ storage: seeded([squat], "1.100") });
+      stopCatalogStoresForTests();
+      request.mockResolvedValueOnce(okBody([bench], "1.200"));
+      await store.refresh();
+      expect(store.getState().syncToken).toBe("1.200");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("minor 1261: a create answered after the stop writes neither state nor storage", async () => {
+    const { store, post, storage } = setup({ storage: seeded([squat], "1.100") });
+    const held = deferred<unknown>();
+    post.mockReturnValueOnce(held.promise);
+    const creating = store.createCustom({ name: "Bench Press", modality: "weight_reps" } as never);
+
+    stopCatalogStoresForTests();
+    held.resolve(bench);
+    await creating;
+
+    expect(store.getState().rows.map((r) => r.id)).toEqual([squat.id]);
+    expect(JSON.parse(storage.get(catalogKey(USER)) ?? "null").rows.map((r: Exercise) => r.id)).toEqual([squat.id]);
+    expect(storage.get(recentsKey(USER))).toBe(recentsEnvelope([]));
+  });
+});
