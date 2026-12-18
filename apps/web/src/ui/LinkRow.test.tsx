@@ -76,12 +76,40 @@ describe("refactor PR 6a — LinkRow", () => {
   });
 });
 
+/**
+ * Minor 1281: whether a stylesheet hides or replaces reset.css's focus ring: an outline (or its style or width) turned
+ * off, a transparent outline, or a `:focus-visible` rule of its own.
+ */
+function hidesOutline(css: string): boolean {
+  const off = /\boutline(?:-style|-width)?\s*:\s*(?:none|0(?:px|rem|em)?)\s*[;}]/;
+  const transparent = /\boutline(?:-color)?\s*:[^;}]*\btransparent\b/;
+  return off.test(css) || transparent.test(css) || /:focus-visible\b/.test(css);
+}
+
 describe("minor 1281 — LinkRow keeps the focus ring", () => {
   it("minor 1281: the row keeps reset.css's focus ring", () => {
     const here = dirname(fileURLToPath(import.meta.url));
     const reset = stripCssComments(readFileSync(join(here, "reset.css"), "utf8"));
     const row = stripCssComments(readFileSync(join(here, "LinkRow.module.css"), "utf8"));
     expect(cssRuleBody(reset, ":focus-visible")).toMatch(/outline:\s*var\(--focus-ring-width\)/);
-    expect(row).not.toMatch(/outline\s*:\s*(none|0)\b/);
+    expect(hidesOutline(row)).toBe(false);
+    // The selected row (selectedRow.module.css) is also drawn on a LinkRow, so it must not hide the ring either.
+    expect(hidesOutline(stripCssComments(readFileSync(join(here, "selectedRow.module.css"), "utf8")))).toBe(false);
+  });
+
+  it("minor 1281, final review: the check reads every way of hiding the ring", () => {
+    for (const css of [
+      ".row { outline: none; }",
+      ".row { outline: 0; }",
+      ".row { outline: 0px; }",
+      ".row { outline-style: none; }",
+      ".row { outline-width: 0; }",
+      ".row { outline-color: transparent; }",
+      ".row { outline: 2px solid transparent; }",
+      ".row:focus-visible { outline: var(--focus-ring-width) solid red; }",
+    ]) {
+      expect(hidesOutline(css), css).toBe(true);
+    }
+    expect(hidesOutline(".row { text-decoration: none; outline-offset: 2px; }")).toBe(false);
   });
 });
