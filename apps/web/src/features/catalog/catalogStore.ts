@@ -82,8 +82,25 @@ function parseJson(raw: string): unknown {
   }
 }
 
+/** Each store made since the last stop, as the function that stops it (minor 1261). */
+const liveStores = new Set<() => void>();
+
+/**
+ * Test-only, called from `cleanupApp` (minor 1261): stops every store made so far. A stopped store drops a sync's
+ * late answer (no state, no storage write) and resolves `refresh()` without sending, so a sync still in flight when a
+ * test ends can't write the stored catalog into the next test (minor 955's cause). A store made afterwards is live.
+ */
+export function stopCatalogStoresForTests(): void {
+  for (const stop of liveStores) stop();
+  liveStores.clear();
+}
+
 export function createCatalogStore(deps: CatalogStoreDeps): CatalogStore {
   const { api, storage, userId, now = Date.now } = deps;
+  let stopped = false;
+  liveStores.add(() => {
+    stopped = true;
+  });
   const CATALOG_KEY = catalogKey(userId);
   const RECENTS_KEY = recentsKey(userId);
   const listeners = new Set<() => void>();
@@ -196,15 +213,18 @@ export function createCatalogStore(deps: CatalogStoreDeps): CatalogStore {
   let lastFailure: CatalogRefreshFailure | null = null;
 
   async function runOnce(): Promise<void> {
+    if (stopped) return;
     setState({ status: "loading" });
     const since = state.syncToken;
     let result = await syncOnce(since);
+    if (stopped) return; // minor 1261: a late answer after the test's cleanup
     let replace = since === null;
 
     if (result.kind === "reset") {
       // AC18 — one event, one full pull, old rows stay until it lands.
       track("catalog_reset", { reason: result.reason });
       result = await syncOnce(null);
+      if (stopped) return;
       replace = true;
       if (result.kind !== "ok") {
         // Drop the unusable token so the next refresh is a plain full pull.
@@ -257,6 +277,7 @@ export function createCatalogStore(deps: CatalogStoreDeps): CatalogStore {
 
   // AC14, AC16
   function refresh(force = false): Promise<void> {
+    if (stopped) return Promise.resolve(); // minor 1261
     if (force && followUp) return followUp;
     if (inFlight) {
       if (!force) return inFlight;
