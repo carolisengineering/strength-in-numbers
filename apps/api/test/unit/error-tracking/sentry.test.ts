@@ -1,0 +1,158 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { ErrorTrackingConfig } from "../../../src/error-tracking/config.js";
+import { ALLOWED_SERVER_EVENT_KEYS, buildServerEvent } from "../../../src/error-tracking/event.js";
+import { buildSentryClient, createSentrySender } from "../../../src/error-tracking/sentry.js";
+
+const DSN = "https://k@o1.ingest.us.sentry.io/2";
+const SHA = "0123456789abcdef0123456789abcdef01234567";
+const ON: Extract<ErrorTrackingConfig, { enabled: true }> = { enabled: true, dsn: DSN, environment: "staging", release: SHA, bootCheck: false };
+const EMAIL = "leak-probe@example.com";
+const TOKEN = "eyJhbGciOiJSUzI1NiJ9.canary-token.sig";
+
+class PrismaClientKnownRequestError extends Error {
+  code = "P2010";
+  meta = { code: "40P01", message: `row text ${EMAIL}` };
+  constructor() {
+    super(`Raw query failed: ${EMAIL}`, { cause: new Error(TOKEN) });
+    this.name = "PrismaClientKnownRequestError";
+  }
+}
+
+interface Call {
+  url: string;
+  body: string;
+  init: RequestInit;
+}
+
+/** A `fetch` that records each request and answers with `status` (and `headers`). */
+function recordingFetch(answer: { status?: number; headers?: Record<string, string> } | "reject" | "hang" = {}) {
+  const calls: Call[] = [];
+  const fetchImpl = vi.fn(async (url: string | URL | Request, init: RequestInit = {}) => {
+    const body = typeof init.body === "string" ? init.body : new TextDecoder().decode(init.body as Uint8Array);
+    calls.push({ url: String(url), body, init });
+    if (answer === "reject") throw new TypeError("fetch failed");
+    if (answer === "hang") return new Promise<Response>(() => {});
+    return new Response(null, { status: answer.status ?? 200, headers: answer.headers });
+  }) as unknown as typeof fetch;
+  return { calls, fetchImpl };
+}
+
+/** The event item of an envelope body: header line, item header line, payload line. */
+function eventOf(body: string): Record<string, unknown> {
+  const lines = body.split("\n").filter((l) => l !== "");
+  const index = lines.findIndex((line, i) => i > 0 && (JSON.parse(line) as { type?: string }).type === "event");
+  return JSON.parse(lines[index + 1]!) as Record<string, unknown>;
+}
+
+const requestError = () =>
+  buildServerEvent(
+    { event: "request_error", err: new PrismaClientKnownRequestError(), route: "/v1/workouts/:id", slug: "internal" },
+    { environment: "staging", release: SHA, suppressed: 0 },
+  );
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+describe("Spec 13.1 AC8 — what one send puts on the wire", () => {
+  it("one POST to the project's envelope endpoint, holding only allow-listed keys and no canary", async () => {
+    const { calls, fetchImpl } = recordingFetch();
+    const sender = createSentrySender(ON, () => {}, { fetch: fetchImpl });
+    sender.send(requestError());
+    await sender.flush(2000);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url.startsWith("https://o1.ingest.us.sentry.io/api/2/envelope/")).toBe(true);
+    expect(calls[0]!.init.method).toBe("POST");
+    const event = eventOf(calls[0]!.body);
+    for (const key of Object.keys(event)) expect(ALLOWED_SERVER_EVENT_KEYS).toContain(key);
+    expect(Object.keys(event.contexts as object).sort()).toEqual(["runtime", "trace"]);
+    expect(event.server_name).toBe("si-api");
+    for (const canary of [EMAIL, TOKEN, "Raw query failed"]) expect(calls[0]!.body).not.toContain(canary);
+  });
+});
+
+describe("Spec 13.1 AC3 — release and environment come from the config only", () => {
+  it("are as configured", async () => {
+    const { calls, fetchImpl } = recordingFetch();
+    const sender = createSentrySender(ON, () => {}, { fetch: fetchImpl });
+    sender.send(requestError());
+    await sender.flush(2000);
+    expect(eventOf(calls[0]!.body)).toMatchObject({ release: SHA, environment: "staging" });
+  });
+
+  it("with no release, none is sent, whatever the environment holds", async () => {
+    vi.stubEnv("RENDER_GIT_COMMIT", SHA);
+    vi.stubEnv("SENTRY_RELEASE", "from-env");
+    const { calls, fetchImpl } = recordingFetch();
+    const sender = createSentrySender({ ...ON, release: undefined }, () => {}, { fetch: fetchImpl });
+    sender.send(buildServerEvent({ event: "sentry_boot_check" }, { environment: "staging", release: undefined, suppressed: 0 }));
+    await sender.flush(2000);
+    expect(eventOf(calls[0]!.body)).not.toHaveProperty("release");
+    expect(calls[0]!.body).not.toContain("from-env");
+    expect(calls[0]!.body).not.toContain(SHA);
+  });
+});
+
+describe("Spec 13.1 §6.4 — nothing but our own events leaves", () => {
+  it("a direct captureException or captureEvent makes no request at all", async () => {
+    const { calls, fetchImpl } = recordingFetch();
+    const client = buildSentryClient(ON, () => {}, { fetch: fetchImpl });
+    client.captureException(new Error(`direct ${EMAIL}`));
+    client.captureEvent({ message: "direct" });
+    client.captureEvent(requestError());
+    await client.flush(2000);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("Spec 13.1 AC12 — a client with nothing automatic in it", () => {
+  it("has no integrations, no tracing options and every data category off", () => {
+    vi.stubEnv("SENTRY_TRACES_SAMPLE_RATE", "1");
+    const options = buildSentryClient(ON, () => {}, { fetch: recordingFetch().fetchImpl }).getOptions();
+    expect(options.integrations).toEqual([]);
+    expect(options.tracesSampleRate).toBeUndefined();
+    expect(options.tracesSampler).toBeUndefined();
+    expect(options.sendClientReports).toBe(false);
+    const collected = JSON.stringify(options.dataCollection, (_key, value: unknown) => (Array.isArray(value) && value.length === 0 ? false : value));
+    expect(collected).not.toMatch(/true/);
+    expect(options.dataCollection?.frameContextLines).toBe(0);
+  });
+});
+
+describe("Spec 13.1 AC10 — a failed send is reported, and Sentry's limits are honored", () => {
+  it.each([
+    ["a rejected fetch", "reject" as const, 1],
+    ["a 429", { status: 429 }, 1],
+    ["a 500", { status: 500 }, 1],
+    ["a 200", { status: 200 }, 0],
+  ])("%s", async (_name, answer, failures) => {
+    const onSendFailed = vi.fn();
+    const sender = createSentrySender(ON, onSendFailed, { fetch: recordingFetch(answer).fetchImpl });
+    sender.send(requestError());
+    await sender.flush(2000);
+    expect(onSendFailed).toHaveBeenCalledTimes(failures);
+  });
+
+  it("after a 429 with retry-after, the next send makes no request", async () => {
+    const { calls, fetchImpl } = recordingFetch({ status: 429, headers: { "retry-after": "60" } });
+    const sender = createSentrySender(ON, () => {}, { fetch: fetchImpl });
+    sender.send(requestError());
+    await sender.flush(2000);
+    sender.send(requestError());
+    await sender.flush(2000);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("a fetch that never answers is aborted after 10 s", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const { calls, fetchImpl } = recordingFetch("hang");
+    const sender = createSentrySender(ON, () => {}, { fetch: fetchImpl });
+    sender.send(requestError());
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(timeout).toHaveBeenCalledWith(10_000);
+    expect(calls[0]!.init.signal).toBe(timeout.mock.results[0]!.value);
+  });
+});

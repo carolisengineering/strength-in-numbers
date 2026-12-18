@@ -41,10 +41,10 @@ const HOURLY_CAP = 20;
 const UNCAPPED = new Set<ErrorEventName>(["process_fatal", "startup_failed", "sentry_boot_check"]);
 
 /**
- * Stands in for `sentry.ts` until it exists (Spec 13.1 Phase A Task 3 replaces it with the dynamic import). A tracker
- * that can't load its sender is the no-op tracker, logged as a failed load.
+ * Spec 13.1 AC1: Sentry's package is loaded only here, and only once tracking is on. A tracker that can't load it is
+ * the no-op tracker, logged as a failed load, so a broken package can't stop the API.
  */
-const loadSentrySender: LoadSender = async () => Promise.reject(new Error("no sender"));
+const loadSentrySender: LoadSender = async (config, onSendFailed) => (await import("./sentry.js")).createSentrySender(config, onSendFailed);
 
 export async function createErrorTracker(deps: {
   config: ErrorTrackingConfig;

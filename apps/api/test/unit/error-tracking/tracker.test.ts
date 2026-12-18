@@ -60,6 +60,33 @@ describe("Spec 13.1 AC1, AC15 — off loads nothing; on says so once", () => {
     expect(JSON.stringify(lines)).not.toContain(DSN);
   });
 
+  it("with no load given, an enabled tracker loads sentry.ts itself", async () => {
+    const { lines, logger } = recordingLogger();
+    const tracker = await createErrorTracker({ config: ON, logger });
+    expect(tracker).not.toBe(NOOP_TRACKER);
+    expect(lines.map((l) => l.msg)).toEqual(["error_tracking_enabled"]);
+  });
+
+  it("sentry.ts is never imported while tracking is off, and is once it is on", async () => {
+    vi.resetModules();
+    let imported = 0;
+    vi.doMock("../../../src/error-tracking/sentry.js", () => {
+      imported += 1;
+      return { createSentrySender: () => ({ send: () => {}, flush: async () => true }) };
+    });
+    try {
+      const fresh = await import("../../../src/error-tracking/tracker.js");
+      const { logger } = recordingLogger();
+      await fresh.createErrorTracker({ config: { enabled: false, reason: "no_dsn", bootCheck: false }, logger });
+      expect(imported).toBe(0);
+      await fresh.createErrorTracker({ config: ON, logger });
+      expect(imported).toBe(1);
+    } finally {
+      vi.doUnmock("../../../src/error-tracking/sentry.js");
+      vi.resetModules();
+    }
+  });
+
   it("a load that rejects leaves the no-op tracker and one error_tracking_failed { stage: load } line", async () => {
     const { lines, logger } = recordingLogger();
     const tracker = await createErrorTracker({ config: ON, logger, load: async () => Promise.reject(new Error("broken package")) });
