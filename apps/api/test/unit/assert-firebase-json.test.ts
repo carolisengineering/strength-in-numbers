@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-// @ts-expect-error — a plain .mjs module of the web package, imported by path (spec §10)
 import { checkFirebaseParity } from "../../../web/scripts/lib/firebase-parity.mjs";
 import { parseTfvars } from "../../../web/scripts/lib/prod-ids.mjs";
 
@@ -36,7 +35,7 @@ function firebase(over: { csp?: string; rules?: (r: Rule[]) => Rule[]; public?: 
     },
   });
 }
-const check = (firebaseJson: string) => checkFirebaseParity({ renderYaml: RENDER_YAML, firebaseJson, prodApiOrigin: PROD_API, stagingApiOrigin: STAGING_API, siteId: "sin-prod" }) as string[];
+const check = (firebaseJson: string) => checkFirebaseParity({ renderYaml: RENDER_YAML, firebaseJson, prodApiOrigin: PROD_API, stagingApiOrigin: STAGING_API, siteId: "sin-prod" });
 
 describe("15 AC22 — checkFirebaseParity", () => {
   it("a matching pair has no problems", () => expect(check(firebase())).toEqual([]));
@@ -85,4 +84,27 @@ describe("20.0 AC13 — connect-src names Hevy", () => {
     expect(check(firebase({ csp: connect(PROD_CSP, (t) => [...t, "https://evil.hevyapp.com"]) })).join("\n")).toMatch(/connect-src/));
   it.each(["*", "https:"])("a wildcard %s is named", (token) =>
     expect(check(firebase({ csp: connect(PROD_CSP, (t) => [...t, token]) })).join("\n")).toMatch(/connect-src/));
+});
+
+describe("Spec 13.1 AC28 — connect-src names Sentry's ingest origin, and only that one", () => {
+  const SENTRY = "https://o4512625145413632.ingest.us.sentry.io";
+  const connect = (csp: string, f: (tokens: string[]) => string[]) =>
+    csp.replace(/connect-src ([^;]+)/, (_m, list: string) => `connect-src ${f(list.trim().split(/\s+/)).join(" ")}`);
+
+  it("render.yaml's staging CSP allows the ingest origin, and the matching Firebase CSP passes", () => {
+    expect(STAGING_CSP).toMatch(/connect-src [^;]*https:\/\/o4512625145413632\.ingest\.us\.sentry\.io/);
+    expect(check(firebase())).toEqual([]);
+  });
+  it("a Firebase CSP without the ingest origin is named", () =>
+    expect(check(firebase({ csp: connect(PROD_CSP, (t) => t.filter((x) => x !== SENTRY)) })).join("\n")).toMatch(/connect-src/));
+  it("another organization's ingest origin is named", () =>
+    expect(check(firebase({ csp: connect(PROD_CSP, (t) => t.map((x) => (x === SENTRY ? "https://o1.ingest.us.sentry.io" : x))) })).join("\n")).toMatch(/connect-src|Sentry/));
+  it("a sixth source is named", () =>
+    expect(check(firebase({ csp: connect(PROD_CSP, (t) => [...t, "https://extra.example"]) })).join("\n")).toMatch(/connect-src/));
+  it("the Auth0 lookup finds Auth0, not Sentry, whatever the order", () => {
+    const sentryFirst = RENDER_YAML.replace(`connect-src 'self' ${STAGING_API}`, `connect-src 'self' ${SENTRY} ${STAGING_API}`).replace(` https://api.hevyapp.com ${SENTRY};`, " https://api.hevyapp.com;");
+    expect(sentryFirst).not.toBe(RENDER_YAML);
+    const csp = connect(PROD_CSP, (t) => ["'self'", SENTRY, ...t.filter((x) => x !== "'self'" && x !== SENTRY)]);
+    expect(checkFirebaseParity({ renderYaml: sentryFirst, firebaseJson: firebase({ csp }), prodApiOrigin: PROD_API, stagingApiOrigin: STAGING_API, siteId: "sin-prod" })).toEqual([]);
+  });
 });

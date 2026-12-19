@@ -68,6 +68,10 @@ const schema = z.object({
 
   // Gates dev-hard vs prod-warn response validation (§6.4 / Q15). Optional.
   VITE_APP_ENV: z.enum(APP_ENVS).default("local"),
+
+  // Spec 13.1 Phase B: the si-web Sentry DSN. Optional and never a config issue: the sender checks it and warns,
+  // so a bad DSN can't stop the app from booting (AC2). Blank is the rollback value.
+  VITE_SENTRY_DSN: z.unknown().optional().transform((v) => (typeof v === "string" && v.trim() !== "" ? v.trim() : undefined)),
 });
 
 export interface Config {
@@ -76,6 +80,7 @@ export interface Config {
   readonly VITE_AUTH0_AUDIENCE: string;
   readonly VITE_API_BASE_URL: string;
   readonly VITE_APP_ENV: (typeof APP_ENVS)[number];
+  readonly VITE_SENTRY_DSN?: string;
 }
 
 export function loadConfig(env: Record<string, unknown>): Config {
@@ -98,6 +103,7 @@ export function loadConfig(env: Record<string, unknown>): Config {
     VITE_AUTH0_AUDIENCE: parsed.data.VITE_AUTH0_AUDIENCE,
     VITE_API_BASE_URL: parsed.data.VITE_API_BASE_URL,
     VITE_APP_ENV: parsed.data.VITE_APP_ENV,
+    ...(parsed.data.VITE_SENTRY_DSN === undefined ? {} : { VITE_SENTRY_DSN: parsed.data.VITE_SENTRY_DSN }),
   });
 }
 

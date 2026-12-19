@@ -3,18 +3,19 @@
 Spec: [13.1 — Error tracking](../specs/13.1-error-tracking.md).
 
 Sentry is a hosted service that receives a small record of each unexpected failure (an **event**), groups identical
-failures into one **issue**, and can email you when a new issue appears. The API sends events to it; the web app will
-in Phase B.
+failures into one **issue**, and can email you when a new issue appears. The API sends events to it, and so does the
+web app (Phase B, §9).
 
 Error tracking is **off unless configured**. With no `SENTRY_DSN`, the API never loads Sentry's package, sends nothing,
-and logs one line, `error_tracking_disabled { reason: "no_dsn" }`.
+and logs one line, `error_tracking_disabled { reason: "no_dsn" }`. With no `VITE_SENTRY_DSN` (or a blank one, or
+`VITE_APP_ENV=local`), the web app builds no Sentry client and sends nothing.
 
 | Where | API | Web |
 |---|---|---|
 | Local | off (unset) | off |
 | Tests / CI | off (`NODE_ENV=test` is refused even with a DSN) | off |
-| Staging | on: `render.yaml`'s `si-api` block | Phase B |
-| Production | off until go-live: `sentry_api_dsn` in `infra/prod.tfvars` | Phase B |
+| Staging | on: `render.yaml`'s `si-api` block | on: `render.yaml`'s `si-web-staging` block (§9) |
+| Production | off until go-live: `sentry_api_dsn` in `infra/prod.tfvars` | off until Phase C passes a DSN to `deploy-prod` |
 
 What an event holds is fixed in code and listed in Spec 13.1 §5.2 and §7: the event name, the error's class name, a
 Prisma or Postgres code, the route template (never the URL), the problem slug, the request id, the trace id, code
@@ -38,7 +39,9 @@ Sentry's settings for the setting's name.
    spending the month's quota.
 4. **Create the project `si-api`**, platform **Node.js**. Skip the setup wizard's install steps: the code is
    already written, and its instructions (`Sentry.init`, `@sentry/node`) are not how this app uses Sentry.
-   Phase B adds `si-web` (Browser JavaScript) the same way.
+   Create **`si-web`** the same way, platform **Browser JavaScript**, and skip its wizard too (the web builds its
+   client by hand, Spec 13.1 §6.1). Give it the same settings as `si-api` (§2): IP addresses off, default scrubbers
+   on, two keys `staging` and `production`, each rate limited to 100 an hour (§9.1 says why the web needs it most).
 
 ## 2. The project's settings (`si-api`)
 
@@ -67,6 +70,8 @@ In *Settings → Projects → si-api*:
 | `SENTRY_ENVIRONMENT=staging` | `render.yaml`, `si-api` block | Committed |
 | `si-api`'s `production` DSN | `infra/prod.tfvars`, `sentry_api_dsn` | Empty until go-live (§7). `run.tf` sets `SENTRY_DSN` and `SENTRY_ENVIRONMENT=production` only when it isn't empty |
 | `SENTRY_BOOT_CHECK=1` | Render dashboard (staging), or `sentry_boot_check = true` in `infra/prod.tfvars` | For one deploy only (§4), never committed for staging |
+| `si-web`'s `staging` DSN | `render.yaml`, `si-web-staging` block, `VITE_SENTRY_DSN` (`value:`) | Committed. Built into the JavaScript, so a change needs a rebuild (§9) |
+| `si-web`'s `production` DSN | the GitHub `production` Environment, `VITE_SENTRY_DSN` | Phase C wires it into `deploy-prod`; until then production sends nothing |
 
 The API reads only these three variables:
 
@@ -158,7 +163,80 @@ From fastest to slowest:
    way the API logs `error_tracking_disabled` and never loads Sentry.
 3. **Code:** revert the PR. Nothing is stored in the app's database, so there is nothing to undo.
 
-## 9. The web (Phase B) and source maps (Phase C)
+## 9. The web (Phase B)
 
-Not built yet. Phase B adds the `si-web` project, its keys, the web's `VITE_SENTRY_DSN` and the CSP change; Phase C
-adds the source-map upload and its tokens. Each phase extends this runbook.
+The web app sends a report to Sentry only for a failure it already reports to `reportError` (Spec 13.1 §6.1): what
+React and the window nets catch, the unexpected API and Hevy errors, a forced sign-out. Each event holds the place it
+came from (`source`, `op`), the error's class, an API problem's status and slug, the request id and up to 30 code
+locations on the app's own scripts. Never a message, the page URL, the user, breadcrumbs or `contexts`.
+
+### 9.1 The project and its keys
+
+Create `si-web` as in §1 step 4, with §2's settings. **Both keys need the 100-an-hour rate limit**, more than the API
+does: the web's limits (20 distinct events, each sent once) are per page load, so many open tabs, many reloads or
+many lifters together aren't limited at all on the device. The key's limit is the only one that holds across them.
+
+### 9.2 Where the DSN goes
+
+- **Staging:** `render.yaml`, `si-web-staging` block, `VITE_SENTRY_DSN` as a plain `value:`. Vite builds it into the
+  JavaScript, so it takes effect on the next build: a PR to `main`, then Render's automatic deploy.
+- The DSN's host, `o<org id>.ingest.us.sentry.io`, must also be in the CSP's `connect-src`, in `render.yaml` and
+  `apps/web/firebase.json` alike. `assert-render-yaml.mjs` and `assert-firebase-json.mjs` (CI's `web-build` job)
+  fail if the two hosts differ, if there is a second Sentry origin or a wildcard.
+- The web refuses (and warns once in the browser console, naming `VITE_SENTRY_DSN`) a DSN that isn't `https`, isn't
+  on `.ingest.us.sentry.io`, has a key with anything but letters, digits and `_`, or has a secret part. The app
+  still starts; it just sends nothing. CI's `assert-render-yaml.mjs` refuses the same DSNs in `render.yaml`, so a typo
+  fails the PR instead.
+- **Production:** not yet. Phase C passes the `production` key's DSN to `deploy-prod`.
+
+### 9.3 Check it works on staging (AC35, AC36)
+
+After the merge that turns it on, and after any change to the `si-web` key:
+
+1. Wait for Render's `si-web-staging` deploy and for CI's post-deploy smoke to pass (it checks the live CSP).
+2. Open the staging site, signed in or not, and open the browser's developer console.
+3. Run: `setTimeout(() => { throw new TypeError("sentry check") })`.
+4. In the console: no Content Security Policy error. (If you see one naming `ingest.us.sentry.io`, the CSP and the DSN
+   disagree; see 9.2.)
+5. In Sentry, **Issues** for `si-web`, environment `staging`: one new issue, type `TypeError`, tags `source` =
+   `window`, `op` = `error`, and `release` = the deployed commit. The message "sentry check" is **not** there: the
+   app never sends a message. The event has **no stack**: code typed in the console runs outside the app's scripts
+   (Chrome calls it `<anonymous>`), and the app sends only frames from its own scripts.
+6. Open the event's JSON (AC36): no `user`, no IP address, no `request`, no page URL, no `breadcrumbs`, no cookies
+   and no `contexts`. `sdk.settings.infer_ip` is `never`.
+7. In Sentry, check both `si-web` keys show the 100-an-hour limit, and the project has IP addresses off and the
+   default scrubbers on.
+8. **Grouping:** reload the page (within one page load the app sends a repeat only once), then run a throw of a
+   different class: `setTimeout(() => { throw new RangeError("sentry check 2") })`. It should be a **second** issue.
+   A console throw has no app frames, so it is grouped by `source`, `op` and class; a second `TypeError` from the
+   console would join the first issue. Grouping by where in the code an error happened (Sentry's own grouping, for
+   errors with frames) shows only on a real app error.
+9. Resolve the test issues.
+
+A browser with an ad blocker or strict tracking protection may block requests to `sentry.io`: the app works, but its
+events never arrive. If a check shows nothing, try a plain browser window first. (Spec 13.1 O3: a tunnel through the
+API would avoid this, and is deliberately not built.)
+
+### 9.4 Turning the web off (rollback)
+
+1. **No deploy:** disable the `si-web` key in Sentry, as in §8 step 1.
+2. **Config:** in `render.yaml`'s `si-web-staging` block, set `VITE_SENTRY_DSN`'s value to `""` (blank means off).
+   Don't delete the key: Render may leave the old value on the service. The CSP checks accept the blank value, and
+   the CSP may keep the ingest origin. Merge, and Render rebuilds without the client.
+3. **Code:** revert the PR.
+
+### 9.5 When CI's size check fails
+
+`assert-bundle-budget.mjs` (CI's `web-build` job) fails when the built JavaScript, gzipped, is over
+`apps/web/bundle-budget.json`'s `max_gzip_bytes` (the last recorded size plus 2 KiB). Sentry's client added 21.3 KiB
+(Spec 13.1 D6). If the growth is something you meant (a new feature, an SDK upgrade), run
+`pnpm --filter @sin/web run build`, then `pnpm --filter @sin/web run assert:bundle-budget --record`, and commit the
+new `bundle-budget.json` with the change. If you didn't mean it, look for a new dependency or an import that pulls a
+large package in. An SDK upgrade that grows Sentry's share past 30 KiB over `before_sentry_gzip_bytes` is a spec
+question (§6.2 option D), not a `--record`. `--record` prints how far the new size is above `before_sentry_gzip_bytes`
+and warns past 30 KiB; that figure includes every feature added since, so read the warning as "check Sentry's share",
+not as a failure.
+
+## 10. Source maps (Phase C)
+
+Not built yet. Phase C adds the source-map upload, its token, and the production DSN; it extends this runbook.

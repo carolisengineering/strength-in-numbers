@@ -68,6 +68,10 @@ services:
         value: https://api.strengthinnumbers.app
       - key: VITE_API_BASE_URL
         value: https://si-api-ft2f.onrender.com
+      # Spec 13.1 Phase B: the si-web project's staging DSN. Public by design (it is in the built JavaScript); a
+      # blank value turns error tracking off (rollback: docs/runbooks/error-tracking.md).
+      - key: VITE_SENTRY_DSN
+        value: https://cd044a30d3ef4b6c098d8601b3bed5fa@o4512625145413632.ingest.us.sentry.io/4512625760665600
     routes:
       - type: rewrite
         source: /*
@@ -78,11 +82,12 @@ services:
       # refresh-token worker is self-hosted, so worker-src stays 'self'.
       # `connect-src` = self + the API origin + the Auth0 domain + Hevy's API
       # (Spec 20.0: the browser talks to Hevy with the key, which never reaches
-      # our API); keep it in sync with the API's WEB_ORIGIN group whenever a
-      # hostname changes.
+      # our API) + the Sentry organization's US ingest origin, the DSN's own
+      # (Spec 13.1 AC28); keep it in sync with the API's WEB_ORIGIN group
+      # whenever a hostname changes.
       - path: /*
         name: Content-Security-Policy
-        value: "default-src 'self'; connect-src 'self' https://si-api-ft2f.onrender.com https://dev-gncuqvfir0wv0t4l.us.auth0.com https://api.hevyapp.com; frame-src https://dev-gncuqvfir0wv0t4l.us.auth0.com; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; worker-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'"
+        value: "default-src 'self'; connect-src 'self' https://si-api-ft2f.onrender.com https://dev-gncuqvfir0wv0t4l.us.auth0.com https://api.hevyapp.com https://o4512625145413632.ingest.us.sentry.io; frame-src https://dev-gncuqvfir0wv0t4l.us.auth0.com; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; worker-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'"
       - path: /*
         name: X-Content-Type-Options
         value: nosniff

@@ -19,7 +19,10 @@ import { observability, resetObservability } from "./observabilityStub";
 // calls (minor 959; `sharedMocks.test.ts` walks the imports).
 vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth.state }));
 vi.mock("../observability/track", () => ({ track: observability.track }));
-vi.mock("../observability/reportError", () => ({ reportError: observability.reportError }));
+vi.mock("../observability/reportError", () => ({
+  reportError: observability.reportError,
+  installSender: observability.installSender,
+}));
 
 // Refactor 2 PR 8c: an unexpected `console.error` fails the test (expect one with `expectConsoleError`). An entry here is
 // the exact start of a message no test can avoid, with the reason; never a pattern that could match anything else. It

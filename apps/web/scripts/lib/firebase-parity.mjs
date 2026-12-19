@@ -12,6 +12,57 @@ const REVALIDATE = "public, max-age=0, must-revalidate";
 const RELAXATIONS = ["unsafe-inline", "unsafe-eval", "blob:"];
 /** Spec 20.0 AC13: the browser's Hevy client talks to this origin. */
 export const HEVY_ORIGIN = "https://api.hevyapp.com";
+/** Spec 13.1 AC28: the one Sentry origin the web may reach: an organization's US ingest host, never a wildcard. */
+export const SENTRY_ORIGIN = /^https:\/\/o\d+\.ingest\.us\.sentry\.io$/;
+
+/**
+ * Spec 13.1 AC28: `connect-src`'s tokens name exactly one Sentry origin, of `SENTRY_ORIGIN`'s form, and, given a
+ * non-blank DSN, the DSN's own origin. Empty when they agree.
+ */
+export function sentryOriginProblems(connectTokens, dsn) {
+  const sentry = connectTokens.filter((t) => /sentry\.io/i.test(t));
+  if (sentry.length === 0) return ["connect-src names no Sentry ingest origin"];
+  if (sentry.length > 1) return [`connect-src names ${sentry.length} Sentry origins (${sentry.join(" ")}), expected one`];
+  const [origin] = sentry;
+  if (!SENTRY_ORIGIN.test(origin)) return [`connect-src's ${origin} is not one Sentry US ingest origin (https://o<digits>.ingest.us.sentry.io)`];
+  // No DSN, or the rollback value "" (tracking off): nothing to compare with.
+  if (dsn === undefined || dsn.trim() === "") return [];
+  let url;
+  try {
+    url = new URL(dsn.trim());
+  } catch {
+    return ["the Sentry DSN does not parse as a URL"];
+  }
+  if (!dsnTheAppAccepts(url)) {
+    return ["VITE_SENTRY_DSN is a DSN the app would refuse at start-up (https on .ingest.us.sentry.io, a key of letters, digits and _, no secret, a numeric project id, no port, query or hash)"];
+  }
+  return url.origin === origin ? [] : [`connect-src's ${origin} is not the DSN's origin ${url.origin}`];
+}
+
+/**
+ * The sender's own DSN rules (`apps/web/src/observability/sentryClient.ts` `parseDsn`; keep the two alike), so a DSN
+ * the app would refuse fails CI instead of turning tracking off with a console warning.
+ */
+function dsnTheAppAccepts(url) {
+  return (
+    url.protocol === "https:" &&
+    url.hostname.endsWith(".ingest.us.sentry.io") &&
+    url.port === "" &&
+    /^\w+$/.test(url.username) &&
+    url.password === "" &&
+    /^\/\d+$/.test(url.pathname) &&
+    url.search === "" &&
+    url.hash === ""
+  );
+}
+
+/** A plain `value:` of render.yaml's si-web-staging env var `key`, or undefined (absent, or `sync: false`). */
+export function stagingWebEnv(renderYaml, key) {
+  const block = stagingWebBlock(renderYaml) ?? "";
+  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const m = new RegExp(`-\\s*key:\\s*${escaped}[ \\t]*\\n\\s*value:[ \\t]*(?:"([^"]*)"|(\\S+))`).exec(block);
+  return m ? (m[1] ?? m[2]) : undefined;
+}
 
 /** The si-web-staging `headers:` entries as `{ path, name, value }`. */
 function renderHeaders(renderYaml) {
@@ -69,14 +120,15 @@ export function checkFirebaseParity({ renderYaml, firebaseJson, prodApiOrigin, s
     const have = directives(got[0].value);
     for (const [name, value] of want) if (have.get(name) !== value) problems.push(`CSP directive ${name} is "${have.get(name) ?? "(missing)"}", expected "${value}"`);
     for (const name of have.keys()) if (!want.has(name)) problems.push(`CSP directive ${name} is not in render.yaml`);
-    const auth0 = (directives(expected.value).get("connect-src") ?? "")
-      .split(" ")
-      .find((t) => t.startsWith("https://") && t !== stagingApiOrigin && t !== HEVY_ORIGIN);
+    const renderConnect = (directives(expected.value).get("connect-src") ?? "").split(" ").slice(1);
+    const sentry = renderConnect.find((t) => SENTRY_ORIGIN.test(t));
+    const auth0 = renderConnect.find((t) => t.startsWith("https://") && t !== stagingApiOrigin && t !== HEVY_ORIGIN && !SENTRY_ORIGIN.test(t));
     const tokens = (have.get("connect-src") ?? "").split(" ").slice(1);
     const connect = [...tokens].sort().join(" ");
-    // Spec 20.0 AC13: exactly self, the API, Auth0 and Hevy's API — nothing wider.
-    const wantConnect = ["'self'", prodApiOrigin, auth0, HEVY_ORIGIN].sort().join(" ");
+    // Spec 20.0 AC13 / Spec 13.1 AC28: exactly self, the API, Auth0, Hevy's API and Sentry's ingest — nothing wider.
+    const wantConnect = ["'self'", prodApiOrigin, auth0, HEVY_ORIGIN, sentry].sort().join(" ");
     if (connect !== wantConnect) problems.push(`connect-src names ${connect || "(nothing)"}, expected exactly ${wantConnect}`);
+    for (const problem of sentryOriginProblems(tokens, stagingWebEnv(renderYaml, "VITE_SENTRY_DSN"))) problems.push(problem);
     if (tokens.some((t) => t === "*" || t === "https:")) problems.push("connect-src must not allow * or a bare https:");
   }
 
