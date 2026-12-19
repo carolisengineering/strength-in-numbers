@@ -185,7 +185,8 @@ many lifters together aren't limited at all on the device. The key's limit is th
   fail if the two hosts differ, if there is a second Sentry origin or a wildcard.
 - The web refuses (and warns once in the browser console, naming `VITE_SENTRY_DSN`) a DSN that isn't `https`, isn't
   on `.ingest.us.sentry.io`, has a key with anything but letters, digits and `_`, or has a secret part. The app
-  still starts; it just sends nothing.
+  still starts; it just sends nothing. CI's `assert-render-yaml.mjs` refuses the same DSNs in `render.yaml`, so a typo
+  fails the PR instead.
 - **Production:** not yet. Phase C passes the `production` key's DSN to `deploy-prod`.
 
 ### 9.3 Check it works on staging (AC35, AC36)
@@ -232,7 +233,9 @@ API would avoid this, and is deliberately not built.)
 `pnpm --filter @sin/web run build`, then `pnpm --filter @sin/web run assert:bundle-budget --record`, and commit the
 new `bundle-budget.json` with the change. If you didn't mean it, look for a new dependency or an import that pulls a
 large package in. An SDK upgrade that grows Sentry's share past 30 KiB over `before_sentry_gzip_bytes` is a spec
-question (§6.2 option D), not a `--record`.
+question (§6.2 option D), not a `--record`. `--record` prints how far the new size is above `before_sentry_gzip_bytes`
+and warns past 30 KiB; that figure includes every feature added since, so read the warning as "check Sentry's share",
+not as a failure.
 
 ## 10. Source maps (Phase C)
 
