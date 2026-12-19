@@ -398,7 +398,7 @@ describe("Spec 13.1 Review focus 1 — a failed request is the end of it", () =>
   });
 });
 
-describe("Spec 13.1 AC24 — every request is keepalive with no referrer, and starts before send returns", () => {
+describe("Spec 13.1 AC24 — a request is keepalive while the browser's quota has room, never sends a referrer, and starts before send returns", () => {
   it("fetch is called by the time the sender returns, with keepalive and no-referrer", () => {
     const fetchMock = okFetch();
     sender(fetchMock)(apiReport());
@@ -406,5 +406,17 @@ describe("Spec 13.1 AC24 — every request is keepalive with no referrer, and st
     const [input, init] = fetchMock.mock.calls[0] ?? [];
     expect(String(input).startsWith(`${INGEST}/api/4512625760665600/envelope/`)).toBe(true);
     expect(init).toMatchObject({ keepalive: true, referrerPolicy: "no-referrer" });
+  });
+
+  it("minor 1344: with 14 requests still in flight, the 15th goes without keepalive (the SDK's rule), so the browser's quota can't refuse it", () => {
+    // Held open for the whole test: each request stays in flight, as on a slow network during a burst.
+    const heldFetch = vi.fn<(...args: FetchArgs) => Promise<Response>>(() => new Promise<Response>(() => {}));
+    const send = sender(heldFetch as unknown as ReturnType<typeof okFetch>);
+    for (let i = 1; i <= 15; i++) send(apiReport(`slug-${i}`));
+    expect(heldFetch).toHaveBeenCalledTimes(15);
+    const keepalives = heldFetch.mock.calls.map(([, init]) => init?.keepalive);
+    expect(keepalives.slice(0, 14)).toEqual(Array(14).fill(true));
+    expect(keepalives[14]).toBe(false);
+    for (const [, init] of heldFetch.mock.calls) expect(init?.referrerPolicy).toBe("no-referrer");
   });
 });
