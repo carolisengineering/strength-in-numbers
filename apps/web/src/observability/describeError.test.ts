@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { ApiError, PROBLEM_BASE } from "../api/problem";
 import { HevyError } from "../features/hevy/client/hevyErrors";
+import { HOSTILE_ERRORS } from "../test/hostileErrors";
 import { describeError, FRAME_PATTERN, SAFARI_FRAME_PATTERN } from "./describeError";
 
 const RID = "0192a1b2-0000-7000-8000-00000000c0de";
@@ -215,5 +216,12 @@ describe("refactor 2 PR 3a, minor 1334 — Safari and Firefox stacks keep their 
     expect(json(describeError(error))).not.toContain("Hand");
     expect(FRAME_PATTERN.test("at async Object.load [as run] (https://app.example/assets/index-abc.js:1:2)")).toBe(true);
     expect(FRAME_PATTERN.test("at new Store (https://app.example/assets/index-abc.js:1:2)")).toBe(true);
+  });
+});
+
+describe("Spec 13.1 AC19 — the shared hostile inputs leave nothing in a description", () => {
+  it.each(HOSTILE_ERRORS.map((h) => [h.name, h] as const))("%s", (_name, hostile) => {
+    const text = json(describeError(hostile.make()));
+    for (const canary of hostile.canaries) expect(text).not.toContain(canary);
   });
 });

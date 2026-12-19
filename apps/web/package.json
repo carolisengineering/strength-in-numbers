@@ -30,6 +30,7 @@
   "dependencies": {
     "@auth0/auth0-react": "2.24.1",
     "@auth0/auth0-spa-js": "2.24.1",
+    "@sentry/browser": "11.27.0",
     "@sin/core": "workspace:*",
     "@tanstack/react-query": "5.102.8",
     "react": "19.2.8",

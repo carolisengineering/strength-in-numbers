@@ -7,8 +7,8 @@ import { describe, expect, it } from "vitest";
 /** The repo root, with a trailing slash. */
 const ROOT = fileURLToPath(new URL("../../../../../", import.meta.url));
 const SCANNED = ["apps/api/src", "apps/api/scripts", "packages/core/src", "apps/web/src"];
-/** The only files that may name a `@sentry/` module. Phase B adds the web's `observability/sentryClient.ts`. */
-const ALLOWED = new Set(["apps/api/src/error-tracking/sentry.ts"]);
+/** The only files that may name a `@sentry/` module: the API's sender (Phase A) and the web's (Phase B). */
+const ALLOWED = new Set(["apps/api/src/error-tracking/sentry.ts", "apps/web/src/observability/sentryClient.ts"]);
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir).sort()) {
@@ -40,7 +40,7 @@ function modulesNamed(fileName: string, code: string): string[] {
 
 const namesSentry = (fileName: string, code: string): boolean => modulesNamed(fileName, code).some((m) => m.startsWith("@sentry/"));
 
-describe("Spec 13.1 AC14 — only error-tracking/sentry.ts imports Sentry", () => {
+describe("Spec 13.1 AC14 / AC25 — only the two senders import Sentry", () => {
   it("the scan sees every form of import", () => {
     for (const sample of [
       'import { x } from "@sentry/core";',
@@ -62,8 +62,7 @@ describe("Spec 13.1 AC14 — only error-tracking/sentry.ts imports Sentry", () =
     expect(offenders).toEqual([]);
   });
 
-  it("error-tracking/sentry.ts is the one that does", () => {
-    const path = [...ALLOWED][0]!;
+  it.each([...ALLOWED])("%s is one that does", (path) => {
     expect(namesSentry(path, readFileSync(`${ROOT}${path}`, "utf8"))).toBe(true);
   });
 });

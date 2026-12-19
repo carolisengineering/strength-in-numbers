@@ -17,6 +17,8 @@ const auth0Worker = fileURLToPath(
 );
 
 export default defineConfig({
+  // Spec 13.1 Phase B: the Sentry SDK's own debug logging and tracing code is left out of the build.
+  define: { __SENTRY_DEBUG__: "false", __SENTRY_TRACING__: "false" },
   plugins: [
     react(),
     viteStaticCopy({

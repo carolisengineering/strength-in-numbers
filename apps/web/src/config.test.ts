@@ -95,3 +95,18 @@ describe("AC2 — env config schema", () => {
     }
   });
 });
+
+describe("Spec 13.1 AC2 — VITE_SENTRY_DSN is optional and never a config issue", () => {
+  it("absent when unset or blank, trimmed when set", () => {
+    expect(loadConfig({ ...VALID })).not.toHaveProperty("VITE_SENTRY_DSN");
+    expect(loadConfig({ ...VALID, VITE_SENTRY_DSN: "   " })).not.toHaveProperty("VITE_SENTRY_DSN");
+    expect(loadConfig({ ...VALID, VITE_SENTRY_DSN: " https://k@o1.ingest.us.sentry.io/1 " }).VITE_SENTRY_DSN).toBe("https://k@o1.ingest.us.sentry.io/1");
+  });
+
+  it.each(["not a dsn", "http://k@o1.ingest.us.sentry.io/1", "https://k:secret@o1.ingest.de.sentry.io/1", 42])(
+    "accepts %s: the sender decides, so the app always boots",
+    (value) => {
+      expect(() => loadConfig({ ...VALID, VITE_SENTRY_DSN: value })).not.toThrow();
+    },
+  );
+});
