@@ -210,8 +210,16 @@ After the merge that turns it on, and after any change to the `si-web` key:
    different class: `setTimeout(() => { throw new RangeError("sentry check 2") })`. It should be a **second** issue.
    A console throw has no app frames, so it is grouped by `source`, `op` and class; a second `TypeError` from the
    console would join the first issue. Grouping by where in the code an error happened (Sentry's own grouping, for
-   errors with frames) shows only on a real app error.
-9. Resolve the test issues.
+   errors with frames) shows on step 9's event.
+9. **A stack (AC35 (b)):** the console throw has no app frames, so make the app fail by itself. Sign in, open
+   **Profile**, and in the console run:
+   `Storage.prototype.setItem = () => { throw new DOMException("check", "QuotaExceededError") }`
+   Then choose a different theme on Profile. The page switches theme (it holds the choice for this visit), and Sentry
+   gets one new issue in `si-web`: tags `source` = `device-preference`, `op` = `write`, `preference` = `theme`, with a
+   **stack** whose frames are all on the staging site's own scripts. Until Phase C they are minified (short names, one
+   long line); after Phase C they name `apps/web/src/...` files, `ui/theme.ts` among them. **Reload the page
+   afterward:** the override lasts only until then, and nothing was stored.
+10. Resolve the test issues.
 
 A browser with an ad blocker or strict tracking protection may block requests to `sentry.io`: the app works, but its
 events never arrive. If a check shows nothing, try a plain browser window first. (Spec 13.1 O3: a tunnel through the
