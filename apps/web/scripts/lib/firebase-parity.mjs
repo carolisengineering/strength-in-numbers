@@ -27,20 +27,40 @@ export function sentryOriginProblems(connectTokens, dsn) {
   if (!SENTRY_ORIGIN.test(origin)) return [`connect-src's ${origin} is not one Sentry US ingest origin (https://o<digits>.ingest.us.sentry.io)`];
   // No DSN, or the rollback value "" (tracking off): nothing to compare with.
   if (dsn === undefined || dsn.trim() === "") return [];
-  let dsnOrigin;
+  let url;
   try {
-    dsnOrigin = new URL(dsn).origin;
+    url = new URL(dsn.trim());
   } catch {
     return ["the Sentry DSN does not parse as a URL"];
   }
-  return dsnOrigin === origin ? [] : [`connect-src's ${origin} is not the DSN's origin ${dsnOrigin}`];
+  if (!dsnTheAppAccepts(url)) {
+    return ["VITE_SENTRY_DSN is a DSN the app would refuse at start-up (https on .ingest.us.sentry.io, a key of letters, digits and _, no secret, a numeric project id, no port, query or hash)"];
+  }
+  return url.origin === origin ? [] : [`connect-src's ${origin} is not the DSN's origin ${url.origin}`];
+}
+
+/**
+ * The sender's own DSN rules (`apps/web/src/observability/sentryClient.ts` `parseDsn`; keep the two alike), so a DSN
+ * the app would refuse fails CI instead of turning tracking off with a console warning.
+ */
+function dsnTheAppAccepts(url) {
+  return (
+    url.protocol === "https:" &&
+    url.hostname.endsWith(".ingest.us.sentry.io") &&
+    url.port === "" &&
+    /^\w+$/.test(url.username) &&
+    url.password === "" &&
+    /^\/\d+$/.test(url.pathname) &&
+    url.search === "" &&
+    url.hash === ""
+  );
 }
 
 /** A plain `value:` of render.yaml's si-web-staging env var `key`, or undefined (absent, or `sync: false`). */
 export function stagingWebEnv(renderYaml, key) {
   const block = stagingWebBlock(renderYaml) ?? "";
   const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const m = new RegExp(`-\\s*key:\\s*${escaped}\\s*\\n\\s*value:\\s*(?:"([^"]*)"|(\\S+))`).exec(block);
+  const m = new RegExp(`-\\s*key:\\s*${escaped}[ \\t]*\\n\\s*value:[ \\t]*(?:"([^"]*)"|(\\S+))`).exec(block);
   return m ? (m[1] ?? m[2]) : undefined;
 }
 

@@ -163,6 +163,23 @@ describe("Spec 13.1 AC28 — sentryOriginProblems (one Sentry ingest origin in c
     expect(sentryOriginProblems([...BASE, ORIGIN], "not a dsn").join("\n")).toMatch(/DSN/);
   });
 
+  it.each([
+    ["a key the app refuses (a hyphen)", `https://cd04-4a30@o4512625145413632.ingest.us.sentry.io/4512625760665600`],
+    ["a secret part", `https://cd044a30:secret@o4512625145413632.ingest.us.sentry.io/4512625760665600`],
+    ["a project id that isn't a number", `https://cd044a30@o4512625145413632.ingest.us.sentry.io/web`],
+    ["no project id", `https://cd044a30@o4512625145413632.ingest.us.sentry.io/`],
+    ["a query", `https://cd044a30@o4512625145413632.ingest.us.sentry.io/4512625760665600?x=1`],
+    ["http", `http://cd044a30@o4512625145413632.ingest.us.sentry.io/4512625760665600`],
+  ])("a DSN the app would refuse at start-up (%s) is named, though its origin matches", (_name, dsn) => {
+    // The sender's own rules (sentryClient.ts parseDsn): otherwise a typo turns tracking off with only a console warning.
+    expect(sentryOriginProblems([...BASE, ORIGIN], dsn).join("\n")).toMatch(/DSN the app would refuse/);
+  });
+
+  it("stagingWebEnv never reads past a bare value: into the next line", () => {
+    const yaml = RENDER_YAML.replace(`value: ${DSN}`, "value:");
+    expect(stagingWebEnv(yaml, "VITE_SENTRY_DSN")).toBeUndefined();
+  });
+
   it("stagingWebEnv reads render.yaml's VITE_SENTRY_DSN, and its origin is the one connect-src names", () => {
     const dsn = stagingWebEnv(RENDER_YAML, "VITE_SENTRY_DSN");
     expect(dsn).toBe(DSN);

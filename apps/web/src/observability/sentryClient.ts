@@ -56,7 +56,8 @@ interface SenderDeps {
 /**
  * Whether `dsn` is one this sender may use: an `https` DSN on Sentry's US ingest, with a key Sentry's own parser
  * takes (word characters), no secret part and a numeric project id. Anything else would be refused by the SDK later,
- * after it had already been trusted.
+ * after it had already been trusted. CI checks render.yaml's DSN with the same rules (`scripts/lib/firebase-parity.mjs`
+ * `dsnTheAppAccepts`); keep the two alike.
  */
 function parseDsn(dsn: string): URL | null {
   let url: URL;
