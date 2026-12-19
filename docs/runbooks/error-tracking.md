@@ -199,14 +199,17 @@ After the merge that turns it on, and after any change to the `si-web` key:
    disagree; see 9.2.)
 5. In Sentry, **Issues** for `si-web`, environment `staging`: one new issue, type `TypeError`, tags `source` =
    `window`, `op` = `error`, and `release` = the deployed commit. The message "sentry check" is **not** there: the
-   app never sends a message. The stack is minified (short names, one long line) until Phase C uploads source maps.
+   app never sends a message. The event has **no stack**: code typed in the console runs outside the app's scripts
+   (Chrome calls it `<anonymous>`), and the app sends only frames from its own scripts.
 6. Open the event's JSON (AC36): no `user`, no IP address, no `request`, no page URL, no `breadcrumbs`, no cookies
    and no `contexts`. `sdk.settings.infer_ip` is `never`.
 7. In Sentry, check both `si-web` keys show the 100-an-hour limit, and the project has IP addresses off and the
    default scrubbers on.
-8. **Grouping:** in the console, run a different throw from another place, for example
-   `setTimeout(() => { null.x })`. It should be a **second** issue: an error with code locations is grouped by
-   where it happened, not just by its class.
+8. **Grouping:** reload the page (within one page load the app sends a repeat only once), then run a throw of a
+   different class: `setTimeout(() => { throw new RangeError("sentry check 2") })`. It should be a **second** issue.
+   A console throw has no app frames, so it is grouped by `source`, `op` and class; a second `TypeError` from the
+   console would join the first issue. Grouping by where in the code an error happened (Sentry's own grouping, for
+   errors with frames) shows only on a real app error.
 9. Resolve the test issues.
 
 A browser with an ad blocker or strict tracking protection may block requests to `sentry.io`: the app works, but its
