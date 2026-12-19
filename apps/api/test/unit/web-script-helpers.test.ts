@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { checkBudget, gzipTotal } from "../../../web/scripts/lib/bundle-budget.mjs";
+import { checkBudget, gzipTotal, recordNote, SENTRY_GROWTH_LIMIT } from "../../../web/scripts/lib/bundle-budget.mjs";
 import { makeChecker } from "../../../web/scripts/lib/checker.mjs";
 import { SENTRY_ORIGIN, sentryOriginProblems, stagingWebEnv } from "../../../web/scripts/lib/firebase-parity.mjs";
 import { stagingWebBlock } from "../../../web/scripts/lib/render-yaml-block.mjs";
@@ -123,6 +123,20 @@ describe("Spec 13.1 AC27 — the bundle budget (gzipTotal, checkBudget)", () => 
     expect(message).toContain("410.16 KiB");
     expect(message).toContain("401.93 KiB");
     expect(message).toContain("if this growth is intended, run `pnpm --filter @sin/web run assert:bundle-budget --record`");
+  });
+
+  it("--record says how far the size is above the pre-Sentry baseline, with no warning within 30 KiB", () => {
+    expect(SENTRY_GROWTH_LIMIT).toBe(30_720);
+    const note = recordNote(433_541, { before_sentry_gzip_bytes: 411_770 });
+    expect(note).toContain("21.26 KiB over before_sentry_gzip_bytes");
+    expect(note).not.toMatch(/WARNING/);
+  });
+
+  it("--record warns past 30 KiB over the baseline: AC27's limit is a spec question, not a --record", () => {
+    const note = recordNote(411_770 + 30_721, { before_sentry_gzip_bytes: 411_770 });
+    expect(note).toMatch(/WARNING/);
+    expect(note).toContain("Spec 13.1 §6.2");
+    expect(recordNote(411_770 + 30_720, { before_sentry_gzip_bytes: 411_770 })).not.toMatch(/WARNING/);
   });
 });
 

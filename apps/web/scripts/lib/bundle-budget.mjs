@@ -22,3 +22,21 @@ export function checkBudget(total, budget) {
     "if this growth is intended, run `pnpm --filter @sin/web run assert:bundle-budget --record`"
   );
 }
+
+/** AC27: Sentry may add at most 30 KiB (gzip) over `before_sentry_gzip_bytes`. */
+export const SENTRY_GROWTH_LIMIT = 30 * 1024;
+
+/**
+ * What `--record` prints beside the new size: how far it is above the pre-Sentry baseline, and a warning past AC27's
+ * 30 KiB. That growth includes every feature since, so it is a warning, not a refusal: past it, check whether
+ * Sentry's own share grew (an SDK upgrade), which is a question for Spec 13.1 §6.2 (option D), not a `--record`.
+ */
+export function recordNote(total, budget) {
+  const growth = total - budget.before_sentry_gzip_bytes;
+  const line = `${kib(growth)} over before_sentry_gzip_bytes`;
+  if (growth <= SENTRY_GROWTH_LIMIT) return line;
+  return (
+    `${line}. WARNING: past AC27's 30 KiB. If Sentry's own share grew (an SDK upgrade), stop: ` +
+    "that is a question for Spec 13.1 §6.2 (option D), not a --record"
+  );
+}
