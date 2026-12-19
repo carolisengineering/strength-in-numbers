@@ -219,6 +219,36 @@ describe("Spec 13.1 AC18 — what leaves, for each description shape", () => {
   });
 });
 
+describe("Spec 13.1 AC18 — the envelope's own headers", () => {
+  it("the envelope header is only event_id, sdk {name, version} and sent_at; each item header only its type", () => {
+    const fetchMock = okFetch();
+    installSender(sender(fetchMock));
+    reportError(DESCRIPTION_SHAPES[3]?.[1], { source: "window", op: "error" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expectEnvelopeHeadersAllowed(bodyText(fetchMock.mock.calls[0]?.[1]));
+  });
+
+  it.each([
+    ["a trace header (the dynamic sampling context)", { event_id: "e", sent_at: "t", sdk: { name: "n", version: "v" }, trace: { trace_id: "x" } }],
+    ["a dsn header (a tunnel)", { event_id: "e", sent_at: "t", sdk: { name: "n", version: "v" }, dsn: "https://k@o1.ingest.us.sentry.io/1" }],
+    ["an sdk header with packages", { event_id: "e", sent_at: "t", sdk: { name: "n", version: "v", packages: [] } }],
+  ])("the check catches %s", (_name, header) => {
+    const body = `${JSON.stringify(header)}\n${JSON.stringify({ type: "event" })}\n{}`;
+    expect(() => expectEnvelopeHeadersAllowed(body)).toThrow();
+  });
+});
+
+/** An envelope is a header line, then a header line and a payload line per item. */
+function expectEnvelopeHeadersAllowed(body: string): void {
+  const lines = body.split("\n").filter((line) => line !== "");
+  const header = JSON.parse(lines[0] ?? "{}") as Record<string, unknown>;
+  expect(Object.keys(header).sort()).toEqual(["event_id", "sdk", "sent_at"]);
+  expect(Object.keys(header.sdk as object).sort()).toEqual(["name", "version"]);
+  for (let i = 1; i < lines.length; i += 2) {
+    expect(Object.keys(JSON.parse(lines[i] ?? "{}") as object).sort()).toEqual(["type"]);
+  }
+}
+
 /** The keys allowed inside each nested object of an event, as the browser SDK 11.27.0 sends it. */
 function expectNestedKeysAllowed(event: Record<string, unknown>): void {
   const keys = (value: unknown) => Object.keys(value as object).sort();
@@ -267,6 +297,26 @@ describe("Spec 13.1 AC20 — nothing but the app's own events", () => {
     client?.captureEvent({ message: "z" });
     await client?.flush(1000);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("the SDK's own internal-error event, which skips beforeSend, is stopped at the transport", async () => {
+    // When its pipeline throws, the client captures the reason with `{ __sentry__: true }`, and that event skips the
+    // event processors and `beforeSend` alike; only the transport gate is left to stop it.
+    let client: BrowserClient | undefined;
+    const fetchMock = okFetch();
+    sender(fetchMock, { onClient: (c) => (client = c) });
+    client?.captureException(new Error("internal canary"), { data: { __sentry__: true } });
+    await client?.flush(1000);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("the app's own event still leaves once the transport gate is in place", async () => {
+    let client: BrowserClient | undefined;
+    const fetchMock = okFetch();
+    const send = sender(fetchMock, { onClient: (c) => (client = c) });
+    send(apiReport());
+    await client?.flush(1000);
+    expect(eventsOf(fetchMock)).toHaveLength(1);
   });
 });
 

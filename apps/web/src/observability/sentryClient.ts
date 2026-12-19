@@ -3,7 +3,9 @@
  * automatic in it: no integrations (so no global handlers, breadcrumbs or wrapped `fetch`), no tracing, no client
  * reports, every data category off, and a `beforeSend` that drops any event the sender didn't make (AC20). It is never
  * set on Sentry's global scope, so a stray `Sentry.captureException` has no client to reach. It is handed only the
- * finished event `sentryEvent.ts` built, never an `Error`.
+ * finished event `sentryEvent.ts` built, never an `Error`. The transport is the last gate: it sends an envelope only
+ * when every item in it is an object `beforeSend` returned, because the SDK's own internal-error event skips
+ * `beforeSend`.
  */
 import {
   BrowserClient,
@@ -121,6 +123,9 @@ function buildSender(dsn: URL, environment: string, deps: SenderDeps): (report: 
   const origin = deps.origin ?? location.origin;
   // Looked up at each request, so a page that replaces `fetch` later is still the one used.
   const sendFetch: typeof fetch = (input, init) => (deps.fetch ?? fetch)(input, init);
+  // What `beforeSend` let through; the envelope's item is that same object, so the transport can tell ours apart.
+  const passed = new WeakSet<object>();
+  const ours = (payload: unknown): boolean => typeof payload === "object" && payload !== null && passed.has(payload);
   const client = new BrowserClient({
     dsn: dsn.href,
     environment,
@@ -132,9 +137,22 @@ function buildSender(dsn: URL, environment: string, deps: SenderDeps): (report: 
     sendClientReports: false,
     traceLifecycle: "static",
     dataCollection: ALL_OFF,
-    transport: (options) =>
-      makeFetchTransport({ ...options, fetchOptions: { keepalive: true, referrerPolicy: "no-referrer" } }, sendFetch),
-    beforeSend: (event, hint) => (hint.data === OURS ? (withRelease(pickWebEvent(event), release) as ErrorEvent) : null),
+    transport: (options) => {
+      const inner = makeFetchTransport({ ...options, fetchOptions: { keepalive: true, referrerPolicy: "no-referrer" } }, sendFetch);
+      return {
+        ...inner,
+        send: (envelope) => {
+          const items = envelope[1] as ReadonlyArray<readonly [unknown, unknown]>;
+          return items.length > 0 && items.every(([, payload]) => ours(payload)) ? inner.send(envelope) : Promise.resolve({});
+        },
+      };
+    },
+    beforeSend: (event, hint) => {
+      if (hint.data !== OURS) return null;
+      const picked = withRelease(pickWebEvent(event), release);
+      passed.add(picked);
+      return picked as ErrorEvent;
+    },
   });
   client.init();
   deps.onClient?.(client);
