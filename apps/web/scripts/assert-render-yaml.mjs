@@ -90,7 +90,10 @@ assert(
 for (const problem of sentryOriginProblems(connectTokens, stagingWebEnv(yaml, "VITE_SENTRY_DSN"))) {
   assert(false, problem);
 }
-assert(stagingWebEnv(yaml, "VITE_SENTRY_DSN") !== undefined, "VITE_SENTRY_DSN is a plain value, so staging reports (Spec 13.1)");
+assert(
+  stagingWebEnv(yaml, "VITE_SENTRY_DSN") !== undefined,
+  'VITE_SENTRY_DSN is a plain value (a DSN, or "" to turn tracking off; Spec 13.1)',
+);
 
 // No relaxations, anywhere in the CSP.
 for (const bad of ["unsafe-eval", "unsafe-inline", "blob:"]) {

@@ -154,6 +154,11 @@ describe("Spec 13.1 AC28 — sentryOriginProblems (one Sentry ingest origin in c
     expect(sentryOriginProblems([...BASE, "https://*.sentry.io"], undefined).length).toBeGreaterThan(0);
   });
 
+  it("the rollback value (a blank DSN) compares nothing, so the CSP may keep its origin while tracking is off", () => {
+    expect(sentryOriginProblems([...BASE, ORIGIN], "")).toEqual([]);
+    expect(stagingWebEnv(RENDER_YAML.replace(`value: ${DSN}`, 'value: ""'), "VITE_SENTRY_DSN")).toBe("");
+  });
+
   it("a DSN that doesn't parse is named", () => {
     expect(sentryOriginProblems([...BASE, ORIGIN], "not a dsn").join("\n")).toMatch(/DSN/);
   });

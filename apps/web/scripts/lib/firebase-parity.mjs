@@ -16,8 +16,8 @@ export const HEVY_ORIGIN = "https://api.hevyapp.com";
 export const SENTRY_ORIGIN = /^https:\/\/o\d+\.ingest\.us\.sentry\.io$/;
 
 /**
- * Spec 13.1 AC28: `connect-src`'s tokens name exactly one Sentry origin, of `SENTRY_ORIGIN`'s form, and, given the
- * DSN, the DSN's own origin. Empty when they agree.
+ * Spec 13.1 AC28: `connect-src`'s tokens name exactly one Sentry origin, of `SENTRY_ORIGIN`'s form, and, given a
+ * non-blank DSN, the DSN's own origin. Empty when they agree.
  */
 export function sentryOriginProblems(connectTokens, dsn) {
   const sentry = connectTokens.filter((t) => /sentry\.io/i.test(t));
@@ -25,7 +25,8 @@ export function sentryOriginProblems(connectTokens, dsn) {
   if (sentry.length > 1) return [`connect-src names ${sentry.length} Sentry origins (${sentry.join(" ")}), expected one`];
   const [origin] = sentry;
   if (!SENTRY_ORIGIN.test(origin)) return [`connect-src's ${origin} is not one Sentry US ingest origin (https://o<digits>.ingest.us.sentry.io)`];
-  if (dsn === undefined) return [];
+  // No DSN, or the rollback value "" (tracking off): nothing to compare with.
+  if (dsn === undefined || dsn.trim() === "") return [];
   let dsnOrigin;
   try {
     dsnOrigin = new URL(dsn).origin;
