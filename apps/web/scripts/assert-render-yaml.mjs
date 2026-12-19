@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeChecker } from "./lib/checker.mjs";
+import { sentryOriginProblems, stagingWebEnv } from "./lib/firebase-parity.mjs";
 import { stagingWebBlock } from "./lib/render-yaml-block.mjs";
 
 const RENDER_YAML = join(
@@ -67,8 +68,8 @@ for (const d of requiredDirectives) {
   assert(csp.includes(d), `CSP contains \`${d}\``);
 }
 
-// connect-src is exactly self + the API origin + the Auth0 domain + Hevy's API (Spec 20.0 AC13) — no wildcard,
-// no bare https:, no other hevyapp.com origin.
+// connect-src is exactly self + the API origin + the Auth0 domain + Hevy's API (Spec 20.0 AC13) + the Sentry DSN's
+// ingest origin (Spec 13.1 AC28) — no wildcard, no bare https:, no other hevyapp.com or sentry.io origin.
 const connectSrc = (csp.match(/connect-src ([^;]+)/) ?? ["", ""])[1];
 const connectTokens = connectSrc.trim().split(/\s+/).filter(Boolean);
 const wantConnect = [
@@ -76,6 +77,7 @@ const wantConnect = [
   "https://si-api-ft2f.onrender.com",
   "https://dev-gncuqvfir0wv0t4l.us.auth0.com",
   "https://api.hevyapp.com",
+  "https://o4512625145413632.ingest.us.sentry.io",
 ];
 for (const src of wantConnect) {
   assert(connectTokens.includes(src), `CSP connect-src allows ${src}`);
@@ -84,6 +86,11 @@ assert(
   connectTokens.length === wantConnect.length && connectTokens.every((t) => wantConnect.includes(t)),
   `CSP connect-src is exactly ${wantConnect.join(" ")}`,
 );
+
+for (const problem of sentryOriginProblems(connectTokens, stagingWebEnv(yaml, "VITE_SENTRY_DSN"))) {
+  assert(false, problem);
+}
+assert(stagingWebEnv(yaml, "VITE_SENTRY_DSN") !== undefined, "VITE_SENTRY_DSN is a plain value, so staging reports (Spec 13.1)");
 
 // No relaxations, anywhere in the CSP.
 for (const bad of ["unsafe-eval", "unsafe-inline", "blob:"]) {

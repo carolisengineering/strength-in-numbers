@@ -6,6 +6,7 @@ import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkBudget, gzipTotal } from "../../../web/scripts/lib/bundle-budget.mjs";
 import { makeChecker } from "../../../web/scripts/lib/checker.mjs";
+import { SENTRY_ORIGIN, sentryOriginProblems, stagingWebEnv } from "../../../web/scripts/lib/firebase-parity.mjs";
 import { stagingWebBlock } from "../../../web/scripts/lib/render-yaml-block.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../../..");
@@ -122,5 +123,46 @@ describe("Spec 13.1 AC27 — the bundle budget (gzipTotal, checkBudget)", () => 
     expect(message).toContain("410.16 KiB");
     expect(message).toContain("401.93 KiB");
     expect(message).toContain("if this growth is intended, run `pnpm --filter @sin/web run assert:bundle-budget --record`");
+  });
+});
+
+describe("Spec 13.1 AC28 — sentryOriginProblems (one Sentry ingest origin in connect-src, the DSN's)", () => {
+  const ORIGIN = "https://o4512625145413632.ingest.us.sentry.io";
+  const DSN = `https://cd044a30d3ef4b6c098d8601b3bed5fa@o4512625145413632.ingest.us.sentry.io/4512625760665600`;
+  const BASE = ["'self'", "https://si-api-ft2f.onrender.com", "https://dev-gncuqvfir0wv0t4l.us.auth0.com", "https://api.hevyapp.com"];
+
+  it("the DSN's own origin, once, is no problem", () => {
+    expect(sentryOriginProblems([...BASE, ORIGIN], DSN)).toEqual([]);
+    expect(SENTRY_ORIGIN.test(ORIGIN)).toBe(true);
+  });
+
+  it.each([
+    ["no Sentry origin", BASE, /no Sentry/],
+    ["two of them", [...BASE, ORIGIN, "https://o1.ingest.us.sentry.io"], /2 Sentry/],
+    ["a wildcard ingest host", [...BASE, "https://*.ingest.us.sentry.io"], /not one Sentry US ingest origin/],
+    ["a wildcard sentry.io", [...BASE, "https://*.sentry.io"], /not one Sentry US ingest origin/],
+    ["another region", [...BASE, "https://o4512625145413632.ingest.de.sentry.io"], /not one Sentry US ingest origin/],
+    ["a different organization's origin", [...BASE, "https://o1.ingest.us.sentry.io"], /DSN/],
+  ])("%s is named", (_name, tokens, problem) => {
+    const problems = sentryOriginProblems(tokens, DSN);
+    expect(problems.length).toBeGreaterThan(0);
+    expect(problems.join("\n")).toMatch(problem);
+  });
+
+  it("no DSN to compare with still checks the origin's form", () => {
+    expect(sentryOriginProblems([...BASE, ORIGIN], undefined)).toEqual([]);
+    expect(sentryOriginProblems([...BASE, "https://*.sentry.io"], undefined).length).toBeGreaterThan(0);
+  });
+
+  it("a DSN that doesn't parse is named", () => {
+    expect(sentryOriginProblems([...BASE, ORIGIN], "not a dsn").join("\n")).toMatch(/DSN/);
+  });
+
+  it("stagingWebEnv reads render.yaml's VITE_SENTRY_DSN, and its origin is the one connect-src names", () => {
+    const dsn = stagingWebEnv(RENDER_YAML, "VITE_SENTRY_DSN");
+    expect(dsn).toBe(DSN);
+    expect(new URL(dsn!).origin).toBe(ORIGIN);
+    expect(stagingWebEnv(RENDER_YAML, "VITE_NOT_THERE")).toBeUndefined();
+    expect(stagingWebEnv(RENDER_YAML, "VITE_AUTH0_CLIENT_ID")).toBeUndefined();
   });
 });
