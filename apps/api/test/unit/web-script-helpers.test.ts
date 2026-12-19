@@ -1,7 +1,10 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { checkBudget, gzipTotal } from "../../../web/scripts/lib/bundle-budget.mjs";
 import { makeChecker } from "../../../web/scripts/lib/checker.mjs";
 import { stagingWebBlock } from "../../../web/scripts/lib/render-yaml-block.mjs";
 
@@ -77,5 +80,47 @@ describe("refactor 2 PR 7 — stagingWebBlock (render.yaml's si-web-staging bloc
 
   it("is null when there is no si-web-staging service", () => {
     expect(stagingWebBlock("services:\n  - type: web\n    name: si-api\n")).toBeNull();
+  });
+});
+
+describe("Spec 13.1 AC27 — the bundle budget (gzipTotal, checkBudget)", () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+  function folder(files: Record<string, string>): string {
+    const dir = mkdtempSync(join(tmpdir(), "bundle-budget-"));
+    dirs.push(dir);
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+    return dir;
+  }
+  const gz = (text: string) => gzipSync(Buffer.from(text), { level: 9 }).length;
+
+  it("counts only the .js files directly in the folder, each gzipped at level 9", () => {
+    const a = "const a = 1;\n".repeat(50);
+    const b = "export function b() { return 2; }\n";
+    const dir = folder({ "a.js": a, "b.js": b, "c.css": "body{}".repeat(100), "a.js.map": "{}".repeat(100) });
+    mkdirSync(join(dir, "nested"));
+    writeFileSync(join(dir, "nested", "d.js"), "let d = 4;");
+    expect(gzipTotal(dir)).toBe(gz(a) + gz(b));
+  });
+
+  it("a folder with no .js file is a failure, not a pass at 0", () => {
+    expect(() => gzipTotal(folder({ "c.css": "body{}" }))).toThrow(/no \.js file/);
+  });
+
+  it("a total equal to the maximum passes", () => {
+    expect(checkBudget(411_574, { max_gzip_bytes: 411_574 })).toBeNull();
+  });
+
+  it("one byte over fails", () => {
+    expect(checkBudget(411_575, { max_gzip_bytes: 411_574 })).not.toBeNull();
+  });
+
+  it("the failure names both sizes in KiB and how to record an intended growth", () => {
+    const message = checkBudget(420_000, { max_gzip_bytes: 411_574 });
+    expect(message).toContain("410.16 KiB");
+    expect(message).toContain("401.93 KiB");
+    expect(message).toContain("if this growth is intended, run `pnpm --filter @sin/web run assert:bundle-budget --record`");
   });
 });

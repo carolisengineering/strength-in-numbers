@@ -198,6 +198,8 @@ jobs:
       - run: pnpm --filter @sin/web run build
       # AC1 — the built dist is CSP-clean and @sin/core resolved into the bundle.
       - run: node apps/web/scripts/assert-build-output.mjs
+      # Spec 13.1 AC27 — the built JavaScript stays within apps/web/bundle-budget.json (gzip).
+      - run: node apps/web/scripts/assert-bundle-budget.mjs
       # AC14 — render.yaml ships the strict CSP + security headers.
       - run: node apps/web/scripts/assert-render-yaml.mjs
       # Spec 15 AC22: firebase.json sends the same headers and CSP, with the production API origin.
