@@ -1,4 +1,5 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { createErrorTracker, ERROR_FLUSH_MS, type ErrorTracker } from "../../src/error-tracking/tracker.js";
 import { createGracefulShutdown } from "../../src/shutdown.js";
 
 describe("createGracefulShutdown (Criterion 13)", () => {
@@ -221,6 +222,69 @@ describe("refactor 2 PR 1 review — a shutdown during a crash exits 1", () => {
     const prisma = { $disconnect: vi.fn(async () => {}) };
     const exit = vi.fn<(code: number) => void>();
     await createGracefulShutdown({ app, prisma, exit, crashed: () => false })("SIGTERM");
+    expect(exit).toHaveBeenCalledWith(0);
+  });
+});
+
+describe("Spec 13.1 AC7 — shutdown flushes the tracker after the drain and the disconnect, before telemetry", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function recordingTracker(order: string[], flush: (ms: number) => Promise<void> = async () => {}): ErrorTracker {
+    return {
+      capture: () => {},
+      flush: async (ms) => {
+        order.push(`tracker ${ms}`);
+        await flush(ms);
+      },
+    };
+  }
+
+  const cases = [
+    ["clean", { close: async () => {} }, 0],
+    ["drain timed out", { close: () => new Promise<void>(() => {}) }, 1],
+    ["failed", { close: async () => Promise.reject(new Error("close failed")) }, 1],
+  ] as const;
+
+  it.each(cases)("%s", async (_name, app, code) => {
+    const order: string[] = [];
+    const prisma = { $disconnect: async () => void order.push("disconnect") };
+    const telemetry = { shutdown: async () => void order.push("telemetry") };
+    const exit = vi.fn<(c: number) => void>(() => void order.push("exit"));
+    await createGracefulShutdown({ app, prisma, telemetry, errorTracker: recordingTracker(order), exit, drainTimeoutMs: 20 })("SIGTERM");
+    const expected = code === 0 ? ["disconnect", `tracker ${ERROR_FLUSH_MS}`, "telemetry", "exit"] : [`tracker ${ERROR_FLUSH_MS}`, "telemetry", "exit"];
+    expect(order).toEqual(expected);
+    expect(exit).toHaveBeenCalledWith(code);
+  });
+
+  it("the tracker and telemetry share the 5 s: a tracker that takes 2 s leaves telemetry 3 s", async () => {
+    vi.useFakeTimers();
+    const order: string[] = [];
+    const tracker = recordingTracker(order, (ms) => new Promise((r) => setTimeout(r, ms)));
+    const telemetry = { shutdown: () => new Promise<void>(() => {}) };
+    const exit = vi.fn<(c: number) => void>();
+    const warn = vi.fn();
+    void createGracefulShutdown({ app: { close: async () => {} }, prisma: { $disconnect: async () => {} }, telemetry, errorTracker: tracker, exit, logger: { info: () => {}, warn, error: () => {} } })("SIGTERM");
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(exit).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(exit).toHaveBeenCalledWith(0);
+    expect(warn).toHaveBeenCalledWith({ telemetry_timeout_ms: 3_000 }, "telemetry_flush_timed_out");
+  });
+
+  it("with both stuck, the whole flush ends at 5 s, as before", async () => {
+    vi.useFakeTimers();
+    const tracker = await createErrorTracker({
+      config: { enabled: true, dsn: "https://k@o1.ingest.us.sentry.io/2", environment: "staging", release: undefined, bootCheck: false },
+      logger: { info: () => {}, warn: () => {} },
+      load: async () => ({ send: () => {}, flush: () => new Promise(() => {}) }),
+    });
+    const exit = vi.fn<(c: number) => void>();
+    void createGracefulShutdown({ app: { close: async () => {} }, prisma: { $disconnect: async () => {} }, telemetry: { shutdown: () => new Promise<void>(() => {}) }, errorTracker: tracker, exit })("SIGTERM");
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(exit).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
     expect(exit).toHaveBeenCalledWith(0);
   });
 });

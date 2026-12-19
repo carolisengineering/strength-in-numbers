@@ -1,3 +1,4 @@
+import { ERROR_FLUSH_MS, type ErrorTracker } from "./error-tracking/tracker.js";
 import { flushTelemetry, type TelemetryFlusher } from "./shutdown.js";
 import { errorClass } from "./util.js";
 
@@ -19,6 +20,8 @@ export interface FatalHandlerDeps {
    * exits 1. A throw from it is ignored: the line, the flush and the exit come first.
    */
   onFatal?: () => void;
+  /** Spec 13.1 AC6: the crash is captured after `onFatal` and flushed (2 s at most) before telemetry. */
+  errorTracker?: ErrorTracker;
   /** Max time to wait for the telemetry flush (default 5 s, as shutdown). */
   telemetryTimeoutMs?: number;
   exit?: (code: number) => void;
@@ -43,6 +46,11 @@ export function createFatalHandler(deps: FatalHandlerDeps): (origin: FatalOrigin
       deps.onFatal?.();
     } catch {
       // Ignored: see `onFatal`.
+    }
+    if (deps.errorTracker) {
+      // The event reads a non-Error only by its class, as the line does.
+      deps.errorTracker.capture({ event: "process_fatal", err, origin });
+      await deps.errorTracker.flush(ERROR_FLUSH_MS);
     }
     if (deps.telemetry) {
       await flushTelemetry(deps.telemetry, deps.telemetryTimeoutMs ?? DEFAULT_TELEMETRY_TIMEOUT_MS, undefined);

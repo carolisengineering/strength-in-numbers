@@ -1,8 +1,8 @@
-import { trace, TraceFlags } from "@opentelemetry/api";
 import { pino, stdSerializers, type DestinationStream, type Logger, type LoggerOptions } from "pino";
 import type { Config } from "./config.js";
 import { InvalidTokenError } from "./errors/app-error.js";
 import { rawSqlState } from "./repositories/pg-errors.js";
+import { activeSpanIds } from "./telemetry/active-span.js";
 import { callFrames, SQLSTATE } from "./util.js";
 
 /**
@@ -274,9 +274,7 @@ export function loggerOptions(config: Config): LoggerOptions {
     // Spec 13.0 §6.2 / AC9 (D16): correlate log lines with the active trace.
     // Only sampled spans — an unsampled id would point at nothing.
     mixin() {
-      const ctx = trace.getActiveSpan()?.spanContext();
-      if (!ctx || (ctx.traceFlags & TraceFlags.SAMPLED) === 0) return {};
-      return { trace_id: ctx.traceId, span_id: ctx.spanId };
+      return activeSpanIds() ?? {};
     },
     redact: {
       paths: [

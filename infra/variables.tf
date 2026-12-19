@@ -69,3 +69,15 @@ variable "hevy_enabled_user_ids" {
   default     = ""
   description = "Spec 19.0: comma-separated SIN user ids the Hevy routes answer for. Empty means the feature is off for everyone."
 }
+
+variable "sentry_api_dsn" {
+  type        = string
+  default     = ""
+  description = "Spec 13.1: the si-api Sentry project's DSN (public). Empty means error tracking is off in production."
+}
+
+variable "sentry_boot_check" {
+  type        = bool
+  default     = false
+  description = "Spec 13.1 AC13: true sends one sentry_boot_check event at boot. Turn it on for one deploy, then off."
+}

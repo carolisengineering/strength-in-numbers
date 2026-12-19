@@ -995,6 +995,12 @@ POST   /hevy/import/finish        → { recomputed, rootCount }   # the one reco
   with third parties. No HIPAA exposure in v1 (no covered entities, no providers).
   When the native app ships, Apple/Google health-data disclosure rules apply — a
   post-v1 concern, noted so it is not a surprise.
+- **Third-party processors.** Sentry (US region, Spec 13.1) receives error reports from the API (and, from
+  Phase B, the web app): the error's type, a Prisma or Postgres code, the route template, the problem slug, the
+  commit, the environment and code locations. No user content or identity, no message, body, header, query string or
+  IP, retained for the plan's retention window. A report carries the request id, an opaque id that ties it to that
+  request's log lines on the host; those lines hold the `user_id`, so the id identifies a person only to someone who
+  already holds the logs.
 - TLS 1.2+ in transit; encryption at rest for DB and bucket (managed).
 - Least-privilege DB credentials for the API; no shared admin creds.
 - Dependency scanning + Dependabot; secret scanning on the repo.

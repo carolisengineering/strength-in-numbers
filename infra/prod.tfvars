@@ -21,3 +21,7 @@ auth0_claim_namespace = "https://strengthinnumbers.app/"
 github_repository    = "carolisengineering/strength-in-numbers"
 github_repository_id = "1351697035" # gh api repos/carolisengineering/strength-in-numbers --jq .id
 billing_account_id   = "REPLACE_ME_BILLING_ACCOUNT_ID"
+
+# Spec 13.1: error tracking. Empty until the owner creates the si-api Sentry project (runbook); the DSN is public.
+sentry_api_dsn    = ""
+sentry_boot_check = false

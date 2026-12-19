@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ConfigError } from "../../src/config.js";
+import type { CaptureInput } from "../../src/error-tracking/event.js";
+import { ERROR_FLUSH_MS, type ErrorTracker } from "../../src/error-tracking/tracker.js";
 import { reportStartupFailure, startupFailureMessage } from "../../src/startup-failure.js";
 
 describe("#119 — one startup-failure message for server.ts and the telemetry bootstrap", () => {
@@ -42,19 +44,50 @@ describe("refactor 2 PR 1 §3.4 — a boot failure after the logger exists is al
     return { calls, logger: { fatal: (obj: unknown, msg: string) => void calls.push([obj, msg]) } };
   }
 
-  it("with a logger: one fatal startup_failed { err }, and the stderr line is still written", () => {
+  it("with a logger: one fatal startup_failed { err }, and the stderr line is still written", async () => {
     const { calls, logger } = fakeLogger();
     const written: string[] = [];
     const err = new Error("listen EADDRINUSE");
-    reportStartupFailure(err, logger, (s) => void written.push(s));
+    await reportStartupFailure(err, logger, (s) => void written.push(s));
     expect(calls).toEqual([[{ err }, "startup_failed"]]);
     expect(written).toEqual([startupFailureMessage(err)]);
   });
 
-  it("a ConfigError before the logger exists logs nothing and writes the stderr line", () => {
+  it("a ConfigError before the logger exists logs nothing and writes the stderr line", async () => {
     const written: string[] = [];
     const err = new ConfigError(["PORT: is required"]);
-    reportStartupFailure(err, undefined, (s) => void written.push(s));
+    await reportStartupFailure(err, undefined, (s) => void written.push(s));
     expect(written).toEqual([`${err.message}\n`]);
+  });
+});
+
+describe("Spec 13.1 AC6 — a failed boot is captured after its lines, then flushed", () => {
+  function recording(order: string[]) {
+    const captured: CaptureInput[] = [];
+    const tracker: ErrorTracker = {
+      capture: (input) => {
+        order.push("capture");
+        captured.push(input);
+      },
+      flush: vi.fn(async (ms: number) => void order.push(`flush ${ms}`)),
+    };
+    return { tracker, captured };
+  }
+
+  it("with a logger: the line, the stderr line, then startup_failed { origin: startup } and the flush", async () => {
+    const order: string[] = [];
+    const { tracker, captured } = recording(order);
+    const err = new Error("db down");
+    await reportStartupFailure(err, { fatal: () => void order.push("line") }, () => void order.push("stderr"), tracker);
+    expect(order).toEqual(["line", "stderr", "capture", `flush ${ERROR_FLUSH_MS}`]);
+    expect(captured).toEqual([{ event: "startup_failed", err, origin: "startup" }]);
+  });
+
+  it("with no logger (a ConfigError) nothing is captured", async () => {
+    const order: string[] = [];
+    const { tracker, captured } = recording(order);
+    await reportStartupFailure(new ConfigError(["PORT: is required"]), undefined, () => void order.push("stderr"), tracker);
+    expect(order).toEqual(["stderr"]);
+    expect(captured).toEqual([]);
   });
 });

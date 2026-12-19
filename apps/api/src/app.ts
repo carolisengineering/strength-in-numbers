@@ -10,6 +10,7 @@ import fastifySwagger from "@fastify/swagger";
 import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
 import type { Config } from "./config.js";
 import { registerErrorContract } from "./errors/contract.js";
+import type { ErrorTracker } from "./error-tracking/tracker.js";
 import { requestContextPlugin } from "./plugins/request-context.js";
 import { RATE_LIMITS, registerRateLimits, type RateLimitConfig } from "./plugins/rate-limit.js";
 import { registerHealthRoutes } from "./routes/health.js";
@@ -85,6 +86,8 @@ export interface BuildAppDeps extends AuthPluginDeps, Repositories {
    * only: it must not change the route.
    */
   onRoute?: (route: RouteOptions) => void;
+  /** Spec 13.1: where a 5xx is reported. Unset, the no-op tracker (tests, and tracking off). */
+  errorTracker?: ErrorTracker;
 }
 
 export async function buildApp(deps: BuildAppDeps): Promise<FastifyInstance> {
@@ -255,14 +258,14 @@ export async function buildApp(deps: BuildAppDeps): Promise<FastifyInstance> {
     readinessTtlMs: deps.readinessTtlMs,
   });
 
-  registerErrorContract(app);
+  registerErrorContract(app, { errorTracker: deps.errorTracker });
 
   // Everything under /v1 requires a valid token + a live user. A named function:
   // @fastify/otel names hook spans after the plugin, and an anonymous one's name
   // is its source text (#123).
   await app.register(
     async function v1Scope(v1) {
-      registerErrorContract(v1);
+      registerErrorContract(v1, { errorTracker: deps.errorTracker });
       // #17 / #18: every /v1 response's Cache-Control, in one place.
       registerV1CachePolicy(v1);
       writeLimits.attachWriteLimits(v1);

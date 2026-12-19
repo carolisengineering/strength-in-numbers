@@ -33,7 +33,7 @@ A closed-beta tester can **download all of their data and delete their account f
 | Async export, a share sheet, a scheduled export | GA (Spec 11 D1) |
 | A body-weight export | `body_metric` does not exist yet (Spec 11 §1) |
 | A Playwright run of the delete flow | It would destroy the e2e test account; the export is covered by the phone check (AC26) |
-| The privacy policy / terms text | Not scheduled; the one-line retention statement is the Spec 11 O2 wording (D14) |
+| The privacy policy / terms text | Not scheduled; the one-line retention statement is the Spec 11 O2 wording (D14). When written, it must name Sentry (US region) as the processor of error reports (Spec 13.1 §7, amended 2026-12-18) |
 | The operator's side (purge, restore) | `docs/runbooks/first-deploy.md` "Account deletion requests" (Spec 11) |
 | Analytics events | Spec 13 (D10) |
 

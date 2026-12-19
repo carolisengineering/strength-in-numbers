@@ -1132,6 +1132,9 @@ pnpm --filter @sin/api exec vitest run test/unit/prod-origins.test.ts
 
 Merge it. `deploy-prod` refuses to run while any placeholder is left.
 
+`sentry_api_dsn` in the same file is not a placeholder: it stays `""` (error tracking off) until you turn
+production's on, by `docs/runbooks/error-tracking.md` §7 (Spec 13.1).
+
 ### F4. Terraform state bucket (by hand, once)
 
 ```bash

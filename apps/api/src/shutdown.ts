@@ -9,6 +9,8 @@
  * non-zero exit. Either way we exit before the platform's SIGKILL.
  */
 
+import { ERROR_FLUSH_MS, type ErrorTracker } from "./error-tracking/tracker.js";
+
 export interface ClosableApp {
   close(): Promise<void>;
 }
@@ -35,8 +37,12 @@ export interface GracefulShutdownDeps {
   exit?: (code: number) => void;
   /** Max time to wait for in-flight requests to drain (default 10 s). */
   drainTimeoutMs?: number;
-  /** Max time to wait for the telemetry flush (default 5 s); a hang never blocks exit. */
+  /**
+   * Max time to wait for the flushes (default 5 s); a hang never blocks exit. Spec 13.1 AC7: the error tracker's flush
+   * (2 s at most) comes first and telemetry gets what it leaves.
+   */
   telemetryTimeoutMs?: number;
+  errorTracker?: ErrorTracker;
   /** True once the process has crashed (`process-fatal.ts`): every exit is then 1, a clean drain included. */
   crashed?: () => boolean;
   /** Runs once, right before `prisma.$disconnect()`: stops the pool metrics, so a collection cut off by it isn't reported (minor 358). */
@@ -92,12 +98,11 @@ export function createGracefulShutdown(
     deps.logger?.info({ signal }, "shutdown_started");
 
     const flush = async (): Promise<void> => {
+      const budgetMs = deps.telemetryTimeoutMs ?? DEFAULT_TELEMETRY_TIMEOUT_MS;
+      const started = Date.now();
+      if (deps.errorTracker) await deps.errorTracker.flush(Math.min(ERROR_FLUSH_MS, budgetMs));
       if (!deps.telemetry) return;
-      await flushTelemetry(
-        deps.telemetry,
-        deps.telemetryTimeoutMs ?? DEFAULT_TELEMETRY_TIMEOUT_MS,
-        deps.logger,
-      );
+      await flushTelemetry(deps.telemetry, Math.max(0, budgetMs - (Date.now() - started)), deps.logger);
     };
 
     let timer: NodeJS.Timeout | undefined;
