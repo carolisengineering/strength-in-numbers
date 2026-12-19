@@ -1,6 +1,8 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
+import { installSender } from "./observability/reportError";
+import { createSentrySender } from "./observability/sentryClient";
 import { installWindowNets } from "./observability/windowNets";
 import { startTextSize } from "./ui/textSize";
 import { applyStoredTheme, followThemeAcrossTabs } from "./ui/theme";
@@ -14,7 +16,7 @@ import "./ui/fonts.css";
 import "./ui/reset.css";
 
 import { AppRoot } from "./app/AppRoot";
-import { getConfig } from "./config";
+import { getConfig, type Config } from "./config";
 import { Misconfigured } from "./screens/Misconfigured";
 
 /**
@@ -37,8 +39,9 @@ export function bootstrap(rootElement: HTMLElement): void {
   // Then the nets for errors React can't catch (refactor 2 PR 3b §4.1), before the config parse, so a boot failure is
   // reported too. The three steps above are first because nothing may paint before the theme (Spec 17.0 AC23).
   installWindowNets(window);
+  let config: Config;
   try {
-    getConfig();
+    config = getConfig();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error(
@@ -47,6 +50,11 @@ export function bootstrap(rootElement: HTMLElement): void {
     createRoot(rootElement).render(<Misconfigured />);
     return;
   }
+
+  // Spec 13.1 Phase B: reports reach Sentry once a DSN is set. Outside the `try`, so nothing about Sentry can lead to
+  // the Misconfigured screen; the sender is `null` (and nothing is installed) when tracking is off.
+  const sender = createSentrySender(config);
+  if (sender !== null) installSender(sender);
 
   createRoot(rootElement).render(
     <StrictMode>

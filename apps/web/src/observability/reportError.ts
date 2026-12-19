@@ -6,8 +6,8 @@ import type { ReportSource } from "./reportSources";
  * **static** strings; never a token, `email`, `displayName`, or anything else user-identifying (DESIGN §8.1).
  *
  * Refactor 2 PR 3a §3.1: the error is reduced to a safe description (`describeError`) first, and only
- * `{ description, context }` goes on, to a sender that stays a no-op until Spec 13.1 installs one (`installSender`,
- * which `bootstrap()` will call). Nothing past `describeError` holds the error object. A throw anywhere in here is
+ * `{ description, context }` goes on, to the sender `bootstrap()` installs (`installSender`; Spec 13.1's Sentry sender,
+ * or a no-op while tracking is off). Nothing past `describeError` holds the error object. A throw anywhere in here is
  * swallowed, so a caller can fire and forget from an error path.
  *
  * Kept React-free and DOM-free so the API client and a future React Native app can call it unchanged.
@@ -24,11 +24,11 @@ export interface ErrorReport {
   readonly context: ReportContext;
 }
 
-// Intentionally empty until Spec 13.1 (refactor 2 PR 9).
+// The no-op until `bootstrap()` installs Spec 13.1's Sentry sender, and for good when tracking is off.
 const noSend = (): void => {};
 let send: (report: ErrorReport) => void = noSend;
 
-/** Installs the sender (Spec 13.1's `bootstrap()`, and tests); `null` restores the no-op. */
+/** Installs the sender (`bootstrap()`'s Sentry sender, Spec 13.1, and tests); `null` restores the no-op. */
 export function installSender(fn: ((report: ErrorReport) => void) | null): void {
   send = fn ?? noSend;
 }

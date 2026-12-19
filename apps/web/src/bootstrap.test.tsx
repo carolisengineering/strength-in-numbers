@@ -13,6 +13,7 @@ vi.mock("@auth0/auth0-react", () => ({
 }));
 
 import { bootstrap } from "./bootstrap";
+import { observability } from "./test/observabilityStub";
 import { resetConfigCache } from "./config";
 import { resetThemeForTests } from "./ui/theme";
 
@@ -191,5 +192,62 @@ describe("refactor 2 PR 3b §4.1 — bootstrap installs the window nets before a
     expect(statements[3]).toBe("installWindowNets(window);");
     expect(body.indexOf("installWindowNets(window);")).toBeLessThan(body.indexOf("getConfig()"));
     expect(body.indexOf("installWindowNets(window);")).toBeLessThan(body.indexOf("createRoot("));
+  });
+});
+
+describe("Spec 13.1 AC2 — bootstrap installs the Sentry sender only when it is configured", () => {
+  const DSN = "https://abc123def456@o4512625145413632.ingest.us.sentry.io/4512625760665600";
+  let root: HTMLDivElement;
+
+  beforeEach(() => {
+    resetConfigCache();
+    root = document.createElement("div");
+    document.body.append(root);
+  });
+
+  afterEach(() => {
+    resetConfigCache();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    root.remove();
+    window.history.replaceState({}, "", "/");
+  });
+
+  it("no DSN: nothing is installed", () => {
+    stubEnv({ ...VALID_ENV, VITE_APP_ENV: "staging" });
+    act(() => bootstrap(root));
+    expect(observability.installSender).not.toHaveBeenCalled();
+    expect(root.querySelector('[data-testid="spinner"]')).not.toBeNull();
+  });
+
+  it("a malformed DSN: the app still mounts, with no Misconfigured screen and nothing installed", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    stubEnv({ ...VALID_ENV, VITE_APP_ENV: "staging", VITE_SENTRY_DSN: "http://k:secret@example.com/1" });
+    act(() => bootstrap(root));
+    expect(root.querySelector('[data-testid="spinner"]')).not.toBeNull();
+    expect(root.textContent).not.toMatch(/not set up right/i);
+    expect(observability.installSender).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("a good DSN on staging: one sender is installed, after the config parse and before React mounts", () => {
+    let rootWhenInstalled: string | undefined;
+    observability.installSender.mockImplementation(() => {
+      rootWhenInstalled = root.innerHTML;
+    });
+    stubEnv({ ...VALID_ENV, VITE_APP_ENV: "staging", VITE_SENTRY_DSN: DSN });
+    act(() => bootstrap(root));
+    expect(observability.installSender).toHaveBeenCalledTimes(1);
+    expect(observability.installSender.mock.calls[0]?.[0]).toBeTypeOf("function");
+    expect(rootWhenInstalled).toBe("");
+    expect(root.querySelector('[data-testid="spinner"]')).not.toBeNull();
+  });
+
+  it("an invalid config: nothing is installed, even with a good DSN", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    stubEnv({ ...VALID_ENV, VITE_APP_ENV: "staging", VITE_SENTRY_DSN: DSN, VITE_AUTH0_DOMAIN: "" });
+    act(() => bootstrap(root));
+    expect(root.textContent).toMatch(/not set up right|missing configuration/i);
+    expect(observability.installSender).not.toHaveBeenCalled();
   });
 });

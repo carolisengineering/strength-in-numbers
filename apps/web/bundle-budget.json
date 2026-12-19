@@ -1,5 +1,5 @@
 {
   "before_sentry_gzip_bytes": 411770,
-  "measured_gzip_bytes": 411770,
-  "max_gzip_bytes": 413818
+  "measured_gzip_bytes": 433541,
+  "max_gzip_bytes": 435589
 }
