@@ -139,7 +139,10 @@ function buildSender(dsn: URL, environment: string, deps: SenderDeps): (report: 
     traceLifecycle: "static",
     dataCollection: ALL_OFF,
     transport: (options) => {
-      const inner = makeFetchTransport({ ...options, fetchOptions: { keepalive: true, referrerPolicy: "no-referrer" } }, sendFetch);
+      // D18: no `keepalive` here. The SDK sets it itself while the requests in flight, this one included, total at
+      // most 60 KB and number fewer than 15; forcing it past that would have the browser refuse the request outright
+      // (minor 1344).
+      const inner = makeFetchTransport({ ...options, fetchOptions: { referrerPolicy: "no-referrer" } }, sendFetch);
       return {
         ...inner,
         send: (envelope) => {
