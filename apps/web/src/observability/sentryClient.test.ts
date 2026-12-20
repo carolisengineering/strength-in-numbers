@@ -420,3 +420,44 @@ describe("Spec 13.1 AC24 — a request is keepalive while the browser's quota ha
     for (const [, init] of heldFetch.mock.calls) expect(init?.referrerPolicy).toBe("no-referrer");
   });
 });
+
+describe("Spec 13.1 AC30 / AC35 — debug ids reach the event", () => {
+  const CHUNK = `${ORIGIN}/assets/index-abc123.js`;
+  const DEBUG_ID = "0b7e0c3a-1f2d-4c5e-9a8b-7c6d5e4f3a2b";
+  type DebugIdGlobal = { _sentryDebugIds?: Record<string, string> };
+
+  afterEach(() => {
+    delete (globalThis as DebugIdGlobal)._sentryDebugIds;
+  });
+
+  it("an error from a chunk the build gave a debug id names that id in debug_meta, and nothing else is added", () => {
+    // What the build plugin's snippet writes at the top of each chunk: the stack of an Error made there, keyed to the id.
+    (globalThis as DebugIdGlobal)._sentryDebugIds = { [`Error\n    at ${CHUNK}:1:120`]: DEBUG_ID };
+    const fetchMock = okFetch();
+    installSender(sender(fetchMock));
+    const error = new TypeError("x");
+    error.stack = `TypeError: x\n    at theme (${CHUNK}:1:4567)\n    at save (${CHUNK}:1:890)`;
+    reportError(error, { source: "device-preference", op: "write", preference: "theme" });
+    const [event] = eventsOf(fetchMock);
+    if (event === undefined) throw new Error("no event sent");
+    expect(event.debug_meta).toEqual({ images: [{ type: "sourcemap", code_file: CHUNK, debug_id: DEBUG_ID }] });
+    expectNestedKeysAllowed(event);
+  });
+
+  it("an error from no chunk with an id carries no debug_meta images", () => {
+    // The SDK caches its filename-to-id map until the number of keys changes (a page's keys only grow), so this test
+    // seeds two keys to have the map built afresh after the test above.
+    (globalThis as DebugIdGlobal)._sentryDebugIds = {
+      [`Error\n    at ${ORIGIN}/assets/other-def456.js:1:120`]: DEBUG_ID,
+      [`Error\n    at ${ORIGIN}/assets/vendor-0a1b2c.js:1:80`]: "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+    };
+    const fetchMock = okFetch();
+    installSender(sender(fetchMock));
+    const error = new TypeError("x");
+    error.stack = `TypeError: x\n    at theme (${CHUNK}:1:4567)`;
+    reportError(error, { source: "device-preference", op: "write", preference: "theme" });
+    const [event] = eventsOf(fetchMock);
+    if (event === undefined) throw new Error("no event sent");
+    expect((event.debug_meta as { images?: unknown[] } | undefined)?.images ?? []).toEqual([]);
+  });
+});
