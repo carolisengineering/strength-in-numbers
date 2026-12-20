@@ -492,7 +492,11 @@ async function renameSection(user: App["user"]) {
 }
 
 describe("minor 1265 — only a landed re-read confirms a workout gone", () => {
-  it("an add's 404 whose re-read fails, with no workout cached any more: nothing cleared or said until a read lands", async () => {
+  /**
+   * An add answered 404 after the workout left the cache (Start shows), while every `/active` read fails: the gone path
+   * can't confirm, so it leaves a suspect. Returns the drafts and rest stored before, and `heal` to let reads land.
+   */
+  async function suspectWithReadsFailing() {
     const app = await setupWithBench();
     const { fake, queryClient, user } = app;
     await draftAndRest({ ...app, rowId: app.active.exercises[1]!.id });
@@ -514,6 +518,11 @@ describe("minor 1265 — only a landed re-read confirms a workout gone", () => {
     observability.track.mockClear();
     gate.resolve();
     await quiet();
+    return { queryClient, before, reads, heal };
+  }
+
+  it("an add's 404 whose re-read fails, with no workout cached any more: nothing cleared or said until a read lands", async () => {
+    const { queryClient, before, reads, heal } = await suspectWithReadsFailing();
     expect(reads.seen).toBeGreaterThan(0);
     expect(screen.queryByText(GONE_TEXT)).toBeNull();
     expect(stored()).toEqual(before);
@@ -526,26 +535,7 @@ describe("minor 1265 — only a landed re-read confirms a workout gone", () => {
   });
 
   it("minor 1338: with the device clock set back, the read that lands still settles the suspect", async () => {
-    const app = await setupWithBench();
-    const { fake, queryClient, user } = app;
-    await draftAndRest({ ...app, rowId: app.active.exercises[1]!.id });
-    const before = stored();
-    const gate = deferred<void>();
-    server.use(
-      http.post(`${API_BASE_URL}/v1/workouts/:id/exercises`, async () => {
-        await gate.promise;
-        return problemResponse(404, "not-found");
-      }),
-    );
-    await addBench(user);
-
-    fake.state.active = null;
-    await act(() => queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active }));
-    await screen.findByRole("heading", { name: "Start a workout" });
-
-    const { heal } = failReads();
-    gate.resolve();
-    await quiet();
+    const { queryClient, before, heal } = await suspectWithReadsFailing();
     expect(screen.queryByText(GONE_TEXT)).toBeNull();
     expect(stored()).toEqual(before);
 

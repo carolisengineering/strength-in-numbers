@@ -3565,7 +3565,8 @@ try {
           radios: [...sheet.querySelectorAll('input[type="radio"]')].map((r) => `${r.closest("label")?.textContent?.trim() ?? r.value}:${r.checked ? "on" : "off"}${r.disabled ? "/disabled" : ""}`),
           note: [...sheet.querySelectorAll("p")].map((n) => n.textContent?.trim()).find((s) => s?.includes("can only change to") || s?.includes("counts only the added weight")) ?? null,
         }));
-      const beforeCheck = await typeState();
+      // A read that fails says so, rather than failing the run here, before the check it is about (review).
+      const beforeCheck = await typeState().catch(() => "unreadable");
       try {
         await editSheet().getByRole("radio", { name: "Weighted bodyweight" }).check();
       } catch (error) {
