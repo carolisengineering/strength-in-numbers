@@ -59,6 +59,18 @@ describe("AC2 — the ETag covers the rows", () => {
   });
 });
 
+// Minor 293: what varies per run isn't the payload: a random request id may contain 4321 ("f2c25be1-4785-4321-…"), and
+// the timing, pid and clock fields may hold 4321 or 77 ("responseTime":22.434321…, 77.31). Only the rest is matched.
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+const payloadOnly = (ls: Record<string, unknown>[]) =>
+  JSON.stringify(
+    ls.map((line) => {
+      const rest = { ...line };
+      for (const key of ["responseTime", "pid", "time"]) delete rest[key];
+      return rest;
+    }),
+  ).replace(UUID, "<uuid>");
+
 describe("AC26 — counts only in routine log lines", () => {
   it("routine_created / routine_updated carry planned_set_count; no weight, rep value or note text", async () => {
     const { logger, lines } = capturingLogger();
@@ -68,17 +80,6 @@ describe("AC26 — counts only in routine log lines", () => {
     await app.inject({ method: "PUT", url: `/v1/routines/${id}`, headers: BEARER_JSON, payload: body });
     expect(lines.find((l) => l.msg === "routine_created")).toMatchObject({ planned_set_count: 2 });
     expect(lines.find((l) => l.msg === "routine_updated")).toMatchObject({ planned_set_count: 2 });
-    // Minor 293: what varies per run isn't the payload: a random request id may contain 4321 ("f2c25be1-4785-4321-…"),
-    // and the timing, pid and clock fields may hold 77 ("responseTime":77.31). Only the rest is matched.
-    const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
-    const payloadOnly = (ls: Record<string, unknown>[]) =>
-      JSON.stringify(
-        ls.map((line) => {
-          const rest = { ...line };
-          for (const key of ["responseTime", "pid", "time"]) delete rest[key];
-          return rest;
-        }),
-      ).replace(UUID, "<uuid>");
     expect(payloadOnly([{ reqId: "f2c25be1-4785-4321-a6fb-fadddff9465c", responseTime: 77.31, pid: 77, time: 1793538787989 }])).not.toMatch(/4321|\b77\b/);
     expect(payloadOnly(lines)).not.toMatch(/distinctive-|4321|\b77\b/);
   });
@@ -102,6 +103,8 @@ describe("AC26 — workout_started_from_routine carries planned_set_count only",
     const started = await app.inject({ method: "POST", url: "/v1/workouts", headers: BEARER_JSON, payload: { clientGeneratedId: crypto.randomUUID(), startedAt: new Date().toISOString(), routineId: r.id } });
     expect(started.statusCode).toBe(201);
     expect(lines.find((l) => l.msg === "workout_started_from_routine")).toMatchObject({ planned_set_count: 3, item_count: 1 });
-    expect(JSON.stringify(lines)).not.toMatch(/4321/);
+    // CI run 50651564015 failed here on "responseTime":22.43432199…, not on a weight.
+    expect(payloadOnly([{ responseTime: 22.43432199999984 }])).not.toMatch(/4321/);
+    expect(payloadOnly(lines)).not.toMatch(/4321/);
   });
 });
