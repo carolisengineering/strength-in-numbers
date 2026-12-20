@@ -52,7 +52,9 @@ services:
   - type: web
     name: si-web-staging
     runtime: static
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @sin/core run build && pnpm --filter @sin/web run build
+    # Spec 13.1 Phase C: the upload token (set in the dashboard) is blanked for the install and the core build, so
+    # no dependency's install script can read it; only the web build sees it.
+    buildCommand: corepack enable && SENTRY_AUTH_TOKEN= pnpm install --frozen-lockfile && SENTRY_AUTH_TOKEN= pnpm --filter @sin/core run build && pnpm --filter @sin/web run build
     staticPublishPath: apps/web/dist
     autoDeploy: true # deploy on push to main
     envVars:
@@ -72,6 +74,14 @@ services:
       # blank value turns error tracking off (rollback: docs/runbooks/error-tracking.md).
       - key: VITE_SENTRY_DSN
         value: https://cd044a30d3ef4b6c098d8601b3bed5fa@o4512625145413632.ingest.us.sentry.io/4512625760665600
+      # Spec 13.1 Phase C: the build uploads its hidden source maps to si-web under the commit. With no token it
+      # uploads nothing and serves the same files; the token is set in the Render dashboard only, never here.
+      - key: SENTRY_ORG
+        value: carolisengineering
+      - key: SENTRY_PROJECT
+        value: si-web
+      - key: SENTRY_AUTH_TOKEN
+        sync: false # the organization token si-web-staging-upload (scope org:ci), set in the Render dashboard
     routes:
       - type: rewrite
         source: /*

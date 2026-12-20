@@ -8,6 +8,7 @@ import { checkBudget, gzipTotal, recordNote, SENTRY_GROWTH_LIMIT } from "../../.
 import { makeChecker } from "../../../web/scripts/lib/checker.mjs";
 import { SENTRY_ORIGIN, sentryOriginProblems, stagingWebEnv } from "../../../web/scripts/lib/firebase-parity.mjs";
 import { stagingWebBlock } from "../../../web/scripts/lib/render-yaml-block.mjs";
+import { MAP_COMMENT_EXEMPT, SOURCE_MAP_COMMENT, sourceMapProblems } from "../../../web/scripts/lib/source-map-rules.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../../..");
 const RENDER_YAML = readFileSync(join(ROOT, "render.yaml"), "utf8");
@@ -200,5 +201,62 @@ describe("Spec 13.1 AC28 — sentryOriginProblems (one Sentry ingest origin in c
     expect(new URL(dsn!).origin).toBe(ORIGIN);
     expect(stagingWebEnv(RENDER_YAML, "VITE_NOT_THERE")).toBeUndefined();
     expect(stagingWebEnv(RENDER_YAML, "VITE_AUTH0_CLIENT_ID")).toBeUndefined();
+  });
+});
+
+describe("Spec 13.1 AC30 — sourceMapProblems (no source map or map link is served)", () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+  function dist(files: Record<string, string>): string {
+    const dir = mkdtempSync(join(tmpdir(), "source-maps-"));
+    dirs.push(dir);
+    for (const [name, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, name)), { recursive: true });
+      writeFileSync(join(dir, name), text);
+    }
+    return dir;
+  }
+  const WORKER = "auth0-spa-js.worker.production.js";
+
+  it("the comment rule and the one exemption are the design's", () => {
+    expect(SOURCE_MAP_COMMENT.source).toBe("^\\/\\/[#@] sourceMappingURL=");
+    expect(SOURCE_MAP_COMMENT.flags).toBe("m");
+    expect([...MAP_COMMENT_EXEMPT]).toEqual([WORKER]);
+  });
+
+  it("a .map file is one problem, named by its path", () => {
+    const problems = sourceMapProblems(dist({ "assets/a.js": "x", "assets/a.js.map": "{}" }));
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(join("assets", "a.js.map"));
+  });
+
+  it.each([
+    ["a JS comment line (//#)", "assets/a.js", "x=1;\n//# sourceMappingURL=a.js.map"],
+    ["a JS comment line (//@)", "assets/a.js", "x=1;\n//@ sourceMappingURL=a.js.map"],
+    ["an HTML comment line", "index.html", "<html>\n//# sourceMappingURL=index.map\n</html>"],
+  ])("%s is one problem", (_what, name, text) => {
+    const problems = sourceMapProblems(dist({ [name]: text }));
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(join(...name.split("/")));
+  });
+
+  it.each([
+    ["the Auth0 worker's own comment", WORKER, "x=1;\n//# sourceMappingURL=auth0-spa-js.worker.production.js.map"],
+    ["the comment text mid-line (Auth0 SDK code)", "assets/a.js", 'x="//# sourceMappingURL="+s;'],
+    ["a debug id comment", "assets/a.js", "x=1;\n//# debugId=0b7e0c3a-1f2d-4c5e-9a8b-7c6d5e4f3a2b"],
+  ])("%s is no problem", (_what, name, text) => {
+    expect(sourceMapProblems(dist({ [name]: text }))).toEqual([]);
+  });
+
+  it("a .map named after the worker is still a problem", () => {
+    expect(sourceMapProblems(dist({ [WORKER]: "x", [`${WORKER}.map`]: "{}" }))).toHaveLength(1);
+  });
+
+  it("a nested map is found", () => {
+    const problems = sourceMapProblems(dist({ "assets/sub/b.js.map": "{}" }));
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(join("assets", "sub", "b.js.map"));
   });
 });

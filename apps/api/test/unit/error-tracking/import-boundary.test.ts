@@ -6,9 +6,12 @@ import { describe, expect, it } from "vitest";
 
 /** The repo root, with a trailing slash. */
 const ROOT = fileURLToPath(new URL("../../../../../", import.meta.url));
-const SCANNED = ["apps/api/src", "apps/api/scripts", "packages/core/src", "apps/web/src"];
+const SCANNED = ["apps/api/src", "apps/api/scripts", "packages/core/src", "apps/web/src", "apps/web/build"];
 /** The only files that may name a `@sentry/` module: the API's sender (Phase A) and the web's (Phase B). */
 const ALLOWED = new Set(["apps/api/src/error-tracking/sentry.ts", "apps/web/src/observability/sentryClient.ts"]);
+/** Phase C's build code, which may name Sentry's build plugin and nothing else from `@sentry/`. */
+const BUILD_FILE = "apps/web/build/sentryBuild.ts";
+const BUILD_PLUGIN = "@sentry/bundler-plugins/vite";
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir).sort()) {
@@ -39,8 +42,12 @@ function modulesNamed(fileName: string, code: string): string[] {
 }
 
 const namesSentry = (fileName: string, code: string): boolean => modulesNamed(fileName, code).some((m) => m.startsWith("@sentry/"));
+/** The distinct `@sentry/` modules a file names. */
+const sentryModules = (fileName: string, code: string): string[] => [...new Set(modulesNamed(fileName, code).filter((m) => m.startsWith("@sentry/")))].sort();
+/** A file that may name only the build plugin passes when that is all it names. */
+const onlyBuildPlugin = (path: string, code: string): boolean => path === BUILD_FILE && sentryModules(path, code).every((m) => m === BUILD_PLUGIN);
 
-describe("Spec 13.1 AC14 / AC25 — only the two senders import Sentry", () => {
+describe("Spec 13.1 AC14 / AC25 — only the two senders import Sentry, and the build file only its plugin", () => {
   it("the scan sees every form of import", () => {
     for (const sample of [
       'import { x } from "@sentry/core";',
@@ -58,8 +65,23 @@ describe("Spec 13.1 AC14 / AC25 — only the two senders import Sentry", () => {
   it("no other source file under apps/api, packages/core or apps/web names a @sentry/ module", () => {
     const files = SCANNED.flatMap((dir) => sourceFiles(`${ROOT}${dir}`));
     expect(files.length).toBeGreaterThan(500);
-    const offenders = files.map((path) => path.slice(ROOT.length)).filter((path) => !ALLOWED.has(path) && namesSentry(path, readFileSync(`${ROOT}${path}`, "utf8")));
+    const offenders = files
+      .map((path) => path.slice(ROOT.length))
+      .filter((path) => {
+        if (ALLOWED.has(path)) return false;
+        const code = readFileSync(`${ROOT}${path}`, "utf8");
+        return namesSentry(path, code) && !onlyBuildPlugin(path, code);
+      });
     expect(offenders).toEqual([]);
+  });
+
+  it("Phase C's build file names exactly Sentry's build plugin from @sentry/", () => {
+    expect(sentryModules(BUILD_FILE, readFileSync(`${ROOT}${BUILD_FILE}`, "utf8"))).toEqual([BUILD_PLUGIN]);
+  });
+
+  it("the build file naming any other @sentry/ module is an offender", () => {
+    expect(onlyBuildPlugin(BUILD_FILE, `import "${BUILD_PLUGIN}";\nimport { x } from "@sentry/browser";`)).toBe(false);
+    expect(onlyBuildPlugin("apps/web/build/other.ts", `import "${BUILD_PLUGIN}";`)).toBe(false);
   });
 
   it.each([...ALLOWED])("%s is one that does", (path) => {
