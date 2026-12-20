@@ -2,7 +2,7 @@
 // build writes hidden source maps, Sentry's plugin uploads them under the commit and never writes them to dist, and
 // sinBuildGuard fails the build if a map, a map link, the token or another release could still be served. Without a
 // token nothing here changes the build, and Sentry's plugin is never imported.
-import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 
@@ -93,13 +93,18 @@ export function sinBuildGuard(opts: { token: string; release: string }): Plugin 
 
 /**
  * The build's Sentry plugins. No token (or `""`, a missing GitHub secret): nothing, and Sentry's plugin is never
- * loaded. A token without a 40-hex commit: nothing, and one warning. Otherwise hidden maps, Sentry's plugin with
- * exactly the design's options (§3.1), then the guard; the CLI's own telemetry is turned off and its database moved
- * to a fresh folder in `env`, which is `process.env` in the build.
+ * loaded. A token without a 40-hex commit, or without the org or the project: nothing, and one warning. Otherwise
+ * hidden maps, Sentry's plugin with exactly the design's options (§3.1), then the guard; the CLI's own telemetry is
+ * turned off and its database moved to a fresh folder in `env`, which is `process.env` in the build, removed when the
+ * build process exits.
  */
 export async function sentryBuildPlugins(
   env: Env,
-  deps: { load?: () => Promise<{ sentryVitePlugin: SentryVitePlugin }>; write?: Write } = {},
+  deps: {
+    load?: () => Promise<{ sentryVitePlugin: SentryVitePlugin }>;
+    write?: Write;
+    onExit?: (cleanup: () => void) => void;
+  } = {},
 ): Promise<{ plugins: PluginOption[]; sourcemap?: "hidden" }> {
   const token = env.SENTRY_AUTH_TOKEN;
   if (!token) return { plugins: [] };
@@ -109,11 +114,22 @@ export async function sentryBuildPlugins(
     uploadWarning(env, write)(new Error("no release commit"));
     return { plugins: [] };
   }
+  // An empty GitHub variable arrives as "". Sentry's plugin would then give up with only its own log line, so the
+  // build says so the same way as any other upload it won't make (a GitHub annotation in deploy-prod).
+  if (!env.SENTRY_ORG || !env.SENTRY_PROJECT) {
+    uploadWarning(env, write)(new Error("SENTRY_ORG or SENTRY_PROJECT is not set"));
+    return { plugins: [] };
+  }
   // The plugin's `telemetry: false` doesn't reach the `sentry` CLI it runs, which sends its own telemetry unless told
   // not to, and which would otherwise open (and may rewrite) the developer's own ~/.config/sentry database. Both are
   // read when the CLI runs, so they are set before the plugin is even loaded.
   env.SENTRY_CLI_NO_TELEMETRY = "1";
-  env.SENTRY_CONFIG_DIR ||= mkdtempSync(join(tmpdir(), "sin-sentry-cli-"));
+  if (!env.SENTRY_CONFIG_DIR) {
+    const dir = mkdtempSync(join(tmpdir(), "sin-sentry-cli-"));
+    env.SENTRY_CONFIG_DIR = dir;
+    const onExit = deps.onExit ?? ((cleanup) => process.once("exit", cleanup));
+    onExit(() => rmSync(dir, { recursive: true, force: true }));
+  }
   const load = deps.load ?? (() => import("@sentry/bundler-plugins/vite"));
   const { sentryVitePlugin } = await load();
   return {

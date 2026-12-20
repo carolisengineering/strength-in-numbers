@@ -52,7 +52,9 @@ services:
   - type: web
     name: si-web-staging
     runtime: static
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @sin/core run build && pnpm --filter @sin/web run build
+    # Spec 13.1 Phase C: the upload token (set in the dashboard) is blanked for the install and the core build, so
+    # no dependency's install script can read it; only the web build sees it.
+    buildCommand: corepack enable && SENTRY_AUTH_TOKEN= pnpm install --frozen-lockfile && SENTRY_AUTH_TOKEN= pnpm --filter @sin/core run build && pnpm --filter @sin/web run build
     staticPublishPath: apps/web/dist
     autoDeploy: true # deploy on push to main
     envVars:

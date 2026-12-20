@@ -66,11 +66,29 @@ describe("Spec 13.1 Phase C — the bundled CLI sends no telemetry of its own an
       seen.push({ ...env });
       return { sentryVitePlugin };
     });
-    await sentryBuildPlugins(env, { load, write: vi.fn() });
+    const atExit: Array<() => void> = [];
+    await sentryBuildPlugins(env, { load, write: vi.fn(), onExit: (fn) => atExit.push(fn) });
     expect(seen[0]?.SENTRY_CLI_NO_TELEMETRY).toBe("1");
     expect(seen[0]?.SENTRY_CONFIG_DIR).toMatch(/sin-sentry-cli-/);
     expect(existsSync(seen[0]?.SENTRY_CONFIG_DIR ?? "")).toBe(true);
     rmSync(seen[0]?.SENTRY_CONFIG_DIR ?? "", { recursive: true, force: true });
+  });
+
+  it("removes the folder it made when the build process exits", async () => {
+    const env: NodeJS.ProcessEnv = { ...TOKEN_ENV, SENTRY_CONFIG_DIR: undefined, SIN_COMMIT: C };
+    const atExit: Array<() => void> = [];
+    await sentryBuildPlugins(env, { load: fakeLoad().load, write: vi.fn(), onExit: (fn) => atExit.push(fn) });
+    const dir = env.SENTRY_CONFIG_DIR ?? "";
+    expect(existsSync(dir)).toBe(true);
+    expect(atExit).toHaveLength(1);
+    atExit[0]?.();
+    expect(existsSync(dir)).toBe(false);
+  });
+
+  it("never removes a SENTRY_CONFIG_DIR it was given", async () => {
+    const onExit = vi.fn();
+    await sentryBuildPlugins({ ...TOKEN_ENV, SIN_COMMIT: C }, { load: fakeLoad().load, write: vi.fn(), onExit });
+    expect(onExit).not.toHaveBeenCalled();
   });
 
   it("keeps a SENTRY_CONFIG_DIR that is already set", async () => {
@@ -119,6 +137,19 @@ describe("Spec 13.1 AC31 — one commit for the meta and the release", () => {
   });
 });
 
+describe("Spec 13.1 AC32 — a token without the org or the project warns and uploads nothing", () => {
+  it.each([
+    ["no SENTRY_ORG (an empty GitHub variable)", { SENTRY_ORG: "" }],
+    ["no SENTRY_PROJECT", { SENTRY_PROJECT: undefined }],
+  ])("%s: nothing loaded, no maps, one warning", async (_what, missing) => {
+    const { load } = fakeLoad();
+    const write = vi.fn();
+    expect(await sentryBuildPlugins({ ...TOKEN_ENV, SIN_COMMIT: C, ...missing }, { load, write })).toEqual({ plugins: [] });
+    expect(load).not.toHaveBeenCalled();
+    expect(write.mock.calls).toEqual([["source maps not uploaded: SENTRY_ORG or SENTRY_PROJECT is not set"]]);
+  });
+});
+
 describe("Spec 13.1 AC32 — a failed upload warns and never fails the build", () => {
   it("prints the failure and returns", () => {
     const write = vi.fn();
@@ -140,9 +171,12 @@ describe("Spec 13.1 AC32 — a failed upload warns and never fails the build", (
 
   it("the default writes one line to stderr", () => {
     const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-    uploadWarning({})(new Error("timeout"));
-    expect(err.mock.calls).toEqual([["source maps not uploaded: timeout\n"]]);
-    err.mockRestore();
+    try {
+      uploadWarning({})(new Error("timeout"));
+      expect(err.mock.calls).toEqual([["source maps not uploaded: timeout\n"]]);
+    } finally {
+      err.mockRestore();
+    }
   });
 });
 

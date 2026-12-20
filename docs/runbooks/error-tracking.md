@@ -259,6 +259,9 @@ question (§6.2 option D), not a `--record`. `--record` prints how far the new s
 and warns past 30 KiB; that figure includes every feature added since, so read the warning as "check Sentry's share",
 not as a failure.
 
+The check builds without a token. A build with one (staging, production) also carries Sentry's debug-id snippet
+in each chunk (§10), a short snippet the budget never measures; that is accepted (Phase C design §6).
+
 ## 10. Source maps (Phase C)
 
 A **source map** translates a minified location (`index-3fa9.js:1:48211`) back to the app's source file and line.
@@ -280,6 +283,8 @@ token or a wrong commit stamp would be served.
 
 - **Uploaded:** the plugin's lines naming the release (the commit) and the files it uploaded, and no line starting
   `source maps not uploaded`.
+- **No org or project:** with the token set but `SENTRY_ORG` or `SENTRY_PROJECT` empty, one line
+  `source maps not uploaded: SENTRY_ORG or SENTRY_PROJECT is not set`, and no maps are made. Set the missing value.
 - **Not uploaded** (Sentry down, a bad or revoked token): one or two lines like
   `source maps not uploaded: Failed to create release: 401 Unauthorized`, then the plugin's own line saying it kept
   the maps in a temporary folder on the build machine (not in what is served). The build still succeeds and serves
@@ -323,5 +328,6 @@ until its retention ends; delete them from the release's page if you want them g
 ### 10.6 A build with a token on your own machine
 
 Nothing needs one. If you ever run one, the build sets `SENTRY_CLI_NO_TELEMETRY=1` and points `SENTRY_CONFIG_DIR` at
-a new temporary folder itself, so the upload tool sends no telemetry of its own and leaves your Sentry CLI's
-`~/.config/sentry` alone (without that, it rewrote that database's cache once when this was built).
+a new temporary folder itself (removed when the build ends), so the upload tool sends no telemetry of its own and
+leaves your Sentry CLI's `~/.config/sentry` alone (without that, it rewrote that database's cache once when this was
+built). If your shell already sets `SENTRY_CONFIG_DIR`, the build keeps it and the upload tool uses that folder.

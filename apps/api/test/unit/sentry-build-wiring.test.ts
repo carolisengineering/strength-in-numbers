@@ -46,7 +46,9 @@ describe("Spec 13.1 AC33 — where the upload token goes", () => {
     const naming = allSteps(prod).filter((s) => s.env !== undefined && "SENTRY_AUTH_TOKEN" in s.env);
     expect(naming.map((s) => s.name)).toEqual(["Build the web"]);
     expect(naming[0]?.env?.SENTRY_AUTH_TOKEN).toBe("${{ secrets.SENTRY_AUTH_TOKEN }}");
-    expect(prodText.match(/SENTRY_AUTH_TOKEN/g)).toHaveLength(2);
+    // The env key, the secret it reads, and the blank before the core build in the same step's run.
+    expect(prodText.match(/SENTRY_AUTH_TOKEN/g)).toHaveLength(3);
+    expect(naming[0]?.run?.match(/SENTRY_AUTH_TOKEN/g)).toHaveLength(1);
   });
 
   it("'Build the web' takes the org, project and web DSN from the Environment's variables", () => {
@@ -81,6 +83,19 @@ describe("Spec 13.1 AC33 — where the upload token goes", () => {
     expect(envVar(web, "SENTRY_ORG")).toEqual({ key: "SENTRY_ORG", value: "carolisengineering" });
     expect(envVar(web, "SENTRY_PROJECT")).toEqual({ key: "SENTRY_PROJECT", value: "si-web" });
     expect(envVar(web, "SENTRY_AUTH_TOKEN")).toEqual({ key: "SENTRY_AUTH_TOKEN", sync: false });
+  });
+
+  it("render.yaml's buildCommand blanks the token for the install and the core build, so only the web build sees it", () => {
+    const command = (service("si-web-staging") as Service & { buildCommand: string }).buildCommand;
+    const steps = command.split(" && ");
+    for (const step of steps.filter((s) => /pnpm (install|--filter @sin\/core)/.test(s))) expect(step, step).toMatch(/^SENTRY_AUTH_TOKEN= /);
+    expect(steps.at(-1)).toBe("pnpm --filter @sin/web run build");
+    expect(steps.some((s) => s.startsWith("SENTRY_AUTH_TOKEN= pnpm install"))).toBe(true);
+  });
+
+  it("deploy-prod's 'Build the web' blanks the token for the core build", () => {
+    const build = allSteps(prod).find((s) => s.name === "Build the web");
+    expect(build?.run).toContain("SENTRY_AUTH_TOKEN= pnpm --filter @sin/core run build && pnpm --filter @sin/web run build");
   });
 
   it("si-api has none of the three", () => {
