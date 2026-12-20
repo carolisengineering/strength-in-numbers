@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 // @ts-expect-error — a plain .mjs build script with no types
-import { compareRuns, failureText, fileAtCommit, listFiles, normalizeReport, parseCompareArgs, runReason, supportsFixedClock, writeCompareReport } from "../../scripts/screens/compareRuns.mjs";
+import { compareRuns, failureText, fileAtCommit, gitShow, listFiles, normalizeReport, parseCompareArgs, runReason, supportsFixedClock, writeCompareReport } from "../../scripts/screens/compareRuns.mjs";
 
 // #459: screens:compare byte-compares two runs and lists only the files that differ.
 const runDir = (files: Record<string, string>) => {
@@ -111,6 +111,19 @@ describe("minor 1182 — a commit's harness file", () => {
     expect(() => fileAtCommit(thrower(tooBig))).toThrow(tooBig);
     expect(() => fileAtCommit(thrower(Object.assign(new Error("Command failed"), { stderr: "fatal: not a git repository" })))).toThrow("Command failed");
     expect(fileAtCommit(() => "text")).toBe("text");
+  });
+
+  it("minor 1343 — git show runs in the C locale, so a missing file reads as missing in any language", () => {
+    let seen: { args: string[]; options: { cwd?: string; env?: NodeJS.ProcessEnv; maxBuffer?: number } } | undefined;
+    const fakeRun = (_cmd: string, args: string[], options: { cwd?: string; env?: NodeJS.ProcessEnv; maxBuffer?: number }) => {
+      seen = { args, options };
+      return "ok\n";
+    };
+    expect(gitShow("/repo", "abc:x", fakeRun)).toBe("ok");
+    expect(seen?.args).toEqual(["show", "abc:x"]);
+    expect(seen?.options.cwd).toBe("/repo");
+    expect(seen?.options.env?.["LC_ALL"]).toBe("C");
+    expect(seen?.options.maxBuffer).toBe(64 * 1024 ** 2);
   });
 });
 
