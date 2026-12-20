@@ -1,6 +1,7 @@
 // #459: the pure half of screens:compare. Two run folders are compared file by file, byte for byte; _report.json is
 // compared after normalizeReport masks the server's port and each run's checkout root, because a run in a temporary
 // checkout serves on another port from another folder.
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -47,6 +48,20 @@ export function fileAtCommit(show) {
     if (/does not exist|exists on disk, but not in/.test(said)) return "";
     throw error;
   }
+}
+
+/**
+ * A file's text at a commit (`git show <spec>`, trimmed). Minor 1343: git runs in the C locale, because
+ * `fileAtCommit` recognizes a missing file by git's English message, which another `LANG` would translate.
+ */
+export function gitShow(repo, spec, run = execFileSync) {
+  return run("git", ["show", spec], {
+    cwd: repo,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 ** 2,
+    stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, LC_ALL: "C" },
+  }).trim();
 }
 
 /** The sentence for a failed run, naming the step (minors 1040, 1043). */

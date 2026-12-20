@@ -492,7 +492,11 @@ async function renameSection(user: App["user"]) {
 }
 
 describe("minor 1265 — only a landed re-read confirms a workout gone", () => {
-  it("an add's 404 whose re-read fails, with no workout cached any more: nothing cleared or said until a read lands", async () => {
+  /**
+   * An add answered 404 after the workout left the cache (Start shows), while every `/active` read fails: the gone path
+   * can't confirm, so it leaves a suspect. Returns the drafts and rest stored before, and `heal` to let reads land.
+   */
+  async function suspectWithReadsFailing() {
     const app = await setupWithBench();
     const { fake, queryClient, user } = app;
     await draftAndRest({ ...app, rowId: app.active.exercises[1]!.id });
@@ -514,14 +518,30 @@ describe("minor 1265 — only a landed re-read confirms a workout gone", () => {
     observability.track.mockClear();
     gate.resolve();
     await quiet();
+    return { queryClient, before, reads, heal };
+  }
+
+  it("an add's 404 whose re-read fails, with no workout cached any more: nothing cleared or said until a read lands", async () => {
+    const { queryClient, before, reads, heal } = await suspectWithReadsFailing();
     expect(reads.seen).toBeGreaterThan(0);
     expect(screen.queryByText(GONE_TEXT)).toBeNull();
     expect(stored()).toEqual(before);
     expect(conflictKinds()).toEqual([{ kind: "unchecked" }]);
 
     heal();
-    // The screen knows a newer read by its timestamp (minor 1338), and this file's Date moves in 20 ms steps: the read lands later.
-    vi.setSystemTime(Date.now() + 1_000);
+    await act(() => queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active }));
+    expect(await screen.findByText(GONE_TEXT)).toBeInTheDocument();
+    expect(stored()).toEqual([null, null]);
+  });
+
+  it("minor 1338: with the device clock set back, the read that lands still settles the suspect", async () => {
+    const { queryClient, before, heal } = await suspectWithReadsFailing();
+    expect(screen.queryByText(GONE_TEXT)).toBeNull();
+    expect(stored()).toEqual(before);
+
+    // The clock goes back a minute (a phone set by hand, or a network time correction): the read lands stamped earlier.
+    vi.setSystemTime(Date.now() - 60_000);
+    heal();
     await act(() => queryClient.refetchQueries({ queryKey: WORKOUT_KEYS.active }));
     expect(await screen.findByText(GONE_TEXT)).toBeInTheDocument();
     expect(stored()).toEqual([null, null]);

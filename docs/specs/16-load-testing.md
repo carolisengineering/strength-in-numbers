@@ -397,7 +397,7 @@ Load-test fixes before Task 7. 612 (filter the API panels by environment) moved 
 
 ### Refactor 2 PR 4a build notes (2026-12-15)
 
-- A usage error or missing configuration exits 2, like the other refusals (k6 missing, the prod guards, the push gate); 1 means the run ran and failed or did not finish (owner, 2026-12-13). A mistyped command, an unknown flag or target, a missing `.env.loadtest` or variable in it, and `infra/prod.tfvars` with placeholders are `UsageError`s (`src/node/usage-error.ts`).
+- A usage error or missing configuration exits 2, like the other refusals (k6 missing, the prod guards, the push gate); 1 means the run ran and failed or did not finish (owner, 2026-12-13). A mistyped command, an unknown flag or target, a missing `.env.loadtest` or variable in it, `infra/prod.tfvars` with placeholders, and a load-test connection holding other accounts for `setup-accounts` (minor 1336) are `UsageError`s (`src/node/usage-error.ts`).
 - A failed seed or cleanup request names its problem type (when it is one of the API's slugs) and the request id it was sent with, which the API logs: `GET /v1/routines answered 500 (internal-error, request loadtest-…)`. Never the reply's body, `title` or `detail`.
 - A seeding failure names the account by number (`account #2: …`), as cleanup does.
 - An unreadable k6 summary (unparsable or empty) logs `k6's summary file couldn't be read; the result is marked incomplete`; the result and exit code are as before.

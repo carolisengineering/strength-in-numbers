@@ -13,7 +13,7 @@ import path from "node:path";
 import { setImmediate } from "node:timers";
 import { fileURLToPath } from "node:url";
 
-import { compareRuns, failureText, fileAtCommit, parseCompareArgs, runReason, supportsFixedClock, writeCompareReport } from "./compareRuns.mjs";
+import { compareRuns, failureText, fileAtCommit, gitShow, parseCompareArgs, runReason, supportsFixedClock, writeCompareReport } from "./compareRuns.mjs";
 import { cacheKey, isDirty, keyInputs, lookup, notViteCache, prune, storeBytes, storeRoot, withTempWorktree } from "./store.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -85,9 +85,7 @@ function resolveCommit(ref) {
  */
 function harnessAt(commit) {
   const show = (file) =>
-    fileAtCommit(() =>
-      execFileSync("git", ["show", `${commit}:apps/web/scripts/screens/${file}`], { cwd: repo, encoding: "utf8", maxBuffer: 64 * 1024 ** 2, stdio: ["ignore", "pipe", "pipe"] }).trim(),
-    );
+    fileAtCommit(() => gitShow(repo, `${commit}:apps/web/scripts/screens/${file}`));
   return { data: show("data.mjs"), capture: show("capture.mjs"), run: show("run.mjs") };
 }
 

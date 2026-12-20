@@ -53,6 +53,21 @@ describe.skipIf(!shouldRunIntegration())("Spec 13.3 — pool metrics on real Pos
     await db?.stop();
   });
 
+  /**
+   * Minor 1339: the count once it reaches 0, or after `limitMs`. The container's health check (`pg_isready` on
+   * `sin_test` every 250 ms) is a client backend for a moment, so one read can see it. A connection a pool opened stays
+   * open, so a real leak still fails after the wait.
+   */
+  const sessionsSettled = async (limitMs = 2_000): Promise<number> => {
+    const deadline = Date.now() + limitMs;
+    let n = await sessions();
+    while (n > 0 && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 100));
+      n = await sessions();
+    }
+    return n;
+  };
+
   /** Minor 362: the sessions a failing count saw (application name, state, query start), never a URL. */
   const sessionRows = async (): Promise<string> =>
     JSON.stringify(
@@ -66,7 +81,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 13.3 — pool metrics on real Pos
     expect(await metricPoints(h.reader, METRIC_NAMES.dbPoolConnections), "pool series on the second collection, before any query").toEqual([]);
     expect(queries, "SQL the collections issued").toEqual([]);
     expect(jsonCalls, "$metrics.json() calls before the engine started").toBe(0);
-    const open = await sessions();
+    const open = await sessionsSettled();
     expect(open, open === 0 ? "" : `sessions the collections opened: ${await sessionRows()}`).toBe(0);
   });
 
@@ -83,9 +98,7 @@ describe.skipIf(!shouldRunIntegration())("Spec 13.3 — pool metrics on real Pos
 
   it("AC7 — no reconnect after $disconnect (Review Focus 2)", async () => {
     await db.prisma.$disconnect();
-    const deadline = Date.now() + 2_000;
-    while ((await sessions()) > 0 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
-    expect(await sessions()).toBe(0);
+    expect(await sessionsSettled()).toBe(0);
     // With cumulative temporality the SDK keeps exporting an async gauge's last value, so "no series" can't be
     // seen in the export; what matters is that the collection does not read $metrics (which would restart the
     // engine and reconnect).
@@ -93,6 +106,6 @@ describe.skipIf(!shouldRunIntegration())("Spec 13.3 — pool metrics on real Pos
     await metricPoints(h.reader, METRIC_NAMES.dbPoolConnections);
     expect(jsonCalls, "$metrics.json() calls after $disconnect").toBe(0);
     await new Promise((r) => setTimeout(r, 200));
-    expect(await sessions(), "sessions after a post-disconnect collection").toBe(0);
+    expect(await sessionsSettled(), "sessions after a post-disconnect collection").toBe(0);
   });
 });

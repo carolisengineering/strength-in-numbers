@@ -198,8 +198,9 @@ A full gym run holds each step long enough to collect 200 set saves at real pace
   Grafana annotation opens) skips k6: cleanup runs, no result file is written, the annotation is closed and the exit
   is 129 / 143 (1 for Ctrl-C).
 - Exit 2 means nothing ran: a usage error or missing configuration (a mistyped command or flag, no `.env.loadtest`
-  or a variable missing from it, `infra/prod.tfvars` with placeholders), like the other refusals (k6 missing, the prod
-  guards, the push gate). Exit 1 means the run ran and failed or did not finish.
+  or a variable missing from it, `infra/prod.tfvars` with placeholders, a load-test connection holding other accounts
+  for `setup-accounts`), like the other refusals (k6 missing, the prod guards, the push gate). Exit 1 means the run
+  ran and failed or did not finish.
 - A failed seed or cleanup request names its request id (`request loadtest-…`): search the API's logs for it. A
   proxy error such as a 502 (Render's, while the API is down or waking) never reached the API, so it isn't logged.
 - To stop it from another terminal, signal the CLI, never k6: `kill $(pgrep -f src/cli.ts)`. Don't use

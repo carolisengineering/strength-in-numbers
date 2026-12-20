@@ -7,6 +7,7 @@ import { accountEmail, accountIds } from "./accounts.ts";
 import type { Secrets } from "./env.ts";
 import { auth0ErrorCode, callSignal, retryAfterWaitMs } from "./http-limits.ts";
 import { Pacer, type Clock } from "./pacer.ts";
+import { UsageError } from "./usage-error.ts";
 
 export interface NewUser {
   connection: string;
@@ -121,7 +122,7 @@ export async function setupAccounts(
   // load-test account stops the command. The count is printed, never an address.
   const strangers = [...have].filter((email) => !/^loadtest\+\d{3,}@example\.test$/.test(email)).length;
   if (strangers > 0) {
-    throw new Error(
+    throw new UsageError(
       `connection "${connection}" holds ${strangers} account${strangers === 1 ? " that isn't a load-test account" : "s that aren't load-test accounts"}; ` +
         "LOADTEST_AUTH0_CONNECTION must name the dedicated load-test connection (runbook load-testing.md §2.2)",
     );

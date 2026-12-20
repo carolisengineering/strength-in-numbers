@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { insertIndexForSection, resultIssues, roundTimeIssues, sectionForNewExercise, timerChangeKeepsRecorded, timersEqual } from "@sin/core";
 
 import * as D from "./data.mjs";
+import { clockCountsPage, commitsNavigation, redirectsNavigation } from "./pageRules.mjs";
 import { selectionFrom } from "./store.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -94,11 +95,19 @@ async function openContext(browser, options, { clock = "paused" } = {}) {
   // never reports finished or failed. So when a page's new document commits (its main frame navigates while a
   // navigation request is pending; a same-document route change has none), that page's other open requests go. Not
   // when the navigation starts: the old document's last requests can be reported just after it.
+  // Minor 1341: only the commit of that request counts (its URL, without the fragment), so a pushState in the old
+  // document can't use the entry up; a navigation request that fails, or is redirected (it commits at another URL),
+  // clears it, so a later pushState can't drop the page's live requests. A redirect's next hop is a navigation request
+  // of its own and takes the entry again; a 304 is no redirect (it commits at the same URL) and clears nothing.
   const navPending = new WeakMap();
+  const forgetNav = (r) => {
+    const page = pageOf(r);
+    if (page && navPending.get(page) === r) navPending.delete(page);
+  };
   ctx.on("page", (pg) => {
     pg.on("framenavigated", (frame) => {
       const nav = navPending.get(pg);
-      if (frame !== pg.mainFrame() || nav === undefined) return;
+      if (frame !== pg.mainFrame() || nav === undefined || !commitsNavigation(frame.url(), nav.url())) return;
       navPending.delete(pg);
       for (const o of net.open.keys()) if (o !== nav && pageOf(o) === pg) net.open.delete(o);
       net.last = Date.now();
@@ -111,7 +120,13 @@ async function openContext(browser, options, { clock = "paused" } = {}) {
     net.last = Date.now();
   });
   ctx.on("requestfinished", settled);
-  ctx.on("requestfailed", settled);
+  ctx.on("requestfailed", (r) => {
+    forgetNav(r);
+    settled(r);
+  });
+  ctx.on("response", (res) => {
+    if (redirectsNavigation(res.status())) forgetNav(res.request());
+  });
   await ctx.clock.install({ time: D.FIXED_NOW });
   if (clock === "paused") {
     await ctx.clock.pauseAt(D.FIXED_NOW);
@@ -129,14 +144,16 @@ async function openContext(browser, options, { clock = "paused" } = {}) {
         pg.evaluate(() => {
           const kind = typeof globalThis.__pwClock?.controller?.runFor;
           if (kind === "function") globalThis.__pwClock.controller.runFor(0);
-          return kind;
+          return { kind, href: location.href };
         })
-          .then((kind) => {
+          .then(({ kind, href }) => {
             // Minor 1045: if Playwright renames its clock global, the pump does nothing and the run only gets slow.
-            if (kind === "function" || clockChecked.has(ctx) || pg.url() === "about:blank") return;
+            // Minor 1342: the URL is the one the evaluate ran on (not `pg.url()` after it, which may have moved on), and
+            // only an app page counts (not `about:blank`, a Chromium error page or another origin).
+            if (kind === "function" || clockChecked.has(ctx) || !clockCountsPage(href, SIN_ORIGIN)) return;
             clockChecked.add(ctx);
-            clockMissing.push(pg.url());
-            console.error(`  CLOCK: __pwClock.controller.runFor is not a function on ${pg.url()}; the pump can't fire due timers (did Playwright rename its clock global?)`);
+            clockMissing.push(href);
+            console.error(`  CLOCK: __pwClock.controller.runFor is not a function on ${href}; the pump can't fire due timers (did Playwright rename its clock global?)`);
           })
           .catch(() => {})
           .finally(() => pumping.delete(pg));
@@ -3541,7 +3558,21 @@ try {
       await editSheet().getByText("can only change to").waitFor();
       await settle(xp);
       await shoot(xp, device, "83-edit-locked", "Edit sheet with logged sets: the other types disabled and muted, the note (Spec 18.2 AC37)");
-      await editSheet().getByRole("radio", { name: "Weighted bodyweight" }).check();
+      // Minor 1340: this check() has failed with "Clicking the checkbox did not change its state" in 2 of 7 runs, cause
+      // unknown. The radios' state and the type note are read before and after, and printed only when it fails.
+      const typeState = () =>
+        editSheet().evaluate((sheet) => ({
+          radios: [...sheet.querySelectorAll('input[type="radio"]')].map((r) => `${r.closest("label")?.textContent?.trim() ?? r.value}:${r.checked ? "on" : "off"}${r.disabled ? "/disabled" : ""}`),
+          note: [...sheet.querySelectorAll("p")].map((n) => n.textContent?.trim()).find((s) => s?.includes("can only change to") || s?.includes("counts only the added weight")) ?? null,
+        }));
+      // A read that fails says so, rather than failing the run here, before the check it is about (review).
+      const beforeCheck = await typeState().catch(() => "unreadable");
+      try {
+        await editSheet().getByRole("radio", { name: "Weighted bodyweight" }).check();
+      } catch (error) {
+        console.error(`  RADIO 1340: before ${JSON.stringify(beforeCheck)} after ${JSON.stringify(await typeState().catch(() => "unreadable"))}`);
+        throw error;
+      }
       await editSheet().getByText("counts only the added weight", { exact: false }).scrollIntoViewIfNeeded();
       await shoot(xp, device, "84-edit-weight-note", "Edit sheet: Weighted bodyweight selected, the weight-meaning note (Spec 18.2 AC39)");
       await xp.keyboard.press("Escape");

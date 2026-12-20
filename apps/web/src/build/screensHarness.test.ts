@@ -39,8 +39,8 @@ describe("AC19 — the harness's fake Auth0 cannot reach production", () => {
 
   it("is never referenced from src/**", () => {
     const offenders = filesUnder(SRC, /\.(ts|tsx|css)$/)
-      // The harness's own tests (#459: the store and the comparer are tested from here too).
-      .filter((f) => !["screensHarness.test.ts", "screensStore.test.ts", "screensCompare.test.ts"].some((t) => f.endsWith(join("build", t))))
+      // The harness's own tests (#459: the store and the comparer are tested from here too; minors 1341, 1342: its page rules).
+      .filter((f) => !["screensHarness.test.ts", "screensStore.test.ts", "screensCompare.test.ts", "screensPageRules.test.ts"].some((t) => f.endsWith(join("build", t))))
       .filter((f) => /scripts\/screens|fake-auth0-react/.test(readFileSync(f, "utf8")));
     expect(offenders).toEqual([]);
   });

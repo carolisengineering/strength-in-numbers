@@ -19,7 +19,7 @@ import { leaveLanded } from "./useLandedLeave";
 import { WaitingFinishCard } from "./WaitingFinishCard";
 import { useWaitingFinish } from "./useWaitingFinish";
 import { useFinishTap } from "./finishTap";
-import { useWorkoutsNotices } from "./workoutsNotices";
+import { isLaterRead, markOf, useWorkoutsNotices, type ReadMark } from "./workoutsNotices";
 import { useDraftStores } from "./drafts/DraftStoreContext";
 import { useRestStores } from "./useRestTimer";
 import { track } from "../../observability/track";
@@ -101,34 +101,42 @@ export function WorkoutsScreen() {
   // workout itself is fine, and "already finished or removed" would then be false. Until the read lands, the cache
   // still shows the workout reported gone, so nothing is said yet (#442); a landed read of no workout, or another one,
   // says `GONE_NOTICE`.
+  // Minor 1338: marks and reads are compared by the query and its update count (`isLaterRead`), never by a timestamp.
+  const activeQuery = useCallback(
+    () => queryClient.getQueryCache().find({ queryKey: WORKOUT_KEYS.active, exact: true }),
+    [queryClient],
+  );
   const markGone = useCallback(
     (workoutId: string, options: { refetched?: boolean; unconfirmed?: boolean } = {}) => {
       if (options.unconfirmed) {
         // BL-35: the session couldn't check. Say nothing now; the next read that lands decides (the effect below).
         // A paused read (offline) runs on reconnect.
-        setSuspect({ id: workoutId, since: queryClient.getQueryState(WORKOUT_KEYS.active)?.dataUpdatedAt ?? 0 });
+        setSuspect({ id: workoutId, since: markOf(activeQuery()) });
         void queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
         return;
       }
       setSuspect(null);
-      setGone({ id: workoutId, since: queryClient.getQueryState(WORKOUT_KEYS.active)?.dataUpdatedAt ?? 0 });
+      setGone({ id: workoutId, since: markOf(activeQuery()) });
       if (!options.refetched) void queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
     },
-    [queryClient, setGone, setSuspect],
+    [queryClient, activeQuery, setGone, setSuspect],
   );
 
   // BL-35: an unconfirmed gone is settled by the first `/active` read that lands after it. The same workout still live:
   // forget it. No workout, or another one: the gone path the session would have run (drafts and rest cleared, the
   // "already finished or removed" notice).
+  // `active.dataUpdatedAt` is only the trigger (it changes on every read, even with the clock set back); it is never compared.
   useEffect(() => {
-    if (suspect === null || active.status !== "success" || active.dataUpdatedAt <= suspect.since) return;
+    if (suspect === null || active.status !== "success") return;
+    const read = markOf(activeQuery());
+    if (!isLaterRead(read, suspect.since, read.query)) return;
     setSuspect(null);
     if (active.data?.id === suspect.id) return;
     drafts?.clearWorkout(suspect.id);
     restStores?.clearWorkout(suspect.id);
     track("workout_conflict", { kind: "gone" });
-    setGone({ id: suspect.id, since: active.dataUpdatedAt });
-  }, [suspect, active.status, active.dataUpdatedAt, active.data, drafts, restStores, setSuspect, setGone]);
+    setGone({ id: suspect.id, since: read });
+  }, [suspect, active.status, active.dataUpdatedAt, active.data, activeQuery, drafts, restStores, setSuspect, setGone]);
 
   // Minor 1085: a read that landed from the server after the hand-back and still shows the workout means the hand-back
   // didn't take (a `409 workout-finished` the server then reads live); forget it, so a later Discard doesn't say
@@ -136,18 +144,19 @@ export function WorkoutsScreen() {
   // a `success` marked `manual`) still shows the workout while the read is out, or after a write canceled that read
   // (`guardReads`), and must not (final review).
   // The read can land before the render that sets `gone` commits, so every server read is noted from mount.
-  const [serverRead, setServerRead] = useState<{ at: number; id: string | null } | null>(null);
+  const [serverRead, setServerRead] = useState<{ mark: ReadMark; id: string | null } | null>(null);
   useEffect(
     () =>
       onActiveWorkoutRead(queryClient, (read, query) => {
-        setServerRead({ at: query.state.dataUpdatedAt, id: read?.id ?? null });
+        setServerRead({ mark: markOf(query), id: read?.id ?? null });
       }),
     [queryClient],
   );
   useEffect(() => {
-    if (goneWorkout === null || serverRead === null || serverRead.at <= goneWorkout.since) return;
+    if (goneWorkout === null || serverRead === null) return;
+    if (!isLaterRead(serverRead.mark, goneWorkout.since, activeQuery() ?? null)) return;
     if (serverRead.id === goneWorkout.id) setGone(null);
-  }, [goneWorkout, serverRead, setGone]);
+  }, [goneWorkout, serverRead, activeQuery, setGone]);
 
   const goneNotice = goneWorkout === null || active.data?.id === goneWorkout.id ? null : GONE_NOTICE;
   const shownNotice = goneNotice ?? notice;
