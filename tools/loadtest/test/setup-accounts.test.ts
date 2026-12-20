@@ -6,6 +6,7 @@ import { accountEmail, accountIds } from "../src/node/accounts.ts";
 import { parseArgs } from "../src/node/args.ts";
 import { SETUP_SECRETS, loadSecrets, secretsFrom } from "../src/node/env.ts";
 import { mgmtClient, setupAccounts, type MgmtClient } from "../src/node/setup-accounts.ts";
+import { UsageError, exitCodeFor } from "../src/node/usage-error.ts";
 
 const s = secretsFrom(
   {
@@ -81,6 +82,17 @@ describe("AC19 — setup-accounts", () => {
     expect((err as Error).message).not.toContain("real.person");
     expect(created).toHaveLength(0);
     await expect(setupAccounts(5, client, s, { dryRun: true, log: () => {} })).rejects.toThrow(/isn't a load-test account/);
+  });
+
+  // Minor 1336: nothing ran and the fix is in the setup (the connection's name), so it exits 2 like the other refusals.
+  it("minor 1336: the refusal is a UsageError, so it exits 2", async () => {
+    const { client } = fakeClient([...emails(2), "real.person@example.com"]);
+    const err = await setupAccounts(5, client, s, { dryRun: true, log: () => {} }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(UsageError);
+    expect(exitCodeFor(err)).toBe(2);
+    expect((err as Error).message).toBe(
+      'connection "loadtest" holds 1 account that isn\'t a load-test account; LOADTEST_AUTH0_CONNECTION must name the dedicated load-test connection (runbook load-testing.md §2.2)',
+    );
   });
 
   it("refuses to run without its Management credentials, naming the variable", () => {
