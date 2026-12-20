@@ -8,17 +8,37 @@ export interface WorkoutsNotices {
   readonly setGone: Dispatch<SetStateAction<GoneSuspect | null>>;
   /**
    * BL-35: a workout a write reported gone whose check couldn't be made (offline, a failed or canceled read). The first
-   * `/active` read that lands after `since` (a `dataUpdatedAt`) settles it: still live, it is forgotten; gone, it takes
-   * the gone path then.
+   * `/active` read that lands after `since` (`isLaterRead`) settles it: still live, it is forgotten; gone, it takes the
+   * gone path then.
    */
   readonly suspect: GoneSuspect | null;
   readonly setSuspect: Dispatch<SetStateAction<GoneSuspect | null>>;
 }
 
-/** A workout and the active read's `dataUpdatedAt` when it was noted; also the workout a write reported gone (minor 1085). */
+/** A workout and the active read's mark when it was noted; also the workout a write reported gone (minor 1085). */
 export interface GoneSuspect {
   readonly id: string;
-  readonly since: number;
+  readonly since: ReadMark;
+}
+
+/**
+ * Minor 1338: where the `/active` read stood, as the query it was read from and that query's `dataUpdateCount`, never
+ * a clock time (a device clock set back would hold a later read until it was stamped past the mark). The query object
+ * is kept because removing the active entry (a finish) and reading again makes a new query whose count starts at 0.
+ */
+export interface ReadMark {
+  readonly query: object | null;
+  readonly count: number;
+}
+
+/** The mark of `query` now; no query yet is `{ query: null, count: 0 }`. */
+export function markOf(query: { readonly state: { readonly dataUpdateCount: number } } | undefined): ReadMark {
+  return { query: query ?? null, count: query?.state.dataUpdateCount ?? 0 };
+}
+
+/** Whether `read` landed after `mark`: another query (made since), or the same one with a higher count. */
+export function isLaterRead(read: ReadMark, mark: ReadMark): boolean {
+  return read.query !== mark.query || read.count > mark.count;
 }
 
 /**
