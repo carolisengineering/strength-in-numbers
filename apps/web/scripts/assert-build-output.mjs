@@ -14,6 +14,8 @@
  *   5. self-hosts the Instrument Sans woff2 under a content hash, inlines no font as a `data:` URL, loads
  *      nothing from another origin, and preloads the hashed font (Spec 17.0 AC11).
  *   6. carries no trace of the screenshot harness's fake Auth0 module (Spec 17.0 AC19).
+ *   7. serves no source map and no source-map comment line, apart from the copied Auth0 worker's own
+ *      (Spec 13.1 AC30; the rules are scripts/lib/source-map-rules.mjs, shared with the build's guard).
  *
  * Any failure exits non-zero.
  */
@@ -21,6 +23,7 @@ import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeChecker } from "./lib/checker.mjs";
+import { sourceMapProblems } from "./lib/source-map-rules.mjs";
 
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 
@@ -131,6 +134,15 @@ assert(
   harnessLeaks.length === 0
     ? "no emitted chunk carries the screenshot harness's fake-auth marker (Spec 17.0 AC19)"
     : `the screenshot harness's fake Auth0 module leaked into: ${harnessLeaks.join(", ")}`,
+);
+
+// ── 7. no source map, and no link to one, is served (Spec 13.1 AC30) ─────────
+const mapProblems = sourceMapProblems(DIST);
+assert(
+  mapProblems.length === 0,
+  mapProblems.length === 0
+    ? "dist serves no source map and no sourceMappingURL comment line (the Auth0 worker's own is exempt)"
+    : `dist would serve a source map or a link to one: ${mapProblems.join("; ")}`,
 );
 
 process.exit(checker.failed ? 1 : 0);
