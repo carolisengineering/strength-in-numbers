@@ -1,13 +1,15 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Plugin, PluginOption } from "vite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { buildCommit, sentryBuildPlugins, sinBuildGuard, uploadWarning } from "./sentryBuild";
 
 const C = "0123456789abcdef0123456789abcdef01234567";
-const TOKEN_ENV = { SENTRY_AUTH_TOKEN: "sntrys_t", SENTRY_ORG: "o", SENTRY_PROJECT: "p" };
+// SENTRY_CONFIG_DIR is set so a test that loads the plugin makes no temp folder; the one test about it leaves it out.
+const TOKEN_ENV = { SENTRY_AUTH_TOKEN: "sntrys_t", SENTRY_ORG: "o", SENTRY_PROJECT: "p", SENTRY_CONFIG_DIR: "/unused" };
 
 function fakeLoad() {
   const sentryVitePlugin = vi.fn<(options: unknown) => PluginOption>(() => [{ name: "sentry-fake" }]);
@@ -52,6 +54,39 @@ describe("Spec 13.1 AC30 — with a token, hidden maps and exactly the design's 
     expect(result.plugins).toHaveLength(2);
     expect(nameOf(result.plugins[1])).toBe("sin-build-guard");
     expect(write).not.toHaveBeenCalled();
+  });
+});
+
+describe("Spec 13.1 Phase C — the bundled CLI sends no telemetry of its own and keeps out of the developer's CLI database", () => {
+  it("sets SENTRY_CLI_NO_TELEMETRY and a fresh SENTRY_CONFIG_DIR before the plugin loads", async () => {
+    const env: NodeJS.ProcessEnv = { ...TOKEN_ENV, SENTRY_CONFIG_DIR: undefined, SIN_COMMIT: C };
+    const seen: NodeJS.ProcessEnv[] = [];
+    const { sentryVitePlugin } = fakeLoad();
+    const load = vi.fn(async () => {
+      seen.push({ ...env });
+      return { sentryVitePlugin };
+    });
+    await sentryBuildPlugins(env, { load, write: vi.fn() });
+    expect(seen[0]?.SENTRY_CLI_NO_TELEMETRY).toBe("1");
+    expect(seen[0]?.SENTRY_CONFIG_DIR).toMatch(/sin-sentry-cli-/);
+    expect(existsSync(seen[0]?.SENTRY_CONFIG_DIR ?? "")).toBe(true);
+    rmSync(seen[0]?.SENTRY_CONFIG_DIR ?? "", { recursive: true, force: true });
+  });
+
+  it("keeps a SENTRY_CONFIG_DIR that is already set", async () => {
+    const env: NodeJS.ProcessEnv = { ...TOKEN_ENV, SIN_COMMIT: C, SENTRY_CONFIG_DIR: "/somewhere/chosen" };
+    await sentryBuildPlugins(env, { load: fakeLoad().load, write: vi.fn() });
+    expect(env.SENTRY_CONFIG_DIR).toBe("/somewhere/chosen");
+    expect(env.SENTRY_CLI_NO_TELEMETRY).toBe("1");
+  });
+
+  it.each([
+    ["no token", {}],
+    ["a token with no release commit", { SENTRY_AUTH_TOKEN: "sntrys_t" }],
+  ])("changes nothing with %s", async (_what, extra) => {
+    const env: NodeJS.ProcessEnv = { ...extra };
+    await sentryBuildPlugins(env, { load: fakeLoad().load, write: vi.fn() });
+    expect(env).toEqual(extra);
   });
 });
 
@@ -181,5 +216,18 @@ describe("Spec 13.1 AC30 / AC31 — the guard fails a build that would serve a m
     expect(message).toContain(join("assets", "a.js.map"));
     expect(message).toContain(join("assets", "b.js"));
     expect(message).toContain(join("assets", "c.js"));
+  });
+});
+
+describe("Spec 13.1 AC31 — vite.config.ts takes the commit and the plugins from here, and reads neither name itself", () => {
+  const config = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "vite.config.ts"), "utf8");
+
+  it("stamps the meta with buildCommit and adds the plugins from sentryBuildPlugins", () => {
+    expect(config).toContain("commitMeta(buildCommit(process.env))");
+    expect(config).toContain("sentryBuildPlugins(process.env)");
+  });
+
+  it("names neither SIN_COMMIT nor RENDER_GIT_COMMIT", () => {
+    expect(config).not.toMatch(/RENDER_GIT_COMMIT|SIN_COMMIT/);
   });
 });

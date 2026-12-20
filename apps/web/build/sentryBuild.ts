@@ -2,7 +2,8 @@
 // build writes hidden source maps, Sentry's plugin uploads them under the commit and never writes them to dist, and
 // sinBuildGuard fails the build if a map, a map link, the token or another release could still be served. Without a
 // token nothing here changes the build, and Sentry's plugin is never imported.
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 
 import type { SentryVitePluginOptions } from "@sentry/bundler-plugins/vite";
@@ -88,7 +89,8 @@ export function sinBuildGuard(opts: { token: string; release: string }): Plugin 
 /**
  * The build's Sentry plugins. No token (or `""`, a missing GitHub secret): nothing, and Sentry's plugin is never
  * loaded. A token without a 40-hex commit: nothing, and one warning. Otherwise hidden maps, Sentry's plugin with
- * exactly the design's options (§3.1), then the guard.
+ * exactly the design's options (§3.1), then the guard; the CLI's own telemetry is turned off and its database moved
+ * to a fresh folder in `env`, which is `process.env` in the build.
  */
 export async function sentryBuildPlugins(
   env: Env,
@@ -102,6 +104,11 @@ export async function sentryBuildPlugins(
     uploadWarning(env, write)(new Error("no release commit"));
     return { plugins: [] };
   }
+  // The plugin's `telemetry: false` doesn't reach the `sentry` CLI it runs, which sends its own telemetry unless told
+  // not to, and which would otherwise open (and may rewrite) the developer's own ~/.config/sentry database. Both are
+  // read when the CLI runs, so they are set before the plugin is even loaded.
+  env.SENTRY_CLI_NO_TELEMETRY = "1";
+  env.SENTRY_CONFIG_DIR ||= mkdtempSync(join(tmpdir(), "sin-sentry-cli-"));
   const load = deps.load ?? (() => import("@sentry/bundler-plugins/vite"));
   const { sentryVitePlugin } = await load();
   return {
