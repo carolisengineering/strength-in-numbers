@@ -149,6 +149,12 @@ jobs:
           VITE_AUTH0_AUDIENCE: ${{ vars.VITE_AUTH0_AUDIENCE }}
           VITE_APP_ENV: ${{ vars.VITE_APP_ENV }}
           SIN_COMMIT: ${{ needs.gate.outputs.sha }}
+          # Spec 13.1 Phase C: the web DSN, and the upload of hidden source maps under SIN_COMMIT. Each is the production
+          # Environment's own; a missing token builds the same files with no upload (and no maps), never a failed deploy.
+          VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
       - run: node apps/web/scripts/assert-build-output.mjs
       - name: No staging origin in the production build
         run: |
