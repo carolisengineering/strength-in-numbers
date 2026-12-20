@@ -1,0 +1,185 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import type { Plugin, PluginOption } from "vite";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { buildCommit, sentryBuildPlugins, sinBuildGuard, uploadWarning } from "./sentryBuild";
+
+const C = "0123456789abcdef0123456789abcdef01234567";
+const TOKEN_ENV = { SENTRY_AUTH_TOKEN: "sntrys_t", SENTRY_ORG: "o", SENTRY_PROJECT: "p" };
+
+function fakeLoad() {
+  const sentryVitePlugin = vi.fn<(options: unknown) => PluginOption>(() => [{ name: "sentry-fake" }]);
+  const load = vi.fn(async () => ({ sentryVitePlugin }));
+  return { load, sentryVitePlugin };
+}
+
+const nameOf = (plugin: PluginOption): string | undefined =>
+  plugin !== null && typeof plugin === "object" && !Array.isArray(plugin) && "name" in plugin ? plugin.name : undefined;
+
+describe("Spec 13.1 AC30 — no token, no Sentry plugin and no maps", () => {
+  it.each([
+    ["unset", {}],
+    ["empty (a missing GitHub secret)", { SENTRY_AUTH_TOKEN: "" }],
+  ])("a token that is %s gives today's build: no plugin, no sourcemap key, nothing imported, nothing printed", async (_what, env) => {
+    const { load } = fakeLoad();
+    const write = vi.fn();
+    const result = await sentryBuildPlugins({ ...env, SENTRY_ORG: "o", SENTRY_PROJECT: "p", SIN_COMMIT: C }, { load, write });
+    expect(result).toEqual({ plugins: [] });
+    expect("sourcemap" in result).toBe(false);
+    expect(load).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+  });
+});
+
+describe("Spec 13.1 AC30 — with a token, hidden maps and exactly the design's options", () => {
+  it("sets sourcemap hidden, calls the plugin once with the §3.1 options, and puts the guard last", async () => {
+    const { load, sentryVitePlugin } = fakeLoad();
+    const write = vi.fn();
+    const result = await sentryBuildPlugins({ ...TOKEN_ENV, RENDER_GIT_COMMIT: C }, { load, write });
+    expect(result.sourcemap).toBe("hidden");
+    expect(sentryVitePlugin).toHaveBeenCalledTimes(1);
+    expect(sentryVitePlugin.mock.calls[0]?.[0]).toEqual({
+      org: "o",
+      project: "p",
+      authToken: "sntrys_t",
+      telemetry: false,
+      release: { name: C, inject: false, create: true, finalize: true, setCommits: false, deploy: false },
+      sourcemaps: { delete: true },
+      errorHandler: expect.any(Function),
+    });
+    expect(result.plugins).toHaveLength(2);
+    expect(nameOf(result.plugins[1])).toBe("sin-build-guard");
+    expect(write).not.toHaveBeenCalled();
+  });
+});
+
+describe("Spec 13.1 AC31 — one commit for the meta and the release", () => {
+  it.each([
+    ["SIN_COMMIT only", { SIN_COMMIT: C }, C],
+    ["RENDER_GIT_COMMIT only", { RENDER_GIT_COMMIT: C }, C],
+    ["both, different: SIN_COMMIT wins", { SIN_COMMIT: C, RENDER_GIT_COMMIT: "f".repeat(40) }, C],
+    ["neither", {}, undefined],
+  ])("buildCommit: %s", (_what, env, expected) => {
+    expect(buildCommit(env)).toBe(expected);
+  });
+
+  it("with both set and different, the release is SIN_COMMIT", async () => {
+    const { load, sentryVitePlugin } = fakeLoad();
+    await sentryBuildPlugins({ ...TOKEN_ENV, SIN_COMMIT: C, RENDER_GIT_COMMIT: "f".repeat(40) }, { load, write: vi.fn() });
+    expect(sentryVitePlugin.mock.calls[0]?.[0]).toMatchObject({ release: { name: C } });
+  });
+
+  it.each([
+    ["dev", { SIN_COMMIT: "dev" }],
+    ["a short commit", { SIN_COMMIT: "0123abc" }],
+    ["no commit", {}],
+  ])("a token with %s uploads nothing and warns once", async (_what, env) => {
+    const { load } = fakeLoad();
+    const write = vi.fn();
+    expect(await sentryBuildPlugins({ ...TOKEN_ENV, ...env }, { load, write })).toEqual({ plugins: [] });
+    expect(load).not.toHaveBeenCalled();
+    expect(write.mock.calls).toEqual([["source maps not uploaded: no release commit"]]);
+  });
+});
+
+describe("Spec 13.1 AC32 — a failed upload warns and never fails the build", () => {
+  it("prints the failure and returns", () => {
+    const write = vi.fn();
+    expect(() => uploadWarning({}, write)(new Error("403 Forbidden"))).not.toThrow();
+    expect(write.mock.calls).toEqual([["source maps not uploaded: 403 Forbidden"]]);
+  });
+
+  it("is a GitHub warning annotation under GitHub Actions", () => {
+    const write = vi.fn();
+    uploadWarning({ GITHUB_ACTIONS: "true" }, write)(new Error("403 Forbidden"));
+    expect(write.mock.calls).toEqual([["::warning::source maps not uploaded: 403 Forbidden"]]);
+  });
+
+  it("never prints the token, even when the error's message holds it", () => {
+    const write = vi.fn();
+    uploadWarning({ SENTRY_AUTH_TOKEN: "sntrys_a.b+c*" }, write)(new Error("bad token sntrys_a.b+c* (401), sntrys_a.b+c*"));
+    expect(write.mock.calls).toEqual([["source maps not uploaded: bad token [token] (401), [token]"]]);
+  });
+
+  it("the default writes one line to stderr", () => {
+    const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    uploadWarning({})(new Error("timeout"));
+    expect(err.mock.calls).toEqual([["source maps not uploaded: timeout\n"]]);
+    err.mockRestore();
+  });
+});
+
+describe("Spec 13.1 AC30 / AC31 — the guard fails a build that would serve a map, the token or the wrong release", () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+  const TOKEN = "sntrys_a.b+c*";
+  const meta = (commit: string) => `<!doctype html><html><head><meta name="sin-commit" content="${commit}" /></head></html>`;
+  function dist(files: Record<string, string>): string {
+    const dir = mkdtempSync(join(tmpdir(), "sin-guard-"));
+    dirs.push(dir);
+    for (const [name, text] of Object.entries({ "index.html": meta(C), ...files })) {
+      mkdirSync(dirname(join(dir, name)), { recursive: true });
+      writeFileSync(join(dir, name), text);
+    }
+    return dir;
+  }
+  function run(outDir: string): void {
+    const guard = sinBuildGuard({ token: TOKEN, release: C }) as Plugin & {
+      configResolved: (config: { root: string; build: { outDir: string } }) => void;
+      closeBundle: { order: string; handler: () => void };
+    };
+    guard.configResolved({ root: "/", build: { outDir } });
+    guard.closeBundle.handler();
+  }
+
+  it("runs last: enforce post, closeBundle order post", () => {
+    const guard = sinBuildGuard({ token: TOKEN, release: C }) as Plugin & { closeBundle: { order: string } };
+    expect(guard.name).toBe("sin-build-guard");
+    expect(guard.enforce).toBe("post");
+    expect(guard.closeBundle.order).toBe("post");
+  });
+
+  it("passes a clean build: the worker's own comment and a debug id line", () => {
+    const outDir = dist({
+      "auth0-spa-js.worker.production.js": "x;\n//# sourceMappingURL=auth0-spa-js.worker.production.js.map",
+      "assets/index-abc123.js": "x;\n//# debugId=0b7e0c3a-1f2d-4c5e-9a8b-7c6d5e4f3a2b",
+    });
+    expect(() => run(outDir)).not.toThrow();
+  });
+
+  it.each([
+    ["a .map file", { "assets/index-abc123.js.map": "{}" }, /index-abc123\.js\.map/],
+    ["a map comment line in JS", { "assets/index-abc123.js": "x;\n//# sourceMappingURL=index-abc123.js.map" }, /sourceMappingURL/],
+    ["the token inside a chunk", { "assets/index-abc123.js": `const t="${TOKEN}";` }, /upload token/],
+    ["a sin-commit meta that isn't the release", { "index.html": meta("f".repeat(40)) }, /sin-commit/],
+  ])("throws for %s", (_what, files, message) => {
+    expect(() => run(dist(files))).toThrow(message);
+  });
+
+  it("never names the token's value in its error", () => {
+    expect(() => run(dist({ "assets/a.js": `t="${TOKEN}"` }))).toThrow(expect.objectContaining({ message: expect.not.stringContaining(TOKEN) }));
+  });
+
+  it("one run with three problems throws once, naming all three", () => {
+    const outDir = dist({
+      "assets/a.js.map": "{}",
+      "assets/b.js": "x;\n//# sourceMappingURL=b.js.map",
+      "assets/c.js": `t="${TOKEN}"`,
+    });
+    let thrown: unknown;
+    try {
+      run(outDir);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(Error);
+    const message = (thrown as Error).message;
+    expect(message).toContain(join("assets", "a.js.map"));
+    expect(message).toContain(join("assets", "b.js"));
+    expect(message).toContain(join("assets", "c.js"));
+  });
+});
