@@ -165,17 +165,26 @@ describe("Spec 13.1 AC30 / AC31 — the guard fails a build that would serve a m
   function run(outDir: string): void {
     const guard = sinBuildGuard({ token: TOKEN, release: C }) as Plugin & {
       configResolved: (config: { root: string; build: { outDir: string } }) => void;
-      closeBundle: { order: string; handler: () => void };
+      writeBundle: { order: string; sequential: boolean; handler: () => void };
     };
     guard.configResolved({ root: "/", build: { outDir } });
-    guard.closeBundle.handler();
+    guard.writeBundle.handler();
   }
 
-  it("runs last: enforce post, closeBundle order post", () => {
-    const guard = sinBuildGuard({ token: TOKEN, release: C }) as Plugin & { closeBundle: { order: string } };
+  it("runs last, once every other plugin has written: enforce post, a sequential writeBundle with order post", () => {
+    // Rollup runs a sequential writeBundle only after every earlier one (the upload, the static copy) has settled, and
+    // not at all when one of them failed, so a failed build shows its own error.
+    const guard = sinBuildGuard({ token: TOKEN, release: C }) as Plugin & { writeBundle: { order: string; sequential: boolean } };
     expect(guard.name).toBe("sin-build-guard");
     expect(guard.enforce).toBe("post");
-    expect(guard.closeBundle.order).toBe("post");
+    expect(guard.writeBundle.order).toBe("post");
+    expect(guard.writeBundle.sequential).toBe(true);
+  });
+
+  it("has no closeBundle, which Rollup also calls after a failed build and would hide that build's own error", () => {
+    const guard = sinBuildGuard({ token: TOKEN, release: C });
+    expect(guard).not.toHaveProperty("closeBundle");
+    expect(guard.apply).toBe("build");
   });
 
   it("passes a clean build: the worker's own comment and a debug id line", () => {

@@ -47,19 +47,24 @@ function filesUnder(dir: string): string[] {
 }
 
 /**
- * Runs after every other plugin's last step and fails the build when the output could serve a source map or a link to
- * one (the rules assert-build-output.mjs shares), the upload token, or a `sin-commit` that isn't the uploaded release.
+ * Runs once every other plugin has written the output and fails the build when it could serve a source map or a link
+ * to one (the rules assert-build-output.mjs shares), the upload token, or a `sin-commit` that isn't the uploaded
+ * release. A sequential `writeBundle` with order post starts only after every earlier `writeBundle` (the upload, the
+ * static copy) has settled, and never after one failed; `closeBundle` would also run after a failed build, find no
+ * output, and throw over that build's own error.
  */
 export function sinBuildGuard(opts: { token: string; release: string }): Plugin {
   let outDir = "";
   return {
     name: "sin-build-guard",
+    apply: "build",
     enforce: "post",
     configResolved(config) {
       outDir = resolve(config.root, config.build.outDir);
     },
-    closeBundle: {
+    writeBundle: {
       order: "post",
+      sequential: true,
       handler() {
         const problems = sourceMapProblems(outDir);
         for (const path of filesUnder(outDir)) {
