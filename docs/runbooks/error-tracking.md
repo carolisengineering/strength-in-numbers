@@ -4,7 +4,7 @@ Spec: [13.1 — Error tracking](../specs/13.1-error-tracking.md).
 
 Sentry is a hosted service that receives a small record of each unexpected failure (an **event**), groups identical
 failures into one **issue**, and can email you when a new issue appears. The API sends events to it, and so does the
-web app (Phase B, §9).
+web app (Phase B, §9), whose stacks become readable with the source maps of §10.
 
 Error tracking is **off unless configured**. With no `SENTRY_DSN`, the API never loads Sentry's package, sends nothing,
 and logs one line, `error_tracking_disabled { reason: "no_dsn" }`. With no `VITE_SENTRY_DSN` (or a blank one, or
@@ -15,7 +15,7 @@ and logs one line, `error_tracking_disabled { reason: "no_dsn" }`. With no `VITE
 | Local | off (unset) | off |
 | Tests / CI | off (`NODE_ENV=test` is refused even with a DSN) | off |
 | Staging | on: `render.yaml`'s `si-api` block | on: `render.yaml`'s `si-web-staging` block (§9) |
-| Production | off until go-live: `sentry_api_dsn` in `infra/prod.tfvars` | off until Phase C passes a DSN to `deploy-prod` |
+| Production | off until go-live: `sentry_api_dsn` in `infra/prod.tfvars` | off until go-live: `VITE_SENTRY_DSN` in the GitHub `production` Environment (§7) |
 
 What an event holds is fixed in code and listed in Spec 13.1 §5.2 and §7: the event name, the error's class name, a
 Prisma or Postgres code, the route template (never the URL), the problem slug, the request id, the trace id, code
@@ -42,6 +42,9 @@ Sentry's settings for the setting's name.
    Create **`si-web`** the same way, platform **Browser JavaScript**, and skip its wizard too (the web builds its
    client by hand, Spec 13.1 §6.1). Give it the same settings as `si-api` (§2): IP addresses off, default scrubbers
    on, two keys `staging` and `production`, each rate limited to 100 an hour (§9.1 says why the web needs it most).
+5. **Tokens** for the web's source maps come later, one per place, each made in Sentry's UI: `si-web-staging-upload`
+   for Render (§10.1) and `si-web-production-upload` for the GitHub `production` Environment (§7). Never make one with
+   `sentry token create`: it prints the value, and the value must reach only Render or GitHub.
 
 ## 2. The project's settings (`si-api`)
 
@@ -71,7 +74,9 @@ In *Settings → Projects → si-api*:
 | `si-api`'s `production` DSN | `infra/prod.tfvars`, `sentry_api_dsn` | Empty until go-live (§7). `run.tf` sets `SENTRY_DSN` and `SENTRY_ENVIRONMENT=production` only when it isn't empty |
 | `SENTRY_BOOT_CHECK=1` | Render dashboard (staging), or `sentry_boot_check = true` in `infra/prod.tfvars` | For one deploy only (§4), never committed for staging |
 | `si-web`'s `staging` DSN | `render.yaml`, `si-web-staging` block, `VITE_SENTRY_DSN` (`value:`) | Committed. Built into the JavaScript, so a change needs a rebuild (§9) |
-| `si-web`'s `production` DSN | the GitHub `production` Environment, `VITE_SENTRY_DSN` | Phase C wires it into `deploy-prod`; until then production sends nothing |
+| `si-web`'s `production` DSN | the GitHub `production` Environment, variable `VITE_SENTRY_DSN` | Read only by `deploy-prod`'s "Build the web" step. Empty until go-live (§7), so production sends nothing |
+| `SENTRY_ORG` = `carolisengineering`, `SENTRY_PROJECT` = `si-web` | `render.yaml`, `si-web-staging` block (`value:`); the `production` Environment's variables | Committed for staging. Only the web build reads them (§10) |
+| the upload token | Render dashboard, `si-web-staging`, `SENTRY_AUTH_TOKEN` (`render.yaml` has it with `sync: false`); the `production` Environment's **secret** `SENTRY_AUTH_TOKEN` | Never committed, never a `VITE_` name. One token per place (§10) |
 
 The API reads only these three variables:
 
@@ -148,6 +153,13 @@ After Spec 15's Part F (`docs/runbooks/first-deploy.md`), and with everything he
 2. Apply by hand (`terraform -chdir=infra apply -var-file=prod.tfvars`, as in Part F). Never from CI.
 3. Release with `deploy-prod`. Repeat §4 against `si-api` with environment `production`.
 4. Set `sentry_boot_check = false`, commit and apply again.
+5. **The web.** Make the production token as in §10.1, named `si-web-production-upload`, and paste it into GitHub:
+   the repository's *Settings → Environments → production*, secret `SENTRY_AUTH_TOKEN`. In the same Environment add
+   three variables: `SENTRY_ORG` = `carolisengineering`, `SENTRY_PROJECT` = `si-web`, and `VITE_SENTRY_DSN` = the
+   `si-web` **production** key's DSN. The production CSP (`firebase.json`) already names the ingest origin.
+6. Release with `deploy-prod`. In its "Build the web" step the upload shows as in §10.2; a failed upload is a yellow
+   `::warning::` annotation on the run, and the deploy carries on. Then repeat §9.3 and §10.3 against production,
+   with environment `production`.
 
 ## 8. Turning it off (rollback, AC39)
 
@@ -218,8 +230,8 @@ After the merge that turns it on, and after any change to the `si-web` key:
    on (not **System**: choosing it removes the stored value and writes nothing, so nothing is refused). The page
    switches theme (it holds the choice for this visit), and Sentry gets one new issue in `si-web`: tags `source` =
    `device-preference`, `op` = `write`, `preference` = `theme`, with a **stack** whose frames are all on the staging
-   site's own scripts. Until Phase C they are minified (short names, one long line); after Phase C they name
-   `apps/web/src/...` files, `ui/theme.ts` among them. **Reload the page afterward:** the
+   site's own scripts. Without uploaded maps they are minified (short names, one long line); with them (§10) they
+   name the app's source files, `src/ui/theme.ts` among them. **Reload the page afterward:** the
    override lasts only until then, and nothing was stored.
 10. Resolve the test issues.
 
@@ -249,4 +261,67 @@ not as a failure.
 
 ## 10. Source maps (Phase C)
 
-Not built yet. Phase C adds the source-map upload, its token, and the production DSN; it extends this runbook.
+A **source map** translates a minified location (`index-3fa9.js:1:48211`) back to the app's source file and line.
+The web build makes maps only when `SENTRY_AUTH_TOKEN` is set: it uploads them to `si-web` under the deployed commit,
+then deletes them, so nothing it serves holds one. Without the token the build is exactly the build without Sentry,
+byte for byte. The token is the only secret this adds. A guard inside the build fails it if a map, a map comment, the
+token or a wrong commit stamp would be served.
+
+### 10.1 The staging token (in Sentry's UI, by you)
+
+1. In Sentry, *Settings → Developer Settings → Organization Tokens → Create New Token*. Name it
+   `si-web-staging-upload`. Its scope is fixed (`org:ci`): it can upload maps and create releases, nothing more. The
+   page shows the organization slug, `carolisengineering`, which `render.yaml` already names.
+2. Copy the token once, straight into Render: `si-web-staging` → *Environment* → `SENTRY_AUTH_TOKEN`, then *Save*.
+   Nowhere else: not a file, a chat or a Claude session.
+3. Redeploy: *Manual Deploy → Deploy latest commit* (or let the next merge do it).
+
+### 10.2 What the build log says
+
+- **Uploaded:** the plugin's lines naming the release (the commit) and the files it uploaded, and no line starting
+  `source maps not uploaded`.
+- **Not uploaded** (Sentry down, a bad or revoked token): one or two lines like
+  `source maps not uploaded: Failed to create release: 401 Unauthorized`, then the plugin's own line saying it kept
+  the maps in a temporary folder on the build machine (not in what is served). The build still succeeds and serves
+  the same app; its errors stay minified. Fix the token and redeploy.
+- **Slow:** each request to Sentry times out after 30 seconds and is retried twice, so a hung Sentry adds minutes to
+  the deploy and then warns. It never fails the deploy.
+- **`sin-build-guard: this build would serve what it must not`:** the build fails, and Render keeps serving the last
+  good deploy. The lines under it name each file and what it holds (a source map file, a sourceMappingURL comment
+  line, the upload token, a sin-commit meta that differs). Don't retry: that is a code problem, and a PR fixes it. To
+  deploy meanwhile, take uploads off (§10.5).
+
+### 10.3 Check it (after the first upload, and after a token change)
+
+1. **No map served.** Open the staging site, view the page source, and take the script's name
+   (`/assets/index-….js`). Run `curl -s https://si-web-staging.onrender.com/assets/index-….js.map | head -c 120`. The
+   body must be the app's HTML (`<!doctype html>`): Render answers every unknown path with `index.html` and status
+   200, so check the body, not the status. JSON starting `{"version":3` is a served map: take uploads off (§10.5)
+   and tell Claude.
+2. **The chunk.** `curl -s https://si-web-staging.onrender.com/assets/index-….js | grep -c sourceMappingURL` prints
+   `0`, and the same with `grep -c sentry-dbid-` prints `1` or more: that is the debug id Sentry matches the map by.
+   (The `//# debugId=` comment goes only into the uploaded copy, so the served file has none.)
+3. **In Sentry:** `si-web` → *Releases* → the deployed commit lists the uploaded files (an artifact bundle).
+4. **A readable stack (AC35 (b)):** repeat §9.3 step 9. The event's frames now name the app's source files
+   (`src/ui/theme.ts` among them, sometimes shown as `../../src/…`), and its release is the deployed commit. Reload
+   the page afterward and resolve the issue.
+
+### 10.4 Rotate or revoke a token
+
+Make the new token as in §10.1, paste it over the old value in Render, redeploy, check §10.2's log, then revoke the
+old token on the same Sentry page. Revoking first also works: deploys warn `401` until the new one is in. The staging
+and production tokens are separate, so revoking one leaves the other working.
+
+### 10.5 Turn uploads off (rollback)
+
+Delete `SENTRY_AUTH_TOKEN`'s value in Render's `si-web-staging` environment and redeploy. The build is then the build
+without Sentry's plugin: no maps made, nothing uploaded. (`render.yaml` lists the key with `sync: false`, so a
+blueprint sync never puts a value back.) Error events keep arriving, minified. Maps already uploaded stay in Sentry
+until its retention ends; delete them from the release's page if you want them gone sooner. Production: delete the
+`production` Environment's `SENTRY_AUTH_TOKEN` secret.
+
+### 10.6 A build with a token on your own machine
+
+Nothing needs one. If you ever run one, the build sets `SENTRY_CLI_NO_TELEMETRY=1` and points `SENTRY_CONFIG_DIR` at
+a new temporary folder itself, so the upload tool sends no telemetry of its own and leaves your Sentry CLI's
+`~/.config/sentry` alone (without that, it rewrote that database's cache once when this was built).
