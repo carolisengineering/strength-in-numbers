@@ -16,6 +16,14 @@ export function commitsNavigation(frameUrl, requestUrl) {
 }
 
 /**
+ * Whether a navigation answered with `status` goes on to another URL (a redirect), so its own commit never comes. Not
+ * a 304, which commits the cached document at the same URL, nor a 300 or 305, which Chromium doesn't follow.
+ */
+export function redirectsNavigation(status) {
+  return status === 301 || status === 302 || status === 303 || status === 307 || status === 308;
+}
+
+/**
  * Minor 1342: whether a page at `href` should have Playwright's clock. Only an http(s) page on the app's own origin
  * does: not the first `about:blank`, a Chromium error page, or another origin.
  */

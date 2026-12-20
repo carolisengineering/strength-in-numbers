@@ -129,7 +129,7 @@ export function WorkoutsScreen() {
   useEffect(() => {
     if (suspect === null || active.status !== "success") return;
     const read = markOf(activeQuery());
-    if (!isLaterRead(read, suspect.since)) return;
+    if (!isLaterRead(read, suspect.since, read.query)) return;
     setSuspect(null);
     if (active.data?.id === suspect.id) return;
     drafts?.clearWorkout(suspect.id);
@@ -153,9 +153,10 @@ export function WorkoutsScreen() {
     [queryClient],
   );
   useEffect(() => {
-    if (goneWorkout === null || serverRead === null || !isLaterRead(serverRead.mark, goneWorkout.since)) return;
+    if (goneWorkout === null || serverRead === null) return;
+    if (!isLaterRead(serverRead.mark, goneWorkout.since, activeQuery() ?? null)) return;
     if (serverRead.id === goneWorkout.id) setGone(null);
-  }, [goneWorkout, serverRead, setGone]);
+  }, [goneWorkout, serverRead, activeQuery, setGone]);
 
   const goneNotice = goneWorkout === null || active.data?.id === goneWorkout.id ? null : GONE_NOTICE;
   const shownNotice = goneNotice ?? notice;

@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { insertIndexForSection, resultIssues, roundTimeIssues, sectionForNewExercise, timerChangeKeepsRecorded, timersEqual } from "@sin/core";
 
 import * as D from "./data.mjs";
-import { clockCountsPage, commitsNavigation } from "./pageRules.mjs";
+import { clockCountsPage, commitsNavigation, redirectsNavigation } from "./pageRules.mjs";
 import { selectionFrom } from "./store.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -97,7 +97,8 @@ async function openContext(browser, options, { clock = "paused" } = {}) {
   // when the navigation starts: the old document's last requests can be reported just after it.
   // Minor 1341: only the commit of that request counts (its URL, without the fragment), so a pushState in the old
   // document can't use the entry up; a navigation request that fails, or is redirected (it commits at another URL),
-  // clears it, so a later pushState can't drop the page's live requests.
+  // clears it, so a later pushState can't drop the page's live requests. A redirect's next hop is a navigation request
+  // of its own and takes the entry again; a 304 is no redirect (it commits at the same URL) and clears nothing.
   const navPending = new WeakMap();
   const forgetNav = (r) => {
     const page = pageOf(r);
@@ -124,7 +125,7 @@ async function openContext(browser, options, { clock = "paused" } = {}) {
     settled(r);
   });
   ctx.on("response", (res) => {
-    if (res.status() >= 300 && res.status() < 400) forgetNav(res.request());
+    if (redirectsNavigation(res.status())) forgetNav(res.request());
   });
   await ctx.clock.install({ time: D.FIXED_NOW });
   if (clock === "paused") {

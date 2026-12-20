@@ -36,8 +36,13 @@ export function markOf(query: { readonly state: { readonly dataUpdateCount: numb
   return { query: query ?? null, count: query?.state.dataUpdateCount ?? 0 };
 }
 
-/** Whether `read` landed after `mark`: another query (made since), or the same one with a higher count. */
-export function isLaterRead(read: ReadMark, mark: ReadMark): boolean {
+/**
+ * Whether `read` landed after `mark`: the same query with a higher count, or another query (made since). A read counts
+ * only from `live`, the active query in the cache now, so neither a read with no query (the entry removed before the
+ * check) nor one held from a query that has since been removed can pass for a later one (final review).
+ */
+export function isLaterRead(read: ReadMark, mark: ReadMark, live: object | null): boolean {
+  if (read.query === null || read.query !== live) return false;
   return read.query !== mark.query || read.count > mark.count;
 }
 

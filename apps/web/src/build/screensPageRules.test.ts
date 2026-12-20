@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clockCountsPage, commitsNavigation, withoutFragment } from "../../scripts/screens/pageRules.mjs";
+import { clockCountsPage, commitsNavigation, redirectsNavigation, withoutFragment } from "../../scripts/screens/pageRules.mjs";
 
 describe("minor 1341 — a commit drops the old page's requests only for its own navigation", () => {
   it("the pending request's URL, with or without a fragment, is its commit", () => {
@@ -10,6 +10,12 @@ describe("minor 1341 — a commit drops the old page's requests only for its own
 
   it("a pushState in the old document is another URL, so it uses up nothing", () => {
     expect(commitsNavigation("http://x/app/workouts", "http://x/app")).toBe(false);
+  });
+
+  // Final review: a 304 commits the same document at the same URL, so it must not clear the pending navigation.
+  it("only a redirect status sends the navigation elsewhere; a 304 and other statuses don't", () => {
+    for (const status of [301, 302, 303, 307, 308]) expect(redirectsNavigation(status), String(status)).toBe(true);
+    for (const status of [200, 204, 300, 304, 305, 404]) expect(redirectsNavigation(status), String(status)).toBe(false);
   });
 
   it("withoutFragment drops only the fragment", () => {
