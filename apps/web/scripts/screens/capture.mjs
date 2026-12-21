@@ -1308,22 +1308,28 @@ async function layoutChecks(page, { base16, needs = [] }) {
       };
       for (const row of document.querySelectorAll("[data-stepper-row]")) {
         if (!shown(row)) continue;
-        const group = row.closest('[role="group"]');
+        // #519: the container the 13.5rem rule is about (`container: stepper`), not the group: a stepper with no unit
+        // (Reps, a carry's Distance) has no group, and on a label line the group is the row itself (minor 814).
+        let container = row;
+        while (container && getComputedStyle(container).containerName !== "stepper") container = container.parentElement;
+        // Only the stepper's own group names it (never a planned-set row's group around a unitless stepper).
+        const own = row.closest('[role="group"]');
+        const group = own && container?.contains(own) ? own : null;
         const [minus, center, plus] = row.children;
-        if (!group || !minus || !center || !plus) {
-          out.push("a stepper row without its group or its − center + children");
+        if (!container || !minus || !center || !plus) {
+          out.push("a stepper row without its stepper container or its − center + children");
           continue;
         }
         counts.stepper += 1;
         if (row.closest("dialog[open]")) counts["sheet-stepper"] += 1;
-        const labeledBy = group.getAttribute("aria-labelledby");
-        const name = group.getAttribute("aria-label") || (labeledBy && document.getElementById(labeledBy)?.textContent) || center.querySelector?.("input")?.labels?.[0]?.textContent || center.labels?.[0]?.textContent || "?";
+        const labeledBy = group?.getAttribute("aria-labelledby");
+        const name = group?.getAttribute("aria-label") || (labeledBy && document.getElementById(labeledBy)?.textContent) || center.querySelector?.("input")?.labels?.[0]?.textContent || center.labels?.[0]?.textContent || "?";
         const where = row.closest("dialog[open]") ? "sheet " : "";
         const buttonsShare = sameTop(minus, plus);
         const stacked = buttonsShare && box(center).bottom <= Math.min(box(minus).top, box(plus).top) + 1;
         const overlaps = (a, b) => box(a).top < box(b).bottom && box(b).top < box(a).bottom;
         const unstacked = buttonsShare && overlaps(center, minus) && overlaps(center, plus) && box(minus).right <= box(center).left + 1 && box(center).right <= box(plus).left + 1;
-        judge(`${where}stepper "${name.trim()}"`, group, T.stepper, stacked, unstacked);
+        judge(`${where}stepper "${name.trim()}"`, container, T.stepper, stacked, unstacked);
       }
       for (const actions of document.querySelectorAll("[data-panel-actions]")) {
         if (!shown(actions)) continue;

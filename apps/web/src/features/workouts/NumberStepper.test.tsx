@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 
@@ -72,5 +72,52 @@ describe("minor 1127 — one rule for 'has an aside'", () => {
     const { container } = renderStepper(undefined, <span>Rest</span>);
     expect(screen.getByRole("group", { name: "Weight · lb" })).toHaveAttribute("data-stepper-row");
     expect(container.querySelector(`.${fieldStyles.labelLine}`)).not.toBeNull();
+  });
+});
+
+/** A stepper with no unit (Reps; the result sheet's Rounds and Reps and a carry's Distance take the same path), with the rest slot on its label line or not. */
+function repsStepper(labelAside?: ReactNode) {
+  return (
+    <NumberStepper
+      id="r"
+      label="Reps"
+      value="8"
+      inputMode="numeric"
+      labelAside={labelAside}
+      decreaseText="−1"
+      increaseText="+1"
+      decreaseLabel="−1, decrease reps for Bench Press"
+      increaseLabel="+1, increase reps for Bench Press"
+      canDecrease
+      canIncrease
+      onChange={noop}
+      onDecrease={noop}
+      onIncrease={noop}
+    />
+  );
+}
+
+describe("#519 — a stepper with no unit is not a group", () => {
+  it("#519: with no unit, nothing around Reps is a group, and its label finds one field", () => {
+    render(repsStepper());
+    expect(screen.queryAllByRole("group")).toHaveLength(0);
+    expect(screen.getByLabelText("Reps")).toBeInstanceOf(HTMLInputElement);
+  });
+
+  it("#519: with the rest slot on its label line, still no group; Weight keeps its group on the row", () => {
+    render(repsStepper(<span>Rest</span>));
+    expect(screen.queryAllByRole("group")).toHaveLength(0);
+    cleanup();
+    renderStepper(undefined, <span>Rest</span>);
+    expect(screen.getByRole("group", { name: "Weight · lb" })).toHaveAttribute("data-stepper-row");
+  });
+
+  it("#519: the input is the same element when the rest slot comes and goes (minor 814)", () => {
+    const { rerender } = render(repsStepper());
+    const input = screen.getByLabelText("Reps");
+    rerender(repsStepper(<span>Rest</span>));
+    expect(screen.getByLabelText("Reps")).toBe(input);
+    rerender(repsStepper());
+    expect(screen.getByLabelText("Reps")).toBe(input);
   });
 });
