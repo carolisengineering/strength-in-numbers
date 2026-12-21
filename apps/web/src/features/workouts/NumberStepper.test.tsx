@@ -75,7 +75,7 @@ describe("minor 1127 — one rule for 'has an aside'", () => {
   });
 });
 
-/** A stepper with no unit (Reps; Calories takes the same path), with the rest slot on its label line or not. */
+/** A stepper with no unit (Reps; the result sheet's Rounds and Reps and a carry's Distance take the same path), with the rest slot on its label line or not. */
 function repsStepper(labelAside?: ReactNode) {
   return (
     <NumberStepper

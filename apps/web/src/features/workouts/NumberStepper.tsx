@@ -78,8 +78,8 @@ export function StepperFrame({ decreaseText, increaseText, decreaseLabel, increa
  */
 export function NumberStepper({ id, label, unit, below, labelAside, value, inputMode, error, decreaseText, increaseText, decreaseLabel, increaseLabel, canDecrease, canIncrease, onChange, onDecrease, onIncrease }: NumberStepperProps) {
   // A group only when it carries a unit ("Weight · lb"). A unitless group named like its input ("Reps") would give two
-  // controls the same name, and an unnamed one says only "group" (#519), so Reps and Calories have none. The ± buttons
-  // are named in full either way.
+  // controls the same name, and an unnamed one says only "group" (#519), so Reps, the result sheet's Rounds and Reps,
+  // and a carry's Distance have none. The ± buttons are named in full either way.
   const name = unit ? { "aria-label": `${label} · ${unit}` } : null;
   // Minor 814: with the rest slot on the label line, the group is the − number + row, so the slot isn't read inside it.
   // Only attributes move: the node tree is the same either way, so the input never remounts.

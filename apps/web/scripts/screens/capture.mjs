@@ -1309,7 +1309,7 @@ async function layoutChecks(page, { base16, needs = [] }) {
       for (const row of document.querySelectorAll("[data-stepper-row]")) {
         if (!shown(row)) continue;
         // #519: the container the 13.5rem rule is about (`container: stepper`), not the group: a stepper with no unit
-        // (Reps, Calories) has no group, and on a label line the group is the row itself (minor 814).
+        // (Reps, a carry's Distance) has no group, and on a label line the group is the row itself (minor 814).
         let container = row;
         while (container && getComputedStyle(container).containerName !== "stepper") container = container.parentElement;
         // Only the stepper's own group names it (never a planned-set row's group around a unitless stepper).
