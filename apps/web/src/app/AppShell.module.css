@@ -9,7 +9,8 @@
  */
 .shell {
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  /* Spec 17.9 AC3: header, <main>, the dock slot, the nav. An empty slot is an empty auto row. */
+  grid-template-rows: auto 1fr auto auto;
   /* minmax(0, …): a grid track's default minimum is its content's min-content
      width, which let the nav push the page past a 320 px screen (Spec 06.3 AC3). */
   grid-template-columns: minmax(0, 1fr);
@@ -110,7 +111,23 @@
   scroll-padding-bottom: var(--session-bar-clearance-compact);
 }
 
+/* Spec 17.9 D1, AC3: the dock slot. The workout screen portals its current panel and its bar into it in docked mode
+   (ui/dockMode.ts); every other screen leaves it empty, and an empty slot has no box of its own, so nothing else moves.
+   The dock's look is features/workouts/Dock.module.css. */
+.dock {
+  grid-row: 3;
+  min-width: 0;
+}
+
+/* Spec 17.9 AC15: with the keyboard up the dock is the bottom of the visible frame; it never takes more than the frame
+   (the header has stepped aside, so the frame less its status-bar inset), and scrolls inside itself past that. */
+:global(:root[data-keyboard="open"]) .dock {
+  max-height: calc(var(--app-height) - env(safe-area-inset-top));
+  overflow-y: auto;
+}
+
 .nav {
+  grid-row: 4;
   display: grid;
   grid-auto-flow: column;
   /* Equal columns that may shrink below their label's width; a label that
@@ -173,7 +190,8 @@
     padding-inline: var(--space-8);
   }
 
-  .main {
+  .main,
+  .dock {
     width: 100%;
     max-width: var(--measure-max);
     margin-inline: auto;
@@ -272,19 +290,27 @@
   /* One row: the rail, then <main> filling the rest (AC7). Screens cap themselves at --measure-max (Screen.tsx). */
   .shell[data-layout="wide"] {
     grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
+    /* Spec 17.9 AC3: the dock slot is a second row under <main>; the rail spans both. */
+    grid-template-rows: minmax(0, 1fr) auto;
     /* No header pads for the status bar here (an iPad's Home Screen app; 0 in a desktop browser). The keyboard frame
        sets the same value, so the two never add up. */
     padding-top: env(safe-area-inset-top);
   }
 
   .shell[data-layout="wide"] .rail {
-    grid-row: 1;
+    grid-row: 1 / -1;
     grid-column: 1;
   }
 
   .shell[data-layout="wide"] .main {
     grid-row: 1;
+    grid-column: 2;
+    max-width: none;
+    margin-inline: 0;
+  }
+
+  .shell[data-layout="wide"] .dock {
+    grid-row: 2;
     grid-column: 2;
     max-width: none;
     margin-inline: 0;

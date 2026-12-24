@@ -143,6 +143,14 @@
   --card-pad-block: var(--space-3);
   --card-pad-inline: var(--space-4);
 
+  /* the docked set panel (Spec 17.9 §5.1): the list keeps at least this much above the dock; the dock pads like a card;
+     its stepper rows are 60 px (56 in the compact form), with the caption and the unit inside the row (§5.2, option B) */
+  --dock-list-min: 10rem;
+  --dock-pad-block: var(--card-pad-block);
+  --dock-pad-inline: var(--card-pad-inline);
+  --dock-row-height: 3.75rem;
+  --dock-row-height-compact: 3.5rem;
+
   /* the front door (Spec 17.3): the name as a condensed title card, and the column it sits in. The name is the one
      use of the brand tokens; the column fills a phone's height and is capped (then centered) from 48rem. */
   --font-size-brand: clamp(3.25rem, 1.5rem + 9vw, 5.5rem);
