@@ -88,6 +88,8 @@
 }
 
 .box {
+  /* Spec 17.9 AC13: its own container, for the narrow layout below. */
+  container: row-box / inline-size;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -134,4 +136,49 @@
 
 .box .rowInput:focus-visible {
   outline: none;
+}
+
+/*
+ * Spec 17.9 AC13: every part of the box is rem, so large text (or a 320 px phone's compact dock) grows the caption, the
+ * figure and the unit but not the box. One line of "Weight 187.5 kg" needs about 12rem; below that the caption and the
+ * unit sit on the box's top edge and the figure (or the duration's pair) takes the box's whole width under them. All
+ * three share one grid cell: the input still fills the box, so the target is the box, and a padding of the caption's
+ * line puts the figure under it; on a line of 1 the figure fits the 56 px compact row (21 + 28 + the border). The input
+ * is drawn over the label (a tap there focuses it either way) and under the unit, which lets a tap through. Only the
+ * placement moves, so reading order and the label's `for` stay. Only the box's own children: the duration's pair
+ * holds `.rowUnit`s of its own ("min", "s") that stay in its grid. The 12rem is pinned in ui/breakpoints.test.ts. Last in
+ * the file: `.box .rowInput` has the same weight and would take its padding back.
+ */
+@container row-box (width < 12rem) {
+  .box > .caption {
+    grid-column: 1 / 3;
+    grid-row: 1;
+    align-self: start;
+  }
+
+  .box > .rowUnit {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: start;
+    pointer-events: none;
+  }
+
+  .box > :nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    align-self: stretch;
+    padding-top: calc(var(--font-size-sm) * var(--line-height));
+    line-height: 1;
+  }
+
+  /* The duration's pair: the padding goes on its fields and units instead, so Minutes and Seconds each still fill the
+     box (on the pair they were 21 px short, small targets); the pair centers its units, so the same padding puts a
+     unit's text on the figure's line. */
+  .box > :not(input):nth-child(2) {
+    padding-top: 0;
+  }
+
+  .box > :not(input):nth-child(2) > * {
+    padding-top: calc(var(--font-size-sm) * var(--line-height));
+  }
 }

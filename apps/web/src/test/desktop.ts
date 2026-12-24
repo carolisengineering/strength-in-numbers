@@ -9,7 +9,7 @@ import { type DockMode, resetDockListsForTests } from "../ui/dockMode";
  *
  * Spec 17.9: the same fake answers any `(min-height: Xrem)` query (the dock's two, or the scaled ones Large Text asks), so a
  * desktop test and a dock test compose. `setDockForm(form)` makes the screen exactly that form's height at 100% text
- * (41.5rem, 36rem, or 0 for "inline"); `setDockHeight(rem)` sets any height.
+ * (44.25rem, 38.5rem, or 0 for "inline"); `setDockHeight(rem)` sets any height.
  * `resetDockForm()` puts it back to "inline"; `test/setup.ts` calls it after every test. The fake leaves `window` only
  * once both are back to their defaults.
  */
@@ -25,7 +25,7 @@ const dockListeners = new Map<string, Set<Listener>>();
 /** jsdom's own `matchMedia` property, put back by `resetDesktop`; `null` while the fake isn't installed. */
 let original: PropertyDescriptor | undefined | null = null;
 
-const FORM_HEIGHT: Record<DockMode, number> = { full: 41.5, compact: 36, inline: 0 };
+const FORM_HEIGHT: Record<DockMode, number> = { full: 44.25, compact: 38.5, inline: 0 };
 
 function minHeightRem(query: string): number | null {
   const match = /^\(min-height: ([\d.]+)rem\)$/.exec(query);

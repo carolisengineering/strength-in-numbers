@@ -97,7 +97,7 @@ describe("17.9 AC10, AC5 — the panel and the bar are in the slot", () => {
 });
 
 describe("17.9 AC8 — the inline fallback is today's screen", () => {
-  it("17.9 AC8: below 36rem tall the card draws its panel and the slot stays empty", async () => {
+  it("17.9 AC8: below 38.5rem tall the card draws its panel and the slot stays empty", async () => {
     setDockForm("inline");
     await setup([ex("A", { plannedSets: planned(3) })]);
     expect(within(card("A")).getByRole("form")).toBeInTheDocument();
@@ -321,7 +321,10 @@ describe("17.9 AC18 — the bar keeps ActionBar's rules", () => {
     expect(rule).toMatch(/margin:\s*0/);
     expect(rule).toMatch(/border-top:\s*0/);
     expect(rule).not.toMatch(/padding(-bottom)?\s*:/);
-    expect(rule).not.toMatch(/flex|display/);
+    // Its own layout (its buttons' flex, the hint's basis) stays ActionBar's; `flex: none` is only its place in the dock's
+    // column, which pins it (AC6, owner option 1).
+    expect(rule).not.toMatch(/display\s*:|flex-(direction|wrap|flow|basis|grow)\s*:|align-|justify-/);
+    expect(rule).toMatch(/flex:\s*none/);
   });
 
   it("17.9 AC18: no other screen's bar changes: ActionBar's stylesheet names no dock, and only the dock restyles the session bar", () => {

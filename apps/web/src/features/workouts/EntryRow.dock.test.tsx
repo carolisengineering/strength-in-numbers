@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { auth } from "../../test/authStub";
 import { setDockForm } from "../../test/desktop";
 import { card } from "../../test/sessionHelpers";
-import { cssRuleBody, readSource } from "../../test/sourceScan";
+import { cssRuleBody, found, readSource } from "../../test/sourceScan";
 import { makeSet, type ExerciseSpec } from "../../test/workoutFixtures";
 import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 
@@ -142,5 +142,48 @@ describe("17.9 AC7 — the compact form", () => {
   it("17.9 AC7: an empty status line takes no room in the compact dock; the full dock keeps 17.4's reserved line", () => {
     expect(cssRuleBody(dockCss, '.dock[data-dock="compact"] [data-session-status]:empty')).toMatch(/display:\s*none/);
     expect(dockCss).not.toMatch(/\.dock\[data-dock="full"\][^{]*session-status/);
+  });
+});
+
+// The screens run's zoom pass (144% text, the compact dock): the weight box gave its caption and unit their width and
+// left the input 7 px, so "47.5" was hidden and the box a small target. Every part of the box is rem, so large text
+// grows the content but not the box; below 12rem the caption and unit sit on the box's top edge and the figure takes the
+// box's whole width under them. All three share one grid cell, so the input still fills the box (the target is the box)
+// and a 320 px phone's compact row stays 56 px (the second run: a second grid row made it 65).
+describe("17.9 AC13 — a narrow row box puts its caption and unit above the figure", () => {
+  const css = read("./NumberStepper.module.css");
+  const narrow = () => found(/@container row-box \(width < 12rem\) \{([\s\S]*?)\n\}/.exec(css)?.[1], "@container row-box (width < 12rem)");
+  const ruleIn = (block: string, selector: string) => found(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`).exec(block)?.[1], selector);
+
+  it("the box is its own row-box container", () => {
+    expect(cssRuleBody(css, ".box")).toMatch(/container:\s*row-box \/ inline-size/);
+  });
+
+  it("below 12rem the caption and the unit sit at the top of the one cell, and a tap on the unit reaches the input", () => {
+    // The box's own children only: the duration's pair holds its own `.rowUnit`s ("min", "s"), and the full run's
+    // desktop dock (two measures side by side, each box narrow) stacked both in one column over the Seconds input.
+    for (const selector of [".box > .caption", ".box > .rowUnit"]) {
+      const rule = ruleIn(narrow(), selector);
+      expect(rule).toMatch(/grid-row:\s*1;/);
+      expect(rule).toMatch(/align-self:\s*start/);
+    }
+    expect(ruleIn(narrow(), ".box > .rowUnit")).toMatch(/pointer-events:\s*none/);
+    expect(narrow()).not.toMatch(/^\s*\.(caption|rowUnit)\s*\{/m);
+  });
+
+  it("below 12rem the figure (or the duration's pair) fills the whole box, padded below the caption's line, on a tight line", () => {
+    const figure = ruleIn(narrow(), ".box > :nth-child(2)");
+    expect(figure).toMatch(/grid-column:\s*1 \/ -1/);
+    expect(figure).toMatch(/grid-row:\s*1;/);
+    expect(figure).toMatch(/align-self:\s*stretch/);
+    expect(figure).toMatch(/padding-top:\s*calc\(var\(--font-size-sm\) \* var\(--line-height\)\)/);
+    expect(figure).toMatch(/line-height:\s*1;/);
+  });
+
+  // The desktop run: two measures side by side make each box narrow, and with the padding on the duration's pair its
+  // Minutes and Seconds were 37 px tall in a 58 px box (small targets). The pair takes none; its fields and units do.
+  it("below 12rem the duration's pair passes the padding to its fields and units, so each field still fills the box", () => {
+    expect(ruleIn(narrow(), ".box > :not(input):nth-child(2)")).toMatch(/padding-top:\s*0/);
+    expect(ruleIn(narrow(), ".box > :not(input):nth-child(2) > *")).toMatch(/padding-top:\s*calc\(var\(--font-size-sm\) \* var\(--line-height\)\)/);
   });
 });

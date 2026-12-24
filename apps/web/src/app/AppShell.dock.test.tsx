@@ -124,6 +124,38 @@ describe("17.9 AC6 — the list keeps its minimum; the dock scrolls past it", ()
     expect(cssRuleBody(css, ".dock")).toMatch(/overflow-y:\s*auto/);
   });
 
+  // The final review: with the whole slot scrolling, Log went past the dock's edge after a log in the compact form (the
+  // status line appears), with More open, and on an iPhone, whose safe areas the thresholds can't see. The owner chose
+  // to pin the bar (option 1, 2026-12-24): the slot and the dock are a column, the panel shrinks and scrolls, the session
+  // bar never shrinks, so Log is always wholly in the dock.
+  it("17.9 AC6: the slot and the dock are a column; the panel shrinks and scrolls, the session bar never shrinks", () => {
+    const slot = cssRuleBody(css, ".dock");
+    expect(slot).toMatch(/display:\s*flex/);
+    expect(slot).toMatch(/flex-direction:\s*column/);
+    const dockCss = readFileSync(join(HERE, "..", "features", "workouts", "Dock.module.css"), "utf8");
+    const dock = cssRuleBody(dockCss, ".dock");
+    expect(dock).toMatch(/display:\s*flex/);
+    expect(dock).toMatch(/flex-direction:\s*column/);
+    expect(dock).toMatch(/min-height:\s*0/);
+    expect(dock).toMatch(/width:\s*100%/);
+    const panel = cssRuleBody(dockCss, ".panel");
+    expect(panel).toMatch(/flex:\s*0 1 auto/);
+    expect(panel).toMatch(/min-height:\s*0/);
+    expect(panel).toMatch(/overflow-y:\s*auto/);
+    expect(cssRuleBody(dockCss, ".dock [data-session-bar]")).toMatch(/flex:\s*none/);
+  });
+
+  // The code review: the panel is a scroller, so it clips a focus ring past its padding box; the global ring reaches
+  // 2 × --focus-ring-width outside a control (reset.css), and the panel's last row (Warm-up and More) sat on its edge.
+  it("17.9 AC6: the panel keeps room for a focus ring at its bottom, and the bar gives the same back, so the dock's height holds", () => {
+    const dockCss = readFileSync(join(HERE, "..", "features", "workouts", "Dock.module.css"), "utf8");
+    const ring = "calc\\(var\\(--focus-ring-width\\) \\* 2\\)";
+    const panel = cssRuleBody(dockCss, ".panel");
+    expect(panel).toMatch(new RegExp(`padding:\\s*var\\(--dock-pad-block\\) var\\(--dock-pad-inline\\) ${ring};`));
+    expect(panel).toMatch(new RegExp(`scroll-padding-block:\\s*${ring};`));
+    expect(cssRuleBody(dockCss, ".dock [data-session-bar]")).toMatch(/padding-top:\s*calc\(var\(--space-3\) - var\(--focus-ring-width\) \* 2\);/);
+  });
+
   it("17.9 AC15: with the keyboard up (below 64rem) the minimum is dropped, so the dock may take the frame, as the spec allows", () => {
     const below = /@media not all and \(min-width: 64rem\)\s*\{\s*(?:\/\*[\s\S]*?\*\/\s*)?:global\(:root\[data-keyboard="open"\]\) \.shell\s*\{([^}]*)\}/.exec(css);
     expect(below?.[1]).toMatch(/grid-template-rows:\s*auto minmax\(0, 1fr\) minmax\(0, auto\) auto;/);

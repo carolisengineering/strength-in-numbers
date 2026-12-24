@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { LEGACY_OUTBOX_FILE, OUTBOX_FILE_PREFIX } from "../storage/clearUserData";
-import { filesUnder } from "../test/sourceScan";
+import { filesUnder, stripTsComments } from "../test/sourceScan";
 
 // Spec 17.0 §6.10: the screenshot harness lives in apps/web/scripts/screens and must stay a dev tool.
 const WEB = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -39,8 +39,8 @@ describe("AC19 — the harness's fake Auth0 cannot reach production", () => {
 
   it("is never referenced from src/**", () => {
     const offenders = filesUnder(SRC, /\.(ts|tsx|css)$/)
-      // The harness's own tests (#459: the store and the comparer are tested from here too; minors 1341, 1342: its page rules).
-      .filter((f) => !["screensHarness.test.ts", "screensStore.test.ts", "screensCompare.test.ts", "screensPageRules.test.ts"].some((t) => f.endsWith(join("build", t))))
+      // The harness's own tests (#459: the store and the comparer are tested from here too; minors 1341, 1342: its page rules; Spec 17.9: its dock rules).
+      .filter((f) => !["screensHarness.test.ts", "screensStore.test.ts", "screensCompare.test.ts", "screensPageRules.test.ts", "screensDockRules.test.ts"].some((t) => f.endsWith(join("build", t))))
       .filter((f) => /scripts\/screens|fake-auth0-react/.test(readFileSync(f, "utf8")));
     expect(offenders).toEqual([]);
   });
@@ -240,5 +240,33 @@ describe("minor 625 — the harness and the smoke name the outbox keys through t
     expect(helpers).toMatch(/\bLEGACY_OUTBOX_FILE\b/);
     expect(helpers).toMatch(/\bOUTBOX_FILE_PREFIX\b/);
     expect(helpers).not.toContain('"sin:workout:outbox');
+  });
+});
+
+describe("17.9 AC32 — the harness finds the current card wherever the panel is", () => {
+  // In docked mode the panel's form is in the dock slot, not in the card, so a lookup that asks for the card that
+  // holds the form finds nothing at 390 × 844 (minor-free: A1's screens run skipped "delete confirm (live)" on it).
+  const capture = stripTsComments(readFileSync(join(HARNESS, "capture.mjs"), "utf8"));
+
+  it("no lookup asks for the article that holds the form", () => {
+    const lines = capture.split("\n").flatMap((line, i) => (/article:has\(form\)|closest\("article"\)/.test(line) ? [i + 1] : []));
+    expect(lines).toEqual([]);
+  });
+
+  it("defines currentCard, the one lookup", () => {
+    expect(capture).toMatch(/async function currentCard\(page\)|const currentCard = /);
+  });
+});
+
+// The screens run: the dock's thresholds moved to where each form fits as built (owner option 1, 2026-12-24); the
+// harness shoots at them and decides docked or fallback by them, so its copies must follow ui/dockMode.ts.
+describe("17.9 AC8 — the harness's dock heights are the app's thresholds", () => {
+  it("DOCK_FULL_PX and DOCK_COMPACT_PX are the dock mode's rem literals at 16 px", () => {
+    const mode = readFileSync(join(SRC, "ui", "dockMode.ts"), "utf8");
+    const capture = readFileSync(join(HARNESS, "capture.mjs"), "utf8");
+    const rem = (name: string) => Number(new RegExp(`${name} = "\\(min-height: ([\\d.]+)rem\\)"`).exec(mode)?.[1]);
+    const px = (name: string) => Number(new RegExp(`^const ${name} = (\\d+);`, "m").exec(capture)?.[1]);
+    expect(px("DOCK_FULL_PX")).toBe(rem("DOCK_FULL_QUERY") * 16);
+    expect(px("DOCK_COMPACT_PX")).toBe(rem("DOCK_COMPACT_QUERY") * 16);
   });
 });

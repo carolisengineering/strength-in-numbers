@@ -22,9 +22,10 @@ const ALLOWED = ["48rem", "64rem"];
 
 /**
  * Spec 17.14 AC11: the large-text containers and the one width each may name. A custom property can't be read in a
- * container condition, so the literal is pinned here (and in the screens harness's CONTAINER_REM).
+ * container condition, so the literal is pinned here (and in the screens harness's CONTAINER_REM). Spec 17.9's `row-box`
+ * (the dock's row box, NumberStepper.module.css) is the one not in CONTAINER_REM: the harness's dock rules check it.
  */
-const CONTAINER_THRESHOLDS: Record<string, string> = { stepper: "13.5rem", panel: "13rem", "editor-card": "14rem" };
+const CONTAINER_THRESHOLDS: Record<string, string> = { stepper: "13.5rem", panel: "13rem", "editor-card": "14rem", "row-box": "12rem" };
 
 interface Condition {
   condition: string;

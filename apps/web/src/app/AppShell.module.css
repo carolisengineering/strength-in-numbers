@@ -125,7 +125,11 @@
 .dock {
   grid-row: 3;
   min-width: 0;
-  /* AC6: past what its row leaves (see .shell), the dock scrolls inside itself. */
+  /* AC6: a column, so the dock in it shrinks to what its row leaves (see .shell) and its panel scrolls, the session bar
+     pinned at the bottom (Dock.module.css; owner option 1, 2026-12-24). Scrolling here is only a last resort, for a bar
+     taller than the row. */
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
 }
 

@@ -5,6 +5,14 @@
  * with the cards above it.
  */
 .dock {
+  /* AC6 (owner option 1, 2026-12-24): a column that shrinks to the slot; only the panel scrolls, and the session bar
+     (status line, Undo, Log) never shrinks, so Log is always wholly in the dock: after a log, with More open, with the
+     keypad up, or on an iPhone whose safe areas the thresholds can't see. The width, because auto margins in the slot's
+     column would otherwise shrink it to its content. */
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
   max-width: var(--measure-max);
   margin-inline: auto;
   background: var(--color-surface);
@@ -12,16 +20,25 @@
 }
 
 .panel {
-  padding: var(--dock-pad-block) var(--dock-pad-inline) 0;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* A scroller clips at its padding box, and a focus ring reaches 2 × --focus-ring-width past its control (reset.css),
+     so the last row keeps that much room below it, and a field scrolled into view keeps it too; the bar's top padding
+     gives the same back, so the dock's height doesn't change. */
+  padding: var(--dock-pad-block) var(--dock-pad-inline) calc(var(--focus-ring-width) * 2);
+  scroll-padding-block: calc(var(--focus-ring-width) * 2);
 }
 
 /* Spec 17.9 AC18: the session bar keeps `ActionBar`'s rules that matter (its buttons' flex, the hint's basis, the
    home-indicator padding at 64rem and wider), but it is no longer sticky in a scroller or bleeding across `Screen`'s
    padding: it is the dock's last row, on the dock's surface. Two classes outrank `.bar` whatever the load order. */
 .dock [data-session-bar] {
+  flex: none;
   position: static;
   margin: 0;
-  padding-top: var(--space-3);
+  padding-top: calc(var(--space-3) - var(--focus-ring-width) * 2);
   padding-inline: var(--dock-pad-inline);
   background: none;
   border-top: 0;
