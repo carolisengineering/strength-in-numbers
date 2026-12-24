@@ -643,7 +643,10 @@ async function pinnedCoverage(page) {
     const el = document.querySelector("[data-harness-scroller]") ?? document.scrollingElement;
     return { total: el.scrollHeight, vh: el.clientHeight };
   });
-  for (let y = 0; y < Math.max(total - vh, 0) + Math.round(vh * 0.6); y += Math.round(vh * 0.6)) {
+  // Spec 17.9 AC15: with the keypad up and More open the dock can take the whole frame, leaving the list 0 px tall; a
+  // 0 px step would never end the loop, so such a scroller gets one pass at the top.
+  const step = Math.round(vh * 0.6) || Infinity;
+  for (let y = 0; y < Math.max(total - vh, 0) + Math.round(vh * 0.6); y += step) {
     await page.evaluate((yy) => (document.querySelector("[data-harness-scroller]") ?? document.scrollingElement).scrollTo(0, yy), Math.min(y, Math.max(total - vh, 0)));
     await page.waitForTimeout(80); // browser: a scroll step settling
     const hits = await page.evaluate(() => {
@@ -1248,10 +1251,10 @@ const cardDeclutter = [];
 const dock = [];
 /**
  * Spec 17.9 AC6, owner 2026-12-24 ("yes measured height"): the full dock's height at 390 × 844 in 01-workout-active,
- * measured on this branch's first run, plus 2 px. Its label is two lines (the name, then the set line), where §5.1
+ * measured on this branch's first run (411 px, leaving 298 px of list in Chromium), plus 2 px. Its label is two lines (the name, then the set line), where §5.1
  * budgeted one, so it is taller than §5.1's 369 px; this ceiling keeps it from growing unnoticed.
  */
-const DOCK_FULL_MAX_390 = 0;
+const DOCK_FULL_MAX_390 = 413;
 function dockReport(shot, violations) {
   dock.push({ shot, violations });
   for (const v of violations) console.error(`  DOCK ${shot}: ${v}`);
