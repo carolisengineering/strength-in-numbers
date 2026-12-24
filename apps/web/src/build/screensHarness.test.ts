@@ -257,3 +257,16 @@ describe("17.9 AC32 — the harness finds the current card wherever the panel is
     expect(capture).toMatch(/async function currentCard\(page\)|const currentCard = /);
   });
 });
+
+// The screens run: the dock's thresholds moved to where each form fits as built (owner option 1, 2026-12-24); the
+// harness shoots at them and decides docked or fallback by them, so its copies must follow ui/dockMode.ts.
+describe("17.9 AC8 — the harness's dock heights are the app's thresholds", () => {
+  it("DOCK_FULL_PX and DOCK_COMPACT_PX are the dock mode's rem literals at 16 px", () => {
+    const mode = readFileSync(join(SRC, "ui", "dockMode.ts"), "utf8");
+    const capture = readFileSync(join(HARNESS, "capture.mjs"), "utf8");
+    const rem = (name: string) => Number(new RegExp(`${name} = "\\(min-height: ([\\d.]+)rem\\)"`).exec(mode)?.[1]);
+    const px = (name: string) => Number(new RegExp(`^const ${name} = (\\d+);`, "m").exec(capture)?.[1]);
+    expect(px("DOCK_FULL_PX")).toBe(rem("DOCK_FULL_QUERY") * 16);
+    expect(px("DOCK_COMPACT_PX")).toBe(rem("DOCK_COMPACT_QUERY") * 16);
+  });
+});

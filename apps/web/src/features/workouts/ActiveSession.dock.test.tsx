@@ -97,7 +97,7 @@ describe("17.9 AC10, AC5 — the panel and the bar are in the slot", () => {
 });
 
 describe("17.9 AC8 — the inline fallback is today's screen", () => {
-  it("17.9 AC8: below 36rem tall the card draws its panel and the slot stays empty", async () => {
+  it("17.9 AC8: below 38.5rem tall the card draws its panel and the slot stays empty", async () => {
     setDockForm("inline");
     await setup([ex("A", { plannedSets: planned(3) })]);
     expect(within(card("A")).getByRole("form")).toBeInTheDocument();

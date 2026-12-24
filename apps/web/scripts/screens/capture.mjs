@@ -1255,6 +1255,13 @@ const dock = [];
  * budgeted one, so it is taller than §5.1's 369 px; this ceiling keeps it from growing unnoticed.
  */
 const DOCK_FULL_MAX_390 = 413;
+/**
+ * Spec 17.9 AC8: the dock's thresholds at a 16 px base, ui/dockMode.ts's rem literals (pinned equal in
+ * src/build/screensHarness.test.ts): full from 44.25rem, compact from 38.5rem, each where its form fits as built over
+ * the header, the nav and the list's 160 px (owner option 1, 2026-12-24; the spec's 41.5rem and 36rem cut Log off).
+ */
+const DOCK_FULL_PX = 708;
+const DOCK_COMPACT_PX = 616;
 function dockReport(shot, violations) {
   dock.push({ shot, violations });
   for (const v of violations) console.error(`  DOCK ${shot}: ${v}`);
@@ -1822,7 +1829,7 @@ async function desktopPass(browser) {
             // Spec 17.9 AC3, AC19: where the window is tall enough the dock sits under <main> in its column (8 px
             // allowed for a classic scrollbar's gutter, minor 1354); 640 × 400 falls back to the panel in its card.
             const m = await measureDock(page);
-            if (viewport.height >= 576) {
+            if (viewport.height >= DOCK_COMPACT_PX) {
               found.push(...slotViolations(m, viewport.width + " × " + viewport.height));
               if (!m.missing && (Math.abs(m.dockLeft - m.mainLeft) > 8 || Math.abs(m.dockRight - m.mainRight) > 8)) {
                 found.push(`the dock spans ${Math.round(m.dockLeft)}–${Math.round(m.dockRight)}, <main> ${Math.round(m.mainLeft)}–${Math.round(m.mainRight)}`);
@@ -4033,7 +4040,8 @@ try {
           await page.evaluate(() => { document.querySelector("[data-testid=app-shell] > main").style.overflowAnchor = "none"; });
           if (size.width === 390) {
             // Spec 17.9: at 390 × 844 the panel is docked and the card holds none, so the header is measured where the
-            // panel falls back into the card: the same 390 px width as the base, 568 px tall (under the 36rem dock).
+            // panel falls back into the card: the same 390 px width as the base, 568 px tall (under the compact dock's
+            // DOCK_COMPACT_PX).
             await page.setViewportSize({ width: 390, height: 568 });
             await go("/app/workouts");
             const m = await measureCardHeader(page);
@@ -4171,25 +4179,42 @@ try {
         const compact320 = await measureDock(page);
         dockReport(shotOf("s179-dock-compact-320"), [...compactViolations(await measureCompact(page)), ...slotViolations(compact320, "compact at 320"), ...fitViolations(compact320, "compact at 320")]);
         await page.evaluate(() => { try { window.localStorage.removeItem("sin:workout:drafts"); } catch { /* storage blocked */ } });
-        await sized(390, 580);
-        await shoot(page, device, "s179-dock-compact-floor", "Spec 17.9 AC7, AC6: the compact form at 390 × 580, just over its 36rem floor; the list keeps at least 160 px");
+        // AC6, AC8: each form at its own threshold, where it must just fit: the list keeps 160 px and Log is wholly in
+        // the slot (the fifth run cut it off at the spec's 36rem and, by the same sum, 41.5rem).
+        await sized(390, DOCK_COMPACT_PX);
+        await shoot(page, device, "s179-dock-compact-floor", `Spec 17.9 AC7, AC6: the compact form at 390 × ${DOCK_COMPACT_PX}, its threshold; the list keeps 160 px, Log wholly in the dock`);
         const floor = await measureDock(page);
-        dockReport(shotOf("s179-dock-compact-floor"), [...compactViolations(await measureCompact(page)), ...heightViolations(floor, {}), ...fitViolations(floor, "compact at 390 × 580")]);
+        dockReport(shotOf("s179-dock-compact-floor"), [
+          ...(floor.missing || floor.form === "compact" ? [] : [`the dock's form is "${floor.form}", want "compact"`]),
+          ...compactViolations(await measureCompact(page)),
+          ...heightViolations(floor, {}),
+          ...fitViolations(floor, `compact at 390 × ${DOCK_COMPACT_PX}`),
+        ]);
+        await sized(390, DOCK_FULL_PX);
+        await shoot(page, device, "s179-dock-full-floor", `Spec 17.9 AC6: the full form at 390 × ${DOCK_FULL_PX}, its threshold; the list keeps 160 px, Log wholly in the dock`);
+        const fullFloor = await measureDock(page);
+        dockReport(shotOf("s179-dock-full-floor"), [
+          ...(fullFloor.missing || fullFloor.form === "full" ? [] : [`the dock's form is "${fullFloor.form}", want "full"`]),
+          ...heightViolations(fullFloor, { maxDock: DOCK_FULL_MAX_390 }),
+          ...fitViolations(fullFloor, `full at 390 × ${DOCK_FULL_PX}`),
+        ]);
 
-        // AC8: under 36rem the panel falls back into its card, today's screen.
+        // AC8: under DOCK_COMPACT_PX the panel falls back into its card, today's screen.
         await sized(320, 568);
         await shoot(page, device, "s179-dock-fallback-320", "Spec 17.9 AC8: at 320 × 568 nothing is docked; the panel is in its card and the bar is the session bar");
         dockReport(shotOf("s179-dock-fallback-320"), fallbackViolations(await measureFallback(page), "320 × 568"));
 
-        // AC13 at Large Text: the iPhone's first two steps (19 and 21 px over 17) keep the full dock; no row box clips.
-        for (const [pct, name] of [["112%", "s179-dock-text-112"], ["124%", "s179-dock-text-124"]]) {
+        // AC13 at Large Text: the iPhone's first two steps (19 and 21 px over 17). The thresholds scale with the text, so
+        // at 390 × 844 the first keeps the full dock (112% of 708 is 793 px) and the second takes the compact one (124%
+        // of 708 is 878, of 616 is 764); no row box clips and Log fits either way.
+        for (const [pct, name, want] of [["112%", "s179-dock-text-112", "full"], ["124%", "s179-dock-text-124", "compact"]]) {
           await sized(390, 844);
           await page.evaluate((f) => { document.documentElement.style.fontSize = f; }, pct);
           await settle(page);
-          await shoot(page, device, name, `Spec 17.9 AC13, §5.1: ${pct} text at 390 × 844: still the full dock, every row box's figure whole`);
+          await shoot(page, device, name, `Spec 17.9 AC13, §5.1: ${pct} text at 390 × 844: the ${want} dock, every row box's figure whole`);
           const m = await measureDock(page);
           dockReport(shotOf(name), [
-            ...(m.missing ? [`${pct}: ${m.missing}`] : m.form === "full" ? [] : [`${pct}: the dock's form is "${m.form}", want "full"`]),
+            ...(m.missing ? [`${pct}: ${m.missing}`] : m.form === want ? [] : [`${pct}: the dock's form is "${m.form}", want "${want}"`]),
             ...rowBoxViolations(await measureRowBoxes(page), pct),
             ...fitViolations(m, pct),
           ]);

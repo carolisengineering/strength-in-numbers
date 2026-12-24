@@ -3,10 +3,11 @@ import { useSyncExternalStore } from "react";
 import { rootTextScale } from "./textSize";
 
 /**
- * Spec 17.9 §5.1, D2: the docked set panel's form, from the screen's height. "full" from 41.5rem tall (the dock's 369 px
- * plus the chrome plus `--dock-list-min`), "compact" from 36rem (its 276 px form), else "inline" (today's panel in the
- * card). Browser zoom shrinks the viewport's rem height, so it falls back sooner by itself. Large Text (Spec 17.14) does
- * not: a media query's `rem` is the browser's first font size, never the root size `textSize` writes, so the heights are
+ * Spec 17.9 §5.1, D2: the docked set panel's form, from the screen's height: each form from the height where it fits as
+ * built, over the header, the nav and `--dock-list-min`. "full" from 44.25rem (the 411 px dock; the spec's 41.5rem was
+ * its 369 px budget), "compact" from 38.5rem (36rem was its 276 px budget); at the budgets' heights Log was cut off
+ * (the screens run, owner option 1, 2026-12-24). Else "inline" (today's panel in the card). Browser zoom shrinks the
+ * viewport's rem height, so it falls back sooner by itself. Large Text (Spec 17.14) does not: a media query's `rem` is the browser's first font size, never the root size `textSize` writes, so the heights are
  * multiplied by `rootTextScale()` and the queries asked at those heights (the literals below at 100%), as D2 intends.
  * The keyboard never changes the mode (§6.1): iOS covers the layout viewport instead of shrinking it, and these queries
  * read that.
@@ -16,13 +17,13 @@ import { rootTextScale } from "./textSize";
  * too. jsdom has no `matchMedia`, so every test draws "inline" unless
  * it calls `setDockForm` (`src/test/desktop.ts`).
  */
-export const DOCK_FULL_QUERY = "(min-height: 41.5rem)";
-export const DOCK_COMPACT_QUERY = "(min-height: 36rem)";
+export const DOCK_FULL_QUERY = "(min-height: 44.25rem)";
+export const DOCK_COMPACT_QUERY = "(min-height: 38.5rem)";
 
 export type DockMode = "full" | "compact" | "inline";
 
-const FULL_REM = 41.5;
-const COMPACT_REM = 36;
+const FULL_REM = 44.25;
+const COMPACT_REM = 38.5;
 
 type DockLists = { matchMedia: typeof window.matchMedia; scale: number; full: MediaQueryList; compact: MediaQueryList };
 

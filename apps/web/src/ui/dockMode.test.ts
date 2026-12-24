@@ -12,8 +12,26 @@ afterEach(() => {
 
 describe("17.9 AC8 — the mode", () => {
   it("17.9 AC8: the two thresholds are the spec's heights", () => {
-    expect(DOCK_FULL_QUERY).toBe("(min-height: 41.5rem)");
-    expect(DOCK_COMPACT_QUERY).toBe("(min-height: 36rem)");
+    expect(DOCK_FULL_QUERY).toBe("(min-height: 44.25rem)");
+    expect(DOCK_COMPACT_QUERY).toBe("(min-height: 38.5rem)");
+  });
+
+  // The fifth screens run: at 390 × 580 (36.25rem, compact under the old 36rem) the compact dock needed about 34 px more
+  // than its row left over the list's minimum, and Log was cut off. The owner raised the threshold (option 1).
+  it("17.9 AC8: a 37rem screen (592 px, where the compact dock didn't fit) is inline; 38.5rem is compact", () => {
+    setDockHeight(37);
+    expect(renderHook(() => useDockMode()).result.current).toBe("inline");
+    setDockHeight(38.5);
+    expect(renderHook(() => useDockMode()).result.current).toBe("compact");
+  });
+
+  // The same arithmetic for the full form: the dock as built is 411 px (its two-line label), so it fits over the header,
+  // the nav and the list's minimum only from about 706 px; at 41.5rem (664 px) Log was cut off by up to 42 px.
+  it("17.9 AC8: a 43rem screen (688 px, where the full dock didn't fit) is compact; 44.25rem is full", () => {
+    setDockHeight(43);
+    expect(renderHook(() => useDockMode()).result.current).toBe("compact");
+    setDockHeight(44.25);
+    expect(renderHook(() => useDockMode()).result.current).toBe("full");
   });
 
   it("17.9 AC8: with no matchMedia (jsdom) the mode is inline, today's layout", () => {
@@ -57,15 +75,15 @@ describe("17.9 AC8 — the mode", () => {
 // so the literal queries alone would keep docking at 200% text. The spec (§5.1, amended 2026-12-24) says Large Text falls
 // back sooner; the hook scales the heights by the root's percent.
 describe("17.9 AC8 — Large Text falls back sooner", () => {
-  it("17.9 AC8: at 150% text a 50rem screen (full at 100%) is inline: full needs 62.25rem, compact 54rem", () => {
+  it("17.9 AC8: at 150% text a 50rem screen (full at 100%) is inline: full needs 66.375rem, compact 57.75rem", () => {
     setDockHeight(50);
     document.documentElement.style.fontSize = "150%";
     const { result } = renderHook(() => useDockMode());
     expect(result.current).toBe("inline");
   });
 
-  it("17.9 AC8: at 120% text a 45rem screen is compact (full needs 49.8rem, compact 43.2rem)", () => {
-    setDockHeight(45);
+  it("17.9 AC8: at 120% text a 47rem screen is compact (full needs 53.1rem, compact 46.2rem)", () => {
+    setDockHeight(47);
     document.documentElement.style.fontSize = "120%";
     const { result } = renderHook(() => useDockMode());
     expect(result.current).toBe("compact");
