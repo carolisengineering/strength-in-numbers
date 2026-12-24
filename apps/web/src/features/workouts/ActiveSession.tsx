@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
 import { canLinkRule, ROUTINE_SECTIONS_MAX, type WorkoutDetail, type WorkoutExerciseDetail } from "@sin/core";
@@ -20,7 +21,10 @@ import { useDraftStores } from "./drafts/DraftStoreContext";
 import { RestLine } from "./RestLine";
 import { restAfterLog } from "./restTimer";
 import { useRestStore, useRestStores } from "./useRestTimer";
-import type { LoggedEvent } from "./EntryRow";
+import { EntryRow, type LoggedEvent } from "./EntryRow";
+import { Dock } from "./Dock";
+import { useDockMode } from "../../ui/dockMode";
+import { useDockSlot } from "../../ui/dockSlot";
 import { CollapsedExercise, ExerciseCard, moveReasonsAt, type CardLink } from "./ExerciseCard";
 import { EDIT_COPY, networkFailureText } from "./edit/editCopy";
 import { ChangeTimeSheet } from "./changeTime/ChangeTimeSheet";
@@ -205,6 +209,11 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   // Spec 17.1 §6.2: one exercise is current; the hook holds only the lifter's choice.
   const current = useCurrentExercise(rows);
   const { select: selectCurrent } = current;
+  // Spec 17.9 D1, AC8: on a tall enough screen, inside a shell that has a dock slot, the current exercise's panel and
+  // the bar are drawn in the slot; otherwise (and outside the shell) the card draws its panel as before.
+  const dockMode = useDockMode();
+  const dockSlot = useDockSlot();
+  const docked = dockMode !== "inline" && dockSlot !== null;
   const unitPreference = useUnitPreference();
   const totalSets = countSets(exercises);
   // Refactor PR 12b: the heading, moved-card, open-panel and after-log reveals, their effects in the order they had in
@@ -592,6 +601,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
           {isCurrent ? (
             <ExerciseCard
               exercise={exercise}
+              panel={!docked}
               logExtra={mode === "finish"}
               targetLine={line}
               accessibleName={label}
@@ -701,6 +711,25 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     reason: endReason,
     onClick: () => (unlogged.total > 0 ? openEndEarly() : openFinish()),
   };
+
+  const sessionBar = (
+    <SessionBar undo={undo} totalSets={totalSets} lockedText={lockedText} unsavedKinds={unsavedKinds} barAction={barAction} />
+  );
+  // Spec 17.9 AC10: the dock's panel is the same `EntryRow` the card draws inline, keyed by the exercise, with the props
+  // `renderRow` gives the card; it publishes to the same `logAction` store, so the bar reads it as before.
+  const currentExercise = docked ? (rows.find((row) => row.exercise.id === current.currentId)?.exercise ?? null) : null;
+  const dockPanel =
+    currentExercise === null ? null : (
+      <EntryRow
+        key={currentExercise.id}
+        exercise={currentExercise}
+        unitPreference={unitPreference}
+        onGone={liveCard.onGone}
+        onLogged={onLogged}
+        {...(mode === "finish" ? { logExtra: true } : {})}
+        {...(undo.restore?.exerciseId === currentExercise.id ? { restore: undo.restore, onRestoreDone: undo.restoreDone } : {})}
+      />
+    );
 
   return (
     <LogActionContext.Provider value={logStore}>
@@ -831,13 +860,9 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
         onShowFailed={firstFailed ? showFailed : null}
       />
 
-      <SessionBar
-        undo={undo}
-        totalSets={totalSets}
-        lockedText={lockedText}
-        unsavedKinds={unsavedKinds}
-        barAction={barAction}
-      />
+      {dockSlot !== null && dockMode !== "inline"
+        ? createPortal(<Dock form={dockMode} panel={dockPanel} bar={sessionBar} />, dockSlot)
+        : sessionBar}
 
       <SectionDialogs
         actions={sectionActions}

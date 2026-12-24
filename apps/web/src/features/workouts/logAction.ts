@@ -59,6 +59,11 @@ export interface LogActionStore {
   withdraw(owner: symbol): void;
   subscribe(listener: () => void): () => void;
   getSnapshot(): LogAction | null;
+  /**
+   * The bar button's last tap, kept here rather than in the button: Spec 17.9 AC9's mode change remounts the bar (its
+   * portal target changes), and the double-tap window must hold across that as it does across a panel swap.
+   */
+  lastTap: { at: number; owner: symbol } | null;
 }
 
 /**
@@ -88,6 +93,7 @@ export function createLogActionStore(): LogActionStore {
       };
     },
     getSnapshot: () => current,
+    lastTap: null,
   };
 }
 

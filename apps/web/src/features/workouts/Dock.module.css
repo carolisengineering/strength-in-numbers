@@ -1,0 +1,28 @@
+/*
+ * Spec 17.9 §5.1, AC3: the dock under the list. It is the bottom of the frame, above the nav (below 64rem) or under
+ * <main> beside the rail (at 64rem and wider), and never overlays the list: the shell's grid gives it its own row.
+ * The surface and a hairline on top, the card's pads, and the list's measure (`Screen`'s column), so its edges line up
+ * with the cards above it.
+ */
+.dock {
+  max-width: var(--measure-max);
+  margin-inline: auto;
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-line);
+}
+
+.panel {
+  padding: var(--dock-pad-block) var(--dock-pad-inline) 0;
+}
+
+/* Spec 17.9 AC18: the session bar keeps `ActionBar`'s rules that matter (its buttons' flex, the hint's basis, the
+   home-indicator padding at 64rem and wider), but it is no longer sticky in a scroller or bleeding across `Screen`'s
+   padding: it is the dock's last row, on the dock's surface. Two classes outrank `.bar` whatever the load order. */
+.dock [data-session-bar] {
+  position: static;
+  margin: 0;
+  padding-top: var(--space-3);
+  padding-inline: var(--dock-pad-inline);
+  background: none;
+  border-top: 0;
+}

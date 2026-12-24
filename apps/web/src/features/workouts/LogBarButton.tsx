@@ -1,7 +1,7 @@
-import { useContext, useEffect, useRef, type KeyboardEvent } from "react";
+import { useContext, useEffect, useState, type KeyboardEvent } from "react";
 
 import { Button } from "../../ui/Button";
-import { DOUBLE_TAP_MS, LogActionContext, useLogAction } from "./logAction";
+import { DOUBLE_TAP_MS, LogActionContext, type LogActionStore, useLogAction } from "./logAction";
 
 /**
  * Spec 17.1 §6.6, D11: the bar's one persistent button. It reads the current panel's action from the `logAction`
@@ -26,13 +26,17 @@ function ignoreHeldEnter(event: KeyboardEvent<HTMLButtonElement>) {
 
 /** One `Button` in every mode, so the element (and its focus) survives the switch to Finish after the last planned set. */
 export function LogBarButton({ action: mode }: { action: BarAction }) {
-  const action = useLogAction(useContext(LogActionContext));
-  const last = useRef<{ at: number; owner: symbol } | null>(null);
+  const store = useContext(LogActionContext);
+  const action = useLogAction(store);
+  // Spec 17.9 AC9: the last tap lives in the screen's store when there is one, so a remount of this button (the dock's
+  // mode changing mid-log) keeps the window; the button's own record stands in where no screen provides a store.
+  const [own] = useState<Pick<LogActionStore, "lastTap">>(() => ({ lastTap: null }));
+  const last = store ?? own;
   // The window covers only the advance this button's own tap caused: any other input in between (a row tapped, the
   // picker, a key in a field) is a deliberate next step, so the next tap logs however soon it comes.
   useEffect(() => {
     const reset = (event: Event) => {
-      if (!(event.target instanceof Element) || event.target.closest("[data-log-bar]") === null) last.current = null;
+      if (!(event.target instanceof Element) || event.target.closest("[data-log-bar]") === null) last.lastTap = null;
     };
     document.addEventListener("pointerdown", reset, true);
     document.addEventListener("keydown", reset, true);
@@ -40,7 +44,7 @@ export function LogBarButton({ action: mode }: { action: BarAction }) {
       document.removeEventListener("pointerdown", reset, true);
       document.removeEventListener("keydown", reset, true);
     };
-  }, []);
+  }, [last]);
 
   if (mode.kind !== "log") {
     return (
@@ -54,9 +58,9 @@ export function LogBarButton({ action: mode }: { action: BarAction }) {
   function onClick() {
     if (action === null || action.disabled) return;
     const now = Date.now();
-    const previous = last.current;
+    const previous = last.lastTap;
     if (previous !== null && previous.owner !== action.owner && now - previous.at < DOUBLE_TAP_MS) return;
-    last.current = { at: now, owner: action.owner };
+    last.lastTap = { at: now, owner: action.owner };
     action.run();
   }
 
