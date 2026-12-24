@@ -15,6 +15,7 @@ import { setListed } from "./undoOffer";
 import { useCreateSet } from "./useWorkoutMutations";
 import { useRestSlotPlacement } from "./useRestSlotPlacement";
 import styles from "./EntryRow.module.css";
+import type { DockMode } from "../../ui/dockMode";
 
 const reduceDraft = createDraftReducer(() => crypto.randomUUID());
 
@@ -60,6 +61,12 @@ export interface EntryRowProps {
   /** Spec 17.5 AC11: applied once the set has left the list, unless the draft is edited; `onRestoreDone` fires either way. */
   restore?: DraftRestore;
   onRestoreDone?: (token: number) => void;
+  /**
+   * Spec 17.9: where the panel is drawn. `"inline"` (the default) is the card's panel, exactly as before; `"full"` and
+   * `"compact"` are the dock's forms: the stepper rows take option B (§5.2), the rest slot stays on the label row
+   * (AC16), and the form carries `data-dock-form` for the dock's layout.
+   */
+  form?: DockMode;
 }
 
 /**
@@ -69,7 +76,8 @@ export interface EntryRowProps {
  * Each attempt carries one `clientGeneratedId`, kept across failures and re-minted only after a
  * success (§6.5), so a retry after a lost response cannot log the set twice.
  */
-export function EntryRow({ exercise, unitPreference, onGone, onLogged, logExtra, restore, onRestoreDone }: EntryRowProps) {
+export function EntryRow({ exercise, unitPreference, onGone, onLogged, logExtra, restore, onRestoreDone, form = "inline" }: EntryRowProps) {
+  const docked = form !== "inline";
   const idPrefix = useId();
   const create = useCreateSet();
   const defaults = unitDefaultsFor(unitPreference, exercise.modalitySnapshot);
@@ -251,7 +259,7 @@ export function EntryRow({ exercise, unitPreference, onGone, onLogged, logExtra,
   const headRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLParagraphElement>(null);
   const slotRef = useRef<HTMLDivElement>(null);
-  const slotPlacement = useRestSlotPlacement(headRef, nameRef, slotRef);
+  const slotPlacement = useRestSlotPlacement(headRef, nameRef, slotRef, !docked);
   useLayoutEffect(() => {
     if (restoredToken === null) return;
     lastLoggedAt.current = Number.NEGATIVE_INFINITY;
@@ -268,7 +276,7 @@ export function EntryRow({ exercise, unitPreference, onGone, onLogged, logExtra,
   );
 
   return (
-    <form className={styles.row} data-set-type={draft.setType} onSubmit={(event) => event.preventDefault()} onKeyDown={onKeyDown} noValidate aria-label={`Log a set of ${exercise.exerciseNameSnapshot}`}>
+    <form className={styles.row} data-set-type={draft.setType} {...(docked ? { "data-dock-form": form } : {})} onSubmit={(event) => event.preventDefault()} onKeyDown={onKeyDown} noValidate aria-label={`Log a set of ${exercise.exerciseNameSnapshot}`}>
       {/* Spec 17.8 AC5 (D8): the card's heading scrolls away, so the panel names its exercise; the form's aria-label
           already does for a screen reader. Then the set and, when planned, its target. */}
       <div className={styles.labelRow}>
@@ -293,6 +301,7 @@ export function EntryRow({ exercise, unitPreference, onGone, onLogged, logExtra,
         idPrefix={idPrefix}
         logCount={logCount}
         restSlot={slotPlacement === "measure" ? restSlot : undefined}
+        {...(docked ? { layout: "row" as const } : {})}
       />
       {formError ? (
         <p className={styles.formError} role="alert">

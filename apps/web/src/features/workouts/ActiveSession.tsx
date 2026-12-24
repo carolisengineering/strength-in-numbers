@@ -722,6 +722,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     currentExercise === null ? null : (
       <EntryRow
         key={currentExercise.id}
+        form={dockMode}
         exercise={currentExercise}
         unitPreference={unitPreference}
         onGone={liveCard.onGone}

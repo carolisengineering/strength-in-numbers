@@ -8,6 +8,7 @@ import { SET_TYPE_LABELS } from "./format";
 import { visibleMeasures } from "./measures";
 import type { DraftField, SetDraft } from "./setDraft";
 import { NumberStepper, StepperFrame } from "./NumberStepper";
+import stepperStyles from "./NumberStepper.module.css";
 import {
   CALORIES_STEP,
   DISTANCE_STEP,
@@ -58,7 +59,11 @@ export type SetFieldsProps = SetFieldsBase & {
    * end of the first measure's label line ("Weight", "Reps", "Distance", "Time").
    */
   restSlot?: ReactNode;
+  /** Spec 17.9 §5.2 (entry only): `"row"` in the dock, caption and unit inside each measure's row (option B). */
+  layout?: StepperLayout;
 };
+
+type StepperLayout = "stack" | "row";
 
 type Common = SetFieldsBase & { id: (name: string) => string };
 
@@ -142,7 +147,7 @@ function SheetFields(props: Common) {
  * is under More, so its stepper has no unit line. `below` is a weight's or distance's unit strip (the sheet's), drawn in
  * the unit line's place.
  */
-function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, nameCarryUnit, below, restSlot }: Common & { nameCarryUnit: boolean; below?: (measure: MeasureName) => ReactNode; restSlot?: ReactNode }) {
+function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, nameCarryUnit, below, restSlot, layout = "stack" }: Common & { nameCarryUnit: boolean; below?: (measure: MeasureName) => ReactNode; restSlot?: ReactNode; layout?: StepperLayout }) {
   // Spec 17.8 AC3–AC4: the button shows the bare step ("+5"); its name carries the unit ("+5 lb, increase weight for X").
   const weightStep = WEIGHT_STEP[draft.weightUnit];
   const weightStepNamed = `${weightStep} ${draft.weightUnit}`;
@@ -158,6 +163,7 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
       case "weight":
         return (
           <NumberStepper
+            layout={layout}
             id={id("weight")}
             label={modality === "weighted_bodyweight" ? "Added weight" : "Weight"}
             unit={draft.weightUnit}
@@ -180,6 +186,7 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
       case "reps":
         return (
           <NumberStepper
+            layout={layout}
             id={id("reps")}
             label="Reps"
             labelAside={asideOf("reps")}
@@ -200,6 +207,7 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
       case "distance":
         return (
           <NumberStepper
+            layout={layout}
             id={id("distance")}
             label={carryLabel ? `Distance (${draft.distanceUnit})` : "Distance"}
             unit={carryLabel ? undefined : draft.distanceUnit}
@@ -222,6 +230,7 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
       case "calories":
         return (
           <NumberStepper
+            layout={layout}
             id={id("calories")}
             label="Calories"
             unit="cal"
@@ -250,6 +259,60 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
         const durationStep = `${DURATION_STEP_S} s`;
         const timeAside = asideOf("durationS");
         const timeOnLabelLine = hasAside(timeAside);
+        const frame = {
+          decreaseText: stepText("down", durationStep),
+          increaseText: stepText("up", durationStep),
+          decreaseLabel: stepName("down", durationStep, "time", exerciseName),
+          increaseLabel: stepName("up", durationStep, "time", exerciseName),
+          canDecrease: !durationAtLimit(draft.minutes, draft.seconds, "down"),
+          canIncrease: !durationAtLimit(draft.minutes, draft.seconds, "up"),
+          onDecrease: () => stepTo("down"),
+          onIncrease: () => stepTo("up"),
+        };
+        const durationErrors =
+          errors.minutes || errors.seconds ? (
+            <div className={styles.durationLine}>
+              <div className={styles.durationPair}>
+                {errors.minutes ? (
+                  <p className={`${fieldStyles.error} ${styles.minutesCell}`} id={`${id("minutes")}-error`} role="alert">
+                    {errors.minutes}
+                  </p>
+                ) : null}
+                {errors.seconds ? (
+                  <p className={`${fieldStyles.error} ${styles.secondsCell}`} id={`${id("seconds")}-error`} role="alert">
+                    {errors.seconds}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+          ) : null;
+        if (layout === "row") {
+          // Spec 17.9 §5.2, option B: "Time" at the box's left, then Minutes "min" and Seconds "s" side by side, in the
+          // one row between −5 s and +5 s. The group is named by "Time" as the stacked frame's is.
+          const rowFigure = `${stepperStyles.input} ${stepperStyles.rowInput} ${styles.durationRowInput}`;
+          return (
+            <div role="group" aria-labelledby={id("duration-label")} className={`${styles.duration} ${stepperStyles.rowStepper}`} data-duration="">
+              <StepperFrame {...frame}>
+                <div className={stepperStyles.box} data-row-box="">
+                  <span className={stepperStyles.caption} id={id("duration-label")}>
+                    Time
+                  </span>
+                  <div className={styles.durationRowPair}>
+                    <DurationInput name="minutes" label="Minutes" value={draft.minutes} error={errors.minutes} onChange={(v) => onChange("minutes", v)} id={id} className={rowFigure} />
+                    <span className={stepperStyles.rowUnit} aria-hidden="true">
+                      min
+                    </span>
+                    <DurationInput name="seconds" label="Seconds" value={draft.seconds} error={errors.seconds} onChange={(v) => onChange("seconds", v)} id={id} className={rowFigure} />
+                    <span className={stepperStyles.rowUnit} aria-hidden="true">
+                      s
+                    </span>
+                  </div>
+                </div>
+              </StepperFrame>
+              {durationErrors}
+            </div>
+          );
+        }
         return (
           // Minors 462, 463: the shape of every other stepper, a label above ("Time"), one row of − inputs +, and the
           // units under the figures ("min", "s") where a weight shows "lb". The row holds only the two inputs, so
@@ -275,17 +338,7 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
                 Time
               </span>
             )}
-            <StepperFrame
-              decreaseText={stepText("down", durationStep)}
-              increaseText={stepText("up", durationStep)}
-              decreaseLabel={stepName("down", durationStep, "time", exerciseName)}
-              increaseLabel={stepName("up", durationStep, "time", exerciseName)}
-              canDecrease={!durationAtLimit(draft.minutes, draft.seconds, "down")}
-              canIncrease={!durationAtLimit(draft.minutes, draft.seconds, "up")}
-              onDecrease={() => stepTo("down")}
-              onIncrease={() => stepTo("up")}
-              group={timeOnLabelLine ? { "aria-labelledby": id("duration-label") } : undefined}
-            >
+            <StepperFrame {...frame} group={timeOnLabelLine ? { "aria-labelledby": id("duration-label") } : undefined}>
               <div className={styles.durationPair}>
                 <DurationInput name="minutes" label="Minutes" value={draft.minutes} error={errors.minutes} onChange={(v) => onChange("minutes", v)} id={id} className={figure} />
                 <DurationInput name="seconds" label="Seconds" value={draft.seconds} error={errors.seconds} onChange={(v) => onChange("seconds", v)} id={id} className={figure} />
@@ -297,22 +350,7 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
                 <span className={styles.durationUnit}>s</span>
               </div>
             </div>
-            {errors.minutes || errors.seconds ? (
-              <div className={styles.durationLine}>
-                <div className={styles.durationPair}>
-                  {errors.minutes ? (
-                    <p className={`${fieldStyles.error} ${styles.minutesCell}`} id={`${id("minutes")}-error`} role="alert">
-                      {errors.minutes}
-                    </p>
-                  ) : null}
-                  {errors.seconds ? (
-                    <p className={`${fieldStyles.error} ${styles.secondsCell}`} id={`${id("seconds")}-error`} role="alert">
-                      {errors.seconds}
-                    </p>
-                  ) : null}
-                </div>
-              </div>
-            ) : null}
+            {durationErrors}
           </div>
         );
       }
@@ -331,7 +369,7 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
  * Spec 17.1 §6.4–§6.5, Spec 17.8 Phase B: a stepper for every measure (`StepperMeasures`).
  * Spec 17.7 Phase B: a Warm-up toggle and More in one row; More reveals set type and the units, scrolled clear of the bar.
  */
-function EntryFields(props: Common & { exerciseName: string; logCount?: number | undefined; restSlot?: ReactNode }) {
+function EntryFields(props: Common & { exerciseName: string; logCount?: number | undefined; restSlot?: ReactNode; layout?: StepperLayout | undefined }) {
   const { modality, draft, onChange, id, exerciseName, logCount = 0 } = props;
   // More is open for one log: a successful log closes it, so the next set's panel starts compact and 17.4's post-log
   // reveal can fit it above the bar (at 320 × 568 an open block could not). Minor 449: nothing else closes it (an Undo

@@ -26,3 +26,17 @@
   background: none;
   border-top: 0;
 }
+
+/* Spec 17.9 AC7: in the compact form an empty status line takes no room, nor does its row (its row-gap with it); the
+   full form keeps 17.4's reserved line, so Log never moves. */
+.dock[data-dock="compact"] .panel {
+  padding-top: var(--space-2);
+}
+
+.dock[data-dock="compact"] [data-session-status]:empty {
+  display: none;
+}
+
+.dock[data-dock="compact"] [data-session-bar] > :has(> [data-session-status]:empty) {
+  display: none;
+}

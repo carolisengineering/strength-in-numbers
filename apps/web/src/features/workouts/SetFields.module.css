@@ -120,3 +120,17 @@
   flex-direction: column;
   gap: var(--space-3);
 }
+
+/* Spec 17.9 §5.2, option B (the dock): Minutes "min" and Seconds "s" side by side in the Time box, each figure set
+   against its unit. */
+.durationRowPair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.durationRowPair .durationRowInput {
+  text-align: end;
+}

@@ -1,0 +1,129 @@
+import type { PlannedSet, SectionTimer } from "@sin/core";
+import { screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { auth } from "../../test/authStub";
+import { setDockForm } from "../../test/desktop";
+import { card } from "../../test/sessionHelpers";
+import { cssRuleBody, readSource } from "../../test/sourceScan";
+import { makeSet, type ExerciseSpec } from "../../test/workoutFixtures";
+import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
+
+const read = (path: string): string => readSource(import.meta.url, path);
+
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+  setDockForm("full");
+});
+afterEach(() => cleanupApp());
+
+const planned = (n: number): PlannedSet[] => Array.from({ length: n }, () => ({ setType: "working", repsLow: 5, repsHigh: 5, weight: 100, weightUnit: "kg" }));
+
+function slot(): HTMLElement {
+  const el = document.querySelector<HTMLElement>("[data-dock-slot]");
+  if (el === null) throw new Error("no dock slot");
+  return el;
+}
+const rowBoxes = (scope: ParentNode = document) => scope.querySelectorAll("[data-row-box]");
+
+async function docked(exercise: ExerciseSpec) {
+  const app = await startLiveSession(auth, { exercises: [exercise] });
+  const panel = await within(slot()).findByRole("form");
+  return { ...app, panel: within(panel), panelEl: panel };
+}
+
+describe("17.9 §5.2 — option B in the dock", () => {
+  it("17.9 §5.2: weight × reps: two rows, each with its caption inside", async () => {
+    const { panel, panelEl } = await docked({ modality: "weight_reps", name: "Bench", plannedSets: planned(3) });
+    expect(rowBoxes(panelEl)).toHaveLength(2);
+    expect(panel.getByRole("group", { name: "Weight · kg" })).toBeInTheDocument();
+    expect(panel.getByLabelText("Reps", { selector: "input" }).closest("[data-row-box]")).not.toBeNull();
+  });
+});
+
+describe("17.9 AC13 — every measure in the dock", () => {
+  it("17.9 AC13: a duration is one Time row, its group named Time, Minutes and Seconds inside the box with min and s", async () => {
+    const { panel, panelEl } = await docked({ modality: "duration", name: "Plank" });
+    expect(rowBoxes(panelEl)).toHaveLength(1);
+    const group = panel.getByRole("group", { name: "Time" });
+    const box = within(group).getByLabelText("Minutes").closest<HTMLElement>("[data-row-box]");
+    expect(box).not.toBeNull();
+    expect(within(box!).getByLabelText("Seconds")).toBeInTheDocument();
+    expect(within(box!).getByText("Time")).toBeInTheDocument();
+    expect(within(box!).getByText("min")).toBeInTheDocument();
+    expect(within(box!).getByText("s")).toBeInTheDocument();
+  });
+
+  it("17.9 AC13, #519: a carry's Distance has no group; its weight keeps one", async () => {
+    const { panel, panelEl } = await docked({ modality: "weight_distance", name: "Farmer carry" });
+    expect(rowBoxes(panelEl)).toHaveLength(2);
+    const distance = panel.getByLabelText(/^Distance/, { selector: "input" });
+    expect(distance.closest("[data-row-box]")).not.toBeNull();
+    expect(distance.closest("[role='group']")).toBeNull();
+    expect(panel.getByRole("group", { name: "Weight · kg" })).toBeInTheDocument();
+  });
+
+  it("17.9 AC13: Calories keeps its group, named with its unit", async () => {
+    const { panel, panelEl } = await docked({ modality: "calories", name: "Echo bike" });
+    expect(rowBoxes(panelEl)).toHaveLength(1);
+    expect(panel.getByRole("group", { name: "Calories · cal" })).toBeInTheDocument();
+  });
+});
+
+describe("17.9 AC8 — the stacked look stays everywhere else", () => {
+  it("17.9 AC8: the inline panel draws no row box", async () => {
+    setDockForm("inline");
+    await startLiveSession(auth, { exercises: [{ modality: "weight_reps", name: "Bench", plannedSets: planned(3) }] });
+    expect(rowBoxes()).toHaveLength(0);
+  });
+
+  it("17.9 AC8: the set edit sheet, opened from a docked screen, keeps the stacked steppers", async () => {
+    const { user } = await docked({ modality: "weight_reps", name: "Bench", sets: [makeSet({ setNumber: 1, weight: 60, weightKg: 60, weightUnit: "kg", reps: 5 })] });
+    await user.click(within(card("Bench")).getByRole("button", { name: /60 kg × 5/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(rowBoxes(dialog)).toHaveLength(0);
+    expect(within(dialog).getByLabelText("Weight", { selector: "input" })).toBeInTheDocument();
+  });
+
+  it("17.9 AC8: the result sheet keeps its stacked steppers", async () => {
+    const amrap: SectionTimer = { format: "amrap", capSeconds: 720 };
+    const { user } = await startLiveSession(auth, {
+      detail: {
+        sections: [{ name: "Main", timer: amrap }],
+        exercises: [{ modality: "weight_reps", name: "Main lift", sectionIndex: 0, sets: [makeSet({ setNumber: 1 })] }],
+      },
+    });
+    await within(slot()).findByRole("form");
+    await user.click(screen.getByRole("button", { name: "Log result for Main" }));
+    const dialog = await screen.findByRole("dialog", { name: "Log result" });
+    expect(rowBoxes(dialog)).toHaveLength(0);
+  });
+});
+
+describe("17.9 AC7 — the compact form", () => {
+  const entryCss = read("./EntryRow.module.css");
+  const dockCss = read("./Dock.module.css");
+
+  it("17.9 AC7: the compact dock marks its panel, and the full dock marks its own", async () => {
+    setDockForm("compact");
+    const { panelEl } = await docked({ modality: "weight_reps", name: "Bench", plannedSets: planned(3) });
+    expect(panelEl).toHaveAttribute("data-dock-form", "compact");
+    expect(slot().querySelector("[data-dock]")).toHaveAttribute("data-dock", "compact");
+  });
+
+  it("17.9 AC7: the inline panel carries no dock form, so its markup is today's", async () => {
+    setDockForm("inline");
+    await startLiveSession(auth, { exercises: [{ modality: "weight_reps", name: "Bench", plannedSets: planned(3) }] });
+    expect(within(card("Bench")).getByRole("form")).not.toHaveAttribute("data-dock-form");
+  });
+
+  it("17.9 AC7: compact puts the name and the set line on one line, and its rows are the compact height", () => {
+    expect(cssRuleBody(entryCss, '.row[data-dock-form="compact"] .labelRow')).toMatch(/flex-direction:\s*row/);
+    expect(cssRuleBody(entryCss, '.row[data-dock-form="compact"]')).toMatch(/--dock-row:\s*var\(--dock-row-height-compact\)/);
+  });
+
+  it("17.9 AC7: an empty status line takes no room in the compact dock; the full dock keeps 17.4's reserved line", () => {
+    expect(cssRuleBody(dockCss, '.dock[data-dock="compact"] [data-session-status]:empty')).toMatch(/display:\s*none/);
+    expect(dockCss).not.toMatch(/\.dock\[data-dock="full"\][^{]*session-status/);
+  });
+});
