@@ -238,6 +238,14 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
    * hold the new set yet). The rest is decided first and always (a typed-since-tap log still rests); then current moves
    * per `advanceAfterLog`, never when the lifter typed since the tap and never when they already moved elsewhere.
    */
+  // Spec 17.9 AC12, AC20: is focus in this exercise's entry panel? Inline the panel is in its card; docked it is the dock's
+  // form, which is always the current exercise's (the bar's button is in the slot too, but outside the form).
+  function focusInPanelOf(exerciseId: string): boolean {
+    const focused = document.activeElement;
+    if (headingRefs.current.get(exerciseId)?.closest("article")?.contains(focused)) return true;
+    return docked && focused !== null && exerciseId === current.currentId && (dockSlot?.querySelector("form")?.contains(focused) ?? false);
+  }
+
   function onLogged(event: LoggedEvent) {
     const { exerciseId, set, advance, wasExtra } = event;
     const fresh = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
@@ -257,12 +265,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     if (next === exerciseId) return;
     // Logged by Enter: focus sat in the panel that unmounts now, so hand it to the new card's heading. Logged from the
     // bar: the bar's button keeps it (AC29).
-    // Spec 17.9 AC12: docked, the panel is in the dock slot, so focus in a dock field counts too (the bar's button is
-    // in the slot as well, but keeps its focus: it isn't inside the panel's form).
-    const focused = document.activeElement;
-    const focusInPanel =
-      (headingRefs.current.get(exerciseId)?.closest("article")?.contains(focused) ?? false) ||
-      (docked && focused !== null && (dockSlot?.querySelector("form")?.contains(focused) ?? false));
+    const focusInPanel = focusInPanelOf(exerciseId);
     revealNext(next, focusInPanel);
     current.advanceFrom(exerciseId, next);
     // The panel that announced "Set N logged" unmounts with the advance, so the screen says it.
@@ -365,7 +368,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     choiceNow: current.choiceNow,
     focusLeavesWith: (id) => {
       const leaving = current.currentId;
-      return leaving !== null && leaving !== id && (headingRefs.current.get(leaving)?.closest("article")?.contains(document.activeElement) ?? false);
+      return leaving !== null && leaving !== id && focusInPanelOf(leaving);
     },
     // Minor 767: Undo moves only if the lifter chose no card since the tap. Minor 713: when it does, it selects its card first,
     // so the gate's count, read here, already includes that choice.

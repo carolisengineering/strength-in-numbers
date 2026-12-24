@@ -212,6 +212,17 @@ describe("17.9 AC20 — Undo in the dock", () => {
     expect(within(dockPanel()).getByLabelText("Weight")).toHaveValue("50");
     expect(within(card("A")).queryByRole("form")).toBeNull();
   });
+
+  it("17.9 AC20: focus in the dock's panel when Undo moves to another exercise goes to Log, not the page (17.5 AC13)", async () => {
+    const { user } = await setup([ex("A", { supersetGroup: 1, plannedSets: planned(3) }), ex("B", { supersetGroup: 1, plannedSets: planned(3) })]);
+    await within(slot()).findByRole("form");
+    await user.click(logButton("A"));
+    await waitFor(() => expect(logButton("B")).toBeInTheDocument());
+    act(() => within(dockPanel()).getByLabelText("Reps", { selector: "input" }).focus());
+    await user.click(await within(slot()).findByRole("button", { name: /^Undo set / }));
+    await waitFor(() => expect(logButton("A")).toBeInTheDocument());
+    expect(logButton("A")).toHaveFocus();
+  });
 });
 
 describe("17.9 AC17 — no scroll after a log", () => {

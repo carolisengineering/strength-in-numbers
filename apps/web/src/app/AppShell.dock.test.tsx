@@ -106,6 +106,26 @@ describe("17.9 AC3 — an empty slot takes no box", () => {
     expect(cssRuleBody(css, ".main")).toMatch(/grid-row:\s*2\b/);
     expect(cssRuleBody(css, ".dock")).toMatch(/grid-row:\s*3\b/);
     expect(cssRuleBody(css, ".nav")).toMatch(/grid-row:\s*4\b/);
-    expect(cssRuleBody(css, ".shell")).toMatch(/grid-template-rows:\s*auto 1fr auto auto\b/);
+    expect(cssRuleBody(css, ".shell")).toMatch(/grid-template-rows:\s*auto minmax\(var\(--dock-list-min\), 1fr\) minmax\(0, auto\) auto;/);
+  });
+});
+
+// Review (code review): with the keyboard down the dock's row was plain `auto`, so an open More, or errors, could need more
+// than the frame had: <main> went to 0 and the nav was pushed off the screen.
+describe("17.9 AC6 — the list keeps its minimum; the dock scrolls past it", () => {
+  const css = readFileSync(join(HERE, "AppShell.module.css"), "utf8");
+
+  it("17.9 AC6: <main>'s row never goes under --dock-list-min, and the dock's row may shrink (minmax(0, auto)), phone and wide", () => {
+    expect(cssRuleBody(css, ".shell")).toMatch(/grid-template-rows:\s*auto minmax\(var\(--dock-list-min\), 1fr\) minmax\(0, auto\) auto;/);
+    expect(css).toMatch(/\.shell\[data-layout="wide"\]\s*\{[^}]*grid-template-rows:\s*minmax\(var\(--dock-list-min\), 1fr\) minmax\(0, auto\);/);
+  });
+
+  it("17.9 AC6: the dock scrolls inside itself when its row is shorter than it, so the nav stays on the screen", () => {
+    expect(cssRuleBody(css, ".dock")).toMatch(/overflow-y:\s*auto/);
+  });
+
+  it("17.9 AC15: with the keyboard up (below 64rem) the minimum is dropped, so the dock may take the frame, as the spec allows", () => {
+    const below = /@media not all and \(min-width: 64rem\)\s*\{\s*(?:\/\*[\s\S]*?\*\/\s*)?:global\(:root\[data-keyboard="open"\]\) \.shell\s*\{([^}]*)\}/.exec(css);
+    expect(below?.[1]).toMatch(/grid-template-rows:\s*auto minmax\(0, 1fr\) minmax\(0, auto\) auto;/);
   });
 });

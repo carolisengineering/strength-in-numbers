@@ -9,8 +9,10 @@
  */
 .shell {
   display: grid;
-  /* Spec 17.9 AC3: header, <main>, the dock slot, the nav. An empty slot is an empty auto row. */
-  grid-template-rows: auto 1fr auto auto;
+  /* Spec 17.9 AC3: header, <main>, the dock slot, the nav. An empty slot is an empty row. AC6: <main>'s row keeps
+     --dock-list-min and the dock's may shrink below its content (it scrolls, .dock), so an open More can't push the nav
+     off the screen. */
+  grid-template-rows: auto minmax(var(--dock-list-min), 1fr) minmax(0, auto) auto;
   /* minmax(0, …): a grid track's default minimum is its content's min-content
      width, which let the nav push the page past a 320 px screen (Spec 06.3 AC3). */
   grid-template-columns: minmax(0, 1fr);
@@ -49,6 +51,12 @@
    all <main> (a sheet is a top-layer dialog sized on its own). The real status-bar check is on the phone (AC24).
    Below 64rem only (Spec 17.12 AC8): a tablet in landscape keeps its rail while typing. */
 @media not all and (min-width: 64rem) {
+  /* Spec 17.9 AC15: with the keyboard up the list gives up its minimum (the spec's ~137 px), so the dock may take the
+     frame (.dock's max-height below). */
+  :global(:root[data-keyboard="open"]) .shell {
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, auto) auto;
+  }
+
   :global(:root[data-keyboard="open"]) .header {
     display: none;
   }
@@ -117,13 +125,14 @@
 .dock {
   grid-row: 3;
   min-width: 0;
+  /* AC6: past what its row leaves (see .shell), the dock scrolls inside itself. */
+  overflow-y: auto;
 }
 
 /* Spec 17.9 AC15: with the keyboard up the dock is the bottom of the visible frame; it never takes more than the frame
    (the header has stepped aside, so the frame less its status-bar inset), and scrolls inside itself past that. */
 :global(:root[data-keyboard="open"]) .dock {
   max-height: calc(var(--app-height) - env(safe-area-inset-top));
-  overflow-y: auto;
 }
 
 .nav {
@@ -291,7 +300,7 @@
   .shell[data-layout="wide"] {
     grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
     /* Spec 17.9 AC3: the dock slot is a second row under <main>; the rail spans both. */
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(var(--dock-list-min), 1fr) minmax(0, auto);
     /* No header pads for the status bar here (an iPad's Home Screen app; 0 in a desktop browser). The keyboard frame
        sets the same value, so the two never add up. */
     padding-top: env(safe-area-inset-top);

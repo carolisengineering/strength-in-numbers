@@ -1,5 +1,5 @@
 import { DESKTOP_QUERY, resetDesktopListForTests } from "../ui/breakpoints";
-import { DOCK_COMPACT_QUERY, DOCK_FULL_QUERY, type DockMode, resetDockListsForTests } from "../ui/dockMode";
+import { type DockMode, resetDockListsForTests } from "../ui/dockMode";
 
 /**
  * Spec 17.12: wide-width tests. jsdom's `window.matchMedia` is `undefined`, so every test runs the phone layout by default.
@@ -7,8 +7,9 @@ import { DOCK_COMPACT_QUERY, DOCK_FULL_QUERY, type DockMode, resetDockListsForTe
  * fires `change` to its listeners when a later call flips it (wrap a flip after render in `act`). Any other query
  * never matches. `resetDesktop()` removes the fake again; call it in `afterEach`.
  *
- * Spec 17.9: the same fake answers the two dock queries, so a desktop test and a dock test compose. `setDockForm(form)`
- * makes the screen that tall: "full" matches both, "compact" only `DOCK_COMPACT_QUERY`, "inline" neither.
+ * Spec 17.9: the same fake answers any `(min-height: Xrem)` query (the dock's two, or the scaled ones Large Text asks), so a
+ * desktop test and a dock test compose. `setDockForm(form)` makes the screen exactly that form's height at 100% text
+ * (41.5rem, 36rem, or 0 for "inline"); `setDockHeight(rem)` sets any height.
  * `resetDockForm()` puts it back to "inline"; `test/setup.ts` calls it after every test. The fake leaves `window` only
  * once both are back to their defaults.
  */
@@ -16,23 +17,35 @@ import { DOCK_COMPACT_QUERY, DOCK_FULL_QUERY, type DockMode, resetDockListsForTe
 type Listener = (event: MediaQueryListEvent) => void;
 
 let wide = false;
-let dock: DockMode = "inline";
+/** The fake screen's height in rem; 0 is "inline" at any text size. */
+let heightRem = 0;
 const listeners = new Set<Listener>();
-const dockListeners = new Map<string, Set<Listener>>([
-  [DOCK_FULL_QUERY, new Set()],
-  [DOCK_COMPACT_QUERY, new Set()],
-]);
+/** Listeners on any `(min-height: Xrem)` query, by its text (the dock's literal ones, or scaled for Large Text). */
+const dockListeners = new Map<string, Set<Listener>>();
 /** jsdom's own `matchMedia` property, put back by `resetDesktop`; `null` while the fake isn't installed. */
 let original: PropertyDescriptor | undefined | null = null;
 
+const FORM_HEIGHT: Record<DockMode, number> = { full: 41.5, compact: 36, inline: 0 };
+
+function minHeightRem(query: string): number | null {
+  const match = /^\(min-height: ([\d.]+)rem\)$/.exec(query);
+  return match ? Number(match[1]) : null;
+}
+
 function dockMatches(query: string): boolean {
-  if (query === DOCK_FULL_QUERY) return dock === "full";
-  if (query === DOCK_COMPACT_QUERY) return dock !== "inline";
-  return false;
+  const min = minHeightRem(query);
+  return min !== null && heightRem > 0 && heightRem >= min;
 }
 
 function listenersFor(query: string): Set<Listener> | null {
-  return query === DESKTOP_QUERY ? listeners : (dockListeners.get(query) ?? null);
+  if (query === DESKTOP_QUERY) return listeners;
+  if (minHeightRem(query) === null) return null;
+  let set = dockListeners.get(query);
+  if (!set) {
+    set = new Set();
+    dockListeners.set(query, set);
+  }
+  return set;
 }
 
 function mediaQueryList(query: string): MediaQueryList {
@@ -68,7 +81,7 @@ function install(): void {
 }
 
 function uninstallIfIdle(): void {
-  if (original === null || wide || dock !== "inline") return;
+  if (original === null || wide || heightRem !== 0) return;
   if (original) Object.defineProperty(window, "matchMedia", original);
   else delete (window as { matchMedia?: unknown }).matchMedia;
   original = null;
@@ -89,16 +102,21 @@ export function resetDesktop(): void {
 }
 
 export function setDockForm(next: DockMode): void {
+  setDockHeight(FORM_HEIGHT[next]);
+}
+
+/** The fake screen's height in rem, for the Large Text tests (the root's percent scales the dock's heights). */
+export function setDockHeight(rem: number): void {
   install();
-  if (next === dock) return;
-  dock = next;
+  if (rem === heightRem) return;
+  heightRem = rem;
   for (const [query, set] of dockListeners) {
     for (const listener of [...set]) listener({ matches: dockMatches(query), media: query } as MediaQueryListEvent);
   }
 }
 
 export function resetDockForm(): void {
-  dock = "inline";
+  heightRem = 0;
   for (const set of dockListeners.values()) set.clear();
   resetDockListsForTests();
   uninstallIfIdle();

@@ -121,6 +121,8 @@
 
 /* Two classes, after `.row .input`, so the box's input keeps the figure style but none of a field's own box. */
 .box .rowInput {
+  /* Spec 17.9 AC7: the input takes the box's full height, so the whole box (not a 42 px line in it) is the target. */
+  align-self: stretch;
   width: 100%;
   min-width: 0;
   min-height: 0;

@@ -122,6 +122,13 @@ describe("17.9 AC7 — the compact form", () => {
     expect(cssRuleBody(entryCss, '.row[data-dock-form="compact"]')).toMatch(/--dock-row:\s*var\(--dock-row-height-compact\)/);
   });
 
+  // Review (the screens run): the box's input was one line tall (42 px) inside the 56–60 px box, a small target, and a
+  // tap on the box's top or bottom band did nothing.
+  it("17.9 AC7: a row box's input fills the box's height (every measure, the duration's two included), so the target is the box", () => {
+    expect(cssRuleBody(read("./NumberStepper.module.css"), ".box .rowInput")).toMatch(/align-self:\s*stretch/);
+    expect(cssRuleBody(read("./SetFields.module.css"), ".durationRowPair")).toMatch(/align-self:\s*stretch/);
+  });
+
   it("17.9 AC7: on a narrow phone the compact line shrinks the set line before the name; nothing is pushed off the line", () => {
     const setLine = cssRuleBody(entryCss, '.row[data-dock-form="compact"] .setLine');
     expect(setLine).toMatch(/flex:\s*0 1 auto/);

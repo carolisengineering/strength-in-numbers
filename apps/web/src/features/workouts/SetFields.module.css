@@ -124,6 +124,8 @@
 /* Spec 17.9 §5.2, option B (the dock): Minutes "min" and Seconds "s" side by side in the Time box, each figure set
    against its unit. */
 .durationRowPair {
+  /* Spec 17.9 AC7: the pair takes the box's height, and its two inputs (.rowInput) stretch inside it. */
+  align-self: stretch;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
   align-items: center;
