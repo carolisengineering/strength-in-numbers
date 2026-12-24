@@ -5,6 +5,14 @@
  * with the cards above it.
  */
 .dock {
+  /* AC6 (owner option 1, 2026-12-24): a column that shrinks to the slot; only the panel scrolls, and the session bar
+     (status line, Undo, Log) never shrinks, so Log is always wholly in the dock: after a log, with More open, with the
+     keypad up, or on an iPhone whose safe areas the thresholds can't see. The width, because auto margins in the slot's
+     column would otherwise shrink it to its content. */
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
   max-width: var(--measure-max);
   margin-inline: auto;
   background: var(--color-surface);
@@ -12,6 +20,10 @@
 }
 
 .panel {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--dock-pad-block) var(--dock-pad-inline) 0;
 }
 
@@ -19,6 +31,7 @@
    home-indicator padding at 64rem and wider), but it is no longer sticky in a scroller or bleeding across `Screen`'s
    padding: it is the dock's last row, on the dock's surface. Two classes outrank `.bar` whatever the load order. */
 .dock [data-session-bar] {
+  flex: none;
   position: static;
   margin: 0;
   padding-top: var(--space-3);

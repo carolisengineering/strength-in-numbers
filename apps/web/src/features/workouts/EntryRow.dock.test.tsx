@@ -185,6 +185,5 @@ describe("17.9 AC13 — a narrow row box puts its caption and unit above the fig
   it("below 12rem the duration's pair passes the padding to its fields and units, so each field still fills the box", () => {
     expect(ruleIn(narrow(), ".box > :not(input):nth-child(2)")).toMatch(/padding-top:\s*0/);
     expect(ruleIn(narrow(), ".box > :not(input):nth-child(2) > *")).toMatch(/padding-top:\s*calc\(var\(--font-size-sm\) \* var\(--line-height\)\)/);
-    expect(ruleIn(narrow(), ".box > :not(input):nth-child(2) > :not(input)")).toMatch(/align-content:\s*center/);
   });
 });

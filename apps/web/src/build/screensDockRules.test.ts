@@ -58,17 +58,21 @@ describe("17.9 AC4 — focus stays in the list", () => {
   });
 });
 
-// The fifth screens run: at 390 × 580, just inside the compact form, Log was cut off at the slot's bottom edge with
-// More closed. The slot scrolling past its row (AC6) is for More open and the keypad; closed, the dock must fit.
-describe("17.9 AC6, AC7 — with More closed, the docked content fits its slot", () => {
-  it("passes when the content is no taller than the slot", () => {
-    expect(fitViolations({ contentHeight: 300, slotHeight: 300 }, "compact")).toEqual([]);
+// The fifth screens run cut Log off at the slot's edge at 390 × 580, and the final review found it cut off after a log
+// in the compact form, with More open and on an iPhone's safe areas. The owner pinned the bar (option 1): Log must be
+// wholly in the slot on every dock shot.
+describe("17.9 AC6, AC7 — Log is wholly in the dock's slot", () => {
+  const good = { logTop: 700, logBottom: 756, slotTop: 400, slotBottom: 768 };
+
+  it("passes when Log is inside the slot", () => {
+    expect(fitViolations(good, "compact")).toEqual([]);
   });
 
-  it("content taller than the slot is a violation naming both heights", () => {
-    const [v] = fitViolations({ contentHeight: 318, slotHeight: 284 }, "compact");
-    expect(v).toMatch(/318px/);
-    expect(v).toMatch(/284px/);
+  it("Log past the slot's bottom or above its top is a violation naming both edges", () => {
+    const [v] = fitViolations({ ...good, logBottom: 790 }, "compact");
+    expect(v).toMatch(/790px/);
+    expect(v).toMatch(/768px/);
+    expect(fitViolations({ ...good, logTop: 380 }, "compact")).toHaveLength(1);
   });
 
   it("a missing dock is a violation", () => {
@@ -124,6 +128,12 @@ describe("17.9 AC7 — the compact form", () => {
     expect(compactViolations({ ...good, emptyStatusHeight: 44 })).toHaveLength(1);
   });
 
+  // The final review: a renamed hook would leave nothing to check, and the row and target checks would pass silently.
+  it("no stepper rows or no targets found is a violation", () => {
+    expect(compactViolations({ ...good, rowHeights: [] })).toHaveLength(1);
+    expect(compactViolations({ ...good, targetSizes: [] })).toHaveLength(1);
+  });
+
   it("an empty status line it couldn't read (undefined) isn't checked", () => {
     expect(compactViolations({ ...good, emptyStatusHeight: undefined })).toEqual([]);
   });
@@ -152,6 +162,13 @@ describe("17.9 AC15 — keyboard up", () => {
 
   it("a dock whose content is taller and that scrolls passes", () => {
     expect(keyboardDockViolations({ ...good, contentTaller: true, dockScrolls: true })).toEqual([]);
+  });
+
+  // The final review: the keypad step with More open is there to see the panel taller than its room and scrolling; if
+  // More failed to grow it, the step passed checking nothing.
+  it("with mustScroll, a panel that isn't taller than its room is a violation", () => {
+    expect(keyboardDockViolations({ ...good, contentTaller: false, dockScrolls: true }, { mustScroll: true })).toHaveLength(1);
+    expect(keyboardDockViolations({ ...good, contentTaller: true, dockScrolls: true }, { mustScroll: true })).toEqual([]);
   });
 });
 

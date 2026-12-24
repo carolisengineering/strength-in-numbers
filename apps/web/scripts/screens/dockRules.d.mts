@@ -39,6 +39,7 @@ export function keyboardDockViolations(
         contentTaller: boolean;
         focused: { top: number; bottom: number; viewTop: number; viewBottom: number };
       },
+  options?: { mustScroll?: boolean },
 ): string[];
 export function restLabelViolations(before: Missing | { labelHeight: number }, after: Missing | { labelHeight: number }): string[];
 export function fallbackViolations(
@@ -49,4 +50,4 @@ export function rowBoxViolations(
   boxes: { caption: string; inputScrollWidth: number; inputClientWidth: number; content: Rect; captionRect: Rect; unitRect: Rect | null }[],
   where: string,
 ): string[];
-export function fitViolations(m: Missing | { contentHeight: number; slotHeight: number }, where: string): string[];
+export function fitViolations(m: Missing | { logTop: number; logBottom: number; slotTop: number; slotBottom: number }, where: string): string[];

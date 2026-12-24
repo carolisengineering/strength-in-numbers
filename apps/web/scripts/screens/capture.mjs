@@ -2102,6 +2102,8 @@ const measureDock = (page) =>
     const nav = shell.dataset.layout === "wide" ? null : shell.querySelector(":scope > nav")?.getBoundingClientRect();
     const card = [...main.querySelectorAll("article")].map((a) => a.getBoundingClientRect()).find((r) => r.width > 0);
     const panel = dock.querySelector('form[aria-label^="Log a set of"]')?.getBoundingClientRect();
+    const log = dock.querySelector("[data-session-bar] > button")?.getBoundingClientRect();
+    if (!log) return { missing: "no Log button in the dock" };
     return {
       form: dock.dataset.dock,
       dockTop: s.top,
@@ -2109,8 +2111,10 @@ const measureDock = (page) =>
       // bottom; the docked content may run on below it.
       dockBottom: s.bottom,
       dockHeight: d.height,
-      contentHeight: d.height,
-      slotHeight: s.height,
+      logTop: log.top,
+      logBottom: log.bottom,
+      slotTop: s.top,
+      slotBottom: s.bottom,
       dockLeft: d.left,
       dockRight: d.right,
       mainBottom: m.bottom,
@@ -2196,13 +2200,17 @@ const measureLabelRow = (page) =>
 const measureKeyboardDock = (page) =>
   page.evaluate(() => {
     const shell = document.querySelector("[data-testid=app-shell]");
-    // The slot is the box capped at the frame and the scroller (AppShell's `.dock`); the docked content runs on inside it.
+    // The slot is the box capped at the frame (AppShell's `.dock`); inside it the dock's panel is the scroller and the
+    // session bar is pinned below it (owner option 1), so the focused field must be in the panel's visible box.
     const slot = shell.querySelector(":scope > [data-dock-slot]");
     const dock = slot?.querySelector("[data-dock]") ? slot : null;
     if (!dock) return { missing: "nothing is docked" };
+    const scroller = dock.querySelector("[data-dock] > :first-child:not([data-session-bar])");
+    if (!scroller) return { missing: "no panel in the dock" };
     const f = document.activeElement;
-    if (!f || !dock.contains(f)) return { missing: "the focused field isn't in the dock" };
+    if (!f || !scroller.contains(f)) return { missing: "the focused field isn't in the dock's panel" };
     const d = dock.getBoundingClientRect();
+    const p = scroller.getBoundingClientRect();
     const fr = shell.getBoundingClientRect();
     const r = f.getBoundingClientRect();
     return {
@@ -2210,9 +2218,9 @@ const measureKeyboardDock = (page) =>
       frameBottom: fr.bottom,
       dockHeight: d.height,
       frameHeight: fr.height,
-      contentTaller: dock.scrollHeight > dock.clientHeight + 1,
-      dockScrolls: getComputedStyle(dock).overflowY === "auto" || getComputedStyle(dock).overflowY === "scroll",
-      focused: { top: r.top, bottom: r.bottom, viewTop: d.top, viewBottom: d.bottom },
+      contentTaller: scroller.scrollHeight > scroller.clientHeight + 1,
+      dockScrolls: ["auto", "scroll"].includes(getComputedStyle(scroller).overflowY),
+      focused: { top: r.top, bottom: r.bottom, viewTop: p.top, viewBottom: p.bottom },
     };
   });
 /** Spec 17.9 AC19: the fallback's markers: an empty slot, the panel inside its card, no sideways scroll. */
@@ -2233,8 +2241,8 @@ const measureFallback = (page) =>
     };
   });
 /**
- * Spec 17.9 AC13 at Large Text: each row box's caption, figure and unit. `content` is the figure's content box (the
- * input, or the duration's pair, less its padding and border), where the figure is drawn.
+ * Spec 17.9 AC13 at Large Text: each row box's caption, figure and unit. `content` is each field's content box (less
+ * its padding and border), where its figure is drawn.
  */
 const measureRowBoxes = (page) =>
   page.evaluate(() => {
@@ -2254,15 +2262,23 @@ const measureRowBoxes = (page) =>
       };
     };
     return [...document.querySelectorAll("[data-dock-slot] [data-row-box]")].flatMap((box) => {
-      const [caption, figure, unit] = box.children;
-      return [...box.querySelectorAll("input")].map((input, i) => ({
-        caption: `${caption.textContent.trim()}${i ? ` (${i + 1})` : ""}`,
-        inputScrollWidth: input.scrollWidth,
-        inputClientWidth: input.clientWidth,
-        content: contentOf(figure),
-        captionRect: rect(caption),
-        unitRect: unit && unit.getAttribute("aria-hidden") === "true" ? rect(unit) : null,
-      }));
+      const caption = box.firstElementChild;
+      const boxUnit = box.children[2]?.getAttribute("aria-hidden") === "true" ? box.children[2] : null;
+      // Each field's own content box, and its own unit: the box's for a single field, the pair's span after it for the
+      // duration's Minutes and Seconds (the final review: the pair's padding is 0 by design, and its "min" / "s" spans
+      // were the ones that overlapped in the desktop run).
+      return [...box.querySelectorAll("input")].map((input, i) => {
+        const own = input.nextElementSibling?.getAttribute("aria-hidden") === "true" ? input.nextElementSibling : null;
+        const unit = input.parentElement === box ? boxUnit : own;
+        return {
+          caption: `${caption.textContent.trim()}${i ? ` (${i + 1})` : ""}`,
+          inputScrollWidth: input.scrollWidth,
+          inputClientWidth: input.clientWidth,
+          content: contentOf(input),
+          captionRect: rect(caption),
+          unitRect: unit ? rect(unit) : null,
+        };
+      });
     });
   });
 
@@ -2357,8 +2373,9 @@ try {
         if (m.scrollHeight <= m.clientHeight) violations.push(`<main> doesn't scroll (${m.scrollHeight} ≤ ${m.clientHeight}); the session is taller than 508 px`);
         keyboardFrame.push({ shot: `${device}/01k-workout-keyboard-up`, ...m, violations });
         for (const v of violations) console.error(`  KEYBOARD FRAME ${device}/01k: ${v}`);
-        // Spec 17.9 AC15: the dock is the frame's bottom (no nav under it); with More open it is taller than the room
-        // left, so it scrolls inside itself, and a field focused in it is brought into its visible box.
+        // Spec 17.9 AC15: the dock is the frame's bottom (no nav under it); with More open its panel is taller than the
+        // room left, so the panel scrolls, a field focused in it is brought into its visible box, and Log stays pinned
+        // wholly in the dock (AC6, owner option 1).
         const kShot = `${theme}/${device}/s179-dock-keyboard-more`;
         const atRest = await measureDock(page);
         await page.locator("[data-dock-slot]").getByRole("button", { name: /^More set options for / }).click();
@@ -2368,7 +2385,11 @@ try {
         await ((await reps.count()) ? reps : dockForm.locator("input").first()).focus();
         await page.waitForTimeout(250); // browser: the focus scroll settling
         await shoot(page, device, "s179-dock-keyboard-more", "Spec 17.9 AC15: the keypad up with More open: the dock is the frame's bottom and scrolls inside itself; the focused Reps is in view");
-        dockReport(kShot, [...slotViolations(atRest.missing ? atRest : { ...atRest, navTop: null }, "keypad up"), ...keyboardDockViolations(await measureKeyboardDock(page))]);
+        dockReport(kShot, [
+          ...slotViolations(atRest.missing ? atRest : { ...atRest, navTop: null }, "keypad up"),
+          ...keyboardDockViolations(await measureKeyboardDock(page), { mustScroll: true }),
+          ...fitViolations(await measureDock(page), "keypad up, More open"),
+        ]);
         // The next step's go() reloads the page, which clears all three.
       });
     }
@@ -4067,7 +4088,7 @@ try {
           if (device === "mobile" && size.width === 390) {
             // Spec 17.9 AC3, AC6: More raises the dock past its ceiling, so only the list's minimum holds here.
             const m = await measureDock(page);
-            dockReport(`${theme}/${device}/s177b-panel-more-open`, [...slotViolations(m, "More open"), ...heightViolations(m, {})]);
+            dockReport(`${theme}/${device}/s177b-panel-more-open`, [...slotViolations(m, "More open"), ...heightViolations(m, {}), ...fitViolations(m, "More open")]);
           }
           await shoot(page, device, `s177b-panel-more-open${suffix}`, `Spec 17.7 AC13, AC16: More open, its block above the bar${narrow ? ", at 320 × 568" : ""}`);
           await tap(panelButton(/^Warm-up for /));
@@ -4178,7 +4199,7 @@ try {
         await appWait(page, 300); // app: More's block opens
         await shoot(page, device, "s179-dock-more-open", "Spec 17.9 AC3, AC6: More open as well: the dock grows, the list keeps at least 160 px");
         const more = await measureDock(page);
-        dockReport(shotOf("s179-dock-more-open"), [...slotViolations(more, "a rest, a message and More"), ...heightViolations(more, {})]);
+        dockReport(shotOf("s179-dock-more-open"), [...slotViolations(more, "a rest, a message and More"), ...heightViolations(more, {}), ...fitViolations(more, "a rest, a message and More")]);
         await page.evaluate(() => { try { window.localStorage.removeItem("sin:workout:rest"); window.localStorage.removeItem("sin:workout:drafts"); } catch { /* storage blocked */ } });
 
         // AC7: the compact form, narrow with Warm-up pressed, and at its floor.
@@ -4200,6 +4221,19 @@ try {
           ...heightViolations(floor, {}),
           ...fitViolations(floor, `compact at 390 × ${DOCK_COMPACT_PX}`),
         ]);
+        // The final review: after a log the compact status line appears (it takes no room only while empty), so the
+        // dock grows; the panel gives way and Log stays wholly in the dock.
+        await page.getByTestId("session-bar").getByRole("button", { name: /^Log / }).click();
+        await appWait(page, 700); // past the bar's 600 ms double-tap window
+        await shoot(page, device, "s179-dock-compact-floor-logged", `Spec 17.9 AC6, AC7: the compact form at 390 × ${DOCK_COMPACT_PX} after a log: the status line shows, the panel gives way, Log stays in the dock`);
+        const logged = await measureDock(page);
+        const status = await page.locator("[data-dock-slot] [data-session-status]").textContent();
+        dockReport(shotOf("s179-dock-compact-floor-logged"), [
+          ...((status ?? "").trim() ? [] : ["no message on the status line after the log"]),
+          ...heightViolations(logged, {}),
+          ...fitViolations(logged, `compact at 390 × ${DOCK_COMPACT_PX}, after a log`),
+        ]);
+        await page.evaluate(() => { try { window.localStorage.removeItem("sin:workout:rest"); window.localStorage.removeItem("sin:workout:drafts"); } catch { /* storage blocked */ } });
         await sized(390, DOCK_FULL_PX);
         await shoot(page, device, "s179-dock-full-floor", `Spec 17.9 AC6: the full form at 390 × ${DOCK_FULL_PX}, its threshold; the list keeps 160 px, Log wholly in the dock`);
         const fullFloor = await measureDock(page);

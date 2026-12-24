@@ -50,14 +50,14 @@ export function heightViolations(m, { maxDock } = {}) {
 }
 
 /**
- * AC6, AC7: with More closed the docked content fits its slot, so Log is never cut off at the dock's edge. Scrolling
- * inside the slot past its row is for More open and the keypad (AC6, AC15).
+ * AC6, AC7: Log is wholly in the dock's slot. The session bar is pinned at the dock's bottom and only the panel scrolls
+ * (owner option 1, 2026-12-24), so this holds on every dock shot: after a log, with More open, with the keypad up.
  */
 export function fitViolations(m, where) {
-  const gone = missingOf(m, `dock fit (${where})`);
+  const gone = missingOf(m, `Log in the dock (${where})`);
   if (gone) return gone;
-  if (m.contentHeight <= m.slotHeight + SLACK) return [];
-  return [`${where}: the docked content is ${px(m.contentHeight)}, taller than its ${px(m.slotHeight)} slot, so Log is cut off`];
+  if (m.logTop >= m.slotTop - SLACK && m.logBottom <= m.slotBottom + SLACK) return [];
+  return [`${where}: Log is at ${px(m.logTop)}–${px(m.logBottom)}, outside the dock's slot ${px(m.slotTop)}–${px(m.slotBottom)}`];
 }
 
 /** AC7: the compact form: one label line, 56 px rows, 44 px targets, the name's 96 px, nothing past the dock. */
@@ -69,6 +69,8 @@ export function compactViolations(m) {
   // The rest slot keeps the figure's height on the line (17.8 AC10), so the line may be as tall as it.
   const oneLine = Math.max(m.lineHeight * 1.5, m.restSlotHeight + SLACK);
   if (m.labelLineHeight > oneLine) out.push(`the label is ${px(m.labelLineHeight)} tall, more than one ${px(m.lineHeight)} line (the rest slot ${px(m.restSlotHeight)})`);
+  if (m.rowHeights.length === 0) out.push("no stepper rows found in the compact dock");
+  if (m.targetSizes.length === 0) out.push("no targets found in the compact dock");
   for (const h of m.rowHeights) {
     if (Math.abs(h - COMPACT_ROW_PX) > SLACK) out.push(`a stepper row is ${px(h)}, want ${COMPACT_ROW_PX}px`);
   }
@@ -83,10 +85,11 @@ export function compactViolations(m) {
 }
 
 /** AC15: with the keyboard up the dock is the frame's bottom, no taller than it, scrolls inside, and keeps focus in view. */
-export function keyboardDockViolations(m) {
+export function keyboardDockViolations(m, { mustScroll = false } = {}) {
   const gone = missingOf(m, "keyboard dock");
   if (gone) return gone;
   const out = [];
+  if (mustScroll && !m.contentTaller) out.push("the dock's panel isn't taller than its room, so its scrolling went unchecked");
   if (Math.abs(m.dockBottom - m.frameBottom) > SLACK) out.push(`the dock ends at ${px(m.dockBottom)}, not the frame's bottom at ${px(m.frameBottom)}`);
   if (m.dockHeight > m.frameHeight + SLACK) out.push(`the dock is ${px(m.dockHeight)}, taller than the ${px(m.frameHeight)} frame`);
   if (m.contentTaller && !m.dockScrolls) out.push("the dock's content is taller than the dock, and the dock doesn't scroll");
