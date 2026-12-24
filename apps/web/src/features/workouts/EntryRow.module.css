@@ -66,3 +66,56 @@
   white-space: nowrap;
   border: 0;
 }
+
+/*
+ * Spec 17.9 §5.1: the panel in the dock. The dock is the surface and pads itself (Dock.module.css), so the panel drops
+ * its own teal ground and padding. `--dock-row` is read by the steppers' option-B boxes (NumberStepper.module.css).
+ */
+.row[data-dock-form] {
+  --dock-row: var(--dock-row-height);
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+
+/* Spec 17.9 AC7: the compact form: 56 px rows and one label line, the name (cut short with an ellipsis), the set line,
+   then the rest figure at the line's end. The head lets its two children join that line. */
+.row[data-dock-form="compact"] {
+  --dock-row: var(--dock-row-height-compact);
+  gap: var(--space-2);
+}
+
+.row[data-dock-form="compact"] .labelRow {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.row[data-dock-form="compact"] .labelHead {
+  display: contents;
+}
+
+/* Review: the name and the set line both give way on a narrow phone, each with an ellipsis; the name never drops
+   under --dock-name-min-width, so the exercise is still named, and the rest figure keeps its place at the end. */
+.row[data-dock-form="compact"] .exerciseName {
+  flex: 0 1 auto;
+  min-width: var(--dock-name-min-width);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+
+.row[data-dock-form="compact"] .setLine {
+  flex: 0 1 auto;
+  order: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.row[data-dock-form="compact"] .restSlot {
+  order: 2;
+}

@@ -111,3 +111,14 @@ export function startTextSize(win: Window | undefined = typeof window === "undef
     root.style.removeProperty("font-size");
   };
 }
+
+/**
+ * Spec 17.9: how much `startTextSize` has scaled the root, as a factor (1 at 100%). A media query's `rem` is the browser's
+ * first font size, never the root's, so a height threshold in rem must be multiplied by this to follow Large Text.
+ */
+export function rootTextScale(root: HTMLElement | undefined = typeof document === "undefined" ? undefined : document.documentElement): number {
+  const value = root?.style.fontSize ?? "";
+  if (!value.endsWith("%")) return 1;
+  const percent = Number.parseFloat(value);
+  return Number.isFinite(percent) && percent > 100 ? percent / 100 : 1;
+}

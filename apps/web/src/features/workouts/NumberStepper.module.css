@@ -74,3 +74,64 @@
   font-size: var(--font-size-sm);
   text-align: center;
 }
+
+/*
+ * Spec 17.9 §5.2, option B (the dock only): the caption at the box's left, the figure centered in what is left, the
+ * unit at its right, in one row between − and +. The box is the field: it draws the border, the focus ring and the
+ * invalid border, and the input inside it draws none. `--dock-row` is the dock form's row height (EntryRow sets it:
+ * 60 px, 56 px compact).
+ */
+.rowStepper {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.box {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--dock-row, var(--dock-row-height));
+  padding-inline: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.box:focus-within {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-width);
+}
+
+.box:has([aria-invalid="true"]) {
+  border-color: var(--color-danger);
+}
+
+.caption {
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-label);
+}
+
+.rowUnit {
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* Two classes, after `.row .input`, so the box's input keeps the figure style but none of a field's own box. */
+.box .rowInput {
+  /* Spec 17.9 AC7: the input takes the box's full height, so the whole box (not a 42 px line in it) is the target. */
+  align-self: stretch;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+}
+
+.box .rowInput:focus-visible {
+  outline: none;
+}

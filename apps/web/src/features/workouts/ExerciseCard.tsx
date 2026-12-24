@@ -45,6 +45,11 @@ export interface ExerciseCardProps {
   onLogged?: (event: LoggedEvent) => void;
   /** Spec 17.1 AC27: Finish mode. */
   logExtra?: boolean;
+  /**
+   * Spec 17.9 AC10: whether the card draws the entry panel (live screen only). `false` in docked mode, where the screen
+   * draws the current exercise's `EntryRow` in the dock slot instead; the card keeps its header, set rows and Options.
+   */
+  panel?: boolean;
   /** Spec 17.5: passed straight through to `EntryRow`. */
   restore?: DraftRestore;
   onRestoreDone?: (token: number) => void;
@@ -130,6 +135,7 @@ export function ExerciseCard({
   headingRef,
   onLogged,
   logExtra,
+  panel = true,
   restore,
   onRestoreDone,
   sections,
@@ -319,7 +325,7 @@ export function ExerciseCard({
         </div>
       )}
 
-      {live ? (
+      {live && panel ? (
         <EntryRow exercise={exercise} unitPreference={unitPreference} onGone={onGone} {...(onLogged ? { onLogged } : {})} {...(logExtra ? { logExtra } : {})} {...(restore ? { restore } : {})} {...(onRestoreDone ? { onRestoreDone } : {})} />
       ) : null}
 

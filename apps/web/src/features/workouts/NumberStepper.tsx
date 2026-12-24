@@ -2,9 +2,16 @@ import type { ReactNode } from "react";
 
 import { Button } from "../../ui/Button";
 import { Field, hasAside } from "../../ui/Field";
+import fieldStyles from "../../ui/Field.module.css";
 import styles from "./NumberStepper.module.css";
 
 export interface NumberStepperProps {
+  /**
+   * Spec 17.9 §5.2 (option B), the dock only: `"row"` puts the caption at the left of the field's box and the unit at
+   * its right, in the one row between − and +, with no label line above and no unit line under. `"stack"` (the
+   * default) is 17.8's: the label above the row and the unit under it, for the inline panel and every sheet.
+   */
+  layout?: "stack" | "row";
   id: string;
   /** The input's own label ("Weight", "Reps"): tests and voice control address the field by it. */
   label: string;
@@ -76,7 +83,10 @@ export function StepperFrame({ decreaseText, increaseText, decreaseLabel, increa
  * Spec 17.8 AC1–AC3: the label sits above one grid row that holds the buttons and the input, so the buttons are
  * centered on the number by structure (D2), and each button shows its step as text, not an icon (D1).
  */
-export function NumberStepper({ id, label, unit, below, labelAside, value, inputMode, error, decreaseText, increaseText, decreaseLabel, increaseLabel, canDecrease, canIncrease, onChange, onDecrease, onIncrease }: NumberStepperProps) {
+export function NumberStepper({ layout = "stack", id, label, unit, below, labelAside, value, inputMode, error, decreaseText, increaseText, decreaseLabel, increaseLabel, canDecrease, canIncrease, onChange, onDecrease, onIncrease }: NumberStepperProps) {
+  if (layout === "row") {
+    return <RowStepper {...{ id, label, unit, value, inputMode, error, decreaseText, increaseText, decreaseLabel, increaseLabel, canDecrease, canIncrease, onChange, onDecrease, onIncrease }} />;
+  }
   // A group only when it carries a unit ("Weight · lb"). A unitless group named like its input ("Reps") would give two
   // controls the same name, and an unnamed one says only "group" (#519), so Reps, the result sheet's Rounds and Reps,
   // and a carry's Distance have none. The ± buttons are named in full either way.
@@ -110,6 +120,49 @@ export function NumberStepper({ id, label, unit, below, labelAside, value, input
           </>
         )}
       </Field>
+    </div>
+  );
+}
+
+/**
+ * Spec 17.9 §5.2, option B: − [caption · figure · unit] +. The caption is still the input's `<label>` (a tap on it
+ * focuses the field), the unit is `aria-hidden` as the stacked unit line is, and the group follows #519's rule: only
+ * with a unit, named "Weight · kg". An error is a line under the row, as `Field` draws it. No `labelAside`: the dock
+ * keeps the rest slot on its label row (AC16).
+ */
+function RowStepper({ id, label, unit, value, inputMode, error, decreaseText, increaseText, decreaseLabel, increaseLabel, canDecrease, canIncrease, onChange, onDecrease, onIncrease }: Omit<NumberStepperProps, "layout" | "below" | "labelAside">) {
+  const errorId = error ? `${id}-error` : undefined;
+  return (
+    <div {...(unit ? { role: "group", "aria-label": `${label} · ${unit}` } : {})} className={`${styles.stepper} ${styles.rowStepper}`}>
+      <StepperFrame {...{ decreaseText, increaseText, decreaseLabel, increaseLabel, canDecrease, canIncrease, onDecrease, onIncrease }}>
+        <div className={styles.box} data-row-box="">
+          <label className={styles.caption} htmlFor={id}>
+            {label}
+          </label>
+          <input
+            id={id}
+            aria-describedby={errorId}
+            aria-invalid={error ? true : undefined}
+            className={`${styles.input} ${styles.rowInput}`}
+            type="text"
+            inputMode={inputMode}
+            autoComplete="off"
+            value={value}
+            onFocus={(event) => event.currentTarget.select()}
+            onChange={(event) => onChange(event.target.value)}
+          />
+          {unit ? (
+            <span className={styles.rowUnit} aria-hidden="true">
+              {unit}
+            </span>
+          ) : null}
+        </div>
+      </StepperFrame>
+      {error ? (
+        <p className={fieldStyles.error} id={errorId} role="alert">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

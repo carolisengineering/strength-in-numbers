@@ -8,6 +8,7 @@ import { resetDevicePreferencesForTests } from "../ui/devicePreference";
 import { auth, resetAuth } from "./authStub";
 import { countRequests, outlivedItsTest, resetBusy, startBusy } from "./busy";
 import { installConsoleGuard } from "./consoleGuard";
+import { resetDockForm } from "./desktop";
 import { applyLocale } from "./locale";
 import { server } from "./msw/server";
 import { observability, resetObservability } from "./observabilityStub";
@@ -42,6 +43,8 @@ afterEach(() => {
   // A device preference the browser refused to store is held in memory; don't let it leak across tests. Each
   // preference module registers its reset there, so setup never imports one (they report a refusal; minor 959).
   resetDevicePreferencesForTests();
+  // Spec 17.9: a test that docked the screen (`setDockForm`) leaves the next one in today's inline layout.
+  resetDockForm();
   // The shared auth state and spies start each test fresh, as each file's own did once per file.
   resetAuth();
   resetObservability();

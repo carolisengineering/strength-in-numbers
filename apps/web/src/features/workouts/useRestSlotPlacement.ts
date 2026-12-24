@@ -8,10 +8,13 @@ const px = (value: string) => Number.parseFloat(value);
  * Spec 17.14 AC7: measures the panel's head and says where its rest slot goes (`restSlotPlacement`). Re-measures when
  * the head or the name changes size (a rotation, the Text Size slider), so the slot follows a resize mid-set. Stays
  * "head" where there is no `ResizeObserver` (jsdom), which is today's layout.
+ * Spec 17.9 AC16: `measured: false` (the dock) keeps it "head" without measuring, so a rest never changes the dock's
+ * label row and the measures' rows never carry it.
  */
-export function useRestSlotPlacement(head: RefObject<HTMLElement | null>, name: RefObject<HTMLElement | null>, slot: RefObject<HTMLElement | null>): RestSlotPlacement {
+export function useRestSlotPlacement(head: RefObject<HTMLElement | null>, name: RefObject<HTMLElement | null>, slot: RefObject<HTMLElement | null>, measured = true): RestSlotPlacement {
   const [placement, setPlacement] = useState<RestSlotPlacement>("head");
   useLayoutEffect(() => {
+    if (!measured) return;
     const headEl = head.current;
     const nameEl = name.current;
     if (!headEl || !nameEl || typeof ResizeObserver !== "function") return;
@@ -31,6 +34,6 @@ export function useRestSlotPlacement(head: RefObject<HTMLElement | null>, name: 
     observer.observe(headEl);
     observer.observe(nameEl);
     return () => observer.disconnect();
-  }, [head, name, slot]);
-  return placement;
+  }, [head, name, slot, measured]);
+  return measured ? placement : "head";
 }

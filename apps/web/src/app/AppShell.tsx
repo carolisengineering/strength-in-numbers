@@ -1,8 +1,9 @@
-import { useEffect, useRef, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 
 import { useMe } from "../features/me/useMe";
 import { useIsDesktop } from "../ui/breakpoints";
+import { DockSlotContext } from "../ui/dockSlot";
 import hidden from "../ui/VisuallyHidden.module.css";
 import { trackKeyboardFrame } from "../ui/visualViewport";
 import styles from "./AppShell.module.css";
@@ -42,12 +43,15 @@ function NavItems({ targetClass, labelClass }: { targetClass: string | undefined
  * Spec 17.12: at 64rem and wider (`useIsDesktop`) a side rail replaces the header and the bottom nav. The shell's
  * children are always four slots, `[skip link | null, rail | header, main, null | bottom nav]`, so `<main>` keeps its
  * place and the screen inside it survives a resize across 64rem (§6.1); only the rail, header and nav remount.
+ * Spec 17.9 adds a fifth, the dock slot after `<main>`: `[skip link | null, rail | header, main, dock slot, null | nav]`.
  */
 export function AppShell() {
   const { data: me } = useMe();
   const { pathname } = useLocation();
   const wide = useIsDesktop();
   const mainRef = useRef<HTMLElement>(null);
+  // Spec 17.9 AC3: the dock slot, held in state from its ref, so a screen that docks is handed it once it has mounted.
+  const [dockSlot, setDockSlot] = useState<HTMLDivElement | null>(null);
   const section = navItemFor(pathname);
   // `||`, not `??`: a stored "" (the API stores displayName verbatim) should
   // fall back to the email too.
@@ -113,8 +117,14 @@ export function AppShell() {
 
       {/* `id` only at desktop widths, where the skip link lands here; the phone's <main> is unchanged. */}
       <main className={styles.main} ref={mainRef} id={wide ? "main" : undefined}>
-        <Outlet />
+        <DockSlotContext.Provider value={dockSlot}>
+          <Outlet />
+        </DockSlotContext.Provider>
       </main>
+
+      {/* Spec 17.9 D1: always drawn, after <main>, so neither remounts across a dock-mode change or a resize; empty on
+          every screen but the live workout in docked mode. */}
+      <div className={styles.dock} data-dock-slot="" ref={setDockSlot} />
 
       {wide ? null : (
         <nav className={styles.nav} aria-label="Primary">
