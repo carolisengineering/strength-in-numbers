@@ -1,4 +1,5 @@
 type Missing = { missing: string };
+type Rect = { left: number; top: number; right: number; bottom: number };
 
 export const DOCK_LIST_MIN_PX: number;
 export const COMPACT_ROW_PX: number;
@@ -15,6 +16,7 @@ export function compactViolations(
         form: string;
         labelLineHeight: number;
         lineHeight: number;
+        restSlotHeight: number;
         rowHeights: number[];
         targetSizes: { width: number; height: number }[];
         nameWidth: number;
@@ -44,6 +46,7 @@ export function fallbackViolations(
   where: string,
 ): string[];
 export function rowBoxViolations(
-  boxes: { caption: string; inputScrollWidth: number; inputClientWidth: number; captionRight: number; inputLeft: number; unitLeft: number | null; inputRight: number }[],
+  boxes: { caption: string; inputScrollWidth: number; inputClientWidth: number; content: Rect; captionRect: Rect; unitRect: Rect | null }[],
   where: string,
 ): string[];
+export function fitViolations(m: Missing | { contentHeight: number; slotHeight: number }, where: string): string[];

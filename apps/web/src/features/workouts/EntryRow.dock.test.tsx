@@ -147,24 +147,33 @@ describe("17.9 AC7 — the compact form", () => {
 
 // The screens run's zoom pass (144% text, the compact dock): the weight box gave its caption and unit their width and
 // left the input 7 px, so "47.5" was hidden and the box a small target. Every part of the box is rem, so large text
-// grows the content but not the box; below 12rem the caption and unit share the first line and the figure gets the
-// box's whole width under them.
+// grows the content but not the box; below 12rem the caption and unit sit on the box's top edge and the figure takes the
+// box's whole width under them. All three share one grid cell, so the input still fills the box (the target is the box)
+// and a 320 px phone's compact row stays 56 px (the second run: a second grid row made it 65).
 describe("17.9 AC13 — a narrow row box puts its caption and unit above the figure", () => {
   const css = read("./NumberStepper.module.css");
   const narrow = () => found(/@container row-box \(width < 12rem\) \{([\s\S]*?)\n\}/.exec(css)?.[1], "@container row-box (width < 12rem)");
   const ruleIn = (block: string, selector: string) => found(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`).exec(block)?.[1], selector);
 
-  it("the box is its own row-box container, with no row gap, so a second line costs no height", () => {
-    const box = cssRuleBody(css, ".box");
-    expect(box).toMatch(/container:\s*row-box \/ inline-size/);
-    expect(box).toMatch(/row-gap:\s*0/);
+  it("the box is its own row-box container", () => {
+    expect(cssRuleBody(css, ".box")).toMatch(/container:\s*row-box \/ inline-size/);
   });
 
-  it("below 12rem the caption and the unit take the first line, and the figure (or the duration's pair) the whole second line", () => {
-    expect(ruleIn(narrow(), ".caption")).toMatch(/grid-row:\s*1/);
-    expect(ruleIn(narrow(), ".rowUnit")).toMatch(/grid-row:\s*1/);
+  it("below 12rem the caption and the unit sit at the top of the one cell, and a tap on the unit reaches the input", () => {
+    for (const selector of [".caption", ".rowUnit"]) {
+      const rule = ruleIn(narrow(), selector);
+      expect(rule).toMatch(/grid-row:\s*1;/);
+      expect(rule).toMatch(/align-self:\s*start/);
+    }
+    expect(ruleIn(narrow(), ".rowUnit")).toMatch(/pointer-events:\s*none/);
+  });
+
+  it("below 12rem the figure (or the duration's pair) fills the whole box, padded below the caption's line, on a tight line", () => {
     const figure = ruleIn(narrow(), ".box > :nth-child(2)");
     expect(figure).toMatch(/grid-column:\s*1 \/ -1/);
-    expect(figure).toMatch(/grid-row:\s*2/);
+    expect(figure).toMatch(/grid-row:\s*1;/);
+    expect(figure).toMatch(/align-self:\s*stretch/);
+    expect(figure).toMatch(/padding-top:\s*calc\(var\(--font-size-sm\) \* var\(--line-height\)\)/);
+    expect(figure).toMatch(/line-height:\s*1;/);
   });
 });

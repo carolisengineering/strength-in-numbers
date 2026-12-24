@@ -49,13 +49,26 @@ export function heightViolations(m, { maxDock } = {}) {
   return out;
 }
 
+/**
+ * AC6, AC7: with More closed the docked content fits its slot, so Log is never cut off at the dock's edge. Scrolling
+ * inside the slot past its row is for More open and the keypad (AC6, AC15).
+ */
+export function fitViolations(m, where) {
+  const gone = missingOf(m, `dock fit (${where})`);
+  if (gone) return gone;
+  if (m.contentHeight <= m.slotHeight + SLACK) return [];
+  return [`${where}: the docked content is ${px(m.contentHeight)}, taller than its ${px(m.slotHeight)} slot, so Log is cut off`];
+}
+
 /** AC7: the compact form: one label line, 56 px rows, 44 px targets, the name's 96 px, nothing past the dock. */
 export function compactViolations(m) {
   const gone = missingOf(m, "compact dock");
   if (gone) return gone;
   const out = [];
   if (m.form !== "compact") out.push(`the dock's form is "${m.form}", want "compact"`);
-  if (m.labelLineHeight > m.lineHeight * 1.5) out.push(`the label is ${px(m.labelLineHeight)} tall, more than one ${px(m.lineHeight)} line`);
+  // The rest slot keeps the figure's height on the line (17.8 AC10), so the line may be as tall as it.
+  const oneLine = Math.max(m.lineHeight * 1.5, m.restSlotHeight + SLACK);
+  if (m.labelLineHeight > oneLine) out.push(`the label is ${px(m.labelLineHeight)} tall, more than one ${px(m.lineHeight)} line (the rest slot ${px(m.restSlotHeight)})`);
   for (const h of m.rowHeights) {
     if (Math.abs(h - COMPACT_ROW_PX) > SLACK) out.push(`a stepper row is ${px(h)}, want ${COMPACT_ROW_PX}px`);
   }
@@ -106,14 +119,20 @@ export function fallbackViolations(m, where) {
   return out;
 }
 
-/** AC13 at Large Text: each row box's figure fits its input, and its caption and unit stay out of the input's box. */
+/** Whether two rects overlap by more than `SLACK` on both axes. */
+const overlaps = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > SLACK && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > SLACK;
+
+/**
+ * AC13 at Large Text: each row box's figure fits its input, and its caption and unit stay off the input's content box
+ * (where the figure is drawn): beside it on one line, or above it in the narrow box.
+ */
 export function rowBoxViolations(boxes, where) {
   if (boxes.length === 0) return [`${where}: no row box in the dock`];
   const out = [];
   for (const b of boxes) {
     if (b.inputScrollWidth > b.inputClientWidth + SLACK) out.push(`${where}: "${b.caption}"'s figure is clipped (${px(b.inputScrollWidth)} in ${px(b.inputClientWidth)})`);
-    if (b.captionRight > b.inputLeft + SLACK) out.push(`${where}: "${b.caption}"'s caption runs into its input`);
-    if (b.unitLeft !== null && b.unitLeft < b.inputRight - SLACK) out.push(`${where}: "${b.caption}"'s unit runs into its input`);
+    if (overlaps(b.captionRect, b.content)) out.push(`${where}: "${b.caption}"'s caption is over its figure`);
+    if (b.unitRect && overlaps(b.unitRect, b.content)) out.push(`${where}: "${b.caption}"'s unit is over its figure`);
   }
   return out;
 }

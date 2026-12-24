@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { insertIndexForSection, resultIssues, roundTimeIssues, sectionForNewExercise, timerChangeKeepsRecorded, timersEqual } from "@sin/core";
 
 import * as D from "./data.mjs";
-import { compactViolations, fallbackViolations, focusViolations, heightViolations, keyboardDockViolations, restLabelViolations, rowBoxViolations, slotViolations } from "./dockRules.mjs";
+import { compactViolations, fallbackViolations, fitViolations, focusViolations, heightViolations, keyboardDockViolations, restLabelViolations, rowBoxViolations, slotViolations } from "./dockRules.mjs";
 import { clockCountsPage, commitsNavigation, redirectsNavigation } from "./pageRules.mjs";
 import { selectionFrom } from "./store.mjs";
 
@@ -2092,8 +2092,12 @@ const measureDock = (page) =>
     return {
       form: dock.dataset.dock,
       dockTop: s.top,
-      dockBottom: d.bottom,
+      // The slot is the scroller (AC6: past its row the dock scrolls inside it), so its bottom is the dock's visible
+      // bottom; the docked content may run on below it.
+      dockBottom: s.bottom,
       dockHeight: d.height,
+      contentHeight: d.height,
+      slotHeight: s.height,
       dockLeft: d.left,
       dockRight: d.right,
       mainBottom: m.bottom,
@@ -2134,16 +2138,23 @@ const measureCompact = (page) =>
     const cs = getComputedStyle(name);
     const lineHeight = cs.lineHeight === "normal" ? parseFloat(cs.fontSize) * 1.2 : parseFloat(cs.lineHeight);
     const d = dock.getBoundingClientRect();
+    // Text inside a box that clips it (the ellipsized name and set line) isn't pushed off the line; only what is drawn.
+    const clipped = (el) => {
+      for (let n = el.parentElement; n && n !== dock; n = n.parentElement) if (getComputedStyle(n).overflowX !== "visible") return true;
+      return false;
+    };
     let rightmost = 0;
     for (const el of dock.querySelectorAll("*")) {
       const r = el.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) rightmost = Math.max(rightmost, r.right);
+      if (r.width > 0 && r.height > 0 && !clipped(el)) rightmost = Math.max(rightmost, r.right);
     }
+    const restSlot = labelRow.querySelector("[data-rest-slot]");
     const status = dock.querySelector("[data-session-status]");
     return {
       form: dock.dataset.dock,
       labelLineHeight: labelRow.getBoundingClientRect().height,
       lineHeight,
+      restSlotHeight: restSlot ? restSlot.getBoundingClientRect().height : 0,
       rowHeights: [...dock.querySelectorAll("[data-stepper-row]")].map((r) => r.getBoundingClientRect().height),
       targetSizes: [...dock.querySelectorAll("button, [data-row-box]")]
         .map((el) => el.getBoundingClientRect())
@@ -2168,7 +2179,9 @@ const measureLabelRow = (page) =>
 const measureKeyboardDock = (page) =>
   page.evaluate(() => {
     const shell = document.querySelector("[data-testid=app-shell]");
-    const dock = shell.querySelector(":scope > [data-dock-slot] [data-dock]");
+    // The slot is the box capped at the frame and the scroller (AppShell's `.dock`); the docked content runs on inside it.
+    const slot = shell.querySelector(":scope > [data-dock-slot]");
+    const dock = slot?.querySelector("[data-dock]") ? slot : null;
     if (!dock) return { missing: "nothing is docked" };
     const f = document.activeElement;
     if (!f || !dock.contains(f)) return { missing: "the focused field isn't in the dock" };
@@ -2202,26 +2215,39 @@ const measureFallback = (page) =>
       mainClientWidth: main.clientWidth,
     };
   });
-/** Spec 17.9 AC13 at Large Text: each row box's caption, figure and unit. */
+/**
+ * Spec 17.9 AC13 at Large Text: each row box's caption, figure and unit. `content` is the figure's content box (the
+ * input, or the duration's pair, less its padding and border), where the figure is drawn.
+ */
 const measureRowBoxes = (page) =>
-  page.evaluate(() =>
-    [...document.querySelectorAll("[data-dock-slot] [data-row-box]")].flatMap((box) => {
-      const caption = box.firstElementChild;
-      return [...box.querySelectorAll("input")].map((input, i) => {
-        const r = input.getBoundingClientRect();
-        const unit = input.nextElementSibling?.getAttribute("aria-hidden") === "true" ? input.nextElementSibling.getBoundingClientRect() : null;
-        return {
-          caption: `${caption.textContent.trim()}${i ? ` (${i + 1})` : ""}`,
-          inputScrollWidth: input.scrollWidth,
-          inputClientWidth: input.clientWidth,
-          captionRight: i === 0 ? caption.getBoundingClientRect().right : -Infinity,
-          inputLeft: r.left,
-          inputRight: r.right,
-          unitLeft: unit ? unit.left : null,
-        };
-      });
-    }),
-  );
+  page.evaluate(() => {
+    const rect = (el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    };
+    const contentOf = (el) => {
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      const n = (p) => parseFloat(cs[p]) || 0;
+      return {
+        left: r.left + n("borderLeftWidth") + n("paddingLeft"),
+        top: r.top + n("borderTopWidth") + n("paddingTop"),
+        right: r.right - n("borderRightWidth") - n("paddingRight"),
+        bottom: r.bottom - n("borderBottomWidth") - n("paddingBottom"),
+      };
+    };
+    return [...document.querySelectorAll("[data-dock-slot] [data-row-box]")].flatMap((box) => {
+      const [caption, figure, unit] = box.children;
+      return [...box.querySelectorAll("input")].map((input, i) => ({
+        caption: `${caption.textContent.trim()}${i ? ` (${i + 1})` : ""}`,
+        inputScrollWidth: input.scrollWidth,
+        inputClientWidth: input.clientWidth,
+        content: contentOf(figure),
+        captionRect: rect(caption),
+        unitRect: unit && unit.getAttribute("aria-hidden") === "true" ? rect(unit) : null,
+      }));
+    });
+  });
 
 // #459: with partial raster, Chromium redraws only what changed, so an edge's anti-aliasing depends on the order of
 // earlier repaints, which depends on timing: an icon or a rounded field could differ by a level between runs.
@@ -2270,7 +2296,8 @@ try {
       dockReport(shot, [
         ...(m.missing || m.form === "full" ? [] : [`the dock's form is "${m.form}", want "full"`]),
         ...slotViolations(m, "01"),
-        ...heightViolations(m, DOCK_FULL_MAX_390 > 0 ? { maxDock: DOCK_FULL_MAX_390 } : {}),
+        ...fitViolations(m, "01"),
+        ...heightViolations(m, { maxDock: DOCK_FULL_MAX_390 }),
         ...focusViolations(f.items, f.main),
       ]);
     }
@@ -2366,7 +2393,10 @@ try {
       await appWait(page, 1500); // app timer: the rest has run 1.5 s at the shot
       await page.getByRole("timer").scrollIntoViewIfNeeded();
       await shoot(page, device, "26-rest-running", "A working set logged: Rest m:ss in the panel and the teal line at the top");
-      if (device === "mobile") dockReport(`${theme}/${device}/26-rest-running`, slotViolations(await measureDock(page), "a rest running"));
+      if (device === "mobile") {
+        const m = await measureDock(page);
+        dockReport(`${theme}/${device}/26-rest-running`, [...slotViolations(m, "a rest running"), ...fitViolations(m, "a rest running")]);
+      }
       await page.evaluate(() => { try { window.localStorage.removeItem("sin:workout:rest"); } catch { /* storage blocked */ } });
     });
     await tryStep("finish mode", async () => {
@@ -2483,7 +2513,10 @@ try {
       steps.push({ step: "1 set not saved yet", ...withOne });
       if (withOne.buttonTop !== before.buttonTop) violations.push(`"1 set not saved yet": button top ${withOne.buttonTop}, was ${before.buttonTop}`);
       if (withOne.undo === null) violations.push(`"1 set not saved yet": Undo left the line`);
-      if (device === "mobile") dockReport(`${theme}/${device}/26f-undo-sync-message`, slotViolations(await measureDock(page), "a message on the line"));
+      if (device === "mobile") {
+        const m = await measureDock(page);
+        dockReport(`${theme}/${device}/26f-undo-sync-message`, [...slotViolations(m, "a message on the line"), ...fitViolations(m, "a message on the line")]);
+      }
       await shoot(page, device, "26f-undo-sync-message", "Spec 17.5 AC2: a sync message replaces the confirmation; Undo stays");
       // A note first (its sheet ends the Undo offer, Spec 17.5 AC8), then a set, which offers Undo again.
       const noteCard = await currentCard(page);
@@ -3917,8 +3950,11 @@ try {
           // Spec 17.7 Phase B: Set options became More ("More set options for {exercise}").
           await page.getByRole("button", { name: /^More set options for / }).first().click({ timeout: 4000 });
           await page.waitForTimeout(200); // browser: the sheet opening
-          check("panel", size, await measureSegments(page, 'form[aria-label^="Log a set of"]', "Set type"), rule);
-          if (!narrow) await shoot(page, device, "s177a-set-options-segmented", "Spec 17.7 AC6: More, with Set type (2 × 2 in the 390 px panel) and Weight unit as Segmented");
+          // Spec 17.9: docked, the panel is the dock's width (358 px at 390), over the four-across width, so four across
+          // is 17.7 AC2's own rule there; 2 × 2 is the 294 px panel in the card. Clipping, wrapping and 3 + 1 still fail.
+          const docked = await page.locator('[data-dock-slot] form[aria-label^="Log a set of"]').count() > 0;
+          check("panel", size, await measureSegments(page, 'form[aria-label^="Log a set of"]', "Set type"), docked ? null : rule);
+          if (!narrow) await shoot(page, device, "s177a-set-options-segmented", `Spec 17.7 AC6: More, with Set type (${docked ? "four across in the docked panel" : "2 × 2 in the 390 px panel"}) and Weight unit as Segmented`);
 
           await go(`/app/history/${D.ids.latestPush}/edit`);
           await page.getByRole("button", { name: /^Add set to Bench/ }).first().click({ timeout: 4000 });
@@ -4060,7 +4096,20 @@ try {
           await appWait(page, 700); // past the bar's 600 ms double-tap window
           const after = await measureLoggingLoop(page);
           steps.push({ step: `log with More open at ${at}`, before: before.buttonTop, after: after.buttonTop, covered: after.covered });
-          if (after.buttonTop !== before.buttonTop) violations.push(`log with More open at ${at}: button top ${after.buttonTop}, was ${before.buttonTop}`);
+          // Spec 17.9: in the dock, More grows the dock, which scrolls inside itself past its row (AC6), so before the
+          // log Log may sit partly below the slot's edge; 17.7's guarantee applies only in the fallback (the Spec 17.9
+          // amendment at the head of Spec 17.7). Docked, the log closes More and Log must then be wholly in the slot.
+          const docked = await page.evaluate(() => {
+            const slot = document.querySelector("[data-testid=app-shell] > [data-dock-slot]");
+            const logButton = slot?.querySelector('[data-testid="session-bar"] button[aria-label^="Log "], [data-testid="session-bar"] > button');
+            if (!slot?.querySelector("[data-dock]") || !logButton) return null;
+            const s = slot.getBoundingClientRect();
+            const b = logButton.getBoundingClientRect();
+            return { inSlot: b.top >= s.top - 1 && b.bottom <= s.bottom + 1, top: b.top, bottom: b.bottom, slotBottom: s.bottom };
+          });
+          if (docked) {
+            if (!docked.inSlot) violations.push(`log with More open at ${at} (docked): Log ${Math.round(docked.top)}–${Math.round(docked.bottom)} px, past the dock's edge at ${Math.round(docked.slotBottom)} px`);
+          } else if (after.buttonTop !== before.buttonTop) violations.push(`log with More open at ${at}: button top ${after.buttonTop}, was ${before.buttonTop}`);
           if (after.covered.length) violations.push(`log with More open at ${at}: under the bar: ${after.covered.join(", ")}`);
           state.trackLogged = null;
           // The next size starts as the lifter found it: no rest running, no edited draft (the Warm-up tap stored one).
@@ -4106,7 +4155,7 @@ try {
         await shoot(page, device, "s179-dock-full-rest", "Spec 17.9 AC3: the full dock with a rest running and the status line showing; the list ends at the dock's top");
         const rest = await page.getByRole("timer").count();
         const full = await measureDock(page);
-        dockReport(shotOf("s179-dock-full-rest"), [...(rest ? [] : ["no rest is running"]), ...slotViolations(full, "a rest and a message"), ...heightViolations(full, DOCK_FULL_MAX_390 > 0 ? { maxDock: DOCK_FULL_MAX_390 } : {})]);
+        dockReport(shotOf("s179-dock-full-rest"), [...(rest ? [] : ["no rest is running"]), ...slotViolations(full, "a rest and a message"), ...fitViolations(full, "a rest and a message"), ...heightViolations(full, { maxDock: DOCK_FULL_MAX_390 })]);
         await inDock(/^More set options for /).click();
         await appWait(page, 300); // app: More's block opens
         await shoot(page, device, "s179-dock-more-open", "Spec 17.9 AC3, AC6: More open as well: the dock grows, the list keeps at least 160 px");
@@ -4119,11 +4168,13 @@ try {
         await inDock(/^Warm-up for /).click();
         await appWait(page, 300); // app: the press is an ordinary edit
         await shoot(page, device, "s179-dock-compact-320", "Spec 17.9 AC7: the compact form at 320 × 620 with Warm-up pressed: one label line, 56 px rows, the name kept");
-        dockReport(shotOf("s179-dock-compact-320"), [...compactViolations(await measureCompact(page)), ...slotViolations(await measureDock(page), "compact at 320")]);
+        const compact320 = await measureDock(page);
+        dockReport(shotOf("s179-dock-compact-320"), [...compactViolations(await measureCompact(page)), ...slotViolations(compact320, "compact at 320"), ...fitViolations(compact320, "compact at 320")]);
         await page.evaluate(() => { try { window.localStorage.removeItem("sin:workout:drafts"); } catch { /* storage blocked */ } });
         await sized(390, 580);
         await shoot(page, device, "s179-dock-compact-floor", "Spec 17.9 AC7, AC6: the compact form at 390 × 580, just over its 36rem floor; the list keeps at least 160 px");
-        dockReport(shotOf("s179-dock-compact-floor"), [...compactViolations(await measureCompact(page)), ...heightViolations(await measureDock(page), {})]);
+        const floor = await measureDock(page);
+        dockReport(shotOf("s179-dock-compact-floor"), [...compactViolations(await measureCompact(page)), ...heightViolations(floor, {}), ...fitViolations(floor, "compact at 390 × 580")]);
 
         // AC8: under 36rem the panel falls back into its card, today's screen.
         await sized(320, 568);
@@ -4140,6 +4191,7 @@ try {
           dockReport(shotOf(name), [
             ...(m.missing ? [`${pct}: ${m.missing}`] : m.form === "full" ? [] : [`${pct}: the dock's form is "${m.form}", want "full"`]),
             ...rowBoxViolations(await measureRowBoxes(page), pct),
+            ...fitViolations(m, pct),
           ]);
           await page.evaluate(() => { document.documentElement.style.removeProperty("font-size"); });
         }

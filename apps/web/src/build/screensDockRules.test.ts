@@ -5,6 +5,7 @@ import {
   COMPACT_ROW_PX,
   DOCK_LIST_MIN_PX,
   fallbackViolations,
+  fitViolations,
   focusViolations,
   heightViolations,
   keyboardDockViolations,
@@ -57,6 +58,24 @@ describe("17.9 AC4 — focus stays in the list", () => {
   });
 });
 
+// The fifth screens run: at 390 × 580, just inside the compact form, Log was cut off at the slot's bottom edge with
+// More closed. The slot scrolling past its row (AC6) is for More open and the keypad; closed, the dock must fit.
+describe("17.9 AC6, AC7 — with More closed, the docked content fits its slot", () => {
+  it("passes when the content is no taller than the slot", () => {
+    expect(fitViolations({ contentHeight: 300, slotHeight: 300 }, "compact")).toEqual([]);
+  });
+
+  it("content taller than the slot is a violation naming both heights", () => {
+    const [v] = fitViolations({ contentHeight: 318, slotHeight: 284 }, "compact");
+    expect(v).toMatch(/318px/);
+    expect(v).toMatch(/284px/);
+  });
+
+  it("a missing dock is a violation", () => {
+    expect(fitViolations({ missing: "nothing is docked" }, "compact")).toHaveLength(1);
+  });
+});
+
 describe("17.9 AC6 — the height budget", () => {
   it(`passes with a list of at least ${DOCK_LIST_MIN_PX} px and the dock under its ceiling`, () => {
     expect(heightViolations({ dockHeight: 410, listHeight: 300 }, { maxDock: 412 })).toEqual([]);
@@ -79,6 +98,7 @@ describe("17.9 AC7 — the compact form", () => {
     form: "compact",
     labelLineHeight: 24,
     lineHeight: 22,
+    restSlotHeight: 0,
     rowHeights: [56, 56.4],
     targetSizes: [{ width: 56, height: 56 }],
     nameWidth: 100,
@@ -106,6 +126,13 @@ describe("17.9 AC7 — the compact form", () => {
 
   it("an empty status line it couldn't read (undefined) isn't checked", () => {
     expect(compactViolations({ ...good, emptyStatusHeight: undefined })).toEqual([]);
+  });
+
+  // The second screens run: the rest slot keeps the figure's height on the line whether a rest runs or not (17.8 AC10),
+  // so a 42 px line holding it is still one line; a line taller than the slot is a second line.
+  it("the label line may be as tall as the rest slot on it, and no taller", () => {
+    expect(compactViolations({ ...good, labelLineHeight: 42, restSlotHeight: 42 })).toEqual([]);
+    expect(compactViolations({ ...good, labelLineHeight: 64, restSlotHeight: 42 })).toHaveLength(1);
   });
 });
 
@@ -156,17 +183,29 @@ describe("17.9 AC19 — zoom falls back", () => {
 });
 
 describe("17.9 AC13 — row boxes at Large Text", () => {
-  const good = { caption: "Weight", inputScrollWidth: 80, inputClientWidth: 90, captionRight: 120, inputLeft: 124, unitLeft: 220, inputRight: 214 };
+  // `content` is the input's content box (its rect less its padding), where the figure is drawn; a caption or unit
+  // may sit beside it (one line) or above it (the narrow box), never over it.
+  const content = { left: 124, top: 10, right: 214, bottom: 50 };
+  const good = { caption: "Weight", inputScrollWidth: 80, inputClientWidth: 90, content, captionRect: { left: 20, top: 10, right: 120, bottom: 50 }, unitRect: { left: 220, top: 10, right: 240, bottom: 50 } };
 
-  it("passes when the figure fits and the caption and unit stay out of the input's box", () => {
+  it("passes when the figure fits and the caption and unit sit beside its content box", () => {
     expect(rowBoxViolations([good], "text-124")).toEqual([]);
   });
 
-  it("a clipped figure, or a caption or unit over the input, is each a violation naming the caption", () => {
+  it("passes when the caption and unit sit above the content box (the narrow box)", () => {
+    const narrow = { ...good, content: { left: 12, top: 30, right: 150, bottom: 54 }, captionRect: { left: 12, top: 4, right: 60, bottom: 29 }, unitRect: { left: 130, top: 4, right: 150, bottom: 29 } };
+    expect(rowBoxViolations([narrow], "text-124")).toEqual([]);
+  });
+
+  it("a clipped figure, or a caption or unit over the content box, is each a violation naming the caption", () => {
     const [clipped] = rowBoxViolations([{ ...good, inputScrollWidth: 95 }], "text-124");
     expect(clipped).toMatch(/Weight/);
-    expect(rowBoxViolations([{ ...good, captionRight: 130 }], "text-124")).toHaveLength(1);
-    expect(rowBoxViolations([{ ...good, unitLeft: 205 }], "text-124")).toHaveLength(1);
+    expect(rowBoxViolations([{ ...good, captionRect: { ...good.captionRect, right: 130 } }], "text-124")).toHaveLength(1);
+    expect(rowBoxViolations([{ ...good, unitRect: { ...good.unitRect, left: 205 } }], "text-124")).toHaveLength(1);
+  });
+
+  it("a box with no unit passes on its caption alone", () => {
+    expect(rowBoxViolations([{ ...good, caption: "Reps", unitRect: null }], "text-124")).toEqual([]);
   });
 
   it("no row box at all is a violation (a check that found nothing)", () => {
