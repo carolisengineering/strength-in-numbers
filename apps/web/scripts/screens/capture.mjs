@@ -1826,13 +1826,15 @@ async function desktopPass(browser) {
             if ((await page.locator("[data-session-bar]").count()) === 0) found.push("the live workout's session isn't drawn");
             const panes = await page.locator("[data-pane]").count();
             if (panes > 0) found.push(`${panes} panes drawn beside a live workout`);
-            // Spec 17.9 AC3, AC19: where the window is tall enough the dock sits under <main> in its column (8 px
-            // allowed for a classic scrollbar's gutter, minor 1354); 640 × 400 falls back to the panel in its card.
+            // Spec 17.9 AC3, AC19: where the window is tall enough the dock sits under <main> in its column, at the
+            // list's measure with the Screen's padding, so the docked panel's edges are the cards' (8 px allowed for a
+            // classic scrollbar's gutter, minor 1354); 640 × 400 falls back to the panel in its card.
             const m = await measureDock(page);
             if (viewport.height >= DOCK_COMPACT_PX) {
               found.push(...slotViolations(m, viewport.width + " × " + viewport.height));
-              if (!m.missing && (Math.abs(m.dockLeft - m.mainLeft) > 8 || Math.abs(m.dockRight - m.mainRight) > 8)) {
-                found.push(`the dock spans ${Math.round(m.dockLeft)}–${Math.round(m.dockRight)}, <main> ${Math.round(m.mainLeft)}–${Math.round(m.mainRight)}`);
+              if (!m.missing && (m.cardLeft === null || m.panelLeft === null)) found.push("no card in <main> or no panel in the dock to line up");
+              else if (!m.missing && (Math.abs(m.panelLeft - m.cardLeft) > 8 || Math.abs(m.panelRight - m.cardRight) > 8)) {
+                found.push(`the docked panel spans ${Math.round(m.panelLeft)}–${Math.round(m.panelRight)}, the cards ${Math.round(m.cardLeft)}–${Math.round(m.cardRight)}`);
               }
             } else {
               found.push(...fallbackViolations(await measureFallback(page), viewport.width + " × " + viewport.height));
@@ -2095,7 +2097,11 @@ const measureDock = (page) =>
     const s = slot.getBoundingClientRect();
     const d = dock.getBoundingClientRect();
     const m = main.getBoundingClientRect();
-    const nav = shell.querySelector(":scope > nav")?.getBoundingClientRect();
+    // At 64rem and wider the shell's nav is the rail at the left, not a bottom nav (Spec 17.12), so there is none under
+    // the dock; and the dock is at the list's measure, so its edges are the cards', not <main>'s (Dock.module.css).
+    const nav = shell.dataset.layout === "wide" ? null : shell.querySelector(":scope > nav")?.getBoundingClientRect();
+    const card = [...main.querySelectorAll("article")].map((a) => a.getBoundingClientRect()).find((r) => r.width > 0);
+    const panel = dock.querySelector('form[aria-label^="Log a set of"]')?.getBoundingClientRect();
     return {
       form: dock.dataset.dock,
       dockTop: s.top,
@@ -2110,6 +2116,10 @@ const measureDock = (page) =>
       mainBottom: m.bottom,
       mainLeft: m.left,
       mainRight: m.right,
+      panelLeft: panel ? panel.left : null,
+      panelRight: panel ? panel.right : null,
+      cardLeft: card ? card.left : null,
+      cardRight: card ? card.right : null,
       listHeight: main.clientHeight,
       navTop: nav && nav.height > 0 ? nav.top : null,
     };

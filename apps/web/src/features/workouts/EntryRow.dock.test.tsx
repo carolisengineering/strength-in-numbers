@@ -160,12 +160,15 @@ describe("17.9 AC13 — a narrow row box puts its caption and unit above the fig
   });
 
   it("below 12rem the caption and the unit sit at the top of the one cell, and a tap on the unit reaches the input", () => {
-    for (const selector of [".caption", ".rowUnit"]) {
+    // The box's own children only: the duration's pair holds its own `.rowUnit`s ("min", "s"), and the full run's
+    // desktop dock (two measures side by side, each box narrow) stacked both in one column over the Seconds input.
+    for (const selector of [".box > .caption", ".box > .rowUnit"]) {
       const rule = ruleIn(narrow(), selector);
       expect(rule).toMatch(/grid-row:\s*1;/);
       expect(rule).toMatch(/align-self:\s*start/);
     }
-    expect(ruleIn(narrow(), ".rowUnit")).toMatch(/pointer-events:\s*none/);
+    expect(ruleIn(narrow(), ".box > .rowUnit")).toMatch(/pointer-events:\s*none/);
+    expect(narrow()).not.toMatch(/^\s*\.(caption|rowUnit)\s*\{/m);
   });
 
   it("below 12rem the figure (or the duration's pair) fills the whole box, padded below the caption's line, on a tight line", () => {
@@ -175,5 +178,13 @@ describe("17.9 AC13 — a narrow row box puts its caption and unit above the fig
     expect(figure).toMatch(/align-self:\s*stretch/);
     expect(figure).toMatch(/padding-top:\s*calc\(var\(--font-size-sm\) \* var\(--line-height\)\)/);
     expect(figure).toMatch(/line-height:\s*1;/);
+  });
+
+  // The desktop run: two measures side by side make each box narrow, and with the padding on the duration's pair its
+  // Minutes and Seconds were 37 px tall in a 58 px box (small targets). The pair takes none; its fields and units do.
+  it("below 12rem the duration's pair passes the padding to its fields and units, so each field still fills the box", () => {
+    expect(ruleIn(narrow(), ".box > :not(input):nth-child(2)")).toMatch(/padding-top:\s*0/);
+    expect(ruleIn(narrow(), ".box > :not(input):nth-child(2) > *")).toMatch(/padding-top:\s*calc\(var\(--font-size-sm\) \* var\(--line-height\)\)/);
+    expect(ruleIn(narrow(), ".box > :not(input):nth-child(2) > :not(input)")).toMatch(/align-content:\s*center/);
   });
 });
