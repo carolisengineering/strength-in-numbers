@@ -1121,7 +1121,7 @@ const measureLoggingLoop = (page) =>
   page.evaluate(() => {
     const bar = document.querySelector('[data-testid="session-bar"]');
     const status = document.querySelector('[data-testid="session-status"]');
-    const scroller = bar.closest("main");
+    const scroller = document.querySelector("[data-testid=app-shell] > main");
     // ":scope >": Spec 17.5's Undo is the bar's first button in the DOM, one level down.
     const button = bar.querySelector(":scope > button");
     const undo = status.parentElement.querySelector("button");
@@ -2420,7 +2420,7 @@ try {
       await go("/app/workouts");
       // Chromium's scroll anchoring holds content still when a row appears above it, which would hide the drift this
       // step exists to catch. Turned off here because the check must not lean on a browser feature the phone may not have.
-      await page.evaluate(() => { document.querySelector('[data-testid="session-bar"]').closest("main").style.overflowAnchor = "none"; });
+      await page.evaluate(() => { document.querySelector("[data-testid=app-shell] > main").style.overflowAnchor = "none"; });
       const before = await measureLoggingLoop(page);
       steps.push({ step: "open", ...before });
       if (before.buttonHeight !== 56) violations.push(`button is ${before.buttonHeight}px tall (want 56)`);
@@ -3991,7 +3991,7 @@ try {
           const suffix = narrow ? "-320" : "";
           const at = `${size.width} × ${size.height}`;
           await go("/app/workouts");
-          await page.evaluate(() => { document.querySelector('[data-testid="session-bar"]').closest("main").style.overflowAnchor = "none"; });
+          await page.evaluate(() => { document.querySelector("[data-testid=app-shell] > main").style.overflowAnchor = "none"; });
           if (size.width === 390) {
             // Spec 17.9: at 390 × 844 the panel is docked and the card holds none, so the header is measured where the
             // panel falls back into the card: the same 390 px width as the base, 568 px tall (under the 36rem dock).
@@ -4000,7 +4000,7 @@ try {
             const m = await measureCardHeader(page);
             await page.setViewportSize(size);
             await go("/app/workouts");
-            await page.evaluate(() => { document.querySelector('[data-testid="session-bar"]').closest("main").style.overflowAnchor = "none"; });
+            await page.evaluate(() => { document.querySelector("[data-testid=app-shell] > main").style.overflowAnchor = "none"; });
             steps.push({ step: "header at 390 × 568", ...m, base: CARD_HEADER_BASE_390 });
             if (m.missing) violations.push(`AC22 at 390 × 568: ${m.missing}`);
             else if (m.header > CARD_HEADER_BASE_390 - 60) violations.push(`AC22: the card's header is ${m.header}px at 390 × 568, want ≤ ${CARD_HEADER_BASE_390 - 60}`);
@@ -4030,7 +4030,7 @@ try {
             await go("/app/workouts");
             await page.evaluate(() => {
               const root = document.documentElement;
-              document.querySelector('[data-testid="session-bar"]').closest("main").style.overflowAnchor = "none";
+              document.querySelector("[data-testid=app-shell] > main").style.overflowAnchor = "none";
               root.style.setProperty("--app-top", "0px");
               root.style.setProperty("--app-height", "508px");
               root.setAttribute("data-keyboard", "open");
@@ -4048,7 +4048,7 @@ try {
           // Review Focus 4: a log with More open: the button stays put and nothing in the panel is under the bar.
           state.trackLogged = {};
           await go("/app/workouts");
-          await page.evaluate(() => { document.querySelector('[data-testid="session-bar"]').closest("main").style.overflowAnchor = "none"; });
+          await page.evaluate(() => { document.querySelector("[data-testid=app-shell] > main").style.overflowAnchor = "none"; });
           await openMoreAndCheck(`More at ${at}, before a log`);
           const before = await measureLoggingLoop(page);
           const log = page.getByTestId("session-bar").getByRole("button", { name: /^Log / });
