@@ -1,0 +1,49 @@
+type Missing = { missing: string };
+
+export const DOCK_LIST_MIN_PX: number;
+export const COMPACT_ROW_PX: number;
+export const TARGET_MIN_PX: number;
+export const NAME_MIN_PX: number;
+
+export function slotViolations(m: Missing | { mainBottom: number; dockTop: number; dockBottom: number; navTop: number | null }, where: string): string[];
+export function focusViolations(items: { name: string; top: number; bottom: number }[], mainRect: { top: number; bottom: number }): string[];
+export function heightViolations(m: Missing | { dockHeight: number; listHeight: number }, limits?: { maxDock?: number }): string[];
+export function compactViolations(
+  m:
+    | Missing
+    | {
+        form: string;
+        labelLineHeight: number;
+        lineHeight: number;
+        rowHeights: number[];
+        targetSizes: { width: number; height: number }[];
+        nameWidth: number;
+        dockScrollWidth: number;
+        dockClientWidth: number;
+        dockRight: number;
+        rightmost: number;
+        emptyStatusHeight?: number;
+      },
+): string[];
+export function keyboardDockViolations(
+  m:
+    | Missing
+    | {
+        dockBottom: number;
+        frameBottom: number;
+        dockHeight: number;
+        frameHeight: number;
+        dockScrolls: boolean;
+        contentTaller: boolean;
+        focused: { top: number; bottom: number; viewTop: number; viewBottom: number };
+      },
+): string[];
+export function restLabelViolations(before: Missing | { labelHeight: number }, after: Missing | { labelHeight: number }): string[];
+export function fallbackViolations(
+  m: Missing | { slotChildren: number; panelInCard: boolean; docScrollWidth: number; docClientWidth: number; mainScrollWidth: number; mainClientWidth: number },
+  where: string,
+): string[];
+export function rowBoxViolations(
+  boxes: { caption: string; inputScrollWidth: number; inputClientWidth: number; captionRight: number; inputLeft: number; unitLeft: number | null; inputRight: number }[],
+  where: string,
+): string[];

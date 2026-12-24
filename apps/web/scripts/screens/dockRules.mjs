@@ -1,0 +1,119 @@
+// Spec 17.9's harness rules for the docked set panel, kept pure (no Playwright) so the unit tests can hold them
+// (src/build/screensDockRules.test.ts). capture.mjs measures; these say what fails. Each returns a list of
+// violations, empty when the measurement passes, and a measurement with `missing` is one violation, so a check
+// that found nothing never passes.
+
+/** `--dock-list-min` (10rem): the least the list keeps beside a dock (AC6). */
+export const DOCK_LIST_MIN_PX = 160;
+/** `--dock-row-height-compact` (3.5rem): a stepper row in the compact form (AC7). */
+export const COMPACT_ROW_PX = 56;
+/** The smallest tap target (Spec 17.13). */
+export const TARGET_MIN_PX = 44;
+/** `--dock-name-min-width` (6rem): the compact label keeps this much of the exercise's name (AC7). */
+export const NAME_MIN_PX = 96;
+
+/** Two positions are equal within this many px (subpixel layout). */
+const SLACK = 1;
+const px = (n) => `${Math.round(n)}px`;
+const missingOf = (m, what) => (m && m.missing ? [`${what}: ${m.missing}`] : null);
+
+/** AC3: the list's scroller ends where the dock starts, and the dock ends at the nav (unless the nav is hidden). */
+export function slotViolations(m, where) {
+  const gone = missingOf(m, `${where} slot`);
+  if (gone) return gone;
+  const out = [];
+  if (Math.abs(m.mainBottom - m.dockTop) > SLACK) {
+    out.push(`${where}: <main> ends at ${px(m.mainBottom)} but the dock starts at ${px(m.dockTop)}`);
+  }
+  if (m.navTop !== null && m.dockBottom > m.navTop + SLACK) {
+    out.push(`${where}: the dock ends at ${px(m.dockBottom)}, under the nav at ${px(m.navTop)}`);
+  }
+  return out;
+}
+
+/** AC4: each focusable list control, once focused, sits inside the scroller's rectangle. */
+export function focusViolations(items, mainRect) {
+  if (items.length === 0) return ["no focusable control in the list"];
+  return items
+    .filter((it) => it.top < mainRect.top - SLACK || it.bottom > mainRect.bottom + SLACK)
+    .map((it) => `"${it.name}" focused at ${px(it.top)}–${px(it.bottom)}, outside the list's ${px(mainRect.top)}–${px(mainRect.bottom)}`);
+}
+
+/** AC6: the list keeps `DOCK_LIST_MIN_PX`, and the dock stays under its measured ceiling when one is given. */
+export function heightViolations(m, { maxDock } = {}) {
+  const gone = missingOf(m, "dock height");
+  if (gone) return gone;
+  const out = [];
+  if (m.listHeight < DOCK_LIST_MIN_PX - 0.5) out.push(`the list is ${px(m.listHeight)}, want at least ${DOCK_LIST_MIN_PX}px`);
+  if (maxDock !== undefined && m.dockHeight > maxDock) out.push(`the dock is ${px(m.dockHeight)}, over its ${maxDock}px ceiling`);
+  return out;
+}
+
+/** AC7: the compact form: one label line, 56 px rows, 44 px targets, the name's 96 px, nothing past the dock. */
+export function compactViolations(m) {
+  const gone = missingOf(m, "compact dock");
+  if (gone) return gone;
+  const out = [];
+  if (m.form !== "compact") out.push(`the dock's form is "${m.form}", want "compact"`);
+  if (m.labelLineHeight > m.lineHeight * 1.5) out.push(`the label is ${px(m.labelLineHeight)} tall, more than one ${px(m.lineHeight)} line`);
+  for (const h of m.rowHeights) {
+    if (Math.abs(h - COMPACT_ROW_PX) > SLACK) out.push(`a stepper row is ${px(h)}, want ${COMPACT_ROW_PX}px`);
+  }
+  for (const t of m.targetSizes) {
+    if (t.width < TARGET_MIN_PX || t.height < TARGET_MIN_PX) out.push(`a target is ${px(t.width)} × ${px(t.height)}, under ${TARGET_MIN_PX}px`);
+  }
+  if (m.nameWidth < NAME_MIN_PX - 0.5) out.push(`the name has ${px(m.nameWidth)}, want at least ${NAME_MIN_PX}px`);
+  if (m.dockScrollWidth > m.dockClientWidth + SLACK) out.push(`the dock scrolls sideways (${px(m.dockScrollWidth)} in ${px(m.dockClientWidth)})`);
+  if (m.rightmost > m.dockRight + SLACK) out.push(`something ends at ${px(m.rightmost)}, past the dock's right edge at ${px(m.dockRight)}`);
+  if (m.emptyStatusHeight !== undefined && m.emptyStatusHeight > 0) out.push(`the empty status line takes ${px(m.emptyStatusHeight)}`);
+  return out;
+}
+
+/** AC15: with the keyboard up the dock is the frame's bottom, no taller than it, scrolls inside, and keeps focus in view. */
+export function keyboardDockViolations(m) {
+  const gone = missingOf(m, "keyboard dock");
+  if (gone) return gone;
+  const out = [];
+  if (Math.abs(m.dockBottom - m.frameBottom) > SLACK) out.push(`the dock ends at ${px(m.dockBottom)}, not the frame's bottom at ${px(m.frameBottom)}`);
+  if (m.dockHeight > m.frameHeight + SLACK) out.push(`the dock is ${px(m.dockHeight)}, taller than the ${px(m.frameHeight)} frame`);
+  if (m.contentTaller && !m.dockScrolls) out.push("the dock's content is taller than the dock, and the dock doesn't scroll");
+  const f = m.focused;
+  if (f.top < f.viewTop - SLACK || f.bottom > f.viewBottom + SLACK) {
+    out.push(`the focused field is at ${px(f.top)}–${px(f.bottom)}, outside the dock's visible ${px(f.viewTop)}–${px(f.viewBottom)}`);
+  }
+  return out;
+}
+
+/** AC16: the label row is the same height with and without a rest. */
+export function restLabelViolations(before, after) {
+  const gone = missingOf(before, "label before the rest") ?? missingOf(after, "label with the rest");
+  if (gone) return gone;
+  if (Math.abs(after.labelHeight - before.labelHeight) > SLACK) {
+    return [`the label row was ${px(before.labelHeight)} and is ${px(after.labelHeight)} with a rest`];
+  }
+  return [];
+}
+
+/** AC19: at a short zoomed viewport nothing is docked, the panel is in its card, and nothing scrolls sideways. */
+export function fallbackViolations(m, where) {
+  const gone = missingOf(m, `${where} fallback`);
+  if (gone) return gone;
+  const out = [];
+  if (m.slotChildren !== 0) out.push(`${where}: the dock slot holds ${m.slotChildren} element(s), want none`);
+  if (!m.panelInCard) out.push(`${where}: the panel isn't in the current card`);
+  if (m.docScrollWidth > m.docClientWidth + SLACK) out.push(`${where}: the page scrolls sideways (${px(m.docScrollWidth)} in ${px(m.docClientWidth)})`);
+  if (m.mainScrollWidth > m.mainClientWidth + SLACK) out.push(`${where}: the list scrolls sideways (${px(m.mainScrollWidth)} in ${px(m.mainClientWidth)})`);
+  return out;
+}
+
+/** AC13 at Large Text: each row box's figure fits its input, and its caption and unit stay out of the input's box. */
+export function rowBoxViolations(boxes, where) {
+  if (boxes.length === 0) return [`${where}: no row box in the dock`];
+  const out = [];
+  for (const b of boxes) {
+    if (b.inputScrollWidth > b.inputClientWidth + SLACK) out.push(`${where}: "${b.caption}"'s figure is clipped (${px(b.inputScrollWidth)} in ${px(b.inputClientWidth)})`);
+    if (b.captionRight > b.inputLeft + SLACK) out.push(`${where}: "${b.caption}"'s caption runs into its input`);
+    if (b.unitLeft !== null && b.unitLeft < b.inputRight - SLACK) out.push(`${where}: "${b.caption}"'s unit runs into its input`);
+  }
+  return out;
+}
