@@ -8,6 +8,7 @@ import {
   fitViolations,
   focusViolations,
   heightViolations,
+  panelFitViolations,
   keyboardDockViolations,
   NAME_MIN_PX,
   restLabelViolations,
@@ -108,6 +109,8 @@ describe("17.9 AC7 — the compact form", () => {
     nameWidth: 100,
     dockScrollWidth: 320,
     dockClientWidth: 320,
+    panelScrollWidth: 320,
+    panelClientWidth: 320,
     dockRight: 320,
     rightmost: 304,
     emptyStatusHeight: 0,
@@ -128,6 +131,13 @@ describe("17.9 AC7 — the compact form", () => {
     expect(compactViolations({ ...good, emptyStatusHeight: 44 })).toHaveLength(1);
   });
 
+  // The code review: the panel is a scroller (the pinned bar), so its own sideways overflow scrolls inside it and the
+  // dock's width never grows; the panel's widths are read as well.
+  it("a panel that scrolls sideways is a violation", () => {
+    const [v] = compactViolations({ ...good, panelScrollWidth: 340 });
+    expect(v).toMatch(/340px/);
+  });
+
   // The final review: a renamed hook would leave nothing to check, and the row and target checks would pass silently.
   it("no stepper rows or no targets found is a violation", () => {
     expect(compactViolations({ ...good, rowHeights: [] })).toHaveLength(1);
@@ -143,6 +153,25 @@ describe("17.9 AC7 — the compact form", () => {
   it("the label line may be as tall as the rest slot on it, and no taller", () => {
     expect(compactViolations({ ...good, labelLineHeight: 42, restSlotHeight: 42 })).toEqual([]);
     expect(compactViolations({ ...good, labelLineHeight: 64, restSlotHeight: 42 })).toHaveLength(1);
+  });
+});
+
+// The code review: with the bar pinned the dock shrinks to its row and the panel scrolls, so the height and Log checks
+// pass however tall the panel is; at a form's threshold, with More closed, the panel itself must not scroll.
+describe("17.9 AC6, AC8 — with More closed, the panel fits without scrolling", () => {
+  it("passes when the panel's content is no taller than its box", () => {
+    expect(panelFitViolations({ panelScrollHeight: 300, panelClientHeight: 300 }, "full")).toEqual([]);
+    expect(panelFitViolations({ panelScrollHeight: 301, panelClientHeight: 300 }, "full")).toEqual([]);
+  });
+
+  it("a panel taller than its box is a violation naming both heights", () => {
+    const [v] = panelFitViolations({ panelScrollHeight: 330, panelClientHeight: 300 }, "full");
+    expect(v).toMatch(/330px/);
+    expect(v).toMatch(/300px/);
+  });
+
+  it("a missing dock is a violation", () => {
+    expect(panelFitViolations({ missing: "nothing is docked" }, "full")).toHaveLength(1);
   });
 });
 

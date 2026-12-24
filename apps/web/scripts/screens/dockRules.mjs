@@ -60,6 +60,17 @@ export function fitViolations(m, where) {
   return [`${where}: Log is at ${px(m.logTop)}–${px(m.logBottom)}, outside the dock's slot ${px(m.slotTop)}–${px(m.slotBottom)}`];
 }
 
+/**
+ * AC6, AC8: at a form's threshold, with More closed, the panel fits without scrolling. The dock shrinks to its row and
+ * the panel scrolls past it (the pinned bar), so neither the dock's height nor Log can show a form that doesn't fit.
+ */
+export function panelFitViolations(m, where) {
+  const gone = missingOf(m, `the dock's panel (${where})`);
+  if (gone) return gone;
+  if (m.panelScrollHeight <= m.panelClientHeight + SLACK) return [];
+  return [`${where}: the dock's panel is ${px(m.panelScrollHeight)} tall in a ${px(m.panelClientHeight)} box, so it scrolls with More closed`];
+}
+
 /** AC7: the compact form: one label line, 56 px rows, 44 px targets, the name's 96 px, nothing past the dock. */
 export function compactViolations(m) {
   const gone = missingOf(m, "compact dock");
@@ -79,6 +90,7 @@ export function compactViolations(m) {
   }
   if (m.nameWidth < NAME_MIN_PX - 0.5) out.push(`the name has ${px(m.nameWidth)}, want at least ${NAME_MIN_PX}px`);
   if (m.dockScrollWidth > m.dockClientWidth + SLACK) out.push(`the dock scrolls sideways (${px(m.dockScrollWidth)} in ${px(m.dockClientWidth)})`);
+  if (m.panelScrollWidth > m.panelClientWidth + SLACK) out.push(`the dock's panel scrolls sideways (${px(m.panelScrollWidth)} in ${px(m.panelClientWidth)})`);
   if (m.rightmost > m.dockRight + SLACK) out.push(`something ends at ${px(m.rightmost)}, past the dock's right edge at ${px(m.dockRight)}`);
   if (m.emptyStatusHeight !== undefined && m.emptyStatusHeight > 0) out.push(`the empty status line takes ${px(m.emptyStatusHeight)}`);
   return out;

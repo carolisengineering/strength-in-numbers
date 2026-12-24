@@ -24,7 +24,11 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: var(--dock-pad-block) var(--dock-pad-inline) 0;
+  /* A scroller clips at its padding box, and a focus ring reaches 2 × --focus-ring-width past its control (reset.css),
+     so the last row keeps that much room below it, and a field scrolled into view keeps it too; the bar's top padding
+     gives the same back, so the dock's height doesn't change. */
+  padding: var(--dock-pad-block) var(--dock-pad-inline) calc(var(--focus-ring-width) * 2);
+  scroll-padding-block: calc(var(--focus-ring-width) * 2);
 }
 
 /* Spec 17.9 AC18: the session bar keeps `ActionBar`'s rules that matter (its buttons' flex, the hint's basis, the
@@ -34,7 +38,7 @@
   flex: none;
   position: static;
   margin: 0;
-  padding-top: var(--space-3);
+  padding-top: calc(var(--space-3) - var(--focus-ring-width) * 2);
   padding-inline: var(--dock-pad-inline);
   background: none;
   border-top: 0;

@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { insertIndexForSection, resultIssues, roundTimeIssues, sectionForNewExercise, timerChangeKeepsRecorded, timersEqual } from "@sin/core";
 
 import * as D from "./data.mjs";
-import { compactViolations, fallbackViolations, fitViolations, focusViolations, heightViolations, keyboardDockViolations, restLabelViolations, rowBoxViolations, slotViolations } from "./dockRules.mjs";
+import { compactViolations, fallbackViolations, fitViolations, focusViolations, heightViolations, panelFitViolations, keyboardDockViolations, restLabelViolations, rowBoxViolations, slotViolations } from "./dockRules.mjs";
 import { clockCountsPage, commitsNavigation, redirectsNavigation } from "./pageRules.mjs";
 import { selectionFrom } from "./store.mjs";
 
@@ -2104,11 +2104,14 @@ const measureDock = (page) =>
     const panel = dock.querySelector('form[aria-label^="Log a set of"]')?.getBoundingClientRect();
     const log = dock.querySelector("[data-session-bar] > button")?.getBoundingClientRect();
     if (!log) return { missing: "no Log button in the dock" };
+    // The panel is the dock's scroller (the pinned bar), so a form taller than its room shows only as the panel scrolling.
+    const scroller = dock.querySelector(":scope > :first-child:not([data-session-bar])");
     return {
       form: dock.dataset.dock,
+      panelScrollHeight: scroller ? scroller.scrollHeight : 0,
+      panelClientHeight: scroller ? scroller.clientHeight : 0,
       dockTop: s.top,
-      // The slot is the scroller (AC6: past its row the dock scrolls inside it), so its bottom is the dock's visible
-      // bottom; the docked content may run on below it.
+        // The slot's bottom is the dock's visible bottom (past its row the panel scrolls; Log stays pinned).
       dockBottom: s.bottom,
       dockHeight: d.height,
       logTop: log.top,
@@ -2160,8 +2163,10 @@ const measureCompact = (page) =>
     const lineHeight = cs.lineHeight === "normal" ? parseFloat(cs.fontSize) * 1.2 : parseFloat(cs.lineHeight);
     const d = dock.getBoundingClientRect();
     // Text inside a box that clips it (the ellipsized name and set line) isn't pushed off the line; only what is drawn.
+    // The panel itself is the dock's scroller (its overflow-x computes to auto), so the walk stops below it.
+    const scroller = dock.querySelector(":scope > :first-child:not([data-session-bar])");
     const clipped = (el) => {
-      for (let n = el.parentElement; n && n !== dock; n = n.parentElement) if (getComputedStyle(n).overflowX !== "visible") return true;
+      for (let n = el.parentElement; n && n !== dock && n !== scroller; n = n.parentElement) if (getComputedStyle(n).overflowX !== "visible") return true;
       return false;
     };
     let rightmost = 0;
@@ -2184,6 +2189,8 @@ const measureCompact = (page) =>
       nameWidth: name.getBoundingClientRect().width,
       dockScrollWidth: dock.scrollWidth,
       dockClientWidth: dock.clientWidth,
+      panelScrollWidth: scroller ? scroller.scrollWidth : 0,
+      panelClientWidth: scroller ? scroller.clientWidth : 0,
       dockRight: d.right,
       rightmost,
       emptyStatusHeight: status && status.textContent.trim() === "" ? status.getBoundingClientRect().height : undefined,
@@ -2330,6 +2337,7 @@ try {
         ...(m.missing || m.form === "full" ? [] : [`the dock's form is "${m.form}", want "full"`]),
         ...slotViolations(m, "01"),
         ...fitViolations(m, "01"),
+        ...panelFitViolations(m, "01"),
         ...heightViolations(m, { maxDock: DOCK_FULL_MAX_390 }),
         ...focusViolations(f.items, f.main),
       ]);
@@ -2433,7 +2441,7 @@ try {
       await shoot(page, device, "26-rest-running", "A working set logged: Rest m:ss in the panel and the teal line at the top");
       if (device === "mobile") {
         const m = await measureDock(page);
-        dockReport(`${theme}/${device}/26-rest-running`, [...slotViolations(m, "a rest running"), ...fitViolations(m, "a rest running")]);
+        dockReport(`${theme}/${device}/26-rest-running`, [...slotViolations(m, "a rest running"), ...fitViolations(m, "a rest running"), ...panelFitViolations(m, "a rest running")]);
       }
       await page.evaluate(() => { try { window.localStorage.removeItem("sin:workout:rest"); } catch { /* storage blocked */ } });
     });
@@ -2553,7 +2561,7 @@ try {
       if (withOne.undo === null) violations.push(`"1 set not saved yet": Undo left the line`);
       if (device === "mobile") {
         const m = await measureDock(page);
-        dockReport(`${theme}/${device}/26f-undo-sync-message`, [...slotViolations(m, "a message on the line"), ...fitViolations(m, "a message on the line")]);
+        dockReport(`${theme}/${device}/26f-undo-sync-message`, [...slotViolations(m, "a message on the line"), ...fitViolations(m, "a message on the line"), ...panelFitViolations(m, "a message on the line")]);
       }
       await shoot(page, device, "26f-undo-sync-message", "Spec 17.5 AC2: a sync message replaces the confirmation; Undo stays");
       // A note first (its sheet ends the Undo offer, Spec 17.5 AC8), then a set, which offers Undo again.
@@ -4194,7 +4202,7 @@ try {
         await shoot(page, device, "s179-dock-full-rest", "Spec 17.9 AC3: the full dock with a rest running and the status line showing; the list ends at the dock's top");
         const rest = await page.getByRole("timer").count();
         const full = await measureDock(page);
-        dockReport(shotOf("s179-dock-full-rest"), [...(rest ? [] : ["no rest is running"]), ...slotViolations(full, "a rest and a message"), ...fitViolations(full, "a rest and a message"), ...heightViolations(full, { maxDock: DOCK_FULL_MAX_390 })]);
+        dockReport(shotOf("s179-dock-full-rest"), [...(rest ? [] : ["no rest is running"]), ...slotViolations(full, "a rest and a message"), ...fitViolations(full, "a rest and a message"), ...panelFitViolations(full, "a rest and a message"), ...heightViolations(full, { maxDock: DOCK_FULL_MAX_390 })]);
         await inDock(/^More set options for /).click();
         await appWait(page, 300); // app: More's block opens
         await shoot(page, device, "s179-dock-more-open", "Spec 17.9 AC3, AC6: More open as well: the dock grows, the list keeps at least 160 px");
@@ -4208,7 +4216,7 @@ try {
         await appWait(page, 300); // app: the press is an ordinary edit
         await shoot(page, device, "s179-dock-compact-320", "Spec 17.9 AC7: the compact form at 320 × 620 with Warm-up pressed: one label line, 56 px rows, the name kept");
         const compact320 = await measureDock(page);
-        dockReport(shotOf("s179-dock-compact-320"), [...compactViolations(await measureCompact(page)), ...slotViolations(compact320, "compact at 320"), ...fitViolations(compact320, "compact at 320")]);
+        dockReport(shotOf("s179-dock-compact-320"), [...compactViolations(await measureCompact(page)), ...slotViolations(compact320, "compact at 320"), ...fitViolations(compact320, "compact at 320"), ...panelFitViolations(compact320, "compact at 320")]);
         await page.evaluate(() => { try { window.localStorage.removeItem("sin:workout:drafts"); } catch { /* storage blocked */ } });
         // AC6, AC8: each form at its own threshold, where it must just fit: the list keeps 160 px and Log is wholly in
         // the slot (the fifth run cut it off at the spec's 36rem and, by the same sum, 41.5rem).
@@ -4220,6 +4228,7 @@ try {
           ...compactViolations(await measureCompact(page)),
           ...heightViolations(floor, {}),
           ...fitViolations(floor, `compact at 390 × ${DOCK_COMPACT_PX}`),
+          ...panelFitViolations(floor, `compact at 390 × ${DOCK_COMPACT_PX}`),
         ]);
         // The final review: after a log the compact status line appears (it takes no room only while empty), so the
         // dock grows; the panel gives way and Log stays wholly in the dock.
@@ -4241,6 +4250,7 @@ try {
           ...(fullFloor.missing || fullFloor.form === "full" ? [] : [`the dock's form is "${fullFloor.form}", want "full"`]),
           ...heightViolations(fullFloor, { maxDock: DOCK_FULL_MAX_390 }),
           ...fitViolations(fullFloor, `full at 390 × ${DOCK_FULL_PX}`),
+          ...panelFitViolations(fullFloor, `full at 390 × ${DOCK_FULL_PX}`),
         ]);
 
         // AC8: under DOCK_COMPACT_PX the panel falls back into its card, today's screen.
@@ -4261,6 +4271,7 @@ try {
             ...(m.missing ? [`${pct}: ${m.missing}`] : m.form === want ? [] : [`${pct}: the dock's form is "${m.form}", want "${want}"`]),
             ...rowBoxViolations(await measureRowBoxes(page), pct),
             ...fitViolations(m, pct),
+            ...panelFitViolations(m, pct),
           ]);
           await page.evaluate(() => { document.documentElement.style.removeProperty("font-size"); });
         }

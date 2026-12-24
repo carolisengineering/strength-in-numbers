@@ -21,6 +21,8 @@ export function compactViolations(
         targetSizes: { width: number; height: number }[];
         nameWidth: number;
         dockScrollWidth: number;
+        panelScrollWidth: number;
+        panelClientWidth: number;
         dockClientWidth: number;
         dockRight: number;
         rightmost: number;
@@ -50,4 +52,5 @@ export function rowBoxViolations(
   boxes: { caption: string; inputScrollWidth: number; inputClientWidth: number; content: Rect; captionRect: Rect; unitRect: Rect | null }[],
   where: string,
 ): string[];
+export function panelFitViolations(m: Missing | { panelScrollHeight: number; panelClientHeight: number }, where: string): string[];
 export function fitViolations(m: Missing | { logTop: number; logBottom: number; slotTop: number; slotBottom: number }, where: string): string[];
