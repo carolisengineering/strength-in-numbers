@@ -3,14 +3,15 @@ import { useSyncExternalStore } from "react";
 import { rootTextScale } from "./textSize";
 
 /**
- * Spec 17.9 §5.1, D2: the docked set panel's form, from the screen's height: each form from the height where it fits as
- * built, over the header, the nav and `--dock-list-min`. "full" from 44.25rem (the 411 px dock; the spec's 41.5rem was
- * its 369 px budget), "compact" from 38.5rem (36rem was its 276 px budget); at the budgets' heights Log was cut off
- * (the screens run, owner option 1, 2026-12-24). Else "inline" (today's panel in the card). Browser zoom shrinks the
- * viewport's rem height, so it falls back sooner by itself. Large Text (Spec 17.14) does not: a media query's `rem` is the browser's first font size, never the root size `textSize` writes, so the heights are
+ * Spec 17.9 §5.1, D2: the docked set panel's form, from the screen's height: each form from the height where it
+ * fits as built, over the header, the nav and `--dock-list-min`. "full" from 44.25rem (the 411 px dock; the spec's
+ * 41.5rem was its 369 px budget), "compact" from 38.5rem (36rem was its 276 px budget); at the budgets' heights Log
+ * was cut off (the screens run, owner option 1, 2026-12-24). Else "inline" (today's panel in the card). Browser zoom
+ * shrinks the viewport's rem height, so it falls back sooner by itself. Large Text (Spec 17.14) does not: a media
+ * query's `rem` is the browser's first font size, never the root size `textSize` writes, so the heights are
  * multiplied by `rootTextScale()` and the queries asked at those heights (the literals below at 100%), as D2 intends.
- * The keyboard never changes the mode (§6.1): iOS covers the layout viewport instead of shrinking it, and these queries
- * read that.
+ * The keyboard never changes the mode (§6.1): iOS covers the layout viewport instead of shrinking it, and these
+ * queries read that.
  *
  * One `MediaQueryList` per query, kept per `window.matchMedia` and text scale (as `useIsDesktop` keeps its one), read
  * with `useSyncExternalStore`, so the first render is right; a change to the root's `style` (a new text size) is watched
