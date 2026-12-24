@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { auth } from "../../test/authStub";
 import { setDockForm } from "../../test/desktop";
 import { card } from "../../test/sessionHelpers";
-import { cssRuleBody, readSource } from "../../test/sourceScan";
+import { cssRuleBody, found, readSource } from "../../test/sourceScan";
 import { makeSet, type ExerciseSpec } from "../../test/workoutFixtures";
 import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 
@@ -142,5 +142,29 @@ describe("17.9 AC7 — the compact form", () => {
   it("17.9 AC7: an empty status line takes no room in the compact dock; the full dock keeps 17.4's reserved line", () => {
     expect(cssRuleBody(dockCss, '.dock[data-dock="compact"] [data-session-status]:empty')).toMatch(/display:\s*none/);
     expect(dockCss).not.toMatch(/\.dock\[data-dock="full"\][^{]*session-status/);
+  });
+});
+
+// The screens run's zoom pass (144% text, the compact dock): the weight box gave its caption and unit their width and
+// left the input 7 px, so "47.5" was hidden and the box a small target. Every part of the box is rem, so large text
+// grows the content but not the box; below 12rem the caption and unit share the first line and the figure gets the
+// box's whole width under them.
+describe("17.9 AC13 — a narrow row box puts its caption and unit above the figure", () => {
+  const css = read("./NumberStepper.module.css");
+  const narrow = () => found(/@container row-box \(width < 12rem\) \{([\s\S]*?)\n\}/.exec(css)?.[1], "@container row-box (width < 12rem)");
+  const ruleIn = (block: string, selector: string) => found(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`).exec(block)?.[1], selector);
+
+  it("the box is its own row-box container, with no row gap, so a second line costs no height", () => {
+    const box = cssRuleBody(css, ".box");
+    expect(box).toMatch(/container:\s*row-box \/ inline-size/);
+    expect(box).toMatch(/row-gap:\s*0/);
+  });
+
+  it("below 12rem the caption and the unit take the first line, and the figure (or the duration's pair) the whole second line", () => {
+    expect(ruleIn(narrow(), ".caption")).toMatch(/grid-row:\s*1/);
+    expect(ruleIn(narrow(), ".rowUnit")).toMatch(/grid-row:\s*1/);
+    const figure = ruleIn(narrow(), ".box > :nth-child(2)");
+    expect(figure).toMatch(/grid-column:\s*1 \/ -1/);
+    expect(figure).toMatch(/grid-row:\s*2/);
   });
 });

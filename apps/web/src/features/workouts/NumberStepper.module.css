@@ -88,10 +88,14 @@
 }
 
 .box {
+  /* Spec 17.9 AC13: its own container, for the narrow layout below (a query can't style its own container, so the
+     row gap is always 0: the second line then costs no height and fits the 56 px compact row). */
+  container: row-box / inline-size;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-2);
+  column-gap: var(--space-2);
+  row-gap: 0;
   min-height: var(--dock-row, var(--dock-row-height));
   padding-inline: var(--space-3);
   border: 1px solid var(--color-border);
@@ -117,6 +121,30 @@
 .rowUnit {
   color: var(--color-muted);
   font-size: var(--font-size-sm);
+}
+
+/*
+ * Spec 17.9 AC13: every part of the box is rem, so large text (or a 320 px phone's compact dock) grows the caption, the
+ * figure and the unit but not the box. One line of "Weight 187.5 kg" needs about 12rem; below that the caption and the
+ * unit share the first line and the figure (or the duration's pair) takes the box's whole width under them, so it is
+ * never squeezed out. Only the grid placement moves, so reading order and the label's `for` stay as they are. Pinned in
+ * ui/breakpoints.test.ts.
+ */
+@container row-box (width < 12rem) {
+  .caption {
+    grid-column: 1 / 3;
+    grid-row: 1;
+  }
+
+  .rowUnit {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .box > :nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 
 /* Two classes, after `.row .input`, so the box's input keeps the figure style but none of a field's own box. */
