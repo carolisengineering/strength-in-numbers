@@ -28,7 +28,9 @@ import { setDockForm } from "../../test/desktop";
 import { stubOnline } from "../../test/onlineStub";
 import { quiet } from "../../test/quiet";
 import { card, logButton, restBetweenSets, setPosts } from "../../test/sessionHelpers";
+import { cssRuleBody, readSource } from "../../test/sourceScan";
 import { makeSet, type ExerciseSpec } from "../../test/workoutFixtures";
+import actionBarStyles from "../../ui/ActionBar.module.css";
 import { cleanupApp, deferred, startLiveSession } from "../../test/workoutHarness";
 
 const scroll = vi.fn();
@@ -284,5 +286,35 @@ describe("17.9 AC14 — timed sections", () => {
     online.set(true);
     window.dispatchEvent(new Event("online"));
     await quiet();
+  });
+});
+
+describe("17.9 AC18 — the bar keeps ActionBar's rules", () => {
+  const read = (path: string): string => readSource(import.meta.url, path);
+  const dockCss = read("./Dock.module.css");
+  const actionBarCss = read("../../ui/ActionBar.module.css");
+
+  it("17.9 AC18: the docked bar is still an ActionBar (its .bar class, so .bar > button { flex: 1 } holds), and the panel is not inside it", async () => {
+    await setup([ex("A", { plannedSets: planned(3) })]);
+    const panel = await within(slot()).findByRole("form");
+    expect(bar()).toHaveClass(actionBarStyles.bar!);
+    expect(bar().contains(panel)).toBe(false);
+    expect(logButton("A").parentElement).toBe(bar());
+    expect(cssRuleBody(actionBarCss, ".bar > button")).toMatch(/flex:\s*1\b/);
+    expect(cssRuleBody(actionBarCss, ".hint")).toMatch(/flex-basis:\s*100%/);
+  });
+
+  it("17.9 AC18: in the dock the bar drops only its sticky place, its bleed, its own ground and its top line; its bottom padding (the home indicator at 64rem) stays ActionBar's", () => {
+    const rule = cssRuleBody(dockCss, ".dock [data-session-bar]");
+    expect(rule).toMatch(/position:\s*static/);
+    expect(rule).toMatch(/margin:\s*0/);
+    expect(rule).toMatch(/border-top:\s*0/);
+    expect(rule).not.toMatch(/padding(-bottom)?\s*:/);
+    expect(rule).not.toMatch(/flex|display/);
+  });
+
+  it("17.9 AC18: no other screen's bar changes: ActionBar's stylesheet names no dock, and only the dock restyles the session bar", () => {
+    expect(actionBarCss).not.toMatch(/dock/i);
+    expect(cssRuleBody(actionBarCss, ".bar")).toMatch(/position:\s*sticky/);
   });
 });
