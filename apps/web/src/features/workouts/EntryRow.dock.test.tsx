@@ -122,6 +122,16 @@ describe("17.9 AC7 — the compact form", () => {
     expect(cssRuleBody(entryCss, '.row[data-dock-form="compact"]')).toMatch(/--dock-row:\s*var\(--dock-row-height-compact\)/);
   });
 
+  it("17.9 AC7: on a narrow phone the compact line shrinks the set line before the name; nothing is pushed off the line", () => {
+    const setLine = cssRuleBody(entryCss, '.row[data-dock-form="compact"] .setLine');
+    expect(setLine).toMatch(/flex:\s*0 1 auto/);
+    expect(setLine).toMatch(/min-width:\s*0/);
+    expect(setLine).toMatch(/text-overflow:\s*ellipsis/);
+    const name = cssRuleBody(entryCss, '.row[data-dock-form="compact"] .exerciseName');
+    expect(name).toMatch(/flex:\s*0 1 auto/);
+    expect(name).toMatch(/min-width:\s*var\(--dock-name-min-width\)/);
+  });
+
   it("17.9 AC7: an empty status line takes no room in the compact dock; the full dock keeps 17.4's reserved line", () => {
     expect(cssRuleBody(dockCss, '.dock[data-dock="compact"] [data-session-status]:empty')).toMatch(/display:\s*none/);
     expect(dockCss).not.toMatch(/\.dock\[data-dock="full"\][^{]*session-status/);

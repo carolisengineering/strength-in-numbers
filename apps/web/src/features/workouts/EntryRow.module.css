@@ -96,8 +96,11 @@
   display: contents;
 }
 
+/* Review: the name and the set line both give way on a narrow phone, each with an ellipsis; the name never drops
+   under --dock-name-min-width, so the exercise is still named, and the rest figure keeps its place at the end. */
 .row[data-dock-form="compact"] .exerciseName {
   flex: 0 1 auto;
+  min-width: var(--dock-name-min-width);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -105,9 +108,12 @@
 }
 
 .row[data-dock-form="compact"] .setLine {
-  flex: none;
+  flex: 0 1 auto;
   order: 1;
+  min-width: 0;
+  overflow: hidden;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .row[data-dock-form="compact"] .restSlot {

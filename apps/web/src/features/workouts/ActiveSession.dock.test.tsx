@@ -177,6 +177,25 @@ describe("17.9 AC12 — superset alternation", () => {
   });
 });
 
+describe("17.9 AC12 — an Enter log from the dock hands focus on", () => {
+  it("17.9 AC12: logging by Enter in a dock field, then advancing, focuses the new current card's heading (17.1)", async () => {
+    const { user } = await setup([ex("A", { plannedSets: planned(1) }), ex("B", { plannedSets: planned(2) })]);
+    const reps = within(await within(slot()).findByRole("form")).getByLabelText("Reps", { selector: "input" });
+    await user.type(reps, "{Enter}");
+    await waitFor(() => expect(logButton("B")).toBeInTheDocument());
+    await waitFor(() => expect(within(card("B")).getByRole("heading", { level: 2 })).toHaveFocus());
+  });
+
+  it("17.9 AC12: in a superset too, focus goes to the partner's heading, never to the page", async () => {
+    const { user } = await setup([ex("A", { supersetGroup: 1, plannedSets: planned(3) }), ex("B", { supersetGroup: 1, plannedSets: planned(3) })]);
+    const reps = within(await within(slot()).findByRole("form")).getByLabelText("Reps", { selector: "input" });
+    await user.type(reps, "{Enter}");
+    await waitFor(() => expect(logButton("B")).toBeInTheDocument());
+    await waitFor(() => expect(within(card(/^B\b/)).getByRole("heading", { level: 2 })).toHaveFocus());
+    expect(document.activeElement).not.toBe(document.body);
+  });
+});
+
 describe("17.9 AC20 — Undo in the dock", () => {
   const firstSet = () => makeSet({ setNumber: 1, weight: 47.5, weightKg: 47.5, weightUnit: "kg", reps: 6 });
 

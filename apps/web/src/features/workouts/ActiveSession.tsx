@@ -257,7 +257,12 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     if (next === exerciseId) return;
     // Logged by Enter: focus sat in the panel that unmounts now, so hand it to the new card's heading. Logged from the
     // bar: the bar's button keeps it (AC29).
-    const focusInPanel = headingRefs.current.get(exerciseId)?.closest("article")?.contains(document.activeElement) ?? false;
+    // Spec 17.9 AC12: docked, the panel is in the dock slot, so focus in a dock field counts too (the bar's button is
+    // in the slot as well, but keeps its focus: it isn't inside the panel's form).
+    const focused = document.activeElement;
+    const focusInPanel =
+      (headingRefs.current.get(exerciseId)?.closest("article")?.contains(focused) ?? false) ||
+      (docked && focused !== null && (dockSlot?.querySelector("form")?.contains(focused) ?? false));
     revealNext(next, focusInPanel);
     current.advanceFrom(exerciseId, next);
     // The panel that announced "Set N logged" unmounts with the advance, so the screen says it.
