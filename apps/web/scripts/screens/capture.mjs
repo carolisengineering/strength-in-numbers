@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { insertIndexForSection, resultIssues, roundTimeIssues, sectionForNewExercise, timerChangeKeepsRecorded, timersEqual } from "@sin/core";
 
 import * as D from "./data.mjs";
+import { compactViolations, fallbackViolations, focusViolations, heightViolations, keyboardDockViolations, restLabelViolations, rowBoxViolations, slotViolations } from "./dockRules.mjs";
 import { clockCountsPage, commitsNavigation, redirectsNavigation } from "./pageRules.mjs";
 import { selectionFrom } from "./store.mjs";
 
@@ -1240,6 +1241,21 @@ const measureLedger = (page) =>
 
 // Spec 17.7 Phase B (AC16, AC22, Review Focus 4): the decluttered card and its More block, read in a real browser.
 const cardDeclutter = [];
+/**
+ * Spec 17.9 Phase A: the dock's checks (AC3, AC4, AC6, AC7, AC15, AC16, AC19, and AC13's row boxes at Large Text),
+ * each `{ shot, violations }`; any violation fails the run, as does a run on the phone that recorded none.
+ */
+const dock = [];
+/**
+ * Spec 17.9 AC6, owner 2026-12-24 ("yes measured height"): the full dock's height at 390 × 844 in 01-workout-active,
+ * measured on this branch's first run, plus 2 px. Its label is two lines (the name, then the set line), where §5.1
+ * budgeted one, so it is taller than §5.1's 369 px; this ceiling keeps it from growing unnoticed.
+ */
+const DOCK_FULL_MAX_390 = 0;
+function dockReport(shot, violations) {
+  dock.push({ shot, violations });
+  for (const v of violations) console.error(`  DOCK ${shot}: ${v}`);
+}
 // Spec 17.13 AC4b: the other-locale shots, in `_report.json` under `localeChecks`; a violation or an empty list fails the run.
 const localeChecks = [];
 // Spec 17.13 AC10: shots whose visible h1 repeats the app header's word; any entry fails the run.
@@ -1413,6 +1429,8 @@ async function panelChecks(page, fontSize) {
     });
   const before = await measure();
   if (!before) return ["no current panel to measure"];
+  // Spec 17.9 AC16: the label row (the name, the set line, the rest slot) keeps its height when a rest starts.
+  const labelBefore = await measureLabelRow(page);
   if (before.head > before.name + 1) out.push(`a band under the name: the head is ${Math.round(before.head)} px, the name ${Math.round(before.name)} px`);
   await page.evaluate(({ userId, workoutId }) => window.localStorage.setItem("sin:workout:rest", JSON.stringify({ v: 1, userId, workoutId, startedAt: Date.now(), durationS: 180 })), { userId: D.me.id, workoutId: D.active.id });
   await page.reload();
@@ -1421,6 +1439,7 @@ async function panelChecks(page, fontSize) {
   const after = await measure();
   if (!after?.timer) out.push("no rest shows in the panel after seeding one");
   else if (Math.abs(after.rowOffset - before.rowOffset) > 1) out.push(`a running rest moved the steppers (${Math.round(before.rowOffset)} → ${Math.round(after.rowOffset)} px into the form)`);
+  out.push(...restLabelViolations(labelBefore, await measureLabelRow(page)));
   await page.evaluate(() => { try { window.localStorage.removeItem("sin:workout:rest"); } catch { /* storage blocked */ } });
   return out;
 }
@@ -1797,6 +1816,17 @@ async function desktopPass(browser) {
             if ((await page.locator("[data-session-bar]").count()) === 0) found.push("the live workout's session isn't drawn");
             const panes = await page.locator("[data-pane]").count();
             if (panes > 0) found.push(`${panes} panes drawn beside a live workout`);
+            // Spec 17.9 AC3, AC19: where the window is tall enough the dock sits under <main> in its column (8 px
+            // allowed for a classic scrollbar's gutter, minor 1354); 640 × 400 falls back to the panel in its card.
+            const m = await measureDock(page);
+            if (viewport.height >= 576) {
+              found.push(...slotViolations(m, viewport.width + " × " + viewport.height));
+              if (!m.missing && (Math.abs(m.dockLeft - m.mainLeft) > 8 || Math.abs(m.dockRight - m.mainRight) > 8)) {
+                found.push(`the dock spans ${Math.round(m.dockLeft)}–${Math.round(m.dockRight)}, <main> ${Math.round(m.mainLeft)}–${Math.round(m.mainRight)}`);
+              }
+            } else {
+              found.push(...fallbackViolations(await measureFallback(page), viewport.width + " × " + viewport.height));
+            }
             for (const v of found) console.error(`  DESKTOP ${entry.shot}: ${v}`);
             entry.violations.push(...found);
           }
@@ -2006,11 +2036,25 @@ async function checkHistoryBadges(page, where) {
 // AC22: `form.top − article.top` of the current card in 01-workout-active at 390 × 844, measured on main at 970b06b3
 // (Phase A merged, none of Phase B) on 2026-11-09. Phase B must take at least 60 px off it.
 const CARD_HEADER_BASE_390 = 204;
-const measureCardHeader = (page) =>
-  page.evaluate(() => {
-    const form = document.querySelector('form[aria-label^="Log a set of"]');
-    return Math.round(form.getBoundingClientRect().top - form.closest("article").getBoundingClientRect().top);
+/**
+ * Spec 17.9: the current exercise's card, whether its panel is in it (the inline fallback) or in the dock slot. Found
+ * by the panel's form's name ("Log a set of X") and the Options button only the current card draws ("Options for X").
+ */
+async function currentCard(page) {
+  const label = await page.locator('form[aria-label^="Log a set of "]').first().getAttribute("aria-label", { timeout: 4000 });
+  const name = label.slice("Log a set of ".length);
+  const card = page.locator("main article").filter({ has: page.getByRole("button", { name: `Options for ${name}`, exact: true }) });
+  if ((await card.count()) !== 1) throw new Error(`no current card for "${name}"`);
+  return card;
+}
+/** Spec 17.7 AC22: `form.top − article.top` of the current card; only where its panel is in it (not docked). */
+async function measureCardHeader(page) {
+  return (await currentCard(page)).evaluate((article) => {
+    const form = article.querySelector('form[aria-label^="Log a set of"]');
+    if (!form) return { missing: "the panel is in the dock, not the card" };
+    return { header: Math.round(form.getBoundingClientRect().top - article.getBoundingClientRect().top) };
   });
+}
 /** The current panel's More and the block it reveals (the element after its row), against the bar's top. */
 const measureMore = (page) =>
   page.evaluate(() => {
@@ -2025,6 +2069,156 @@ const measureMore = (page) =>
       barTop: Math.round(document.querySelector('[data-testid="session-bar"]').getBoundingClientRect().top),
     };
   });
+
+/**
+ * Spec 17.9 AC3, AC6: the dock slot against `<main>` and the bottom nav. `listHeight` is `<main>`'s visible height (the
+ * list's scroller); `navTop` is null while the nav has no box (the keyboard is up, or the rail replaces it).
+ */
+const measureDock = (page) =>
+  page.evaluate(() => {
+    const shell = document.querySelector("[data-testid=app-shell]");
+    const slot = shell?.querySelector(":scope > [data-dock-slot]");
+    const dock = slot?.querySelector("[data-dock]");
+    const main = shell?.querySelector(":scope > main");
+    if (!slot) return { missing: "no dock slot" };
+    if (!dock) return { missing: "nothing is docked" };
+    const s = slot.getBoundingClientRect();
+    const d = dock.getBoundingClientRect();
+    const m = main.getBoundingClientRect();
+    const nav = shell.querySelector(":scope > nav")?.getBoundingClientRect();
+    return {
+      form: dock.dataset.dock,
+      dockTop: s.top,
+      dockBottom: d.bottom,
+      dockHeight: d.height,
+      dockLeft: d.left,
+      dockRight: d.right,
+      mainBottom: m.bottom,
+      mainLeft: m.left,
+      mainRight: m.right,
+      listHeight: main.clientHeight,
+      navTop: nav && nav.height > 0 ? nav.top : null,
+    };
+  });
+/** Spec 17.9 AC4: focus every visible, enabled control in `<main>`, one at a time, and read where each lands. */
+const measureListFocus = (page) =>
+  page.evaluate(() => {
+    const main = document.querySelector("[data-testid=app-shell] > main");
+    const sel = 'a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])';
+    const items = [];
+    for (const el of main.querySelectorAll(sel)) {
+      if (el.disabled || el.closest("[inert], [hidden]")) continue;
+      if (el.getBoundingClientRect().height === 0) continue;
+      el.focus({ preventScroll: false });
+      if (document.activeElement !== el) continue;
+      const r = el.getBoundingClientRect();
+      items.push({ name: el.getAttribute("aria-label") ?? el.textContent.trim().slice(0, 40), top: r.top, bottom: r.bottom });
+    }
+    document.activeElement?.blur();
+    const r = main.getBoundingClientRect();
+    main.scrollTop = 0;
+    return { items, main: { top: r.top, bottom: r.bottom } };
+  });
+/** Spec 17.9 AC7: the compact form's label line, rows, targets, name and edges. */
+const measureCompact = (page) =>
+  page.evaluate(() => {
+    const dock = document.querySelector("[data-dock-slot] [data-dock]");
+    if (!dock) return { missing: "nothing is docked" };
+    const head = dock.querySelector("[data-panel-head]");
+    const name = dock.querySelector("[data-panel-name]");
+    if (!head || !name) return { missing: "no panel in the dock" };
+    const labelRow = head.parentElement;
+    const cs = getComputedStyle(name);
+    const lineHeight = cs.lineHeight === "normal" ? parseFloat(cs.fontSize) * 1.2 : parseFloat(cs.lineHeight);
+    const d = dock.getBoundingClientRect();
+    let rightmost = 0;
+    for (const el of dock.querySelectorAll("*")) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) rightmost = Math.max(rightmost, r.right);
+    }
+    const status = dock.querySelector("[data-session-status]");
+    return {
+      form: dock.dataset.dock,
+      labelLineHeight: labelRow.getBoundingClientRect().height,
+      lineHeight,
+      rowHeights: [...dock.querySelectorAll("[data-stepper-row]")].map((r) => r.getBoundingClientRect().height),
+      targetSizes: [...dock.querySelectorAll("button, [data-row-box]")]
+        .map((el) => el.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.height > 0)
+        .map((r) => ({ width: r.width, height: r.height })),
+      nameWidth: name.getBoundingClientRect().width,
+      dockScrollWidth: dock.scrollWidth,
+      dockClientWidth: dock.clientWidth,
+      dockRight: d.right,
+      rightmost,
+      emptyStatusHeight: status && status.textContent.trim() === "" ? status.getBoundingClientRect().height : undefined,
+    };
+  });
+/** Spec 17.9 AC16: the height of the panel's label row (the name, the set line and the rest slot). */
+const measureLabelRow = (page) =>
+  page.evaluate(() => {
+    const head = document.querySelector('form[aria-label^="Log a set of"] [data-panel-head]');
+    if (!head) return { missing: "no panel head" };
+    return { labelHeight: head.parentElement.getBoundingClientRect().height };
+  });
+/** Spec 17.9 AC15: with the faked keypad up, the dock against the frame, and the focused field against the dock. */
+const measureKeyboardDock = (page) =>
+  page.evaluate(() => {
+    const shell = document.querySelector("[data-testid=app-shell]");
+    const dock = shell.querySelector(":scope > [data-dock-slot] [data-dock]");
+    if (!dock) return { missing: "nothing is docked" };
+    const f = document.activeElement;
+    if (!f || !dock.contains(f)) return { missing: "the focused field isn't in the dock" };
+    const d = dock.getBoundingClientRect();
+    const fr = shell.getBoundingClientRect();
+    const r = f.getBoundingClientRect();
+    return {
+      dockBottom: d.bottom,
+      frameBottom: fr.bottom,
+      dockHeight: d.height,
+      frameHeight: fr.height,
+      contentTaller: dock.scrollHeight > dock.clientHeight + 1,
+      dockScrolls: getComputedStyle(dock).overflowY === "auto" || getComputedStyle(dock).overflowY === "scroll",
+      focused: { top: r.top, bottom: r.bottom, viewTop: d.top, viewBottom: d.bottom },
+    };
+  });
+/** Spec 17.9 AC19: the fallback's markers: an empty slot, the panel inside its card, no sideways scroll. */
+const measureFallback = (page) =>
+  page.evaluate(() => {
+    const shell = document.querySelector("[data-testid=app-shell]");
+    const slot = shell?.querySelector(":scope > [data-dock-slot]");
+    const main = shell?.querySelector(":scope > main");
+    if (!slot) return { missing: "no dock slot" };
+    const form = main.querySelector('form[aria-label^="Log a set of"]');
+    return {
+      slotChildren: slot.children.length,
+      panelInCard: Boolean(form && form.parentElement.closest("main article")),
+      docScrollWidth: document.documentElement.scrollWidth,
+      docClientWidth: document.documentElement.clientWidth,
+      mainScrollWidth: main.scrollWidth,
+      mainClientWidth: main.clientWidth,
+    };
+  });
+/** Spec 17.9 AC13 at Large Text: each row box's caption, figure and unit. */
+const measureRowBoxes = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll("[data-dock-slot] [data-row-box]")].flatMap((box) => {
+      const caption = box.firstElementChild;
+      return [...box.querySelectorAll("input")].map((input, i) => {
+        const r = input.getBoundingClientRect();
+        const unit = input.nextElementSibling?.getAttribute("aria-hidden") === "true" ? input.nextElementSibling.getBoundingClientRect() : null;
+        return {
+          caption: `${caption.textContent.trim()}${i ? ` (${i + 1})` : ""}`,
+          inputScrollWidth: input.scrollWidth,
+          inputClientWidth: input.clientWidth,
+          captionRight: i === 0 ? caption.getBoundingClientRect().right : -Infinity,
+          inputLeft: r.left,
+          inputRight: r.right,
+          unitLeft: unit ? unit.left : null,
+        };
+      });
+    }),
+  );
 
 // #459: with partial raster, Chromium redraws only what changed, so an edge's anti-aliasing depends on the order of
 // earlier repaints, which depends on timing: an icon or a rounded field could differ by a level between runs.
@@ -2064,6 +2258,19 @@ try {
     await go("/app/workouts");
     await shoot(page, device, "01-workout-active", "Workouts tab with the active Push Day session (sections, superset, planned sets)");
     await layoutAt16(page, `${theme}/${device}/01-workout-active`, ["stepper", "panel"]);
+    if (device === "mobile") {
+      // Spec 17.9 AC3, AC4, AC6: the full dock at 390 × 844.
+      const shot = `${theme}/${device}/01-workout-active`;
+      const m = await measureDock(page);
+      if (!m.missing) console.log(`  dock at 390 × 844: ${Math.round(m.dockHeight)} px, the list ${Math.round(m.listHeight)} px`);
+      const f = await measureListFocus(page);
+      dockReport(shot, [
+        ...(m.missing || m.form === "full" ? [] : [`the dock's form is "${m.form}", want "full"`]),
+        ...slotViolations(m, "01"),
+        ...heightViolations(m, DOCK_FULL_MAX_390 > 0 ? { maxDock: DOCK_FULL_MAX_390 } : {}),
+        ...focusViolations(f.items, f.main),
+      ]);
+    }
     await tryStep("exercise picker", async () => {
       await page.getByRole("button", { name: "Add exercise", exact: true }).click();
       await page.waitForSelector("dialog[open]", { timeout: 4000 });
@@ -2103,6 +2310,18 @@ try {
         if (m.scrollHeight <= m.clientHeight) violations.push(`<main> doesn't scroll (${m.scrollHeight} ≤ ${m.clientHeight}); the session is taller than 508 px`);
         keyboardFrame.push({ shot: `${device}/01k-workout-keyboard-up`, ...m, violations });
         for (const v of violations) console.error(`  KEYBOARD FRAME ${device}/01k: ${v}`);
+        // Spec 17.9 AC15: the dock is the frame's bottom (no nav under it); with More open it is taller than the room
+        // left, so it scrolls inside itself, and a field focused in it is brought into its visible box.
+        const kShot = `${theme}/${device}/s179-dock-keyboard-more`;
+        const atRest = await measureDock(page);
+        await page.locator("[data-dock-slot]").getByRole("button", { name: /^More set options for / }).click();
+        await appWait(page, 300); // app: More's block opens and scrolls into view
+        const dockForm = page.locator("[data-dock-slot] form");
+        const reps = dockForm.getByLabel("Reps", { exact: true });
+        await ((await reps.count()) ? reps : dockForm.locator("input").first()).focus();
+        await page.waitForTimeout(250); // browser: the focus scroll settling
+        await shoot(page, device, "s179-dock-keyboard-more", "Spec 17.9 AC15: the keypad up with More open: the dock is the frame's bottom and scrolls inside itself; the focused Reps is in view");
+        dockReport(kShot, [...slotViolations(atRest.missing ? atRest : { ...atRest, navTop: null }, "keypad up"), ...keyboardDockViolations(await measureKeyboardDock(page))]);
         // The next step's go() reloads the page, which clears all three.
       });
     }
@@ -2144,6 +2363,7 @@ try {
       await appWait(page, 1500); // app timer: the rest has run 1.5 s at the shot
       await page.getByRole("timer").scrollIntoViewIfNeeded();
       await shoot(page, device, "26-rest-running", "A working set logged: Rest m:ss in the panel and the teal line at the top");
+      if (device === "mobile") dockReport(`${theme}/${device}/26-rest-running`, slotViolations(await measureDock(page), "a rest running"));
       await page.evaluate(() => { try { window.localStorage.removeItem("sin:workout:rest"); } catch { /* storage blocked */ } });
     });
     await tryStep("finish mode", async () => {
@@ -2178,7 +2398,7 @@ try {
       state.done = true;
       try {
         await go("/app/workouts");
-        await page.locator("article:has(form)").getByRole("listitem").first().getByRole("button").first().click();
+        await (await currentCard(page)).getByRole("listitem").first().getByRole("button").first().click();
         await page.waitForSelector("dialog[open]", { timeout: 4000 });
         await page.getByRole("button", { name: "Delete set" }).click();
         await page.getByRole("button", { name: "Keep set" }).waitFor({ timeout: 4000 });
@@ -2260,10 +2480,12 @@ try {
       steps.push({ step: "1 set not saved yet", ...withOne });
       if (withOne.buttonTop !== before.buttonTop) violations.push(`"1 set not saved yet": button top ${withOne.buttonTop}, was ${before.buttonTop}`);
       if (withOne.undo === null) violations.push(`"1 set not saved yet": Undo left the line`);
+      if (device === "mobile") dockReport(`${theme}/${device}/26f-undo-sync-message`, slotViolations(await measureDock(page), "a message on the line"));
       await shoot(page, device, "26f-undo-sync-message", "Spec 17.5 AC2: a sync message replaces the confirmation; Undo stays");
       // A note first (its sheet ends the Undo offer, Spec 17.5 AC8), then a set, which offers Undo again.
-      await page.locator("article:has(form)").getByRole("button", { name: /^Options for / }).click();
-      await page.locator("article:has(form)").getByRole("button", { name: /^Add note for / }).click();
+      const noteCard = await currentCard(page);
+      await noteCard.getByRole("button", { name: /^Options for / }).click();
+      await noteCard.getByRole("button", { name: /^Add note for / }).click();
       await page.locator("dialog[open] textarea").fill("Paused at the bottom of each rep");
       await page.locator("dialog[open]").getByRole("button", { name: "Save", exact: true }).click();
       await page.waitForSelector("dialog[open]", { state: "detached", timeout: 4000 });
@@ -3771,18 +3993,32 @@ try {
           await go("/app/workouts");
           await page.evaluate(() => { document.querySelector('[data-testid="session-bar"]').closest("main").style.overflowAnchor = "none"; });
           if (size.width === 390) {
-            const header = await measureCardHeader(page);
-            steps.push({ step: `header at ${at}`, header, base: CARD_HEADER_BASE_390 });
-            if (header > CARD_HEADER_BASE_390 - 60) violations.push(`AC22: the card's header is ${header}px at ${at}, want ≤ ${CARD_HEADER_BASE_390 - 60}`);
+            // Spec 17.9: at 390 × 844 the panel is docked and the card holds none, so the header is measured where the
+            // panel falls back into the card: the same 390 px width as the base, 568 px tall (under the 36rem dock).
+            await page.setViewportSize({ width: 390, height: 568 });
+            await go("/app/workouts");
+            const m = await measureCardHeader(page);
+            await page.setViewportSize(size);
+            await go("/app/workouts");
+            await page.evaluate(() => { document.querySelector('[data-testid="session-bar"]').closest("main").style.overflowAnchor = "none"; });
+            steps.push({ step: "header at 390 × 568", ...m, base: CARD_HEADER_BASE_390 });
+            if (m.missing) violations.push(`AC22 at 390 × 568: ${m.missing}`);
+            else if (m.header > CARD_HEADER_BASE_390 - 60) violations.push(`AC22: the card's header is ${m.header}px at 390 × 568, want ≤ ${CARD_HEADER_BASE_390 - 60}`);
           }
           await shoot(page, device, `s177b-panel-more-closed${suffix}`, `Spec 17.7 AC12, AC21: the current card with Warm-up and More, no type line, no note row${narrow ? ", at 320 × 568" : ""}`);
           await openMoreAndCheck(`More at ${at}`);
+          if (device === "mobile" && size.width === 390) {
+            // Spec 17.9 AC3, AC6: More raises the dock past its ceiling, so only the list's minimum holds here.
+            const m = await measureDock(page);
+            dockReport(`${theme}/${device}/s177b-panel-more-open`, [...slotViolations(m, "More open"), ...heightViolations(m, {})]);
+          }
           await shoot(page, device, `s177b-panel-more-open${suffix}`, `Spec 17.7 AC13, AC16: More open, its block above the bar${narrow ? ", at 320 × 568" : ""}`);
           await tap(panelButton(/^Warm-up for /));
           await shoot(page, device, `s177b-panel-warmup-pressed${suffix}`, `Spec 17.7 AC12, AC17: Warm-up pressed: filled, a check, the label names the type${narrow ? ", at 320 × 568" : ""}`);
-          await page.locator("article:has(form)").getByRole("button", { name: /^Options for / }).click();
+          const card = await currentCard(page);
+          await card.getByRole("button", { name: /^Options for / }).click();
           // The click scrolls the card's header into view; bring up the list it opened (Move up … Superset … Section).
-          await page.locator("article:has(form)").getByRole("button", { name: "Remove exercise" }).evaluate((el) => el.parentElement.scrollIntoView({ block: "center" }));
+          await card.getByRole("button", { name: "Remove exercise" }).evaluate((el) => el.parentElement.scrollIntoView({ block: "center" }));
           await page.waitForTimeout(300); // browser: the scroll settling
           await shoot(page, device, `s177b-card-options-open${suffix}`, `Spec 17.7 AC19, AC20: Options with Move, Remove, Add note and the Superset toggles${narrow ? ", at 320 × 568" : ""}`);
 
@@ -3845,6 +4081,84 @@ try {
       }
       cardDeclutter.push({ theme, device, steps, violations });
       for (const v of violations) console.error(`  CARD DECLUTTER ${theme}/${device}: ${v}`);
+    });
+    // Spec 17.9 Phase A: the dock's forms and its fallbacks, on the phone (AC3, AC6, AC7, AC13 at Large Text, AC19, AC32).
+    if (device === "mobile") await tryStep("dock forms", async () => {
+      const shotOf = (name) => `${theme}/${device}/${name}`;
+      const sized = async (width, height) => {
+        await page.setViewportSize({ width, height });
+        await go("/app/workouts");
+      };
+      const inDock = (name) => page.locator("[data-dock-slot]").getByRole("button", { name });
+      state.active = true;
+      try {
+        // AC3 at its hardest: a rest running, the status line showing, then More open.
+        await sized(390, 844);
+        const benchHeading = page.getByRole("article", { name: /^Bench/ }).getByRole("heading", { level: 2 }).getByRole("button");
+        if (await benchHeading.count()) await benchHeading.click();
+        for (let i = 0; i < 3; i += 1) {
+          await page.getByTestId("session-bar").getByRole("button", { name: /^Log / }).click();
+          await appWait(page, 700); // past the bar's 600 ms double-tap window
+        }
+        await shoot(page, device, "s179-dock-full-rest", "Spec 17.9 AC3: the full dock with a rest running and the status line showing; the list ends at the dock's top");
+        const rest = await page.getByRole("timer").count();
+        const full = await measureDock(page);
+        dockReport(shotOf("s179-dock-full-rest"), [...(rest ? [] : ["no rest is running"]), ...slotViolations(full, "a rest and a message"), ...heightViolations(full, DOCK_FULL_MAX_390 > 0 ? { maxDock: DOCK_FULL_MAX_390 } : {})]);
+        await inDock(/^More set options for /).click();
+        await appWait(page, 300); // app: More's block opens
+        await shoot(page, device, "s179-dock-more-open", "Spec 17.9 AC3, AC6: More open as well: the dock grows, the list keeps at least 160 px");
+        const more = await measureDock(page);
+        dockReport(shotOf("s179-dock-more-open"), [...slotViolations(more, "a rest, a message and More"), ...heightViolations(more, {})]);
+        await page.evaluate(() => { try { window.localStorage.removeItem("sin:workout:rest"); window.localStorage.removeItem("sin:workout:drafts"); } catch { /* storage blocked */ } });
+
+        // AC7: the compact form, narrow with Warm-up pressed, and at its floor.
+        await sized(320, 620);
+        await inDock(/^Warm-up for /).click();
+        await appWait(page, 300); // app: the press is an ordinary edit
+        await shoot(page, device, "s179-dock-compact-320", "Spec 17.9 AC7: the compact form at 320 × 620 with Warm-up pressed: one label line, 56 px rows, the name kept");
+        dockReport(shotOf("s179-dock-compact-320"), [...compactViolations(await measureCompact(page)), ...slotViolations(await measureDock(page), "compact at 320")]);
+        await page.evaluate(() => { try { window.localStorage.removeItem("sin:workout:drafts"); } catch { /* storage blocked */ } });
+        await sized(390, 580);
+        await shoot(page, device, "s179-dock-compact-floor", "Spec 17.9 AC7, AC6: the compact form at 390 × 580, just over its 36rem floor; the list keeps at least 160 px");
+        dockReport(shotOf("s179-dock-compact-floor"), [...compactViolations(await measureCompact(page)), ...heightViolations(await measureDock(page), {})]);
+
+        // AC8: under 36rem the panel falls back into its card, today's screen.
+        await sized(320, 568);
+        await shoot(page, device, "s179-dock-fallback-320", "Spec 17.9 AC8: at 320 × 568 nothing is docked; the panel is in its card and the bar is the session bar");
+        dockReport(shotOf("s179-dock-fallback-320"), fallbackViolations(await measureFallback(page), "320 × 568"));
+
+        // AC13 at Large Text: the iPhone's first two steps (19 and 21 px over 17) keep the full dock; no row box clips.
+        for (const [pct, name] of [["112%", "s179-dock-text-112"], ["124%", "s179-dock-text-124"]]) {
+          await sized(390, 844);
+          await page.evaluate((f) => { document.documentElement.style.fontSize = f; }, pct);
+          await settle(page);
+          await shoot(page, device, name, `Spec 17.9 AC13, §5.1: ${pct} text at 390 × 844: still the full dock, every row box's figure whole`);
+          const m = await measureDock(page);
+          dockReport(shotOf(name), [
+            ...(m.missing ? [`${pct}: ${m.missing}`] : m.form === "full" ? [] : [`${pct}: the dock's form is "${m.form}", want "full"`]),
+            ...rowBoxViolations(await measureRowBoxes(page), pct),
+          ]);
+          await page.evaluate(() => { document.documentElement.style.removeProperty("font-size"); });
+        }
+
+        // AC19: a 1280 × 720 window at 200% and a 1280 × 1024 one at 400% fall back, and Log is still reachable.
+        for (const [w, h, name] of [[640, 360, "s179-dock-zoom-640"], [320, 256, "s179-dock-zoom-320x256"]]) {
+          await sized(w, h);
+          await shoot(page, device, name, `Spec 17.9 AC19: ${w} × ${h} (zoomed): the inline fallback, no clipping, no sideways scroll`);
+          const log = page.locator("[data-session-bar] > button");
+          await log.scrollIntoViewIfNeeded();
+          const box = await log.boundingBox();
+          const reachable = box && box.y >= 0 && box.y + box.height <= h + 1 && box.x >= 0 && box.x + box.width <= w + 1;
+          dockReport(shotOf(name), [...fallbackViolations(await measureFallback(page), `${w} × ${h}`), ...(reachable ? [] : [`${w} × ${h}: Log can't be brought into view`])]);
+        }
+      } finally {
+        await page.evaluate(() => {
+          document.documentElement.style.removeProperty("font-size");
+          try { window.localStorage.removeItem("sin:workout:rest"); window.localStorage.removeItem("sin:workout:drafts"); } catch { /* storage blocked */ }
+        });
+        await page.setViewportSize(opts.viewport);
+        state.active = false;
+      }
     });
     // Spec 06.7 (Phase B2): the offline finish's screens, from a finish op seeded in storage. The finish PATCH is held
     // (never answered), so the waiting states stay on screen: the Workouts card, the saved summary, the refused banner.
@@ -4484,8 +4798,8 @@ const tooSmall = report.filter((r) => r.file && !ZOOM_SHOT.test(r.file) && r.sma
 for (const r of tooSmall) console.error(`  SMALL TARGETS ${r.file}: ${r.smallTargets.join("; ")}`);
 if (tooSmall.length) process.exitCode = 1;
 // Spec 17.1 AC24 / 17.8: on the session screens no input's value is wider than its field, at every size (no trailing
-// "-", so 24b, 33d, 59b and 60b are included).
-const SESSION_SHOTS = /\/(01|03|04|2[2-6]|59|60|61|33|s177b)/;
+// "-", so 24b, 33d, 59b and 60b are included; Spec 17.9: the dock's s179 shots too).
+const SESSION_SHOTS = /\/(01|03|04|2[2-6]|59|60|61|33|s177b|s179-dock)/;
 const clippedSession = report.filter((r) => r.file && SESSION_SHOTS.test(r.file) && r.clippedInputs?.length);
 for (const r of clippedSession) console.error(`  CLIPPED INPUTS ${r.file}: ${r.clippedInputs.join("; ")}`);
 if (clippedSession.length) process.exitCode = 1;
@@ -4542,6 +4856,12 @@ if (segments.length === 0 || report.some((r) => r.note?.startsWith("SKIPPED segm
 if (cardDeclutter.some((l) => l.violations.length)) process.exitCode = 1;
 if (cardDeclutter.length === 0 || report.some((r) => r.note?.startsWith("SKIPPED card and more"))) {
   console.error("  CARD DECLUTTER: the step did not run on every device");
+  process.exitCode = 1;
+}
+// Spec 17.9 Phase A: the dock checks fail the run on a violation, or on the phone when none ran.
+if (dock.some((d) => d.violations.length)) process.exitCode = 1;
+if (DEVICE_FILTER.includes("mobile") && (!dock.some((d) => d.shot.includes("/s179-dock-compact-320")) || report.some((r) => r.note?.startsWith("SKIPPED dock forms")))) {
+  console.error("  DOCK: the dock checks did not run on the phone");
   process.exitCode = 1;
 }
 // Spec 17.8 Phase A: the entry-panel checks fail the run on a violation or when the step never reported.
