@@ -3,6 +3,7 @@ import type { SetEntry, WorkoutExerciseDetail } from "@sin/core";
 
 import { Button } from "../../ui/Button";
 import { DockEditContext } from "./dockEdit";
+import { setListed } from "./undoOffer";
 import { deleteQuestion } from "./SetSheetActions";
 import styles from "./EntryRow.module.css";
 import { formatSet } from "./format";
@@ -41,10 +42,14 @@ export function DockEditForm({ set, exercise, unitPreference, form, onGone }: Do
   const rowKey = set.clientGeneratedId ?? set.id;
 
   // After a save, a delete or an unchanged Save, focus is on the bar's button (design call 7); a tap on it already is.
+  // Only while this set's edit is still the open one (code review): a write that lands after the edit closed (the dock
+  // fell back, another exercise was chosen) neither ends a newer edit nor leaves a focus request for a later render.
   const done = useCallback(() => {
-    dock?.requestBarFocus();
-    dock?.end();
-  }, [dock]);
+    const editing = dock?.getSnapshot().editing;
+    if (!dock || !editing || !setListed([editing.set], set)) return;
+    dock.requestBarFocus();
+    dock.end();
+  }, [dock, set]);
   const edit = useLiveSetEdit({ set, modality, unitPreference, onDone: done, onGone });
   const { draft, errors, onChange, formError, parsed, save, saving, remove, deleting, confirm } = edit;
 
@@ -137,7 +142,7 @@ export function DockEditForm({ set, exercise, unitPreference, form, onGone }: Do
           </Button>
         }
         leading={
-          <Button variant="secondary" onClick={cancel}>
+          <Button variant="secondary" disabled={saving || deleting} onClick={cancel}>
             Cancel
           </Button>
         }

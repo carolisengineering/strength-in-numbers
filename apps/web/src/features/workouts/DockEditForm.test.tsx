@@ -4,12 +4,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The form's own failure line: live, the outbox resolves every write at once, so a throw only reaches the form when the
 // write itself throws (the sheet's minor 908 case). A test sets `reject` to have the next update or delete throw it.
-const fail = vi.hoisted(() => ({ update: null as unknown, remove: null as unknown }));
+// `hold` makes the next update wait on it first, to keep a save in flight.
+const fail = vi.hoisted(() => ({ update: null as unknown, remove: null as unknown, hold: null as Promise<void> | null }));
 vi.mock("./useWorkoutMutations", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./useWorkoutMutations")>();
   const throwing = <T extends { mutateAsync: (...args: never[]) => Promise<unknown> }>(real: T, key: "update" | "remove"): T => ({
     ...real,
     mutateAsync: async (...args: never[]) => {
+      if (key === "update" && fail.hold !== null) {
+        const hold = fail.hold;
+        fail.hold = null;
+        await hold;
+      }
       const error = fail[key];
       if (error !== null) {
         fail[key] = null;
@@ -362,6 +368,24 @@ describe("17.9 AC28 — a double tap on Save", () => {
     await quiet();
     expect(patches(fake)).toHaveLength(0);
     expect(fake.requestsTo("DELETE", /\/sets\//)).toHaveLength(0);
+  });
+});
+
+describe("17.9 AC22 — a save in flight (code review)", () => {
+  it("a save that lands after its edit closed (the dock fell back mid-save) doesn't pull focus to the bar later", async () => {
+    const { user } = await setup();
+    await editRow(user, 2);
+    await user.click(increaseReps());
+    let release!: () => void;
+    fail.hold = new Promise<void>((resolve) => (release = resolve));
+    await user.click(barButton());
+    act(() => setDockForm("inline"));
+    const reps = within(card("Overhead Press")).getByLabelText("Reps", { selector: "input" });
+    await user.click(reps);
+    release();
+    await quiet();
+    await user.keyboard("1");
+    expect(reps).toHaveFocus();
   });
 });
 
