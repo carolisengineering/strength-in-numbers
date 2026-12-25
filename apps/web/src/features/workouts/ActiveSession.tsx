@@ -674,7 +674,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     const open = new Set(findIncompleteWorkingSets(workout));
     return banner.incompleteSets.filter((id) => open.has(id)).length;
   }, [banner, workout]);
-  const { refusedOp, refusedKind, rereadDone, bannerRef } = useRefusedFinish({ workout, failedCount, flagAndScroll, refetchActive, mounted });
+  const { refusedOp, refusedKind, rereadDone, bannerRef } = useRefusedFinish({ workout, failedCount, flagAndScroll, refetchActive, mounted, ready: !awaitingSlot });
   // Rows, not ops: a create and its edit are one row (minor 642), and the banner says what the line says (minor 697).
   const refusedDetail =
     refusedKind === null

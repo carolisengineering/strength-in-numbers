@@ -3,8 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { auth } from "../../test/authStub";
 import { setDockForm } from "../../test/desktop";
-import { ME } from "../../test/env";
-import { makeWorkoutDetail } from "../../test/workoutFixtures";
+import { ME, USER_ID } from "../../test/env";
+import { quiet } from "../../test/quiet";
+import { makeWorkoutDetail, refusedFinishOp } from "../../test/workoutFixtures";
+import { localStorageAdapter } from "../../storage/storage";
+import { outboxKey } from "./outbox/outbox";
 import { createWorkoutFake } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { ME_QUERY_KEY } from "../me/useMe";
@@ -65,5 +68,24 @@ describe("minor 1357 — a direct load draws the panel in the dock from the firs
     const reveal = scrolls.filter((call) => call.target === heading);
     expect(reveal).toHaveLength(1);
     expect(reveal[0]!.dockReady).toBe(true);
+  });
+
+  it("minor 1357 (code review): a refused finish's banner still scrolls after the open's reveal, so the reveal can't push it away", async () => {
+    const active = makeWorkoutDetail({ exercises: [{ modality: "weight_reps", name: "Squat" }] });
+    prepareApp({ auth, fake: createWorkoutFake({ active }) });
+    const refused = refusedFinishOp(active, { status: 409, type: "workout-already-finished", requestId: "r-1357" });
+    localStorageAdapter().set(outboxKey(USER_ID), JSON.stringify({ v: 1, userId: USER_ID, idMap: {}, ops: [refused] }));
+    renderApp("/app/workouts", undefined, {
+      prime: (client) => {
+        client.setQueryData(ME_QUERY_KEY, ME);
+        client.setQueryData(WORKOUT_KEYS.active, active);
+      },
+    });
+    const heading = screen.getByRole("heading", { name: "Squat" });
+    const headingAt = scrolls.findIndex((call) => call.target === heading);
+    const bannerAt = scrolls.findIndex((call) => call.target !== heading && call.target.querySelector("[role='alert'], [data-request-id], button") !== null);
+    expect(headingAt).toBeGreaterThanOrEqual(0);
+    expect(bannerAt).toBeGreaterThan(headingAt);
+    await quiet();
   });
 });
