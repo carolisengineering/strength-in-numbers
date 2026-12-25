@@ -19,12 +19,18 @@ export function useSessionReveal({
   exercises,
   current,
   readActive,
+  ready = true,
 }: {
   workout: WorkoutDetail;
   segments: readonly SectionSegment[];
   exercises: readonly WorkoutExerciseDetail[];
   current: CurrentExercise;
   readActive: () => WorkoutDetail | null | undefined;
+  /**
+   * Minor 1357 (final review): false while the screen waits for the shell's dock slot. The open's reveal waits for it,
+   * because until the dock takes its height the list is taller than the one the lifter will see.
+   */
+  ready?: boolean;
 }): {
   headingRefs: RefObject<Map<string, HTMLHeadingElement>>;
   /** Arms the pending heading reveal; the ref stays private (minor 971). */
@@ -65,12 +71,21 @@ export function useSessionReveal({
   const shownOnOpen = useRef(false);
   const panelOf = (id: string) => headingRefs.current.get(id)?.closest("article")?.querySelector("form");
   useEffect(() => {
-    if (shownOnOpen.current || current.currentId === null) return;
+    if (!ready || shownOnOpen.current || current.currentId === null) return;
     const panel = panelOf(current.currentId);
-    if (!panel) return;
+    if (panel) {
+      shownOnOpen.current = true;
+      panel.scrollIntoView?.({ block: "nearest" });
+      return;
+    }
+    // Minor 1352: docked (Spec 17.9), the form is in the dock, not the card, so the open shows the current card itself,
+    // its heading and logged rows: "nearest" leaves a card wholly in view alone, shows the rest of one partly in view, and
+    // puts a card taller than the list at its top.
+    const card = headingRefs.current.get(current.currentId)?.closest("article");
+    if (!card) return;
     shownOnOpen.current = true;
-    panel.scrollIntoView?.({ block: "nearest" });
-  }, [current.currentId]);
+    card.scrollIntoView?.({ block: "nearest" });
+  }, [current.currentId, ready]);
   // Spec 17.4 AC14, AC15: a log asks for the panel to be shown again, once the screen holds this many sets; an Undo
   // once the row it deleted has left the list (minor 428: a count only works for a list that grows). See the effect
   // below.

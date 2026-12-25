@@ -152,6 +152,7 @@ describe("17.8 AC12 — distance steppers", () => {
     await chooseSegmentValue(user, "Distance unit", "ft", screen);
     const input = screen.getByLabelText("Distance (ft)");
     expect(input.closest("[data-stepper-row]")).not.toBeNull();
+    expect(input.closest('[role="group"]')).toBeNull(); // minor 1351, #519: no unit, no group
     expect(screen.queryByRole("group", { name: /^Distance ·/ })).toBeNull();
     expect(stepButtons().map((b) => b.textContent)).toContain("+10");
   });

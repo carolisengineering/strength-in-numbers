@@ -39,7 +39,7 @@
  * width each, with their step text. Only the grid placement moves: the DOM order stays − number +, so reading and tab
  * order don't change. The threshold: at a 16 px base the panel's stepper is at least 14rem wide at 320 px (the
  * viewport less 6rem), so nothing stacks there (AC6); in one row, two 3.5rem buttons and two 0.5rem gaps leave 5.5rem
- * for "187.5" at figure size, and less than that clips it. The container is the stepper's group (`.stepper`) or a
+ * for "187.5" at figure size, and less than that clips it. The container is the stepper's size container (`.stepper`) or a
  * duration's (`SetFields`' `.duration`); `rem` here is the root's size, which the components' text follows, so the
  * threshold grows with the text (§6.2). Pinned by ui/breakpoints.test.ts.
  */

@@ -5,25 +5,13 @@ import { Field, hasAside } from "../../ui/Field";
 import fieldStyles from "../../ui/Field.module.css";
 import styles from "./NumberStepper.module.css";
 
-export interface NumberStepperProps {
-  /**
-   * Spec 17.9 §5.2 (option B), the dock only: `"row"` puts the caption at the left of the field's box and the unit at
-   * its right, in the one row between − and +, with no label line above and no unit line under. `"stack"` (the
-   * default) is 17.8's: the label above the row and the unit under it, for the inline panel and every sheet.
-   */
-  layout?: "stack" | "row";
+/** What every stepper takes, whichever layout. */
+export interface NumberStepperBase {
   id: string;
   /** The input's own label ("Weight", "Reps"): tests and voice control address the field by it. */
   label: string;
-  /** Shown under the number and named in the group ("Weight · lb"); omitted for reps. */
+  /** Shown under the number and named in the group ("Weight · lb"); omitted for reps: no unit, no group (#519). */
   unit?: string | undefined;
-  /**
-   * Spec 17.8 AC16: drawn under the row in the unit line's place (the edit sheet's unit strip), inside the Field, so an
-   * error still goes under the value and its unit together (#203).
-   */
-  below?: ReactNode;
-  /** Spec 17.14 AC7: drawn at the right end of the label's line (the entry panel's rest slot at large text). */
-  labelAside?: ReactNode;
   value: string;
   inputMode: "decimal" | "numeric";
   error?: string | undefined;
@@ -39,6 +27,27 @@ export interface NumberStepperProps {
   onDecrease: () => void;
   onIncrease: () => void;
 }
+
+/**
+ * Spec 17.9 §5.2 (option B), the dock only: `"row"` puts the caption at the left of the field's box and the unit at its
+ * right, in the one row between − and +, with no label line above and no unit line under, so it takes neither `below`
+ * nor `labelAside` (minor 1355: a type error, not a silent drop). `"stack"` (the default) is 17.8's: the label above the
+ * row and the unit under it, for the inline panel and every sheet.
+ */
+export type NumberStepperProps = NumberStepperBase &
+  (
+    | {
+        layout?: "stack";
+        /**
+         * Spec 17.8 AC16: drawn under the row in the unit line's place (the edit sheet's unit strip), inside the Field,
+         * so an error still goes under the value and its unit together (#203).
+         */
+        below?: ReactNode;
+        /** Spec 17.14 AC7: drawn at the right end of the label's line (the entry panel's rest slot at large text). */
+        labelAside?: ReactNode;
+      }
+    | { layout: "row"; below?: never; labelAside?: never }
+  );
 
 export interface StepperFrameProps {
   decreaseText: string;
@@ -130,7 +139,7 @@ export function NumberStepper({ layout = "stack", id, label, unit, below, labelA
  * with a unit, named "Weight · kg". An error is a line under the row, as `Field` draws it. No `labelAside`: the dock
  * keeps the rest slot on its label row (AC16).
  */
-function RowStepper({ id, label, unit, value, inputMode, error, decreaseText, increaseText, decreaseLabel, increaseLabel, canDecrease, canIncrease, onChange, onDecrease, onIncrease }: Omit<NumberStepperProps, "layout" | "below" | "labelAside">) {
+function RowStepper({ id, label, unit, value, inputMode, error, decreaseText, increaseText, decreaseLabel, increaseLabel, canDecrease, canIncrease, onChange, onDecrease, onIncrease }: NumberStepperBase) {
   const errorId = error ? `${id}-error` : undefined;
   return (
     <div {...(unit ? { role: "group", "aria-label": `${label} · ${unit}` } : {})} className={`${styles.stepper} ${styles.rowStepper}`}>

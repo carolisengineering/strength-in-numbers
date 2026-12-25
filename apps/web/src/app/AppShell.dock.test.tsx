@@ -88,9 +88,9 @@ describe("17.9 AC3 — the slot", () => {
     expect(seen).toBe(slot);
   });
 
-  it("17.9 AC3: outside the shell there is no slot", () => {
+  it("17.9 AC3: outside the shell there is no slot (minor 1357: undefined, not the shell's not-yet-attached null)", () => {
     const { result } = renderHook(() => useDockSlot());
-    expect(result.current).toBeNull();
+    expect(result.current).toBeUndefined();
   });
 });
 
@@ -122,6 +122,10 @@ describe("17.9 AC6 — the list keeps its minimum; the dock scrolls past it", ()
 
   it("17.9 AC6: the dock scrolls inside itself when its row is shorter than it, so the nav stays on the screen", () => {
     expect(cssRuleBody(css, ".dock")).toMatch(/overflow-y:\s*auto/);
+  });
+
+  it("minor 1354: the dock keeps a scrollbar gutter, as <main> does, so its width doesn't change when it starts to scroll", () => {
+    expect(cssRuleBody(css, ".dock")).toMatch(/scrollbar-gutter:\s*stable/);
   });
 
   // The final review: with the whole slot scrolling, Log went past the dock's edge after a log in the compact form (the

@@ -100,6 +100,16 @@ describe("17.9 AC8 — the stacked look stays everywhere else", () => {
   });
 });
 
+describe("minor 1358 — a tap on the Time caption focuses Minutes", () => {
+  it("minor 1358: the caption is Minutes' label to click, while Minutes, Seconds and the Time group keep their names", async () => {
+    const { panel, user } = await docked({ modality: "duration", name: "Plank" });
+    await user.click(panel.getByText("Time"));
+    expect(panel.getByRole("textbox", { name: "Minutes" })).toHaveFocus();
+    expect(panel.getByRole("group", { name: "Time" })).toBeInTheDocument();
+    expect(panel.getByRole("textbox", { name: "Seconds" })).toHaveAccessibleName("Seconds");
+  });
+});
+
 describe("17.9 AC7 — the compact form", () => {
   const entryCss = read("./EntryRow.module.css");
   const dockCss = read("./Dock.module.css");

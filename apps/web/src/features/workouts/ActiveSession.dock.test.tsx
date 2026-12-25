@@ -96,6 +96,33 @@ describe("17.9 AC10, AC5 — the panel and the bar are in the slot", () => {
   });
 });
 
+describe("minor 1352 — opening docked reveals the current card", () => {
+  // Not `setup()`: it clears the scroll spy after the screen opens, and the open's reveal is what's checked here.
+  const opening = [ex("First", { plannedSets: planned(1), sets: [makeSet({ setNumber: 1 })] }), ex("Second", { plannedSets: planned(3) })];
+
+  it("minor 1352: docked, the open scrolls the current card into view, nearest, so its logged rows show with its heading", async () => {
+    await startLiveSession(auth, { exercises: opening });
+    const at = scroll.mock.contexts.indexOf(card("Second"));
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(scroll.mock.calls[at]).toEqual([{ block: "nearest" }]);
+  });
+
+  it("minor 1352: inline, the open still reveals the card's panel", async () => {
+    setDockForm("inline");
+    await startLiveSession(auth, { exercises: opening });
+    expect(scroll.mock.contexts).toContain(within(card("Second")).getByRole("form"));
+  });
+});
+
+describe("minor 1356 — the dock is a named region holding the panel and the bar", () => {
+  it("minor 1356: a region named Current set contains the panel and Log", async () => {
+    await setup([ex("A", { plannedSets: planned(3) })]);
+    const region = screen.getByRole("region", { name: "Current set" });
+    expect(region.contains(dockPanel())).toBe(true);
+    expect(region.contains(logButton("A"))).toBe(true);
+  });
+});
+
 describe("17.9 AC8 — the inline fallback is today's screen", () => {
   it("17.9 AC8: below 38.5rem tall the card draws its panel and the slot stays empty", async () => {
     setDockForm("inline");

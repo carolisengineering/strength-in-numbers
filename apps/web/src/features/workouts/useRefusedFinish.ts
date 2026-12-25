@@ -23,12 +23,18 @@ export function useRefusedFinish({
   flagAndScroll,
   refetchActive,
   mounted,
+  ready = true,
 }: {
   workout: WorkoutDetail;
   failedCount: number;
   flagAndScroll: (ids: readonly string[], from: WorkoutDetail | null) => void;
   refetchActive: () => Promise<void>;
   mounted: RefObject<boolean>;
+  /**
+   * Minor 1357 (code review): false while the screen waits for the shell's dock slot, as `useSessionReveal`'s; the
+   * banner's scroll waits with the open's reveal, so it still comes after it.
+   */
+  ready?: boolean;
 }): {
   refusedOp: FinishOp | null;
   refusedKind: RefusedKind | null;
@@ -68,9 +74,9 @@ export function useRefusedFinish({
   const bannerRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     // Minor 637: once per op for the page, so a return to the workout keeps the reveal of the current panel.
-    if (refusedOpId === null || !firstScrollOf(refusedOpId)) return;
+    if (!ready || refusedOpId === null || !firstScrollOf(refusedOpId)) return;
     bannerRef.current?.scrollIntoView?.({ block: "nearest" });
-  }, [refusedOpId]);
+  }, [refusedOpId, ready]);
 
   return { refusedOp, refusedKind, rereadDone: rereadFor === refusedOpId, bannerRef };
 }

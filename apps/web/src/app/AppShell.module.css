@@ -131,6 +131,8 @@
   display: flex;
   flex-direction: column;
   overflow-y: auto;
+  /* Minor 1354: the same gutter as .main's, so a classic scrollbar appearing when the dock scrolls doesn't narrow it. */
+  scrollbar-gutter: stable;
 }
 
 /* Spec 17.9 AC15: with the keyboard up the dock is the bottom of the visible frame; it never takes more than the frame
