@@ -213,7 +213,10 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   // the bar are drawn in the slot; otherwise (and outside the shell) the card draws its panel as before.
   const dockMode = useDockMode();
   const dockSlot = useDockSlot();
-  const docked = dockMode !== "inline" && dockSlot !== null;
+  // Minor 1357: inside the shell, before its slot has attached, a screen that will dock waits one commit with no panel
+  // or bar, so neither is mounted inline and then moved.
+  const awaitingSlot = dockMode !== "inline" && dockSlot === null;
+  const docked = dockMode !== "inline" && dockSlot !== null && dockSlot !== undefined;
   const unitPreference = useUnitPreference();
   const totalSets = countSets(exercises);
   // Refactor PR 12b: the heading, moved-card, open-panel and after-log reveals, their effects in the order they had in
@@ -609,7 +612,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
           {isCurrent ? (
             <ExerciseCard
               exercise={exercise}
-              panel={!docked}
+              panel={!docked && !awaitingSlot}
               logExtra={mode === "finish"}
               targetLine={line}
               accessibleName={label}
@@ -869,9 +872,11 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
         onShowFailed={firstFailed ? showFailed : null}
       />
 
-      {dockSlot !== null && dockMode !== "inline"
+      {dockSlot && dockMode !== "inline"
         ? createPortal(<Dock form={dockMode} panel={dockPanel} bar={sessionBar} />, dockSlot)
-        : sessionBar}
+        : awaitingSlot
+          ? null
+          : sessionBar}
 
       <SectionDialogs
         actions={sectionActions}

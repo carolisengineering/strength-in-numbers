@@ -162,8 +162,14 @@ export async function startLiveSession(auth: AuthStub, options: LiveSessionOptio
  * Render the real route table at `path`, inside the real providers; `state` is the entry's router state (Spec 06.7).
  * `entries`: history entries below `path`, oldest first; the router starts on `path`, so Back goes to the last of them (minor 846).
  */
-export function renderApp(path: string, state?: unknown, options: { entries?: readonly string[] } = {}) {
+export function renderApp(
+  path: string,
+  state?: unknown,
+  options: { entries?: readonly string[]; prime?: (queryClient: QueryClient) => void } = {},
+) {
   const queryClient = makeQueryClient();
+  // Minor 1357: answers written before the first render, so a test can see what the first commit draws.
+  options.prime?.(queryClient);
   const entries = options.entries ?? [];
   const pathEntry = state === undefined ? path : { pathname: path, state };
   const router = createMemoryRouter(routes, { initialEntries: [...entries, pathEntry], initialIndex: entries.length });

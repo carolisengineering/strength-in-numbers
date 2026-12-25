@@ -67,9 +67,17 @@ export function useSessionReveal({
   useEffect(() => {
     if (shownOnOpen.current || current.currentId === null) return;
     const panel = panelOf(current.currentId);
-    if (!panel) return;
+    if (panel) {
+      shownOnOpen.current = true;
+      panel.scrollIntoView?.({ block: "nearest" });
+      return;
+    }
+    // Minor 1352: docked (Spec 17.9), the form is in the dock, not the card, so the open shows the current card's
+    // heading instead, which "nearest" leaves alone when it is already in view.
+    const heading = headingRefs.current.get(current.currentId);
+    if (heading === undefined) return;
     shownOnOpen.current = true;
-    panel.scrollIntoView?.({ block: "nearest" });
+    heading.scrollIntoView?.({ block: "nearest" });
   }, [current.currentId]);
   // Spec 17.4 AC14, AC15: a log asks for the panel to be shown again, once the screen holds this many sets; an Undo
   // once the row it deleted has left the list (minor 428: a count only works for a list that grows). See the effect

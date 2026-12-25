@@ -88,9 +88,9 @@ describe("17.9 AC3 — the slot", () => {
     expect(seen).toBe(slot);
   });
 
-  it("17.9 AC3: outside the shell there is no slot", () => {
+  it("17.9 AC3: outside the shell there is no slot (minor 1357: undefined, not the shell's not-yet-attached null)", () => {
     const { result } = renderHook(() => useDockSlot());
-    expect(result.current).toBeNull();
+    expect(result.current).toBeUndefined();
   });
 });
 
