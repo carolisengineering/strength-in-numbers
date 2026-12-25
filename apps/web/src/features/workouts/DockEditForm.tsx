@@ -90,10 +90,16 @@ export function DockEditForm({ set, exercise, unitPreference, form, onGone }: Do
   }, [logStore, owner, label, ariaLabel, parsed.ok, saving, run]);
   useEffect(() => () => logStore?.withdraw(owner), [logStore, owner]);
 
+  // Back to the opener (the row, or a failed row's Edit); a row redrawn since (its key swapped) by its key in the card;
+  // with neither on screen (the card remounted), the bar's button, so focus never falls to the page (review minor).
   function cancel() {
-    const card = dock?.getSnapshot().editing?.card ?? null;
+    const editing = dock?.getSnapshot().editing ?? null;
+    const from = editing?.from ?? null;
+    const card = editing?.card ?? null;
+    const target = from?.isConnected ? from : card?.isConnected ? card.querySelector<HTMLElement>(`[data-set-row="${CSS.escape(rowKey)}"]`) : null;
+    if (target === null) dock?.requestBarFocus();
     dock?.end();
-    card?.querySelector<HTMLElement>(`[data-set-row="${CSS.escape(rowKey)}"]`)?.focus();
+    target?.focus();
   }
 
   // As the new set's panel: only a text field saves on Enter, and a held Enter's repeats are ignored (minor 429).

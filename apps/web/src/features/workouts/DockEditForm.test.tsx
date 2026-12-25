@@ -270,6 +270,7 @@ describe("17.9 AC24 — another row", () => {
     await quiet();
     expect(dockForm()).toHaveAccessibleName("Edit set 2 of Overhead Press");
     expect(reps().value).toBe("9");
+    expect(screen.getByTestId("session-announcement")).toHaveTextContent("Save or cancel set 2 first");
   });
 
   it("the same row again, unchanged, closes the edit", async () => {
@@ -303,6 +304,16 @@ describe("17.9 AC26 — every row kind loads into the dock", () => {
     await user.click(within(card("Overhead Press")).getByRole("button", { name: "Edit set 2 of Overhead Press" }));
     await within(slot()).findByRole("form", { name: "Edit set 2 of Overhead Press" });
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("review minor: Cancel from a failed row's Edit gives focus back to that Edit button", async () => {
+    const { fake, user } = await setup([press({ sets: [logged(1)] })]);
+    fake.failNext({ method: "POST", path: /\/sets$/ }, () => problemResponse(422, "validation-error", { errors: [{ path: "weight", message: "Too heavy" }] }));
+    await user.click(barButton());
+    await within(card("Overhead Press")).findByText("Couldn't save");
+    await user.click(within(card("Overhead Press")).getByRole("button", { name: "Edit set 2 of Overhead Press" }));
+    await user.click(within(await within(slot()).findByRole("form", { name: "Edit set 2 of Overhead Press" })).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(within(card("Overhead Press")).getByRole("button", { name: "Edit set 2 of Overhead Press" })).toHaveFocus());
   });
 
   it("a Not saved yet row", async () => {
@@ -371,6 +382,18 @@ describe("17.9 AC28 — a double tap on Save", () => {
   });
 });
 
+describe("17.9 AC28 — a double tap in Finish mode (review minor)", () => {
+  it("a double tap on Save after the last planned set makes one PATCH and doesn't open Finish workout?", async () => {
+    const { fake, user } = await setup([press({ sets: [logged(1), logged(2), logged(3)] })]);
+    await editRow(user, 2);
+    await user.click(increaseReps());
+    await user.dblClick(barButton());
+    await quiet();
+    expect(patches(fake)).toHaveLength(1);
+    expect(screen.queryByRole("dialog", { name: "Finish workout?" })).toBeNull();
+  });
+});
+
 describe("17.9 AC22 — a save in flight (code review)", () => {
   it("a save that lands after its edit closed (the dock fell back mid-save) doesn't pull focus to the bar later", async () => {
     const { user } = await setup();
@@ -418,6 +441,18 @@ describe("17.9 AC21–AC24 — review focus", () => {
     expect(patches(fake)[0]!.path).toBe(`/v1/sets/${serverId}`);
   });
 
+  it("review minor: after the key swap redraws the row, Cancel gives the redrawn row focus", async () => {
+    const { user } = await setup([press({ sets: [logged(1)] })]);
+    offline();
+    await user.click(barButton());
+    await within(card("Overhead Press")).findByText("Not saved yet");
+    await editRow(user, 2);
+    backOnline();
+    await waitFor(() => expect(within(card("Overhead Press")).queryByText("Not saved yet")).toBeNull());
+    await user.click(within(dockForm()).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(loggedRow("Overhead Press", 2)).toHaveFocus());
+  });
+
   it("Finish mode: the bar reads Save while editing and Finish workout after, one element throughout", async () => {
     const { user } = await setup([press({ sets: [logged(1), logged(2), logged(3)] })]);
     const button = barButton();
@@ -428,6 +463,18 @@ describe("17.9 AC21–AC24 — review focus", () => {
     await user.click(within(dockForm()).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(button).toHaveTextContent("Finish workout"));
     expect(barButton()).toBe(button);
+  });
+
+  it("review minor: Finish mode, left through Save: the same element reads Finish workout again and keeps focus", async () => {
+    const { fake, user } = await setup([press({ sets: [logged(1), logged(2), logged(3)] })]);
+    const button = barButton();
+    await editRow(user, 2);
+    await user.click(increaseReps());
+    await user.click(button);
+    await waitFor(() => expect(patches(fake)).toHaveLength(1));
+    await waitFor(() => expect(button).toHaveTextContent("Finish workout"));
+    expect(barButton()).toBe(button);
+    expect(button).toHaveFocus();
   });
 
   it("no advance: a saved edit in a superset leaves current where it was, with no rest", async () => {

@@ -6,7 +6,7 @@ import selectedRow from "../../ui/selectedRow.module.css";
 import { CheckIcon, PencilIcon } from "../../ui/icons";
 import { MODALITY_LABELS } from "../catalog/labels";
 import { LinkToggle } from "../routines/LinkToggle";
-import { DockEditContext, useDockEdit } from "./dockEdit";
+import { DockEditContext, useDockEditing } from "./dockEdit";
 import { EntryRow, type DraftRestore, type LoggedEvent } from "./EntryRow";
 import { EditNoteSheet } from "./edit/EditNoteSheet";
 import { useLiveCard } from "./liveCard";
@@ -159,9 +159,9 @@ export function ExerciseCard({
   const [editing, setEditing] = useState<SetEntry | null>(null);
   // Spec 17.9 Phase B: docked, a logged row loads into the dock (the screen's dock-edit store) instead of the sheet.
   const dockStore = useContext(DockEditContext);
-  const dockEditing = useDockEdit(dockStore).editing;
+  const dockEditing = useDockEditing(dockStore);
   const docksEdits = live && !panel && dockStore !== null;
-  const openSet = (set: SetEntry, from: HTMLElement) => (docksEdits ? dockStore.begin(set, exercise.id, from.closest("article")) : setEditing(set));
+  const openSet = (set: SetEntry, from: HTMLElement) => (docksEdits ? dockStore.begin(set, exercise.id, from, from.closest("article")) : setEditing(set));
   const inDock = (set: SetEntry) => docksEdits && dockEditing !== null && dockEditing.exerciseId === exercise.id && setListed([dockEditing.set], set);
   // Spec 18.0 AC8: each opening of the Add set sheet is a new session (a new form, a new idempotency key).
   const addSheet = useSheetSession();

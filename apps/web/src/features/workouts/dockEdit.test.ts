@@ -16,7 +16,7 @@ describe("17.9 AC24 — one edit at a time", () => {
   it("no edit: a tap loads that row", () => {
     const store = createDockEditStore();
     store.begin(two, "e1");
-    expect(store.getSnapshot().editing).toEqual({ set: two, exerciseId: "e1", card: null });
+    expect(store.getSnapshot().editing).toEqual({ set: two, exerciseId: "e1", from: null, card: null });
   });
 
   it("an unchanged edit: a tap on the same row ends it", () => {

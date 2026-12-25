@@ -56,8 +56,14 @@ export function LogBarButton({ action: mode }: { action: BarAction }) {
   });
 
   if (mode.kind !== "log") {
+    // Review minor: a Log or Save that turns this button into Finish workout (the last planned set) keeps the window, so
+    // a double tap's second tap doesn't open the Finish dialog; `data-log-bar` keeps the capture listener from clearing it.
+    const onModeClick = () => {
+      if (last.lastTap !== null && Date.now() - last.lastTap.at < DOUBLE_TAP_MS) return;
+      mode.onClick();
+    };
     return (
-      <Button block ref={ref} aria-disabled={mode.disabled || undefined} onClick={mode.disabled ? undefined : mode.onClick} onKeyDown={ignoreHeldEnter}>
+      <Button block ref={ref} data-log-bar="" aria-disabled={mode.disabled || undefined} onClick={mode.disabled ? undefined : onModeClick} onKeyDown={ignoreHeldEnter}>
         {mode.kind === "finish" ? "Finish workout" : "Add exercise"}
       </Button>
     );

@@ -24,7 +24,7 @@ import { useRestStore, useRestStores } from "./useRestTimer";
 import { EntryRow, type LoggedEvent } from "./EntryRow";
 import { Dock } from "./Dock";
 import { DockBar } from "./DockBar";
-import { createDockEditStore, DockEditContext, useDockEdit } from "./dockEdit";
+import { createDockEditStore, DockEditContext, useDockEditing } from "./dockEdit";
 import { DockEditForm } from "./DockEditForm";
 import { useDockMode } from "../../ui/dockMode";
 import { useDockSlot } from "../../ui/dockSlot";
@@ -239,7 +239,9 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   // on the current exercise, and while the set is still listed there, read from the list so a queued set's key swap
   // carries the server id into its Save. Declared before `useRefusedFinish`, whose effects must stay the screen's last.
   const [dockEditStore] = useState(createDockEditStore);
-  const dockEditing = useDockEdit(dockEditStore).editing;
+  const dockEditing = useDockEditing(dockEditStore);
+  // AC24 (review minor): a row tap that a changed edit keeps is said, not silent; the row is a toggle that didn't move.
+  useEffect(() => dockEditStore.onRefused((kept) => setAnnouncement(`Save or cancel set ${kept.setNumber} first`)), [dockEditStore, setAnnouncement]);
   const liveEdit = useMemo(() => {
     if (!docked || dockEditing === null || dockEditing.exerciseId !== current.currentId) return null;
     const exercise = rows.find((row) => row.exercise.id === dockEditing.exerciseId)?.exercise;
