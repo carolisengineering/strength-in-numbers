@@ -1,5 +1,5 @@
 import { screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { auth } from "../../test/authStub";
 import { setDockForm } from "../../test/desktop";
@@ -10,7 +10,15 @@ import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { ME_QUERY_KEY } from "../me/useMe";
 import { WORKOUT_KEYS } from "./queries";
 
-beforeEach(() => setDockForm("full"));
+// Each scroll records whether the dock already held the panel then: only then has <main> taken its docked height.
+const scrolls: { target: Element; dockReady: boolean }[] = [];
+beforeEach(() => {
+  setDockForm("full");
+  scrolls.length = 0;
+  Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+    scrolls.push({ target: this, dockReady: document.querySelector("[data-dock-slot] form") !== null });
+  });
+});
 afterEach(() => cleanupApp());
 
 /** Whether `node` is, or holds, a `<form>`. */
@@ -42,5 +50,20 @@ describe("minor 1357 — a direct load draws the panel in the dock from the firs
     const inMain = records.filter((record) => main.contains(record.target));
     expect(inMain.flatMap((record) => [...record.addedNodes, ...record.removedNodes]).filter(holdsForm)).toEqual([]);
     expect(main.querySelector("form")).toBeNull();
+  });
+
+  it("minor 1357 (final review): the open's reveal waits until the dock holds the panel, so it measures the list it will show", () => {
+    const active = makeWorkoutDetail({ exercises: [{ modality: "weight_reps", name: "Squat" }] });
+    prepareApp({ auth, fake: createWorkoutFake({ active }) });
+    renderApp("/app/workouts", undefined, {
+      prime: (client) => {
+        client.setQueryData(ME_QUERY_KEY, ME);
+        client.setQueryData(WORKOUT_KEYS.active, active);
+      },
+    });
+    const heading = screen.getByRole("heading", { name: "Squat" });
+    const reveal = scrolls.filter((call) => call.target === heading);
+    expect(reveal).toHaveLength(1);
+    expect(reveal[0]!.dockReady).toBe(true);
   });
 });

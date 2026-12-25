@@ -19,12 +19,18 @@ export function useSessionReveal({
   exercises,
   current,
   readActive,
+  ready = true,
 }: {
   workout: WorkoutDetail;
   segments: readonly SectionSegment[];
   exercises: readonly WorkoutExerciseDetail[];
   current: CurrentExercise;
   readActive: () => WorkoutDetail | null | undefined;
+  /**
+   * Minor 1357 (final review): false while the screen waits for the shell's dock slot. The open's reveal waits for it,
+   * because until the dock takes its height the list is taller than the one the lifter will see.
+   */
+  ready?: boolean;
 }): {
   headingRefs: RefObject<Map<string, HTMLHeadingElement>>;
   /** Arms the pending heading reveal; the ref stays private (minor 971). */
@@ -65,7 +71,7 @@ export function useSessionReveal({
   const shownOnOpen = useRef(false);
   const panelOf = (id: string) => headingRefs.current.get(id)?.closest("article")?.querySelector("form");
   useEffect(() => {
-    if (shownOnOpen.current || current.currentId === null) return;
+    if (!ready || shownOnOpen.current || current.currentId === null) return;
     const panel = panelOf(current.currentId);
     if (panel) {
       shownOnOpen.current = true;
@@ -78,7 +84,7 @@ export function useSessionReveal({
     if (heading === undefined) return;
     shownOnOpen.current = true;
     heading.scrollIntoView?.({ block: "nearest" });
-  }, [current.currentId]);
+  }, [current.currentId, ready]);
   // Spec 17.4 AC14, AC15: a log asks for the panel to be shown again, once the screen holds this many sets; an Undo
   // once the row it deleted has left the list (minor 428: a count only works for a list that grows). See the effect
   // below.

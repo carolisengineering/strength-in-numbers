@@ -227,6 +227,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
     exercises,
     current,
     readActive: () => queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active),
+    ready: !awaitingSlot,
   });
 
   const [logStore] = useState(createLogActionStore);
