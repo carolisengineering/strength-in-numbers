@@ -205,3 +205,13 @@ describe("17.9 §5.2 — option B: the caption and the unit inside the row", () 
     expect(document.querySelector("[data-row-box]")).toBeNull();
   });
 });
+
+describe("minor 1355 — the row layout takes no labelAside or below", () => {
+  it("minor 1355: a type error, checked by typecheck (this function is never called)", () => {
+    const never = () => (
+      // @ts-expect-error minor 1355: the row layout takes no labelAside
+      <NumberStepper layout="row" labelAside={<span />} id="x" label="Reps" value="" inputMode="numeric" decreaseText="−1" increaseText="+1" decreaseLabel="−1, decrease reps for X" increaseLabel="+1, increase reps for X" canDecrease canIncrease onChange={() => {}} onDecrease={() => {}} onIncrease={() => {}} />
+    );
+    expect(typeof never).toBe("function");
+  });
+});

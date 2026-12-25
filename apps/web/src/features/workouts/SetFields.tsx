@@ -158,17 +158,18 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
   // Spec 17.14 AC7: only the first visible measure carries the rest slot.
   const first = visibleMeasures(modality)[0];
   const asideOf = (measure: MeasureName): ReactNode => (measure === first ? restSlot : undefined);
+  // Minor 1355: the row layout takes no label-line aside or unit strip, so they are passed only with the stack.
+  const placement = (measure: MeasureName, under?: ReactNode): { layout: "row" } | { layout: "stack"; below: ReactNode; labelAside: ReactNode } =>
+    layout === "row" ? { layout: "row" } : { layout: "stack", below: under, labelAside: asideOf(measure) };
   const control = (measure: MeasureName): ReactNode => {
     switch (measure) {
       case "weight":
         return (
           <NumberStepper
-            layout={layout}
+            {...placement("weight", below?.("weight"))}
             id={id("weight")}
             label={modality === "weighted_bodyweight" ? "Added weight" : "Weight"}
             unit={draft.weightUnit}
-            below={below?.("weight")}
-            labelAside={asideOf("weight")}
             value={draft.weight}
             inputMode="decimal"
             error={errors.weight}
@@ -186,10 +187,9 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
       case "reps":
         return (
           <NumberStepper
-            layout={layout}
+            {...placement("reps")}
             id={id("reps")}
             label="Reps"
-            labelAside={asideOf("reps")}
             value={draft.reps}
             inputMode="numeric"
             error={errors.reps}
@@ -207,12 +207,10 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
       case "distance":
         return (
           <NumberStepper
-            layout={layout}
+            {...placement("distance", below?.("distance"))}
             id={id("distance")}
             label={carryLabel ? `Distance (${draft.distanceUnit})` : "Distance"}
             unit={carryLabel ? undefined : draft.distanceUnit}
-            below={below?.("distance")}
-            labelAside={asideOf("distance")}
             value={draft.distance}
             inputMode="decimal"
             error={errors.distance}
@@ -230,11 +228,10 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
       case "calories":
         return (
           <NumberStepper
-            layout={layout}
+            {...placement("calories")}
             id={id("calories")}
             label="Calories"
             unit="cal"
-            labelAside={asideOf("calories")}
             value={draft.calories}
             inputMode="numeric"
             error={errors.calories}

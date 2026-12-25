@@ -1296,7 +1296,7 @@ const CONTAINER_REM = { stepper: 13.5, panel: 13, "editor-card": 14 };
 const layout = [];
 
 /**
- * Spec 17.14: each container (a stepper's group, the panel's `.fields`, a routine editor card) must show its stacked
+ * Spec 17.14: each container (a stepper's size container, the panel's `.fields`, a routine editor card) must show its stacked
  * layout exactly when its content box is below its threshold. With `base16` (a 16 px root), a container below its
  * threshold is itself a finding (AC6: nothing changes at a 16 px base from 320 to 1440 px). Final review: a container
  * drawn with no width (`container-type: inline-size` drops an element's content width) is a finding, not skipped, and
@@ -1337,7 +1337,8 @@ async function layoutChecks(page, { base16, needs = [] }) {
         // #519: the container the 13.5rem rule is about (`container: stepper`), not the group: a stepper with no unit
         // (Reps, a carry's Distance) has no group, and on a label line the group is the row itself (minor 814).
         let container = row;
-        while (container && getComputedStyle(container).containerName !== "stepper") container = container.parentElement;
+        // Minor 1350: a container can carry more than one name ("stepper panel").
+        while (container && !getComputedStyle(container).containerName.split(/\s+/).includes("stepper")) container = container.parentElement;
         // Only the stepper's own group names it (never a planned-set row's group around a unitless stepper).
         const own = row.closest('[role="group"]');
         const group = own && container?.contains(own) ? own : null;
