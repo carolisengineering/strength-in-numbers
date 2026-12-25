@@ -335,6 +335,34 @@ describe("17.9 AC28 — a double tap on Save", () => {
     expect(patches(fake)).toHaveLength(1);
     expect(fake.requestsTo("POST", /\/sets$/)).toHaveLength(0);
   });
+
+  // The confirm's buttons sit over the bar's button (DockBar), so a double tap's second tap lands on the bar the first
+  // tap brought back. jsdom has no layout, so the second tap is a click on the bar right after (inside the window).
+  it("final review: a double tap on the confirm's Delete set makes one DELETE and no POST", async () => {
+    const { fake, user } = await setup();
+    await editRow(user, 2);
+    await user.click(within(dockForm()).getByRole("button", { name: "More set options for Overhead Press" }));
+    await user.click(within(dockForm()).getByRole("button", { name: "Delete set" }));
+    await within(slot()).findByRole("button", { name: "Keep set" });
+    await user.click(within(slot()).getAllByRole("button", { name: "Delete set" }).find((b) => !dockForm().contains(b))!);
+    await user.click(barButton());
+    await quiet();
+    expect(fake.requestsTo("DELETE", /\/sets\//)).toHaveLength(1);
+    expect(fake.requestsTo("POST", /\/sets$/)).toHaveLength(0);
+  });
+
+  it("final review: a double tap on Keep set saves nothing", async () => {
+    const { fake, user } = await setup();
+    await editRow(user, 2);
+    await user.click(increaseReps());
+    await user.click(within(dockForm()).getByRole("button", { name: "More set options for Overhead Press" }));
+    await user.click(within(dockForm()).getByRole("button", { name: "Delete set" }));
+    await user.click(await within(slot()).findByRole("button", { name: "Keep set" }));
+    await user.click(barButton());
+    await quiet();
+    expect(patches(fake)).toHaveLength(0);
+    expect(fake.requestsTo("DELETE", /\/sets\//)).toHaveLength(0);
+  });
 });
 
 describe("17.9 AC29 — the inline fallback is unchanged", () => {
