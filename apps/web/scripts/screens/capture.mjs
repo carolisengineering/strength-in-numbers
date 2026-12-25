@@ -1828,13 +1828,14 @@ async function desktopPass(browser) {
             const panes = await page.locator("[data-pane]").count();
             if (panes > 0) found.push(`${panes} panes drawn beside a live workout`);
             // Spec 17.9 AC3, AC19: where the window is tall enough the dock sits under <main> in its column, at the
-            // list's measure with the Screen's padding, so the docked panel's edges are the cards' (8 px allowed for a
-            // classic scrollbar's gutter, minor 1354); 640 × 400 falls back to the panel in its card.
+            // list's measure with the Screen's padding, so the docked panel's edges are the cards' (within 2 px: since
+            // minor 1354 the dock keeps <main>'s scrollbar gutter, so a classic scrollbar moves both columns alike, and
+            // the gutter's half, about 7.5 px, is a finding); 640 × 400 falls back to the panel in its card.
             const m = await measureDock(page);
             if (viewport.height >= DOCK_COMPACT_PX) {
               found.push(...slotViolations(m, viewport.width + " × " + viewport.height));
               if (!m.missing && (m.cardLeft === null || m.panelLeft === null)) found.push("no card in <main> or no panel in the dock to line up");
-              else if (!m.missing && (Math.abs(m.panelLeft - m.cardLeft) > 8 || Math.abs(m.panelRight - m.cardRight) > 8)) {
+              else if (!m.missing && (Math.abs(m.panelLeft - m.cardLeft) > 2 || Math.abs(m.panelRight - m.cardRight) > 2)) {
                 found.push(`the docked panel spans ${Math.round(m.panelLeft)}–${Math.round(m.panelRight)}, the cards ${Math.round(m.cardLeft)}–${Math.round(m.cardRight)}`);
               }
             } else {

@@ -78,12 +78,13 @@ export function useSessionReveal({
       panel.scrollIntoView?.({ block: "nearest" });
       return;
     }
-    // Minor 1352: docked (Spec 17.9), the form is in the dock, not the card, so the open shows the current card's
-    // heading instead, which "nearest" leaves alone when it is already in view.
-    const heading = headingRefs.current.get(current.currentId);
-    if (heading === undefined) return;
+    // Minor 1352: docked (Spec 17.9), the form is in the dock, not the card, so the open shows the current card itself,
+    // its heading and logged rows: "nearest" leaves a card wholly in view alone, shows the rest of one partly in view, and
+    // puts a card taller than the list at its top.
+    const card = headingRefs.current.get(current.currentId)?.closest("article");
+    if (!card) return;
     shownOnOpen.current = true;
-    heading.scrollIntoView?.({ block: "nearest" });
+    card.scrollIntoView?.({ block: "nearest" });
   }, [current.currentId, ready]);
   // Spec 17.4 AC14, AC15: a log asks for the panel to be shown again, once the screen holds this many sets; an Undo
   // once the row it deleted has left the list (minor 428: a count only works for a list that grows). See the effect

@@ -100,10 +100,9 @@ describe("minor 1352 — opening docked reveals the current card", () => {
   // Not `setup()`: it clears the scroll spy after the screen opens, and the open's reveal is what's checked here.
   const opening = [ex("First", { plannedSets: planned(1), sets: [makeSet({ setNumber: 1 })] }), ex("Second", { plannedSets: planned(3) })];
 
-  it("minor 1352: docked, the open scrolls the current card's heading into view, nearest", async () => {
+  it("minor 1352: docked, the open scrolls the current card into view, nearest, so its logged rows show with its heading", async () => {
     await startLiveSession(auth, { exercises: opening });
-    const heading = within(card("Second")).getByRole("heading", { name: "Second" });
-    const at = scroll.mock.contexts.indexOf(heading);
+    const at = scroll.mock.contexts.indexOf(card("Second"));
     expect(at).toBeGreaterThanOrEqual(0);
     expect(scroll.mock.calls[at]).toEqual([{ block: "nearest" }]);
   });

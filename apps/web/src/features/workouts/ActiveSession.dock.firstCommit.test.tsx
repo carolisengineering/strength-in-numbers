@@ -49,6 +49,13 @@ describe("minor 1357 — a direct load draws the panel in the dock from the firs
     expect(screen.queryByRole("form")).not.toBeNull();
     records.push(...observer.takeRecords());
     observer.disconnect();
+    // Final review: drawn within `render` is not enough, so prove the session's card came in the same insertion as the
+    // shell's dock slot, i.e. in the shell's first commit, while the slot was not yet handed out. A gate that drew the
+    // session a commit later would put its card in a later record, and this test would no longer reach that state.
+    const subtree = (record: MutationRecord): Element[] => [...record.addedNodes].filter((node): node is Element => node instanceof Element);
+    const shellCommit = records.find((record) => subtree(record).some((node) => node.matches("[data-dock-slot]") || node.querySelector("[data-dock-slot]") !== null));
+    expect(shellCommit, "the shell's first commit").toBeDefined();
+    expect(subtree(shellCommit!).some((node) => node.querySelector("article") !== null)).toBe(true);
     const main = screen.getByRole("main");
     const inMain = records.filter((record) => main.contains(record.target));
     expect(inMain.flatMap((record) => [...record.addedNodes, ...record.removedNodes]).filter(holdsForm)).toEqual([]);
@@ -64,8 +71,8 @@ describe("minor 1357 — a direct load draws the panel in the dock from the firs
         client.setQueryData(WORKOUT_KEYS.active, active);
       },
     });
-    const heading = screen.getByRole("heading", { name: "Squat" });
-    const reveal = scrolls.filter((call) => call.target === heading);
+    const article = screen.getByRole("article", { name: "Squat" });
+    const reveal = scrolls.filter((call) => call.target === article);
     expect(reveal).toHaveLength(1);
     expect(reveal[0]!.dockReady).toBe(true);
   });
@@ -81,11 +88,11 @@ describe("minor 1357 — a direct load draws the panel in the dock from the firs
         client.setQueryData(WORKOUT_KEYS.active, active);
       },
     });
-    const heading = screen.getByRole("heading", { name: "Squat" });
-    const headingAt = scrolls.findIndex((call) => call.target === heading);
-    const bannerAt = scrolls.findIndex((call) => call.target !== heading && call.target.querySelector("[role='alert'], [data-request-id], button") !== null);
-    expect(headingAt).toBeGreaterThanOrEqual(0);
-    expect(bannerAt).toBeGreaterThan(headingAt);
+    const article = screen.getByRole("article", { name: "Squat" });
+    const cardAt = scrolls.findIndex((call) => call.target === article);
+    const bannerAt = scrolls.findIndex((call) => call.target !== article && call.target.querySelector("[role='alert'], [data-request-id], button") !== null);
+    expect(cardAt).toBeGreaterThanOrEqual(0);
+    expect(bannerAt).toBeGreaterThan(cardAt);
     await quiet();
   });
 });
