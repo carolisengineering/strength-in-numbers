@@ -1,18 +1,14 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useState } from "react";
 import type { Modality, SetEntry } from "@sin/core";
 
 import { Sheet } from "../../ui/Sheet";
 import { EditSetForm } from "./edit/EditSetForm";
 import { useScreenMode } from "./screenMode";
-import { reportUnexpected } from "./reportUnexpected";
-import { resolveFailure, type GoneReason } from "./sessionErrors";
+import type { GoneReason } from "./sessionErrors";
 import { SetFields } from "./SetFields";
 import { SetSheetActions } from "./SetSheetActions";
-import { diffForPatch, draftForEdit, unitDefaultsFor } from "./setDraft";
-import { useSetSheetForm } from "./useSetSheetForm";
-import { useDeleteSet, useUpdateSet } from "./useWorkoutMutations";
+import { useLiveSetEdit } from "./useLiveSetEdit";
 import styles from "./SetEditSheet.module.css";
-import { sheetError } from "../../ui/SheetActions";
 
 export interface SetEditSheetProps {
   /** The set being edited, or `null` while the sheet is closed. */
@@ -78,10 +74,6 @@ export function SetEditSheet({ set, adding = null, ...rest }: SetEditSheetProps)
   );
 }
 
-// The live sheet only PATCHes, so its draft's key is never sent, and it never calls `crypto.randomUUID` (missing on a
-// non-secure origin).
-const LIVE_SHEET_KEY = (): string => "edit";
-
 function EditForm({
   set,
   modality,
@@ -90,74 +82,32 @@ function EditForm({
   onClose,
   onGone,
 }: Omit<SetEditSheetProps, "adding"> & { set: SetEntry }) {
-  const update = useUpdateSet();
-  const del = useDeleteSet();
-  const { draft, errors, onChange, formError, setFormError, applyServerErrors, confirm, formId, parsed } = useSetSheetForm({
-    initialDraft: () => draftForEdit(set, unitDefaultsFor(unitPreference, modality)),
-    newKey: LIVE_SHEET_KEY,
+  const { draft, errors, onChange, formError, confirm, formId, parsed, save, remove, saving, deleting } = useLiveSetEdit({
+    set,
     modality,
+    unitPreference,
+    onDone: onClose,
+    onGone,
   });
-  const inFlight = useRef(false);
-
-  function failed(op: "update-set" | "delete-set", error: unknown) {
-    reportUnexpected(op, error);
-    const action = resolveFailure(op, error);
-    if (action.type === "gone") {
-      onClose();
-      onGone(action.reason);
-    } else if (action.type === "fields") {
-      applyServerErrors(action.fieldErrors, "Couldn't save the set — check the values and try again");
-    } else if (action.type === "retry") {
-      setFormError(sheetError(action.text));
-    }
-    // No `ok` branch: `useDeleteSet` already turns a 404 into success, so it never reaches here.
-  }
-
-  async function save(event: FormEvent) {
-    event.preventDefault();
-    if (confirm.confirming || inFlight.current || !parsed.ok) return; // Enter in a field while the confirm is up saves nothing
-    const patch = diffForPatch(set, parsed.body);
-    if (patch === null) {
-      onClose(); // nothing changed: no request
-      return;
-    }
-    inFlight.current = true;
-    setFormError(null);
-    try {
-      await update.mutateAsync({ id: set.id, body: patch, modality });
-      onClose();
-    } catch (error) {
-      failed("update-set", error);
-    } finally {
-      inFlight.current = false;
-    }
-  }
-
-  async function remove() {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setFormError(null);
-    try {
-      await del.mutateAsync({ id: set.id, modality });
-      onClose();
-    } catch (error) {
-      confirm.failed();
-      failed("delete-set", error);
-    } finally {
-      inFlight.current = false;
-    }
-  }
 
   return (
-    <form id={formId} className={styles.form} onSubmit={(event) => void save(event)} noValidate>
+    <form
+      id={formId}
+      className={styles.form}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+      noValidate
+    >
       <SetFields modality={modality} exerciseName={exerciseName} draft={draft} errors={errors} onChange={onChange} idPrefix={`edit-${set.id}`} />
       <SetSheetActions
         formId={formId}
         confirm={confirm}
         deletes={{ set, modality }}
         primaryLabel="Save"
-        saving={update.isPending}
-        deleting={del.isPending}
+        saving={saving}
+        deleting={deleting}
         canSave={parsed.ok}
         onDelete={() => void remove()}
         formError={formError}
