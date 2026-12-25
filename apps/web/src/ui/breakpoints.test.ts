@@ -27,6 +27,13 @@ const ALLOWED = ["48rem", "64rem"];
  */
 const CONTAINER_THRESHOLDS: Record<string, string> = { stepper: "13.5rem", panel: "13rem", "editor-card": "14rem", "row-box": "12rem" };
 
+/**
+ * Spec 17.9 AC21: the one other width a container may name. The dock's edit draws Cancel, Warm-up and More on one row
+ * once the panel holds the three at their own widths (SetFields.module.css `.threeActions`); the harness's `editHeightViolations`
+ * checks it, not CONTAINER_REM, whose panel rule is the stacked layout's 13rem.
+ */
+const EXTRA_CONTAINER_WIDTHS: Record<string, string> = { panel: "20rem" };
+
 interface Condition {
   condition: string;
   width: string;
@@ -71,7 +78,8 @@ function offense({ condition, width, container }: Condition): string | null {
   if (container === null) return `unnamed @container ${condition}`;
   const threshold = CONTAINER_THRESHOLDS[container];
   if (threshold === undefined) return `unknown container ${container} ${condition}`;
-  return width === threshold ? null : `${container} ${condition} (its threshold is ${threshold})`;
+  if (width === threshold || width === EXTRA_CONTAINER_WIDTHS[container]) return null;
+  return `${container} ${condition} (its threshold is ${threshold})`;
 }
 
 describe("17.12 AC1 — breakpoints are tokens, and every media condition uses one of them", () => {
@@ -131,6 +139,8 @@ describe("17.14 AC11 — a container query names its container and that containe
   it("a named container at its own threshold is fine", () => {
     expect(offenses("@container stepper (width < 13.5rem) {")).toEqual([null]);
     expect(offenses("@container panel (width < 13rem) {")).toEqual([null]);
+    expect(offenses("@container panel (width >= 20rem) {")).toEqual([null]);
+    expect(offenses("@container stepper (width >= 20rem) {")).toEqual(["stepper (width >= 20rem) (its threshold is 13.5rem)"]);
     expect(offenses("@container editor-card (width < 14rem) {")).toEqual([null]);
   });
 

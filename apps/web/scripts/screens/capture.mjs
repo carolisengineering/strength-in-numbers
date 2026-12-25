@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { insertIndexForSection, resultIssues, roundTimeIssues, sectionForNewExercise, timerChangeKeepsRecorded, timersEqual } from "@sin/core";
 
 import * as D from "./data.mjs";
-import { compactViolations, fallbackViolations, fitViolations, focusViolations, heightViolations, panelFitViolations, keyboardDockViolations, restLabelViolations, rowBoxViolations, slotViolations } from "./dockRules.mjs";
+import { compactViolations, editHeightViolations, fallbackViolations, fitViolations, focusViolations, heightViolations, panelFitViolations, keyboardDockViolations, restLabelViolations, rowBoxViolations, slotViolations } from "./dockRules.mjs";
 import { clockCountsPage, commitsNavigation, redirectsNavigation } from "./pageRules.mjs";
 import { selectionFrom } from "./store.mjs";
 
@@ -2104,7 +2104,8 @@ const measureDock = (page) =>
     const nav = shell.dataset.layout === "wide" ? null : shell.querySelector(":scope > nav")?.getBoundingClientRect();
     const card = [...main.querySelectorAll("article")].map((a) => a.getBoundingClientRect()).find((r) => r.width > 0);
     const panel = dock.querySelector('form[aria-label^="Log a set of"]')?.getBoundingClientRect();
-    const log = dock.querySelector("[data-session-bar] > button")?.getBoundingClientRect();
+    // Spec 17.9 AC25: while a delete asks, the bar's place holds the confirm, whose buttons sit in a row of their own.
+    const log = (dock.querySelector("[data-session-bar] > button") ?? dock.querySelector("[data-session-bar] button"))?.getBoundingClientRect();
     if (!log) return { missing: "no Log button in the dock" };
     // The panel is the dock's scroller (the pinned bar), so a form taller than its room shows only as the panel scrolling.
     const scroller = dock.querySelector(":scope > :first-child:not([data-session-bar])");
@@ -2478,14 +2479,18 @@ try {
     await tryStep("delete confirm (live)", async () => {
       state.done = true;
       try {
+        // Spec 17.9 Phase B: docked, a row tap loads the set into the dock (its confirm is s179-dock-edit-confirm), so
+        // the sheet's confirm is shot where the dock falls back to the inline panel: 568 px tall, under DOCK_COMPACT_PX.
+        await page.setViewportSize({ width: opts.viewport.width, height: 568 });
         await go("/app/workouts");
         await (await currentCard(page)).getByRole("listitem").first().getByRole("button").first().click();
         await page.waitForSelector("dialog[open]", { timeout: 4000 });
         await page.getByRole("button", { name: "Delete set" }).click();
         await page.getByRole("button", { name: "Keep set" }).waitFor({ timeout: 4000 });
-        await shoot(page, device, "26i-delete-confirm-live", "Spec 17.5 AC18: Delete set asks in place; Keep set has focus");
+        await shoot(page, device, "26i-delete-confirm-live", "Spec 17.5 AC18: Delete set asks in place; Keep set has focus (the inline fallback's sheet, 568 px tall)");
         await page.keyboard.press("Escape");
       } finally {
+        await page.setViewportSize(opts.viewport);
         state.done = false;
       }
     });
@@ -4254,6 +4259,67 @@ try {
           ...fitViolations(fullFloor, `full at 390 × ${DOCK_FULL_PX}`),
           ...panelFitViolations(fullFloor, `full at 390 × ${DOCK_FULL_PX}`),
         ]);
+
+        // Spec 17.9 Phase B (AC21, AC25, AC32): a logged set loaded into the dock, its delete confirm in the bar's place,
+        // and the compact edit. Each keeps the dock's fit, and the edit form is as tall as the new set's panel.
+        const dockFormHeight = () => page.evaluate(() => document.querySelector("[data-dock-slot] [data-dock] form")?.getBoundingClientRect().height ?? null);
+        // Which part of the form differs, when the heights do: each child's height, then the actions row's.
+        const dockFormParts = () => page.evaluate(() => {
+          const form = document.querySelector("[data-dock-slot] [data-dock] form");
+          if (!form) return "no form";
+          const h = (el) => Math.round(el.getBoundingClientRect().height * 10) / 10;
+          const fields = form.querySelector(":scope > div:nth-child(2)");
+          return [...form.children].map(h).join(" / ") + (fields ? ` | fields: ${[...fields.children].map((c) => `${c.getAttribute("data-panel-actions") !== null ? "actions " : ""}${h(c)}`).join(" / ")}` : "") + ` | head: ${[...(form.querySelector("[data-panel-head]")?.children ?? [])].map(h).join(" / ")}`;
+        });
+        const editShots = async (where, names, { sameHeight = true } = {}) => {
+          const newSetHeight = await dockFormHeight();
+          const newSetParts = await dockFormParts();
+          const row = page.locator("[data-set-row]").first();
+          if ((await row.count()) === 0) {
+            dockReport(shotOf(names.edit), [`${where}: no logged row to edit in the current card`]);
+            return;
+          }
+          await row.click();
+          await appWait(page, 300); // app: the set loads into the dock
+          const editHeight = await dockFormHeight();
+          if (newSetHeight !== editHeight) console.log(`  dock edit ${where}: new set ${newSetParts}; edit ${await dockFormParts()}`);
+          const bump = page.locator("[data-dock-slot] form").getByRole("button", { name: /increase reps/ });
+          if (await bump.count()) await bump.click();
+          await shoot(page, device, names.edit, `Spec 17.9 AC21: ${where}, a logged set loaded into the dock with Reps changed once; the bar reads Save`);
+          const edit = await measureDock(page);
+          dockReport(shotOf(names.edit), [
+            ...((await page.locator("[data-dock-slot] form[aria-label^='Edit set']").count()) ? [] : [`${where}: the dock shows no edit form`]),
+            // §5.3's one actions row needs a 20rem panel; at 320 px More wraps, so there the list's 160 px is the check.
+            ...(sameHeight ? editHeightViolations({ newSetHeight, editHeight }) : []),
+            ...heightViolations(edit, {}),
+            ...slotViolations(edit, `${where}, editing`),
+            ...fitViolations(edit, `${where}, editing`),
+          ]);
+          if (names.confirm) {
+            await inDock(/^More set options for /).click();
+            await appWait(page, 300); // app: More's block opens
+            await page.locator("[data-dock-slot] form").getByRole("button", { name: "Delete set" }).click();
+            await appWait(page, 300); // app: the confirm takes the bar's place
+            await shoot(page, device, names.confirm, `Spec 17.9 AC25: ${where}, More open and Delete set tapped: the question, Keep set and Delete set in the bar's place`);
+            const confirm = await measureDock(page);
+            dockReport(shotOf(names.confirm), [
+              ...((await inDock("Keep set").count()) ? [] : [`${where}: no Keep set in the dock`]),
+              ...slotViolations(confirm, `${where}, the delete confirm`),
+              ...fitViolations(confirm, `${where}, the delete confirm`),
+            ]);
+            await inDock("Keep set").click();
+            await appWait(page, 300);
+          }
+          await page.locator("[data-dock-slot] form").getByRole("button", { name: "Cancel" }).click();
+          await appWait(page, 300); // app: the new set's panel comes back
+        };
+        await sized(390, 844);
+        await editShots("390 × 844", { edit: "s179-dock-edit", confirm: "s179-dock-edit-confirm" });
+        await sized(390, DOCK_COMPACT_PX);
+        await editShots(`compact at 390 × ${DOCK_COMPACT_PX}`, { edit: "s179-dock-edit-compact-floor" });
+        await sized(320, 620);
+        await editShots("compact at 320 × 620", { edit: "s179-dock-edit-compact" }, { sameHeight: false });
+        await page.evaluate(() => { try { window.localStorage.removeItem("sin:workout:drafts"); } catch { /* storage blocked */ } });
 
         // AC8: under DOCK_COMPACT_PX the panel falls back into its card, today's screen.
         await sized(320, 568);

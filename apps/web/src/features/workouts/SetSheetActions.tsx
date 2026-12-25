@@ -31,8 +31,13 @@ export interface SetSheetActionsProps {
  * set takes Delete set's place (so a double tap keeps the set) and the confirm's Delete set takes Save's, with the
  * question as the row's status line. A save failure is the row's error (minor 496), so it shows however far the body is scrolled.
  */
+/** Spec 17.5: Delete set's question, in the sheet's row and (Spec 17.9 AC25) in the dock's bar place. */
+export function deleteQuestion(set: SetEntry, modality: Modality): string {
+  return `Delete set ${set.setNumber}? ${formatSet(set, modality)} will be removed.`;
+}
+
 export function SetSheetActions({ formId, confirm, deletes, primaryLabel, saving, deleting, canSave, onDelete, formError }: SetSheetActionsProps) {
-  const question = deletes === null ? null : `Delete set ${deletes.set.setNumber}? ${formatSet(deletes.set, deletes.modality)} will be removed.`;
+  const question = deletes === null ? null : deleteQuestion(deletes.set, deletes.modality);
   const questionId = useId();
   const asking = confirm.confirming && question !== null;
   const questionRef = useRef<HTMLSpanElement | null>(null);

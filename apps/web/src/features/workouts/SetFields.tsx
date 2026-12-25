@@ -61,6 +61,10 @@ export type SetFieldsProps = SetFieldsBase & {
   restSlot?: ReactNode;
   /** Spec 17.9 §5.2 (entry only): `"row"` in the dock, caption and unit inside each measure's row (option B). */
   layout?: StepperLayout;
+  /** Spec 17.9 AC21 (entry only): drawn first in the panel's actions, before Warm-up (the dock edit's Cancel). */
+  leading?: ReactNode;
+  /** Spec 17.9 AC25 (entry only): drawn last inside More's block (the dock edit's Delete set). */
+  moreExtra?: ReactNode;
 };
 
 type StepperLayout = "stack" | "row";
@@ -368,7 +372,7 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
  * Spec 17.1 §6.4–§6.5, Spec 17.8 Phase B: a stepper for every measure (`StepperMeasures`).
  * Spec 17.7 Phase B: a Warm-up toggle and More in one row; More reveals set type and the units, scrolled clear of the bar.
  */
-function EntryFields(props: Common & { exerciseName: string; logCount?: number | undefined; restSlot?: ReactNode; layout?: StepperLayout | undefined }) {
+function EntryFields(props: Common & { exerciseName: string; logCount?: number | undefined; restSlot?: ReactNode; layout?: StepperLayout | undefined; leading?: ReactNode; moreExtra?: ReactNode }) {
   const { modality, draft, onChange, id, exerciseName, logCount = 0 } = props;
   // More is open for one log: a successful log closes it, so the next set's panel starts compact and 17.4's post-log
   // reveal can fit it above the bar (at 320 × 568 an open block could not). Minor 449: nothing else closes it (an Undo
@@ -385,7 +389,8 @@ function EntryFields(props: Common & { exerciseName: string; logCount?: number |
   return (
     <div className={styles.fields}>
       <StepperMeasures {...props} nameCarryUnit />
-      <div className={styles.panelActions} data-panel-actions="">
+      <div className={props.leading === undefined ? styles.panelActions : `${styles.panelActions} ${styles.threeActions}`} data-panel-actions="">
+        {props.leading}
         <WarmupToggle exerciseName={exerciseName} pressed={draft.setType === "warmup"} onToggle={() => onChange("setType", draft.setType === "warmup" ? "working" : "warmup")} />
         <Button variant="secondary" aria-expanded={optionsOpen} aria-label={`More set options for ${exerciseName}`} onClick={() => setOpenFor(optionsOpen ? null : logCount)}>
           More
@@ -396,6 +401,7 @@ function EntryFields(props: Common & { exerciseName: string; logCount?: number |
           <SetTypeField {...props} />
           {measures.includes("weight") ? <UnitStrip measure="weight" draft={draft} onChange={onChange} id={id} /> : null}
           {measures.includes("distance") ? <UnitStrip measure="distance" draft={draft} onChange={onChange} id={id} /> : null}
+          {props.moreExtra}
         </div>
       ) : null}
     </div>

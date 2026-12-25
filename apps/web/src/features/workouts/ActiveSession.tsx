@@ -23,6 +23,9 @@ import { restAfterLog } from "./restTimer";
 import { useRestStore, useRestStores } from "./useRestTimer";
 import { EntryRow, type LoggedEvent } from "./EntryRow";
 import { Dock } from "./Dock";
+import { DockBar } from "./DockBar";
+import { createDockEditStore, DockEditContext, useDockEditing } from "./dockEdit";
+import { DockEditForm } from "./DockEditForm";
 import { useDockMode } from "../../ui/dockMode";
 import { useDockSlot } from "../../ui/dockSlot";
 import { CollapsedExercise, ExerciseCard, moveReasonsAt, type CardLink } from "./ExerciseCard";
@@ -79,7 +82,7 @@ import { rereadFresh } from "./readGuard";
 import { RetryingLine } from "./RetryingLine";
 import { useTimedGrouping } from "./sections/useTimedGrouping";
 import { useKeepScreenAwake } from "./useKeepScreenAwake";
-import { notSavedYet } from "./undoOffer";
+import { notSavedYet, setListed } from "./undoOffer";
 import { useUndoLastLog } from "./useUndoLastLog";
 import { useToday } from "./useToday";
 import { WorkoutMenu } from "./WorkoutMenu";
@@ -232,6 +235,30 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
 
   const [logStore] = useState(createLogActionStore);
   const { announcement, announce: setAnnouncement } = useStatusAnnouncer();
+  // Spec 17.9 Phase B: a logged set loaded into the dock. The store holds the tap; the edit is live only while docked,
+  // on the current exercise, and while the set is still listed there, read from the list so a queued set's key swap
+  // carries the server id into its Save. Declared before `useRefusedFinish`, whose effects must stay the screen's last.
+  const [dockEditStore] = useState(createDockEditStore);
+  const dockEditing = useDockEditing(dockEditStore);
+  // AC24 (review minor): a row tap that a changed edit keeps is said, not silent; the row is a toggle that didn't move.
+  useEffect(() => dockEditStore.onRefused((kept) => setAnnouncement(`Save or cancel set ${kept.setNumber} first`)), [dockEditStore, setAnnouncement]);
+  const liveEdit = useMemo(() => {
+    if (!docked || dockEditing === null || dockEditing.exerciseId !== current.currentId) return null;
+    const exercise = rows.find((row) => row.exercise.id === dockEditing.exerciseId)?.exercise;
+    const set = exercise?.sets.find((row) => setListed([dockEditing.set], row));
+    return exercise && set ? { exercise, set } : null;
+  }, [docked, dockEditing, current.currentId, rows]);
+  // Design call 5: another exercise chosen, the inline fallback, or the set gone from the list ends the edit.
+  useEffect(() => {
+    if (dockEditing !== null && liveEdit === null) dockEditStore.end();
+  }, [dockEditing, liveEdit, dockEditStore]);
+  const liveEditKey = liveEdit === null ? null : (liveEdit.set.clientGeneratedId ?? liveEdit.set.id);
+  const liveEditRef = useRef(liveEdit);
+  liveEditRef.current = liveEdit;
+  useEffect(() => {
+    const edit = liveEditRef.current;
+    if (liveEditKey !== null && edit !== null) setAnnouncement(`Editing set ${edit.set.setNumber} of ${edit.exercise.exerciseNameSnapshot}`);
+  }, [liveEditKey, setAnnouncement]);
   const currentIdRef = useRef<string | null>(current.currentId);
   useLayoutEffect(() => {
     currentIdRef.current = current.currentId;
@@ -697,8 +724,11 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   const unlogged = useMemo(() => unloggedPlanned(rows), [rows]);
   const mode = barMode(rows, current.currentId);
   const freeForm = unlogged.planned === 0;
+  // §6.3: while a set is being edited the bar's button is its Save, whatever mode the bar would be in (AC21).
   const barAction: BarAction =
-    mode === "add"
+    liveEdit !== null
+      ? { kind: "log" }
+      : mode === "add"
       ? { kind: "add", disabled: structureBusy, onClick: () => setPickerOpen(true) }
       : mode === "finish"
         ? { kind: "finish", disabled: finishDisabled, onClick: openFinish }
@@ -725,13 +755,22 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
   };
 
   const sessionBar = (
-    <SessionBar undo={undo} totalSets={totalSets} lockedText={lockedText} unsavedKinds={unsavedKinds} barAction={barAction} />
+    <SessionBar undo={undo} totalSets={totalSets} lockedText={lockedText} unsavedKinds={unsavedKinds} barAction={barAction} editing={liveEdit !== null} />
   );
   // Spec 17.9 AC10: the dock's panel is the same `EntryRow` the card draws inline, keyed by the exercise, with the props
   // `renderRow` gives the card; it publishes to the same `logAction` store, so the bar reads it as before.
   const currentExercise = docked ? (rows.find((row) => row.exercise.id === current.currentId)?.exercise ?? null) : null;
   const dockPanel =
-    currentExercise === null ? null : (
+    liveEdit !== null && dockMode !== "inline" ? (
+      <DockEditForm
+        key={liveEditKey}
+        set={liveEdit.set}
+        exercise={liveEdit.exercise}
+        unitPreference={unitPreference}
+        form={dockMode}
+        onGone={liveCard.onGone}
+      />
+    ) : currentExercise === null ? null : (
       <EntryRow
         key={currentExercise.id}
         form={dockMode}
@@ -746,6 +785,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
 
   return (
     <LogActionContext.Provider value={logStore}>
+    <DockEditContext.Provider value={dockEditStore}>
     <Screen title="Workout">
       <RestLine workoutId={workout.id} />
       <WorkoutMenu
@@ -874,7 +914,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
       />
 
       {dockSlot && dockMode !== "inline"
-        ? createPortal(<Dock form={dockMode} panel={dockPanel} bar={sessionBar} />, dockSlot)
+        ? createPortal(<Dock form={dockMode} panel={dockPanel} bar={<DockBar sessionBar={sessionBar} />} />, dockSlot)
         : awaitingSlot
           ? null
           : sessionBar}
@@ -942,6 +982,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
         </p>
       </ConfirmDialog>
     </Screen>
+    </DockEditContext.Provider>
     </LogActionContext.Provider>
   );
 }

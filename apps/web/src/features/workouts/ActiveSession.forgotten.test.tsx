@@ -48,6 +48,9 @@ async function backdate(user: App["user"]) {
 /** Finish, then the summary and History say the 16th. */
 async function finishAndCheck({ user, fake, router }: App, logged: () => Promise<void>) {
   await logged();
+  // The last log turns the bar's button into Finish workout, and a tap inside the double-tap window is the same tap
+  // (Spec 17.9 review minor), so the deliberate Finish comes after a rest, as a second log does.
+  await restBetweenSets();
   await user.click(finishButton());
   await user.click(within(screen.getByRole("dialog", { name: "Finish workout?" })).getByRole("button", { name: "Finish" }));
   await screen.findByRole("heading", { level: 1, name: "Workout summary" });

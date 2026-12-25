@@ -77,12 +77,12 @@ describe("17.9 AC8 — the stacked look stays everywhere else", () => {
     expect(rowBoxes()).toHaveLength(0);
   });
 
-  it("17.9 AC8: the set edit sheet, opened from a docked screen, keeps the stacked steppers", async () => {
+  it("17.9 AC8, AC21: docked, a logged row loads into the dock (Phase B), not the stacked sheet, and the dock's edit keeps the row boxes", async () => {
     const { user } = await docked({ modality: "weight_reps", name: "Bench", sets: [makeSet({ setNumber: 1, weight: 60, weightKg: 60, weightUnit: "kg", reps: 5 })] });
     await user.click(within(card("Bench")).getByRole("button", { name: /60 kg × 5/ }));
-    const dialog = await screen.findByRole("dialog");
-    expect(rowBoxes(dialog)).toHaveLength(0);
-    expect(within(dialog).getByLabelText("Weight", { selector: "input" })).toBeInTheDocument();
+    const edit = await within(slot()).findByRole("form", { name: "Edit set 1 of Bench" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(rowBoxes(edit).length).toBeGreaterThan(0);
   });
 
   it("17.9 AC8: the result sheet keeps its stacked steppers", async () => {

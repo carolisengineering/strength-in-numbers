@@ -114,6 +114,16 @@
   }
 }
 
+/* Spec 17.9 AC21 (§5.3): the dock's edit puts Cancel before Warm-up and More, on one row, so loading an edit keeps the
+   dock's height. Each column is at least its own content, so a pressed "✓ Warm-up" never breaks as "Warm-/up" (17.14
+   AC8) and Cancel and More share what's left; the three need about 19rem, so from 20rem (a 390 px phone's panel is
+   about 22.4rem). A narrower panel (a 320 px phone, 18rem) keeps the two columns and wraps More. */
+@container panel (width >= 20rem) {
+  .threeActions {
+    grid-template-columns: repeat(3, minmax(max-content, 1fr));
+  }
+}
+
 /* "More" (Spec 17.7 AC15): Set type and the units, revealed inline and scrolled clear of the bar (AC16). */
 .options {
   display: flex;

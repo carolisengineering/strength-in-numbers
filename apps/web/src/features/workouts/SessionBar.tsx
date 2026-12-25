@@ -16,12 +16,15 @@ export function SessionBar({
   lockedText,
   unsavedKinds,
   barAction,
+  editing = false,
 }: {
   undo: ReturnType<typeof useUndoLastLog>;
   totalSets: number;
   lockedText: string | null;
   unsavedKinds: readonly string[];
   barAction: BarAction;
+  /** Spec 17.9 Phase B (design call 6): a set is being edited in the dock, so Undo is not offered. */
+  editing?: boolean;
 }) {
   return (
     <ActionBar data-testid="session-bar" data-session-bar="" className={styles.sessionBar}>
@@ -38,7 +41,7 @@ export function SessionBar({
             confirmation: undo.offer ? confirmationLine(undo.offer.row.setNumber, undo.offer.value) : null,
           })}
         </p>
-        {undo.offer ? (
+        {undo.offer && !editing ? (
           <Button
             variant="secondary"
             className={styles.undo}

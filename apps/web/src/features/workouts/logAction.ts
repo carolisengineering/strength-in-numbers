@@ -10,10 +10,11 @@ import { noSubscribe } from "../../ui/noSubscribe";
  * differs from the profile's; a distance always carries its unit. "Log set" while the draft does not parse.
  * Spec 17.8 AC15 (D6): weight and distance are grouped like the logged row ("Log 1,000 m · 25:00"); the field keeps
  * its own ungrouped text.
+ * Spec 17.9 AC21: the dock's edit says "Save …" with the same body, and "Save set" while the draft does not parse.
  */
-export function logLabel(modality: Modality, draft: SetDraft, unitPreference: "kg" | "lb"): string {
+export function actionLabel(verb: "Log" | "Save", modality: Modality, draft: SetDraft, unitPreference: "kg" | "lb"): string {
   const parsed = parseDraft(modality, draft);
-  if (!parsed.ok) return "Log set";
+  if (!parsed.ok) return `${verb} set`;
   const body = parsed.body;
   const unit = body.weightUnit !== undefined && body.weightUnit !== unitPreference ? ` ${body.weightUnit}` : "";
   const weight = body.weight === undefined || body.weight === null ? "" : `${formatCount(body.weight)}${unit}`;
@@ -21,23 +22,28 @@ export function logLabel(modality: Modality, draft: SetDraft, unitPreference: "k
   const duration = formatClock(body.durationS ?? 0);
   switch (modality) {
     case "weight_reps":
-      return `Log ${weight} × ${reps}`;
+      return `${verb} ${weight} × ${reps}`;
     case "weighted_bodyweight":
-      return `Log +${weight} × ${reps}`;
+      return `${verb} +${weight} × ${reps}`;
     case "bodyweight_reps":
-      return `Log ${reps} ${reps === 1 ? "rep" : "reps"}`;
+      return `${verb} ${reps} ${reps === 1 ? "rep" : "reps"}`;
     case "duration":
-      return `Log ${duration}`;
+      return `${verb} ${duration}`;
     case "distance_duration":
-      return `Log ${formatCount(body.distance ?? 0)} ${body.distanceUnit ?? ""} · ${duration}`;
+      return `${verb} ${formatCount(body.distance ?? 0)} ${body.distanceUnit ?? ""} · ${duration}`;
     // Spec 18.1 §6.5: the weight carries its unit only when it differs from the profile's, as for weight × reps.
     case "calories":
-      return `Log ${formatCount(body.calories ?? 0)} cal`;
+      return `${verb} ${formatCount(body.calories ?? 0)} cal`;
     case "weight_distance":
-      return `Log ${weight} · ${formatCount(body.distance ?? 0)} ${body.distanceUnit ?? ""}`;
+      return `${verb} ${weight} · ${formatCount(body.distance ?? 0)} ${body.distanceUnit ?? ""}`;
     case "weight_duration":
-      return `Log ${weight} · ${duration}`;
+      return `${verb} ${weight} · ${duration}`;
   }
+}
+
+/** The Log bar's text (`actionLabel` with "Log"). */
+export function logLabel(modality: Modality, draft: SetDraft, unitPreference: "kg" | "lb"): string {
+  return actionLabel("Log", modality, draft, unitPreference);
 }
 
 /** A same-values tap within this window, with nothing typed in between, is the same tap (Spec 06.2, 17.1). */

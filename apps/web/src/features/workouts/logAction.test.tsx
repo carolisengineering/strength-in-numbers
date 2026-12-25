@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { makeSet } from "../../test/workoutFixtures";
 import { formatSet } from "./format";
-import { createLogActionStore, logLabel, useLogAction, type LogAction, type LogActionStore } from "./logAction";
+import { actionLabel, createLogActionStore, logLabel, useLogAction, type LogAction, type LogActionStore } from "./logAction";
 import { SetFields } from "./SetFields";
 import type { SetDraft } from "./setDraft";
 
@@ -129,5 +129,18 @@ describe("17.1 AC29 — the log action is a tiny external store (D11)", () => {
     }
     const { getByText } = render(<Reader />);
     expect(getByText("none")).toBeInTheDocument();
+  });
+});
+
+describe("17.9 AC21 — the Save label", () => {
+  it("Save takes the Log label's body: weight × reps, a duration, a distance · time", () => {
+    expect(actionLabel("Save", "weight_reps", draft({ weight: "47.5", reps: "8" }), "lb")).toBe("Save 47.5 × 8");
+    expect(actionLabel("Save", "duration", draft({ minutes: "1", seconds: "30" }), "lb")).toBe("Save 1:30");
+    expect(actionLabel("Save", "distance_duration", draft({ distance: "1000", distanceUnit: "m", minutes: "25", seconds: "0" }), "lb")).toBe("Save 1,000 m · 25:00");
+  });
+
+  it("an unparsable draft reads Save set, and logLabel still reads Log", () => {
+    expect(actionLabel("Save", "weight_reps", draft({ weight: "", reps: "" }), "lb")).toBe("Save set");
+    expect(logLabel("weight_reps", draft({ weight: "47.5", reps: "8" }), "lb")).toBe("Log 47.5 × 8");
   });
 });

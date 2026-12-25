@@ -106,9 +106,23 @@
   color: var(--color-muted);
 }
 
+/* Spec 17.9 AC21: the row loaded into the dock says so in words, beside the selected fill (not color alone). */
+.editingTag {
+  margin-left: auto;
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.needsDataTag + .editingTag,
+.pendingTag + .editingTag,
+.failedTag + .editingTag {
+  margin-left: var(--space-2);
+}
+
 .needsDataTag + .setIcon,
 .pendingTag + .setIcon,
-.failedTag + .setIcon {
+.failedTag + .setIcon,
+.editingTag + .setIcon {
   margin-left: 0;
 }
 
