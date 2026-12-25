@@ -1,10 +1,12 @@
-import { useId, useState } from "react";
+import { useContext, useId, useState } from "react";
 import type { SetEntry, WorkoutExerciseDetail, WorkoutSection } from "@sin/core";
 
 import { Button } from "../../ui/Button";
+import selectedRow from "../../ui/selectedRow.module.css";
 import { CheckIcon, PencilIcon } from "../../ui/icons";
 import { MODALITY_LABELS } from "../catalog/labels";
 import { LinkToggle } from "../routines/LinkToggle";
+import { DockEditContext, useDockEdit } from "./dockEdit";
 import { EntryRow, type DraftRestore, type LoggedEvent } from "./EntryRow";
 import { EditNoteSheet } from "./edit/EditNoteSheet";
 import { useLiveCard } from "./liveCard";
@@ -17,6 +19,7 @@ import { SetEditSheet } from "./SetEditSheet";
 import { useSetExerciseNote } from "./useWorkoutMutations";
 import type { SectionSegment } from "./sectionSegments";
 import styles from "./ExerciseCard.module.css";
+import { setListed } from "./undoOffer";
 import { SetText, WarmupMark } from "./WarmupMark";
 import { useReportOpen } from "./useReportOpen";
 import { useSheetSession } from "../../ui/useSheetSession";
@@ -154,6 +157,12 @@ export function ExerciseCard({
   const live = screenMode.kind === "live";
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [editing, setEditing] = useState<SetEntry | null>(null);
+  // Spec 17.9 Phase B: docked, a logged row loads into the dock (the screen's dock-edit store) instead of the sheet.
+  const dockStore = useContext(DockEditContext);
+  const dockEditing = useDockEdit(dockStore).editing;
+  const docksEdits = live && !panel && dockStore !== null;
+  const openSet = (set: SetEntry, from: HTMLElement) => (docksEdits ? dockStore.begin(set, exercise.id, from.closest("article")) : setEditing(set));
+  const inDock = (set: SetEntry) => docksEdits && dockEditing !== null && dockEditing.exerciseId === exercise.id && setListed([dockEditing.set], set);
   // Spec 18.0 AC8: each opening of the Add set sheet is a new session (a new form, a new idempotency key).
   const addSheet = useSheetSession();
   const adding = addSheet.open;
@@ -271,6 +280,7 @@ export function ExerciseCard({
           {exercise.sets.map((set) => {
             const needsData = flaggedIds.has(set.id);
             const rowSync = sync.get(set.id);
+            const edited = inDock(set);
             return (
               <li
                 key={set.id}
@@ -280,10 +290,12 @@ export function ExerciseCard({
                 <button
                   type="button"
                   ref={set.id === firstFlaggedId ? firstFlaggedRef : undefined}
-                  className={[styles.set, needsData ? styles.needsData : "", set.setType === "warmup" ? styles.warmup : ""].filter(Boolean).join(" ")}
+                  className={[styles.set, needsData ? styles.needsData : "", set.setType === "warmup" ? styles.warmup : "", edited ? selectedRow.selected : ""].filter(Boolean).join(" ")}
                   data-set-type={set.setType}
                   data-needs-data={needsData ? "true" : undefined}
-                  onClick={() => setEditing(set)}
+                  // Spec 17.9 AC21: docked, the row is a toggle for its edit in the dock, and Cancel finds it by its key.
+                  {...(docksEdits ? { "aria-pressed": edited, "data-set-row": set.clientGeneratedId ?? set.id } : {})}
+                  onClick={(event) => openSet(set, event.currentTarget)}
                 >
                   <span className={styles.setNumber}>{set.setNumber}</span>
                   <WarmupMark setType={set.setType} />
@@ -292,13 +304,14 @@ export function ExerciseCard({
                   {needsData ? <span className={styles.needsDataTag}>Needs data</span> : null}
                   {rowSync?.state === "pending" ? <span className={styles.pendingTag}>Not saved yet</span> : null}
                   {rowSync?.state === "failed" ? <span className={styles.failedTag}>Couldn't save</span> : null}
+                  {edited ? <span className={styles.editingTag}>Editing</span> : null}
                   {/* Spec 17.8 AC18: a muted pencil says the row opens its set; aria-hidden, so the name is unchanged. */}
                   <PencilIcon className={styles.setIcon} />
                 </button>
                 {rowSync?.state === "failed" ? (
                   <span className={styles.rowActions}>
                     {rowSync.status === 422 ? (
-                      <Button variant="secondary" aria-label={`Edit set ${set.setNumber} of ${exercise.exerciseNameSnapshot}`} onClick={() => setEditing(set)}>
+                      <Button variant="secondary" aria-label={`Edit set ${set.setNumber} of ${exercise.exerciseNameSnapshot}`} onClick={(event) => openSet(set, event.currentTarget)}>
                         Edit
                       </Button>
                     ) : null}

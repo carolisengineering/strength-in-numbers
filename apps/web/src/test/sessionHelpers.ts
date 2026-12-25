@@ -33,6 +33,13 @@ export async function makeCurrent(user: UserEvent, name: string | RegExp): Promi
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** Spec 17.9 Phase B: a logged row's button in a card, by its set number (the row's first span). */
+export function loggedRow(cardName: string | RegExp, setNumber: number): HTMLElement {
+  const row = [...card(cardName).querySelectorAll<HTMLElement>("ol > li > button")].find((button) => button.firstElementChild?.textContent === String(setNumber));
+  if (row === undefined) throw new Error(`no logged row ${setNumber} in ${String(cardName)}`);
+  return row;
+}
+
 /** Spec 17.1 AC25: the bottom bar's button logs the current exercise; its name ends "for {exercise}". */
 export const logButton = (name: string): HTMLElement =>
   within(screen.getByTestId("session-bar")).getByRole("button", { name: new RegExp(`^Log .* for ${escape(name)}$`) });
