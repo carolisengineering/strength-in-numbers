@@ -124,6 +124,10 @@ describe("17.9 AC6 — the list keeps its minimum; the dock scrolls past it", ()
     expect(cssRuleBody(css, ".dock")).toMatch(/overflow-y:\s*auto/);
   });
 
+  it("minor 1354: the dock keeps a scrollbar gutter, as <main> does, so its width doesn't change when it starts to scroll", () => {
+    expect(cssRuleBody(css, ".dock")).toMatch(/scrollbar-gutter:\s*stable/);
+  });
+
   // The final review: with the whole slot scrolling, Log went past the dock's edge after a log in the compact form (the
   // status line appears), with More open, and on an iPhone, whose safe areas the thresholds can't see. The owner chose
   // to pin the bar (option 1, 2026-12-24): the slot and the dock are a column, the panel shrinks and scrolls, the session

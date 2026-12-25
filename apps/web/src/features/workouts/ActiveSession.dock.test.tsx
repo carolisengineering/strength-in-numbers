@@ -115,6 +115,15 @@ describe("minor 1352 — opening docked reveals the current card", () => {
   });
 });
 
+describe("minor 1356 — the dock is a named region holding the panel and the bar", () => {
+  it("minor 1356: a region named Current set contains the panel and Log", async () => {
+    await setup([ex("A", { plannedSets: planned(3) })]);
+    const region = screen.getByRole("region", { name: "Current set" });
+    expect(region.contains(dockPanel())).toBe(true);
+    expect(region.contains(logButton("A"))).toBe(true);
+  });
+});
+
 describe("17.9 AC8 — the inline fallback is today's screen", () => {
   it("17.9 AC8: below 38.5rem tall the card draws its panel and the slot stays empty", async () => {
     setDockForm("inline");

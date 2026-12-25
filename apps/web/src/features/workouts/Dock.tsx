@@ -9,9 +9,10 @@ import styles from "./Dock.module.css";
  */
 export function Dock({ form, panel, bar }: { form: "full" | "compact"; panel: ReactNode; bar: ReactNode }) {
   return (
-    <div className={styles.dock} data-dock={form}>
+    // Minor 1356: a region, so a screen reader's landmark list can jump to the set being logged and its Log button.
+    <section className={styles.dock} data-dock={form} aria-label="Current set">
       {panel === null ? null : <div className={styles.panel}>{panel}</div>}
       {bar}
-    </div>
+    </section>
   );
 }

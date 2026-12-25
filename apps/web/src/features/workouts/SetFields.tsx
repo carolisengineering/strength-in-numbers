@@ -294,9 +294,11 @@ function StepperMeasures({ modality, draft, errors, onChange, id, exerciseName, 
             <div role="group" aria-labelledby={id("duration-label")} className={`${styles.duration} ${stepperStyles.rowStepper}`} data-duration="">
               <StepperFrame {...frame}>
                 <div className={stepperStyles.box} data-row-box="">
-                  <span className={stepperStyles.caption} id={id("duration-label")}>
+                  {/* Minor 1358: a label for Minutes, so a tap on "Time" focuses it as a tap on any other caption does; Minutes'
+                      own aria-label still names it, and the group keeps "Time" through aria-labelledby. */}
+                  <label className={stepperStyles.caption} id={id("duration-label")} htmlFor={id("minutes")}>
                     Time
-                  </span>
+                  </label>
                   <div className={styles.durationRowPair}>
                     <DurationInput name="minutes" label="Minutes" value={draft.minutes} error={errors.minutes} onChange={(v) => onChange("minutes", v)} id={id} className={rowFigure} />
                     <span className={stepperStyles.rowUnit} aria-hidden="true">
