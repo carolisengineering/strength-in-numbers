@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   compactViolations,
+  editHeightViolations,
   COMPACT_ROW_PX,
   DOCK_LIST_MIN_PX,
   fallbackViolations,
@@ -275,5 +276,21 @@ describe("missing elements are violations", () => {
       expect(result).toHaveLength(1);
       expect(result[0]).toMatch(/no dock slot/);
     }
+  });
+});
+
+describe("17.9 AC21 — the edit doesn't change the dock's height", () => {
+  it("passes when the edit form is as tall as the new set's panel, within 1 px", () => {
+    expect(editHeightViolations({ newSetHeight: 300, editHeight: 300.8 })).toEqual([]);
+  });
+
+  it("2 px taller is a violation naming both heights", () => {
+    const [v] = editHeightViolations({ newSetHeight: 300, editHeight: 302 });
+    expect(v).toMatch(/302px/);
+    expect(v).toMatch(/300px/);
+  });
+
+  it("a missing measure is a violation, never a pass", () => {
+    expect(editHeightViolations({ newSetHeight: null, editHeight: 300 })).toHaveLength(1);
   });
 });

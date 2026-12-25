@@ -50,6 +50,16 @@ export function heightViolations(m, { maxDock } = {}) {
 }
 
 /**
+ * Spec 17.9 AC21 (design Risks, "the dock's height"): loading a logged set into the dock keeps the dock's height: the
+ * edit form is as tall as the new set's panel in the same session, within 1 px. A missing measure is a finding.
+ */
+export function editHeightViolations({ newSetHeight, editHeight }) {
+  if (typeof newSetHeight !== "number" || typeof editHeight !== "number") return ["the edit's height: a panel was not measured"];
+  if (Math.abs(editHeight - newSetHeight) <= 1) return [];
+  return [`the edit form is ${px(editHeight)} tall, the new set's panel ${px(newSetHeight)}`];
+}
+
+/**
  * AC6, AC7: Log is wholly in the dock's slot. The session bar is pinned at the dock's bottom and only the panel scrolls
  * (owner option 1, 2026-12-24), so this holds on every dock shot: after a log, with More open, with the keypad up.
  */

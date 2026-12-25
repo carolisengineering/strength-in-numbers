@@ -9,6 +9,7 @@ export const NAME_MIN_PX: number;
 export function slotViolations(m: Missing | { mainBottom: number; dockTop: number; dockBottom: number; navTop: number | null }, where: string): string[];
 export function focusViolations(items: { name: string; top: number; bottom: number }[], mainRect: { top: number; bottom: number }): string[];
 export function heightViolations(m: Missing | { dockHeight: number; listHeight: number }, limits?: { maxDock?: number }): string[];
+export function editHeightViolations(m: { newSetHeight: number | null; editHeight: number | null }): string[];
 export function compactViolations(
   m:
     | Missing

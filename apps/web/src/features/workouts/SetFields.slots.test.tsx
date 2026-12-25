@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 
 import { SetFields } from "./SetFields";
+import styles from "./SetFields.module.css";
 import { draftFromSet, unitDefaultsFor, type SetDraft } from "./setDraft";
 
 const initial: SetDraft = { ...draftFromSet(null, unitDefaultsFor("kg", "weight_reps"), "k"), weight: "60", reps: "8" };
@@ -48,5 +49,13 @@ describe("17.9 AC21 — the panel's leading and More slots", () => {
     render(<Entry />);
     expect(actions().children).toHaveLength(2);
     expect(actions().firstElementChild!.getAttribute("aria-label")).toBe("Warm-up for X");
+  });
+
+  it("with leading, the actions row takes the three-column class (one row where the panel holds three), and without it doesn't", () => {
+    const { unmount } = render(<Entry leading={<button type="button">Cancel</button>} />);
+    expect(actions()).toHaveClass(styles.threeActions!);
+    unmount();
+    render(<Entry />);
+    expect(actions()).not.toHaveClass(styles.threeActions!);
   });
 });
