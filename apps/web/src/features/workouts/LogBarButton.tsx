@@ -1,6 +1,7 @@
-import { useContext, useEffect, useState, type KeyboardEvent } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import { Button } from "../../ui/Button";
+import { DockEditContext } from "./dockEdit";
 import { DOUBLE_TAP_MS, LogActionContext, type LogActionStore, useLogAction } from "./logAction";
 
 /**
@@ -46,9 +47,17 @@ export function LogBarButton({ action: mode }: { action: BarAction }) {
     };
   }, [last]);
 
+  // Spec 17.9 design call 7: after the dock's edit saves or deletes, focus lands here, even when the bar was just
+  // redrawn (a delete's confirm stood in its place).
+  const dockEdit = useContext(DockEditContext);
+  const ref = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (dockEdit?.takeBarFocus()) ref.current?.focus();
+  });
+
   if (mode.kind !== "log") {
     return (
-      <Button block aria-disabled={mode.disabled || undefined} onClick={mode.disabled ? undefined : mode.onClick} onKeyDown={ignoreHeldEnter}>
+      <Button block ref={ref} aria-disabled={mode.disabled || undefined} onClick={mode.disabled ? undefined : mode.onClick} onKeyDown={ignoreHeldEnter}>
         {mode.kind === "finish" ? "Finish workout" : "Add exercise"}
       </Button>
     );
@@ -67,6 +76,7 @@ export function LogBarButton({ action: mode }: { action: BarAction }) {
   return (
     <Button
       block
+      ref={ref}
       data-log-bar=""
       aria-disabled={inert || undefined}
       aria-label={action?.ariaLabel}

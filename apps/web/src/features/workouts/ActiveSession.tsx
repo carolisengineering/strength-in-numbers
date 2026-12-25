@@ -23,6 +23,7 @@ import { restAfterLog } from "./restTimer";
 import { useRestStore, useRestStores } from "./useRestTimer";
 import { EntryRow, type LoggedEvent } from "./EntryRow";
 import { Dock } from "./Dock";
+import { DockBar } from "./DockBar";
 import { createDockEditStore, DockEditContext, useDockEdit } from "./dockEdit";
 import { DockEditForm } from "./DockEditForm";
 import { useDockMode } from "../../ui/dockMode";
@@ -911,7 +912,7 @@ export function ActiveSession({ workout, notice, onDismissNotice, onGone }: Acti
       />
 
       {dockSlot && dockMode !== "inline"
-        ? createPortal(<Dock form={dockMode} panel={dockPanel} bar={sessionBar} />, dockSlot)
+        ? createPortal(<Dock form={dockMode} panel={dockPanel} bar={<DockBar sessionBar={sessionBar} />} />, dockSlot)
         : awaitingSlot
           ? null
           : sessionBar}

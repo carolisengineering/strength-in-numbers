@@ -31,7 +31,7 @@ import { observability } from "../../test/observabilityStub";
 import { stubOnline } from "../../test/onlineStub";
 import { apiError, problemResponse } from "../../test/problems";
 import { quiet } from "../../test/quiet";
-import { card, loggedRow } from "../../test/sessionHelpers";
+import { card, deleteSetIn, loggedRow } from "../../test/sessionHelpers";
 import { makeSet, type ExerciseSpec } from "../../test/workoutFixtures";
 import { cleanupApp, startLiveSession } from "../../test/workoutHarness";
 import { WORKOUT_KEYS } from "./queries";
@@ -416,5 +416,76 @@ describe("17.9 AC21–AC24 — review focus", () => {
     await user.click(barButton());
     await within(slot()).findByRole("form", { name: "Log a set of Overhead Press" });
     await waitFor(() => expect(reps().value).toBe("10"));
+  });
+});
+
+describe("17.9 AC25 — delete", () => {
+  const more = () => within(dockForm()).getByRole("button", { name: "More set options for Overhead Press" });
+
+  it("Delete set is the last button in More's block, and not among the panel's actions", async () => {
+    const { user } = await setup();
+    await editRow(user, 2);
+    await user.click(more());
+    const block = within(dockForm()).getByRole("button", { name: "Delete set" }).parentElement!;
+    expect(block.lastElementChild).toHaveTextContent("Delete set");
+    expect(dockForm().querySelector("[data-panel-actions]")).not.toHaveTextContent("Delete set");
+  });
+
+  it("tapping it puts the confirm in the bar's place: the question, Keep set first and focused", async () => {
+    const { user } = await setup();
+    await editRow(user, 2);
+    await user.click(more());
+    await user.click(within(dockForm()).getByRole("button", { name: "Delete set" }));
+    const keep = await within(slot()).findByRole("button", { name: "Keep set" });
+    expect(within(slot()).queryByRole("button", { name: /^Save / })).toBeNull();
+    expect(slot()).toHaveTextContent("Delete set 2? 47.5 lb × 8 will be removed.");
+    await waitFor(() => expect(keep).toHaveFocus());
+    const confirmDelete = within(slot()).getAllByRole("button", { name: "Delete set" }).find((b) => !dockForm().contains(b))!;
+    expect(keep.compareDocumentPosition(confirmDelete) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(keep).toHaveAccessibleDescription("Delete set 2? 47.5 lb × 8 will be removed.");
+  });
+
+  it("Keep set brings the bar back reading Save, with focus on More's Delete set", async () => {
+    const { user } = await setup();
+    await editRow(user, 2);
+    await user.click(more());
+    await user.click(within(dockForm()).getByRole("button", { name: "Delete set" }));
+    await user.click(await within(slot()).findByRole("button", { name: "Keep set" }));
+    await waitFor(() => expect(barButton()).toHaveTextContent("Save 47.5 × 8"));
+    await waitFor(() => expect(within(dockForm()).getByRole("button", { name: "Delete set" })).toHaveFocus());
+  });
+
+  it("Delete set sends one DELETE, then the dock shows the new set's panel, row 2 is gone, and focus is on the bar", async () => {
+    const { fake, user } = await setup();
+    await editRow(user, 2);
+    await user.click(more());
+    await user.click(within(dockForm()).getByRole("button", { name: "Delete set" }));
+    await within(slot()).findByRole("button", { name: "Keep set" });
+    await user.click(within(slot()).getAllByRole("button", { name: "Delete set" }).find((b) => !dockForm().contains(b))!);
+    await within(slot()).findByRole("form", { name: "Log a set of Overhead Press" });
+    await waitFor(() => expect(fake.requestsTo("DELETE", /\/sets\//)).toHaveLength(1));
+    expect(() => loggedRow("Overhead Press", 2)).toThrow();
+    await waitFor(() => expect(barButton()).toHaveFocus());
+  });
+
+  it("a delete that throws a 503 closes the confirm and shows the retry text in the form", async () => {
+    const { user } = await setup();
+    await editRow(user, 2);
+    await user.click(more());
+    await user.click(within(dockForm()).getByRole("button", { name: "Delete set" }));
+    await within(slot()).findByRole("button", { name: "Keep set" });
+    fail.remove = apiError(503, "about:blank");
+    await user.click(within(slot()).getAllByRole("button", { name: "Delete set" }).find((b) => !dockForm().contains(b))!);
+    expect(await within(dockForm()).findByRole("alert")).toHaveTextContent(/try again/i);
+    expect(within(slot()).queryByRole("button", { name: "Keep set" })).toBeNull();
+  });
+
+  it("inline, the sheet's confirm is unchanged", async () => {
+    resetDockForm();
+    const { fake, user } = await setup();
+    await user.click(loggedRow("Overhead Press", 2));
+    const dialog = await screen.findByRole("dialog", { name: "Set 2 · Overhead Press" });
+    await deleteSetIn(user, dialog);
+    await waitFor(() => expect(fake.requestsTo("DELETE", /\/sets\//)).toHaveLength(1));
   });
 });

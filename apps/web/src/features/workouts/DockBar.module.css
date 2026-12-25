@@ -1,0 +1,12 @@
+/* Spec 17.9 AC25: the confirm takes the session bar's place in the dock, in its box: the question on the status line,
+   then Keep set and Delete set side by side at the bar button's height. */
+.actions {
+  display: flex;
+  flex-basis: 100%;
+  gap: var(--space-3);
+}
+
+.actions > * {
+  flex: 1 1 0;
+  min-height: var(--bar-action-height);
+}

@@ -3,6 +3,7 @@ import type { SetEntry, WorkoutExerciseDetail } from "@sin/core";
 
 import { Button } from "../../ui/Button";
 import { DockEditContext } from "./dockEdit";
+import { deleteQuestion } from "./SetSheetActions";
 import styles from "./EntryRow.module.css";
 import { formatSet } from "./format";
 import { actionLabel, LogActionContext } from "./logAction";
@@ -40,14 +41,28 @@ export function DockEditForm({ set, exercise, unitPreference, form, onGone }: Do
   const rowKey = set.clientGeneratedId ?? set.id;
 
   // After a save, a delete or an unchanged Save, focus is on the bar's button (design call 7); a tap on it already is.
-  const formRef = useRef<HTMLFormElement>(null);
   const done = useCallback(() => {
-    const bar = formRef.current?.closest("[data-dock]")?.querySelector<HTMLElement>("[data-session-bar] > button");
+    dock?.requestBarFocus();
     dock?.end();
-    bar?.focus();
   }, [dock]);
   const edit = useLiveSetEdit({ set, modality, unitPreference, onDone: done, onGone });
-  const { draft, errors, onChange, formError, parsed, save, saving } = edit;
+  const { draft, errors, onChange, formError, parsed, save, saving, remove, deleting, confirm } = edit;
+
+  // AC25: while Delete set asks, its confirm takes the bar's place (`DockBar`).
+  // Published only when what it shows changes; its handlers read the latest form through refs, so a re-render of the
+  // screen (which the publish itself causes) doesn't publish again.
+  const { confirming, keepRef } = confirm;
+  const question = deleteQuestion(set, modality);
+  const handlers = useRef({ keep: confirm.keep, remove });
+  useLayoutEffect(() => {
+    handlers.current = { keep: confirm.keep, remove };
+  });
+  useEffect(() => {
+    dock?.publishConfirm(
+      confirming ? { question, deleting, keep: () => handlers.current.keep(), onDelete: () => void handlers.current.remove(), keepRef } : null,
+    );
+  }, [dock, confirming, question, deleting, keepRef]);
+  useEffect(() => () => dock?.publishConfirm(null), [dock]);
 
   // AC24: a tap on another row switches only while the loaded values are unchanged.
   const [loaded] = useState(draft);
@@ -86,7 +101,6 @@ export function DockEditForm({ set, exercise, unitPreference, form, onGone }: Do
 
   return (
     <form
-      ref={formRef}
       className={styles.row}
       data-set-type={draft.setType}
       data-dock-form={form}
@@ -117,6 +131,11 @@ export function DockEditForm({ set, exercise, unitPreference, form, onGone }: Do
         onChange={onChange}
         idPrefix={idPrefix}
         logCount={0}
+        moreExtra={
+          <Button variant="danger" ref={confirm.askRef} disabled={saving || deleting} onClick={confirm.ask}>
+            Delete set
+          </Button>
+        }
         leading={
           <Button variant="secondary" onClick={cancel}>
             Cancel

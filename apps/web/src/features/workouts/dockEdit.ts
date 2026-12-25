@@ -32,6 +32,10 @@ export interface DockEditStore {
   /** Whether the loaded edit's values differ from the set's; read only by `begin`, so it notifies nobody. */
   setDirty(dirty: boolean): void;
   publishConfirm(confirm: DockConfirm | null): void;
+  /** Design call 7: after a save or a delete, the bar's button takes focus when it next renders (once). */
+  requestBarFocus(): void;
+  /** True once after `requestBarFocus`; the bar's button calls it in a layout effect. */
+  takeBarFocus(): boolean;
 }
 
 const IDLE: DockEditState = { editing: null, confirm: null };
@@ -43,6 +47,7 @@ const IDLE: DockEditState = { editing: null, confirm: null };
 export function createDockEditStore(): DockEditStore {
   let state = IDLE;
   let dirty = false;
+  let barFocus = false;
   const listeners = new Set<() => void>();
   const set = (next: DockEditState) => {
     state = next;
@@ -69,6 +74,14 @@ export function createDockEditStore(): DockEditStore {
     },
     setDirty(next) {
       dirty = next;
+    },
+    requestBarFocus() {
+      barFocus = true;
+    },
+    takeBarFocus() {
+      const wanted = barFocus;
+      barFocus = false;
+      return wanted;
     },
     publishConfirm(confirm) {
       if (state.confirm === confirm) return;
