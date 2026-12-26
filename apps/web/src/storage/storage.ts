@@ -63,8 +63,12 @@ export function localStorageAdapter(): StorageAdapter {
   };
 }
 
-/** Spec 06.6 AC25: the next session has started (`ProtectedLayout`, once `me` has loaded): user data may be stored again. */
+/**
+ * Spec 06.6 AC25: the next session has started (`ProtectedLayout`, once `me` has loaded): user data may be stored again.
+ * A page that has signed out (its writes blocked) never lifts it: its `me` may land after it heard the sign-out.
+ */
 export function clearSessionEnded(storage: StorageAdapter = localStorageAdapter()): void {
+  if (userDataWritesBlocked) return;
   try {
     storage.remove(SESSION_ENDED_KEY);
   } catch {

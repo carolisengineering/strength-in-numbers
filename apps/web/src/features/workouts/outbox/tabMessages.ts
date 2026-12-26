@@ -30,6 +30,8 @@ export const TabMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("handoff") }),
   z.object({ type: z.literal("handoff-ack") }),
   z.object({ type: z.literal("sender-hidden") }),
+  // A tab has just started listening: a sender at the back says so again (it may have said it before this tab heard).
+  z.object({ type: z.literal("tab-opened") }),
   z.object({ type: z.literal("retry") }),
   z.object({ type: z.literal("exercise-removed"), workoutExerciseId: z.string().min(1) }),
   // A structure write landed (§6.4): the others re-read `/active`.

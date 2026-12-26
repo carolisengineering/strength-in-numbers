@@ -198,6 +198,8 @@ const EnvelopeSchema = OutboxFileSchema.extend({ ops: z.array(z.unknown()) });
 export interface UnknownOp {
   index: number;
   raw: unknown;
+  /** The ids of the known ops before it in the file: it is put back after the last of them still queued. */
+  after: string[];
 }
 
 export function parseOutboxFile(
@@ -208,18 +210,20 @@ export function parseOutboxFile(
   const ops: OutboxOp[] = [];
   const unknown: UnknownOp[] = [];
   let skipped = 0;
+  const seen: string[] = [];
   for (const [index, raw] of envelope.data.ops.entries()) {
     const kind = typeof raw === "object" && raw !== null && "kind" in raw ? (raw as { kind: unknown }).kind : undefined;
     if (typeof kind !== "string") return null;
     if (!OUTBOX_OP_KINDS.has(kind)) {
       // Spec 06.6 AC7: kept, so a write by this bundle puts back what a newer bundle in another tab queued.
       skipped += 1;
-      unknown.push({ index, raw });
+      unknown.push({ index, raw, after: [...seen] });
       continue;
     }
     const op = OutboxOpSchema.safeParse(raw);
     if (!op.success) return null;
     ops.push(op.data as OutboxOp);
+    seen.push(op.data.id);
   }
   return { userId: envelope.data.userId, ops, idMap: envelope.data.idMap, skipped, unknown };
 }

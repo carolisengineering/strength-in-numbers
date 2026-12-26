@@ -53,8 +53,14 @@ export function ProtectedLayout() {
   // unmounting them is what actually stops catalog sync, the outbox drain and the read clients.
   if (deletion) return <AccountDeletedConfirmation deletion={deletion} />;
 
+  // Spec 06.6 AC24: a tab still loading `me`, or offering Try again, hears a sign-out elsewhere too.
   if (query.isPending) {
-    return <Spinner label="Loading your account…" />;
+    return (
+      <>
+        <CrossTabSignOut />
+        <Spinner label="Loading your account…" />
+      </>
+    );
   }
 
   if (query.isError) {
@@ -63,11 +69,14 @@ export function ProtectedLayout() {
       return <AccountDeleted />;
     }
     return (
-      <RetryScreen
-        onRetry={() => void query.refetch()}
-        busy={query.isFetching}
-        requestId={error instanceof ApiError ? error.requestId : undefined}
-      />
+      <>
+        <CrossTabSignOut />
+        <RetryScreen
+          onRetry={() => void query.refetch()}
+          busy={query.isFetching}
+          requestId={error instanceof ApiError ? error.requestId : undefined}
+        />
+      </>
     );
   }
 

@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { outboxTabs as tabsOf } from "../../../test/outboxTabs";
 import { blankProblem } from "../../../test/problems";
 import { makeSet } from "../../../test/workoutFixtures";
-import { HANDOFF_MS, SEND_TIMEOUT_MS } from "./outbox";
+import type { StorageAdapter } from "../../../storage/storage";
+import { HANDOFF_MS, outboxKey, SEND_TIMEOUT_MS } from "./outbox";
 
 const USER = "u1";
 const SENDER = `sin:outbox-sender:${USER}`;
@@ -309,5 +310,101 @@ describe("06.6 AC12, AC13 — a hand-off reaches the tab that asked", () => {
     A.stop();
     B.stop();
     C.stop();
+  });
+});
+
+describe("06.6 AC12 — a tab opened in front takes over", () => {
+  it("code review: A went to the back before B was listening; B, opened in front, ends up sending", async () => {
+    const t = tabsOf();
+    const A = t.open("A");
+    A.start();
+    await settle();
+    A.show(false);
+    await settle();
+    const B = t.open("B");
+    B.start();
+    await settle();
+    expect(t.locks.holder(SENDER)).toBe("B");
+    A.stop();
+    B.stop();
+  });
+});
+
+describe("06.6 AC11, AC12 — a tab that can't store its sets sends them itself", () => {
+  it("code review: B's storage refuses the write, so only B has the set; B takes over and sends it", async () => {
+    const t = tabsOf();
+    const A = t.open("A");
+    let full = false;
+    const storage: StorageAdapter = {
+      get: (k) => t.shared.get(k),
+      set: (k, v) => {
+        if (full) throw new DOMException("full", "QuotaExceededError");
+        t.shared.set(k, v);
+      },
+      remove: (k) => t.shared.remove(k),
+      keys: () => t.shared.keys(),
+    };
+    const B = t.open("B", { storage });
+    A.start();
+    await settle();
+    B.start();
+    await settle();
+    full = true;
+    B.outbox.enqueueCreate({ workoutId: "w", workoutExerciseId: "we", body: body(K1) });
+    await settle();
+    expect(A.rest.createSet).not.toHaveBeenCalled();
+    expect(B.rest.createSet).toHaveBeenCalledOnce();
+    A.stop();
+    B.stop();
+  });
+});
+
+const FILE = outboxKey("u1");
+const fileOps = (t: ReturnType<typeof tabsOf>) => (JSON.parse(t.shared.get(FILE)!) as { ops: Record<string, unknown>[] }).ops;
+const putOps = (t: ReturnType<typeof tabsOf>, ops: unknown[]) => {
+  const file = JSON.parse(t.shared.get(FILE)!) as { ops: unknown[] };
+  t.shared.set(FILE, JSON.stringify({ ...file, ops }));
+};
+
+describe("06.6 AC7, AC27 — a file this bundle can't read is never overwritten", () => {
+  it("code review: a newer tab's op this bundle can't parse: A stops writing and sending, and the file keeps it", async () => {
+    const t = tabsOf();
+    const A = t.open("A");
+    A.start();
+    await settle();
+    A.setOnline(false);
+    A.outbox.enqueueCreate({ workoutId: "w", workoutExerciseId: "we", body: body(K1) });
+    await settle();
+    const [first] = fileOps(t);
+    const newer = { ...first, id: "op-newer", body: { ...(first!.body as object), setType: "a-later-type" } };
+    putOps(t, [first, newer]);
+    A.outbox.enqueueCreate({ workoutId: "w", workoutExerciseId: "we", body: body(K2) });
+    await settle();
+    expect(fileOps(t).map((o) => o.id)).toEqual([first!.id, "op-newer"]);
+    expect(A.outbox.getState().conflict).toBe(true);
+    expect(A.outbox.isSender()).toBe(false);
+    A.stop();
+  });
+
+  it("code review: an op of an unknown kind keeps its place when an op before it lands", async () => {
+    const t = tabsOf();
+    const A = t.open("A");
+    A.start();
+    await settle();
+    A.setOnline(false);
+    A.outbox.enqueueCreate({ workoutId: "w", workoutExerciseId: "we", body: body(K1) });
+    await settle();
+    const [first] = fileOps(t);
+    putOps(t, [first, { ...first, id: "op-lap", kind: "lap" }]);
+    A.outbox.enqueueCreate({ workoutId: "w", workoutExerciseId: "we", body: body(K2) });
+    await settle();
+    expect(fileOps(t).map((o) => o.kind)).toEqual(["create", "lap", "create"]);
+    A.setOnline(true);
+    void A.outbox.drain();
+    await settle();
+    A.held[0]!.resolve(makeSet({ clientGeneratedId: K1 }));
+    await settle();
+    expect(fileOps(t).map((o) => o.kind)).toEqual(["lap", "create"]);
+    A.stop();
   });
 });

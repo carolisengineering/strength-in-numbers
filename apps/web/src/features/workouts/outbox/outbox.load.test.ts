@@ -93,7 +93,9 @@ describe("10.7 AC66, 06.6 AC7 — the outbox reads one op at a time, and keeps o
   it("06.6 AC7 — is written back in place, unchanged, by every write", () => {
     const { storage } = fileWithUnknown();
     const lap = (JSON.parse(storage.get(outboxKey("u1"))!) as { ops: unknown[] }).ops[1];
-    const outbox = make({ storage });
+    // Its own ids: a real op id is a UUID, never one already in the file.
+    let n = 0;
+    const outbox = make({ storage, newId: () => `op-later-${++n}` });
     outbox.enqueueCreate({ workoutId: "w", workoutExerciseId: "we", body: body(KEY2) });
     outbox.enqueueNote({ workoutId: "w", workoutExerciseId: "we", body: { notes: "again" } });
     const ops = (JSON.parse(storage.get(outboxKey("u1"))!) as { ops: OutboxOp[] }).ops;

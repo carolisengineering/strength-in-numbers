@@ -1,14 +1,19 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { SESSION_ENDED_KEY } from "../storage/clearUserData";
 import { localStorageAdapter } from "../storage/storage";
+import { setTabsForTests } from "../storage/tabs";
+import { API_BASE_URL, ME } from "../test/env";
+import { server } from "../test/msw/server";
+import { createWorkoutFake } from "../test/workoutFake";
 import { TabsContext } from "../storage/TabsContext";
 import { auth } from "../test/authStub";
 import { quiet } from "../test/quiet";
 import { fakeTabBus, immediateTabLocks } from "../test/tabFakes";
-import { cleanupApp, startLiveSession } from "../test/workoutHarness";
+import { cleanupApp, deferred, prepareApp, renderApp, startLiveSession } from "../test/workoutHarness";
 import { DRAFTS_KEY } from "../features/workouts/drafts/draftStore";
 import { CrossTabSignOut } from "./CrossTabSignOut";
 
@@ -68,5 +73,29 @@ describe("06.6 AC25 — ProtectedLayout removes the marker once me has loaded", 
     await user.type(reps, "7");
     await waitFor(() => expect(localStorageAdapter().get(DRAFTS_KEY) ?? "").toContain('"reps":"7"'));
     await quiet();
+  });
+});
+
+describe("06.6 AC24, AC25 — a tab still loading hears the sign-out too", () => {
+  it("code review: signed out elsewhere while me loads: this tab signs out, and me landing later leaves the marker", async () => {
+    const bus = fakeTabBus();
+    const A = bus.tab(immediateTabLocks(), "A");
+    setTabsForTests(bus.tab(immediateTabLocks(), "B").tabs);
+    prepareApp({ auth, fake: createWorkoutFake({ active: null }) });
+    const me = deferred<void>();
+    server.use(
+      http.get(`${API_BASE_URL}/v1/me`, async () => {
+        await me.promise;
+        return HttpResponse.json(ME);
+      }),
+    );
+    renderApp("/app/workouts");
+    expect(await screen.findByText("Loading your account…")).toBeInTheDocument();
+    localStorageAdapter().set(SESSION_ENDED_KEY, "1");
+    A.tabs.channel("sin:session").post({ type: "signed-out" });
+    await waitFor(() => expect(auth.state.logout).toHaveBeenCalledWith({ openUrl: false }));
+    me.resolve();
+    await quiet();
+    expect(localStorageAdapter().get(SESSION_ENDED_KEY)).toBe("1");
   });
 });

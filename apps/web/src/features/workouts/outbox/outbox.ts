@@ -222,10 +222,28 @@ export type TestableOutbox = Outbox & {
 
 const EMPTY: StoredQueue = { ops: [], idMap: {}, unknown: [] };
 
-/** The known ops with the unknown ones put back at their places (Spec 06.6 AC7). */
+/**
+ * The known ops with the unknown ones put back at their places (Spec 06.6 AC7): each after the last known op that came
+ * before it and is still queued (at the start when none is), and after the unknown ops before it, so landing an op
+ * ahead of it never moves it behind ops queued after it.
+ */
 function withUnknown(queue: StoredQueue): unknown[] {
   const out: unknown[] = [...queue.ops];
-  for (const { index, raw } of [...queue.unknown].sort((a, b) => a.index - b.index)) out.splice(Math.min(index, out.length), 0, raw);
+  const known = new Set<unknown>(queue.ops);
+  let floor = 0;
+  for (const { raw, after } of [...queue.unknown].sort((a, b) => a.index - b.index)) {
+    let at = 0;
+    for (let i = out.length - 1; i >= 0; i -= 1) {
+      const o = out[i];
+      if (known.has(o) && after.includes((o as OutboxOp).id)) {
+        at = i + 1;
+        break;
+      }
+    }
+    at = Math.max(at, floor);
+    out.splice(at, 0, raw);
+    floor = at + 1;
+  }
   return out;
 }
 
@@ -348,6 +366,11 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
 
   /** The per-user file as it is now; unreadable, absent or another user's reads as empty. */
   function readStored(): StoredQueue {
+    // A file another tab wrote that this bundle can't read (a newer bundle's op) is never removed or written over.
+    if (shared && unreadableNow()) {
+      cannotRead();
+      return lastStored;
+    }
     const own = readFile(ownFile);
     if (own === "bad" || own === "absent" || own.userId !== userId) return EMPTY;
     return storedOf(own);
@@ -393,6 +416,31 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
   // longer follows this tab, so memory stays the copy, as in 06.2, and another tab's write is no longer reloaded.
   let writesDropped = false;
   const fileIsCopy = () => storageOk && !state.conflict && !writesDropped;
+
+  /** Whether the stored file is there but this bundle can't parse it. */
+  function unreadableNow(): boolean {
+    const raw = rawOwn();
+    if (raw === null) return false;
+    try {
+      return parseOutboxFile(JSON.parse(raw)) === null;
+    } catch {
+      return true;
+    }
+  }
+
+  /**
+   * A shared file this bundle can't read: stop writing it and stop sending (the 06.2 fallback's notice asks for a
+   * reload, which loads the bundle that wrote it). Its changes stay in memory.
+   */
+  function cannotRead(): void {
+    if (state.conflict) return;
+    if (!reportedUnreadable) reportError(new Error("unreadable outbox"), { source: "workout-storage", op: "read", reason: "unreadable" });
+    reportedUnreadable = true;
+    clearTimer();
+    clearHandoff();
+    set({ conflict: true });
+    letGo();
+  }
   let pending: Change[] = [];
   // As 06.2's load did: a `sending` op goes back to the queue (written with the next change). Shared, only the takeover
   // does that (Spec 06.6 §6.2): a tab built while another sends shows the op as sending.
@@ -463,6 +511,8 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
       refresh();
       // A write another tab made that this tab hadn't heard of yet is in memory now, or the write failed: say so.
       if (outside || wasDurable !== (storageOk && !state.conflict)) notify();
+      // The write failed: the change is in this tab's memory only, so a tab that doesn't send asks to (drain does).
+      if (shared && wasDurable && !storageOk) void drain();
     }
     const waiting = writeWaiters;
     writeWaiters = [];
@@ -859,7 +909,11 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
   async function drain({ force = false }: { force?: boolean } = {}): Promise<void> {
     if (draining || stopped || state.conflict) return;
     // Spec 06.6 AC11: only the sender sends.
-    if (shared && (!holder || releasing)) return;
+    if (shared && (!holder || releasing)) {
+      // Storage that refused this tab's write leaves its ops in its memory only: no other tab can send them.
+      if (!holder && !storageOk && state.ops.length > 0) requestSending();
+      return;
+    }
     draining = true;
     let forced = force;
     try {
@@ -897,7 +951,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
 
   /** Wait in line for the sender lock (every started tab keeps one request waiting); `steal` takes it at once. */
   function askForSenderLock(steal = false): void {
-    if (!shared || stopped || holder) return;
+    if (!shared || stopped || holder || state.conflict) return;
     if (senderRequested && !steal) return;
     senderRequested = true;
     const token = ++requestToken;
@@ -994,6 +1048,9 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
         return;
       case "handoff-ack":
         if (handoffTimer !== null) awaitHandoff();
+        return;
+      case "tab-opened":
+        if (holder && !isVisible()) post({ type: "sender-hidden" });
         return;
       case "sender-hidden":
         if (!holder && isVisible()) requestSending();
@@ -1220,8 +1277,10 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
       };
       window.addEventListener("pagehide", onPageHide);
       const unhear = shared ? channel.subscribe(hear) : () => {};
-      if (shared) askForSenderLock();
-      else void drain();
+      if (shared) {
+        askForSenderLock();
+        post({ type: "tab-opened" });
+      } else void drain();
       return () => {
         // AC14: a closing sender lets go at once; the next tab in line takes over and re-sends what was on its way.
         stopped = true;
