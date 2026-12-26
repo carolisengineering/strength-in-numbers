@@ -38,7 +38,7 @@ describe("06.7 AC1 — a finish op exists and persists", () => {
     const written = JSON.parse(JSON.stringify(file(ops)));
     expect(written.v).toBe(1);
     expect(OutboxFileSchema.safeParse(written).success).toBe(true);
-    expect(parseOutboxFile(written)).toEqual({ userId: "u", ops, idMap: { [KEY]: { setId: SET, workoutId: "w" } }, skipped: 0 });
+    expect(parseOutboxFile(written)).toEqual({ userId: "u", ops, idMap: { [KEY]: { setId: SET, workoutId: "w" } }, skipped: 0, unknown: [] });
   });
 
   it("a failed finish op keeps its failure and blockedBy", () => {
@@ -53,6 +53,7 @@ describe("06.7 AC1 — a finish op exists and persists", () => {
       ops,
       idMap: { [KEY]: { setId: SET, workoutId: "w" } },
       skipped: 0,
+      unknown: [],
     });
   });
 

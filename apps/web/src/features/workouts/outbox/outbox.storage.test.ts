@@ -131,8 +131,8 @@ describe("06.7 AC8 — outbox storage is per account", () => {
     expect(storage.get(outboxKey("u2"))).toBeNull();
   });
 
-  it("the conflict watch is on the per-user key: another tab writing it sets conflict, another user's key or the legacy key does not", () => {
-    const outbox = make(memoryStorageAdapter(), "u1");
+  it("the conflict watch is on the per-user key: another tab writing it sets conflict, another user's key or the legacy key does not (the 06.6 fallback)", () => {
+    const outbox = createOutbox({ storage: memoryStorageAdapter(), rest: rest(), userId: "u1", isOnline: () => false, locks: null });
     const stop = outbox.start();
     const write = (key: string) => window.dispatchEvent(new StorageEvent("storage", { key, newValue: "{}", storageArea: window.localStorage }));
     write(outboxKey("u2"));

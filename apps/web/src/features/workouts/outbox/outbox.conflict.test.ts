@@ -5,12 +5,13 @@ import { createOutbox, outboxKey } from "./outbox";
 const KEY = "30000000-0000-4000-8000-000000000001";
 afterEach(() => vi.restoreAllMocks());
 
-describe("06.2 AC19 — two tabs cannot corrupt the outbox", () => {
+// Spec 06.6 §6.7: 06.2's guard is the fallback, where the browser lacks Web Locks or BroadcastChannel (`locks: null`).
+describe("06.2 AC19 — two tabs cannot corrupt the outbox (06.6 fallback)", () => {
   it("another tab's write sets conflict, stops sending and stops saving", async () => {
     const storage = memoryStorageAdapter();
     const setSpy = vi.spyOn(storage, "set");
     const rest = { createSet: vi.fn(), updateSet: vi.fn(), deleteSet: vi.fn(), setExerciseNote: vi.fn() };
-    const outbox = createOutbox({ storage, rest, userId: "u1", isOnline: () => false });
+    const outbox = createOutbox({ storage, rest, userId: "u1", isOnline: () => false, locks: null });
     const stop = outbox.start();
 
     window.dispatchEvent(new StorageEvent("storage", { key: outboxKey("u1"), newValue: "{}", storageArea: window.localStorage }));
@@ -25,7 +26,7 @@ describe("06.2 AC19 — two tabs cannot corrupt the outbox", () => {
   });
 
   it("after stop() another tab's write is ignored", () => {
-    const outbox = createOutbox({ storage: memoryStorageAdapter(), rest: { createSet: vi.fn(), updateSet: vi.fn(), deleteSet: vi.fn(), setExerciseNote: vi.fn() }, userId: "u1" });
+    const outbox = createOutbox({ storage: memoryStorageAdapter(), rest: { createSet: vi.fn(), updateSet: vi.fn(), deleteSet: vi.fn(), setExerciseNote: vi.fn() }, userId: "u1", locks: null });
     outbox.start()();
     window.dispatchEvent(new StorageEvent("storage", { key: outboxKey("u1"), newValue: "{}", storageArea: window.localStorage }));
     expect(outbox.getState().conflict).toBe(false);

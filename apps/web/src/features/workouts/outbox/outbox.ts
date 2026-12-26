@@ -14,6 +14,7 @@ import type { StorageOp } from "../../../observability/reportSources";
 import { track } from "../../../observability/track";
 import { LEGACY_OUTBOX_FILE, outboxKey } from "../../../storage/clearUserData";
 import { watchExternalWrites, type StorageAdapter } from "../../../storage/storage";
+import { defaultTabs, type TabChannel, type TabLocks } from "../../../storage/tabs";
 import { StoredFile } from "../../../storage/storedFile";
 import type { SendOptions, WorkoutClient } from "../workoutClient";
 import { backoffMs, classify, failureOf, lostSession } from "./classify";
@@ -35,6 +36,7 @@ import {
   type OpTarget,
   type OutboxOp,
   type SectionOp,
+  type UnknownOp,
 } from "./ops";
 import { finishOpOf, waitingFinishOf } from "./finish";
 import { withDeadline } from "../withDeadline";
@@ -42,8 +44,18 @@ import { withDeadline } from "../withDeadline";
 // Minor 625: the key is spelled once, beside the prefix logout reads; re-exported for the outbox's tests.
 export { outboxKey } from "../../../storage/clearUserData";
 type ParsedOutbox = NonNullable<ReturnType<typeof parseOutboxFile>>;
-/** What `persist` writes: the parse's `skipped` count never reaches the file. */
-type OutboxFileBody = { v: 1; userId: string; ops: readonly OutboxOp[]; idMap: IdMap };
+/** What a write stores: the known ops with the unknown ones put back in place; the parse's `skipped` count never reaches the file. */
+type OutboxFileBody = { v: 1; userId: string; ops: readonly unknown[]; idMap: IdMap };
+/** Spec 06.6 §6.1: the queue as stored, which every change is a function of. */
+interface StoredQueue {
+  readonly ops: readonly OutboxOp[];
+  readonly idMap: IdMap;
+  readonly unknown: readonly UnknownOp[];
+}
+/** One mutation, recorded by the tab that made it and applied to the freshest stored copy under the write lock. */
+type Change = (queue: StoredQueue) => StoredQueue;
+/** Spec 06.6 AC9: a write that has waited this long for its lock takes it (a tab froze holding it). */
+export const WRITE_STALL_MS = 1000;
 /** Spec 06.7 AC5: a send that has not answered by now is a network failure (retried with the backoff). */
 export const SEND_TIMEOUT_MS = 20_000;
 /** An op that takes longer than this from enqueue to the server is tracked (`set_sync_delayed`). */
@@ -113,6 +125,14 @@ export interface OutboxDeps {
   onFinishFailed?: (op: FinishOp, error: unknown) => void;
   /** Ops removed by the lifter (Discard), so the screen can drop what it showed for them. */
   onDiscarded?: (ops: readonly OutboxOp[]) => void;
+  /**
+   * Spec 06.6: the cross-tab seams. Left out, they come from `storage/tabs.ts` (the browser's, or what a test installed);
+   * `null` (either one) is the fallback: 06.2's guard, which freezes this tab when another one writes (§6.7).
+   */
+  locks?: TabLocks | null;
+  channel?: TabChannel | null;
+  /** Another tab's write to a key (the `storage` event). Defaults to `watchExternalWrites`. */
+  externalWrites?: (key: string, onWrite: () => void) => () => void;
 }
 
 interface SetWriteTarget {
@@ -170,6 +190,10 @@ export interface Outbox {
   retryNow(): void;
   /** Attach the online / visibility / cross-tab listeners and drain. Returns `stop`. */
   start(): () => void;
+  /**
+   * Spec 06.6 AC6: resolves once every change made before the call is stored (or a write threw, and `durable` is false).
+   */
+  whenStored(): Promise<void>;
   drain(options?: { force?: boolean }): Promise<void>;
 }
 
@@ -180,7 +204,23 @@ export type TestableOutbox = Outbox & {
   __finishWaitersForTests(): number;
 };
 
-const EMPTY: { ops: readonly OutboxOp[]; idMap: IdMap } = { ops: [], idMap: {} };
+const EMPTY: StoredQueue = { ops: [], idMap: {}, unknown: [] };
+
+/** The known ops with the unknown ones put back at their places (Spec 06.6 AC7). */
+function withUnknown(queue: StoredQueue): unknown[] {
+  const out: unknown[] = [...queue.ops];
+  for (const { index, raw } of [...queue.unknown].sort((a, b) => a.index - b.index)) out.splice(Math.min(index, out.length), 0, raw);
+  return out;
+}
+
+/** What a reload and a takeover do to a loaded queue: a `sending` op goes back to the queue, attempted; a lost sign-in's failure is retried. */
+function resetLoaded(now: number): Change {
+  return (q) => ({
+    ...q,
+    ops: q.ops.map((op) => (op.status === "sending" ? { ...op, status: "queued" as const, attempted: true } : requeueLost(op, now))),
+  });
+}
+const needsReset = (q: StoredQueue) => q.ops.some((op) => op.status === "sending" || (op.status === "failed" && lostSession(op.failure)));
 
 /**
  * Minor 633 (code review): an op that failed on a lost sign-in goes back to the queue on load and on Retry now. Nothing
@@ -203,6 +243,13 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
   const isOnline = deps.isOnline ?? (() => typeof navigator === "undefined" || navigator.onLine !== false);
   const random = deps.random ?? Math.random;
   const newId = deps.newId ?? (() => crypto.randomUUID());
+  // Spec 06.6: with both seams, this tab shares the stored queue with the others; without either, 06.2's guard (§6.7).
+  const tabs = deps.locks === undefined || deps.channel === undefined ? defaultTabs() : null;
+  const locks = deps.locks !== undefined ? deps.locks : (tabs?.locks ?? null);
+  const channel = deps.channel !== undefined ? deps.channel : (tabs?.channel(`sin:workouts:${userId}`) ?? null);
+  const shared = locks !== null && channel !== null;
+  const externalWrites = deps.externalWrites ?? watchExternalWrites;
+  const writeLock = `sin:outbox-write:${userId}`;
 
   const listeners = new Set<() => void>();
   let storageOk = true;
@@ -230,6 +277,8 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
   const ownFile = new StoredFile<ParsedOutbox, OutboxFileBody>(storage, key, parseOutboxFile);
   const legacyFile = new StoredFile<ParsedOutbox, OutboxFileBody>(storage, LEGACY_OUTBOX_FILE, parseOutboxFile);
 
+  let reportedUnreadable = false;
+  let reportedSkipped = false;
   /** Read and parse one file: `"absent"`, or `"bad"` when unreadable (reported, and the unreadable value removed: nobody can use it). */
   function readFile(file: StoredFile<ParsedOutbox, OutboxFileBody>): ParsedOutbox | "absent" | "bad" {
     const read = file.read();
@@ -241,38 +290,48 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     if (read.kind === "unreadable") {
       // The read tried to remove it; a remove that threw is not reported: the value is not read again in this page view.
       // Refactor 2 PR 3a final review: the description drops the message, so the reason tells the two reads apart.
-      reportError(new Error("unreadable outbox"), { source: "workout-storage", op: "read", reason: "unreadable" });
+      // Spec 06.6 AC7: every write re-reads now, so it is said once per page load.
+      if (!reportedUnreadable) reportError(new Error("unreadable outbox"), { source: "workout-storage", op: "read", reason: "unreadable" });
+      reportedUnreadable = true;
       return "bad";
     }
-    // Spec 10.7 AC66: ops of a kind this bundle doesn't know are left out (the next persist drops them); said once,
-    // statically — never their contents or how many.
-    if (read.value.skipped > 0) {
+    // Spec 10.7 AC66: ops of a kind this bundle doesn't know are left out of the queue, but kept for every write (Spec
+    // 06.6 AC7); said once per page load, statically — never their contents or how many.
+    if (read.value.skipped > 0 && !reportedSkipped) {
+      reportedSkipped = true;
       reportError(new Error("outbox ops of an unknown kind skipped"), { source: "workout-storage", op: "read", reason: "unknown-ops-skipped" });
     }
     return read.value;
   }
 
-  const ownOps = (parsed: ParsedOutbox): { ops: readonly OutboxOp[]; idMap: IdMap } => ({
-    ops: parsed.ops
-      .filter((op) => op.userId === userId)
-      .map((op) => (op.status === "sending" ? { ...op, status: "queued" as const, attempted: true } : requeueLost(op, Date.now()))),
+  /** The stored queue as read: this user's ops only, every status as stored (Spec 06.6 AC3: a reload resets nothing). */
+  const storedOf = (parsed: ParsedOutbox): StoredQueue => ({
+    ops: parsed.ops.filter((op) => op.userId === userId),
     idMap: parsed.idMap,
+    unknown: parsed.unknown,
   });
+
+  /** The per-user file as it is now; unreadable, absent or another user's reads as empty. */
+  function readStored(): StoredQueue {
+    const own = readFile(ownFile);
+    if (own === "bad" || own === "absent" || own.userId !== userId) return EMPTY;
+    return storedOf(own);
+  }
 
   /**
    * Spec 06.7 AC8: the per-user file; if absent, a legacy file of this user is adopted (written to the per-user key,
    * then removed; a failed write leaves it). Another user's legacy file is left alone. An existing per-user file wins
    * and nothing merges. A corrupt file drops that key only.
    */
-  function load(): { ops: readonly OutboxOp[]; idMap: IdMap } {
+  function load(): StoredQueue {
     const own = readFile(ownFile);
     if (own === "bad") return EMPTY;
-    if (own !== "absent") return own.userId === userId ? ownOps(own) : EMPTY;
+    if (own !== "absent") return own.userId === userId ? storedOf(own) : EMPTY;
     const legacy = readFile(legacyFile);
     if (legacy === "bad" || legacy === "absent" || legacy.userId !== userId) return EMPTY;
-    const adopted = ownOps(legacy);
+    const adopted = storedOf(legacy);
     if (legacy.ops.length > 0 || Object.keys(legacy.idMap).length > 0) {
-      const written = ownFile.write({ v: 1, userId, ops: legacy.ops, idMap: legacy.idMap });
+      const written = ownFile.write({ v: 1, userId, ops: withUnknown(adopted), idMap: legacy.idMap });
       if (!written.ok) {
         reportStorage(written.error, "write");
         return adopted;
@@ -283,22 +342,123 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     return adopted;
   }
 
-  let state: OutboxState = { ...load(), online: isOnline(), conflict: false, durable: storageOk };
+  // Spec 06.6 §6.1: what this tab last saw stored, and its own changes not stored yet. Memory (`state.ops` / `idMap`) is
+  // always the one with the other applied on top, so a change shows at once.
+  /** The file's text as this tab last read or wrote it: unchanged, nobody else wrote, and `lastStored` is still the copy. */
+  const rawOwn = (): string | null => {
+    try {
+      return storage.get(key);
+    } catch {
+      return null;
+    }
+  };
+  let lastStored: StoredQueue = load();
+  let lastRaw = rawOwn();
+  // A write the storage took but didn't keep (logout's `blockUserDataWrites` makes a set a silent no-op): the file no
+  // longer follows this tab, so memory stays the copy, as in 06.2, and another tab's write is no longer reloaded.
+  let writesDropped = false;
+  const fileIsCopy = () => storageOk && !state.conflict && !writesDropped;
+  let pending: Change[] = [];
+  // As 06.2's load did: a `sending` op goes back to the queue (written with the next change).
+  if (needsReset(lastStored)) pending.push(resetLoaded(Date.now()));
+  const view = (): StoredQueue => pending.reduce((q, fn) => fn(q), lastStored);
+  const initial = view();
+  let state: OutboxState = { ops: initial.ops, idMap: initial.idMap, online: isOnline(), conflict: false, durable: storageOk };
 
-  function persist(): void {
-    if (!storageOk || state.conflict) return;
-    const empty = state.ops.length === 0 && Object.keys(state.idMap).length === 0;
-    const written = ownFile.write(empty ? null : { v: 1, userId, ops: state.ops, idMap: state.idMap });
-    if (!written.ok) reportStorage(written.error, "write");
-  }
-
-  function set(next: Partial<OutboxState>, save = true): void {
-    state = { ...state, ...next };
-    if (save) persist();
+  function notify(): void {
     const durable = storageOk && !state.conflict;
     if (durable !== state.durable) state = { ...state, durable };
     for (const listener of listeners) listener();
   }
+
+  /** A change to what this tab knows that isn't the queue (`online`, `conflict`). */
+  function set(next: Partial<Pick<OutboxState, "online" | "conflict">>): void {
+    state = { ...state, ...next };
+    notify();
+  }
+
+  function refresh(): void {
+    const next = view();
+    state = { ...state, ops: next.ops, idMap: next.idMap };
+  }
+
+  /** Record a change, show it, and store it (at once without the seams; under the write lock with them). */
+  function change(fn: Change): void {
+    pending.push(fn);
+    refresh();
+    scheduleWrite();
+    notify();
+  }
+
+  let writeWaiters: (() => void)[] = [];
+  /**
+   * Apply the pending changes to the freshest stored copy and write it. Synchronous, so a frozen tab can't sit on the
+   * lock mid-write. Storage that failed, or a conflict (the fallback), keeps the changes in memory only, as 06.2 did.
+   */
+  function commit(): void {
+    if (pending.length > 0) {
+      const batch = pending;
+      pending = [];
+      const wasDurable = state.durable;
+      // Nobody wrote since this tab last did: its own copy is the stored one (and keeps its objects' key order).
+      const raw = fileIsCopy() ? rawOwn() : lastRaw;
+      const outside = raw !== lastRaw;
+      const fresh = outside ? readStored() : lastStored;
+      const next = batch.reduce((q, fn) => fn(q), fresh);
+      if (fileIsCopy()) {
+        const empty = next.ops.length === 0 && Object.keys(next.idMap).length === 0 && next.unknown.length === 0;
+        const body = empty ? null : ({ v: 1, userId, ops: withUnknown(next), idMap: next.idMap } satisfies OutboxFileBody);
+        const written = ownFile.write(body);
+        if (!written.ok) reportStorage(written.error, "write");
+        const text = body === null ? null : JSON.stringify(body);
+        lastRaw = rawOwn();
+        if (written.ok && lastRaw !== text) writesDropped = true;
+      }
+      lastStored = next;
+      refresh();
+      // A write another tab made that this tab hadn't heard of yet is in memory now, or the write failed: say so.
+      if (outside || wasDurable !== (storageOk && !state.conflict)) notify();
+    }
+    const waiting = writeWaiters;
+    writeWaiters = [];
+    for (const resolve of waiting) resolve();
+  }
+
+  let writeRequested = false;
+  let stallTimer: ReturnType<typeof setTimeout> | null = null;
+  function clearStall(): void {
+    if (stallTimer !== null) clearTimeout(stallTimer);
+    stallTimer = null;
+  }
+  /** Ask for the write lock once for every change made before it's granted (Spec 06.6 §6.1); steal it after `WRITE_STALL_MS` (AC9). */
+  function scheduleWrite(steal = false): void {
+    if (!shared) {
+      commit();
+      return;
+    }
+    if (writeRequested && !steal) return;
+    writeRequested = true;
+    let granted = false;
+    locks
+      .request(writeLock, steal ? { steal: true } : {}, () => {
+        granted = true;
+        clearStall();
+        writeRequested = false;
+        commit();
+      })
+      .catch(() => {
+        // Stolen from, or refused: changes still waiting ask again.
+        if (pending.length > 0 && !writeRequested) scheduleWrite();
+      });
+    if (granted) return;
+    clearStall();
+    stallTimer = setTimeout(() => {
+      stallTimer = null;
+      if (writeRequested) scheduleWrite(true);
+    }, WRITE_STALL_MS);
+  }
+
+  const without = (id: string): Change => (q) => ({ ...q, ops: q.ops.filter((o) => o.id !== id) });
 
   const opBase = (input: SetWriteTarget) =>
     newOp({ id: newId(), workoutId: input.workoutId, workoutExerciseId: input.workoutExerciseId, userId }, Date.now());
@@ -323,7 +483,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
       }
       return false;
     }
-    set({ ops: combine(state.ops, op) });
+    change((q) => ({ ...q, ops: combine(q.ops, op) }));
     void drain();
     return true;
   }
@@ -339,10 +499,8 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
   }
 
   function remove(predicate: (op: OutboxOp) => boolean): OutboxOp[] {
-    const removed: OutboxOp[] = [];
-    const kept: OutboxOp[] = [];
-    for (const op of state.ops) (predicate(op) ? removed : kept).push(op);
-    if (removed.length > 0) set({ ops: kept });
+    const removed = state.ops.filter(predicate);
+    if (removed.length > 0) change((q) => ({ ...q, ops: q.ops.filter((o) => !predicate(o)) }));
     return removed;
   }
 
@@ -361,8 +519,8 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     }, ms);
   }
 
-  function patchOp(id: string, change: Partial<OutboxOp>): void {
-    set({ ops: state.ops.map((o) => (o.id === id ? ({ ...o, ...change } as OutboxOp) : o)) });
+  function patchOp(id: string, patch: Partial<OutboxOp>): void {
+    change((q) => ({ ...q, ops: q.ops.map((o) => (o.id === id ? ({ ...o, ...patch } as OutboxOp) : o)) }));
   }
 
   function resolveSetId(target: OpTarget): string | null {
@@ -410,7 +568,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
   }
 
   /** As `landFinish` does (minor 626): the cloud has the op whatever its synced callback did, so a throw there is reported, never a failed send (refactor 2 F §2.3). */
-  function notify(run: () => void): void {
+  function callback(run: () => void): void {
     try {
       run();
     } catch (error) {
@@ -421,25 +579,25 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
   function succeed(op: Exclude<OutboxOp, FinishOp>, result: SetEntry | WorkoutExercise | WorkoutSection | null, gone = false): void {
     if (isSectionOp(op)) {
       // A timer entry needs no id mapping and emits no set_* event; the provider writes the section into the cache.
-      set({ ops: state.ops.filter((o) => o.id !== op.id) });
-      notify(() => deps.onSectionSynced?.(op, result as WorkoutSection | null, gone));
+      change(without(op.id));
+      callback(() => deps.onSectionSynced?.(op, result as WorkoutSection | null, gone));
       return;
     }
     if (op.kind === "note") {
       // A note needs no id mapping and emits no set_* event (D13); the provider writes the server's copy into the cache.
-      set({ ops: state.ops.filter((o) => o.id !== op.id) });
-      notify(() => deps.onNoteSynced?.(op, result as WorkoutExercise | null));
+      change(without(op.id));
+      callback(() => deps.onNoteSynced?.(op, result as WorkoutExercise | null));
       return;
     }
     const row = result as SetEntry | null;
-    const idMap =
-      op.kind === "create" && row
-        ? { ...state.idMap, [op.target.clientGeneratedId]: { setId: row.id, workoutId: op.workoutId } }
-        : state.idMap;
-    set({ ops: state.ops.filter((o) => o.id !== op.id), idMap });
+    change((q) => ({
+      ...q,
+      ops: q.ops.filter((o) => o.id !== op.id),
+      idMap: op.kind === "create" && row ? { ...q.idMap, [op.target.clientGeneratedId]: { setId: row.id, workoutId: op.workoutId } } : q.idMap,
+    }));
     const ms = Date.now() - op.enqueuedAt;
     if (ms > DELAYED_MS) track("set_sync_delayed", { ms });
-    notify(() => deps.onSynced?.(op, row));
+    callback(() => deps.onSynced?.(op, row));
   }
 
   /** Spec 06.7 AC3: the finish left by success. No set_* event (AC12); the provider's landing effects run before any waiter. */
@@ -450,7 +608,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
       settleFinish(op.id, "pending");
       return;
     }
-    set({ ops: state.ops.filter((o) => o.id !== op.id) });
+    change(without(op.id));
     landedFinishes.add(op.id);
     try {
       deps.onFinishSynced?.(op, result);
@@ -475,10 +633,18 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
    * sign-in doesn't count (minor 633): the finish stays queued behind it, and `sendable` keeps it waiting.
    */
   function blockFinishes(error: unknown): void {
+    const { blocked } = blockedIn(state.ops);
+    if (blocked.length === 0) return;
+    change((q) => ({ ...q, ops: blockedIn(q.ops).ops }));
+    for (const op of blocked) finishFailed(op, op.failure!, error);
+  }
+
+  /** The ops with every finish blocked by a failed op of its workout failed too, and those finishes. */
+  function blockedIn(all: readonly OutboxOp[]): { ops: OutboxOp[]; blocked: FinishOp[] } {
     const blocked: FinishOp[] = [];
-    const ops = state.ops.map((o) => {
+    const ops = all.map((o) => {
       if (!isFinishOp(o) || o.status === "failed") return o;
-      const root = state.ops.find((r) => !isFinishOp(r) && r.workoutId === o.workoutId && r.status === "failed" && !lostSession(r.failure));
+      const root = all.find((r) => !isFinishOp(r) && r.workoutId === o.workoutId && r.status === "failed" && !lostSession(r.failure));
       if (!root) return o;
       // `failure` is optional in the file: a failed op without one must still block, or the finish would wait forever.
       const failure = root.failure ?? { status: 0, type: "unknown", requestId: null };
@@ -486,9 +652,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
       blocked.push(next);
       return next;
     });
-    if (blocked.length === 0) return;
-    set({ ops });
-    for (const op of blocked) finishFailed(op, op.failure!, error);
+    return { ops, blocked };
   }
 
   /**
@@ -512,7 +676,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
       if (finished && o.workoutId === op.workoutId) failing.add(o.id);
       if (key !== null && isSetOp(o) && sameTarget(o.target, key)) failing.add(o.id);
     });
-    set({ ops: state.ops.map((o) => (failing.has(o.id) ? ({ ...o, status: "failed", failure } as OutboxOp) : o)) });
+    change((q) => ({ ...q, ops: q.ops.map((o) => (failing.has(o.id) ? ({ ...o, status: "failed", failure } as OutboxOp) : o)) }));
     if (isFinishOp(op)) {
       finishFailed(op, failure, error);
       return;
@@ -672,8 +836,13 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
         meta: input.meta,
       };
       OutboxOpSchema.parse(op); // minor 614: throws before anything is written
-      // A failed finish is replaced: the new op goes to the end of the queue, after everything else of the workout.
-      set({ ops: [...state.ops.filter((o) => o !== existing), op] });
+      // A failed finish is replaced: the new op goes to the end of the queue, after everything else of the workout. On the
+      // stored copy (Spec 06.6 AC8), a finish another tab stored first is kept, and this one isn't added.
+      change((q) => {
+        const stored = finishOpOf(q.ops, input.workoutId);
+        if (stored && stored.status !== "failed") return q;
+        return { ...q, ops: [...q.ops.filter((o) => o.id !== stored?.id), op] };
+      });
       blockFinishes(null);
       void drain();
       return op.id;
@@ -732,21 +901,25 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     settle: (activeWorkoutId) => {
       // Spec 06.7 AC7: a workout with a finish op (any status) keeps every op and id-map entry; only landing,
       // dropWorkout or its Discard take them away.
-      const finishing = new Set(state.ops.filter(isFinishOp).map((o) => o.workoutId));
-      const kept = (workoutId: string) => workoutId === activeWorkoutId || finishing.has(workoutId);
-      const ops = state.ops.filter((o) => kept(o.workoutId) || o.status !== "failed");
-      const targeted = new Set(ops.flatMap((o) => (isSetOp(o) && "clientGeneratedId" in o.target ? [o.target.clientGeneratedId] : [])));
-      const idMap = Object.fromEntries(Object.entries(state.idMap).filter(([key, e]) => kept(e.workoutId) || targeted.has(key)));
-      if (ops.length !== state.ops.length || Object.keys(idMap).length !== Object.keys(state.idMap).length) {
-        set({ ops, idMap });
-      }
+      const settled = (q: StoredQueue): StoredQueue => {
+        const finishing = new Set(q.ops.filter(isFinishOp).map((o) => o.workoutId));
+        const keep = (workoutId: string) => workoutId === activeWorkoutId || finishing.has(workoutId);
+        const ops = q.ops.filter((o) => keep(o.workoutId) || o.status !== "failed");
+        const targeted = new Set(ops.flatMap((o) => (isSetOp(o) && "clientGeneratedId" in o.target ? [o.target.clientGeneratedId] : [])));
+        const idMap = Object.fromEntries(Object.entries(q.idMap).filter(([key, e]) => keep(e.workoutId) || targeted.has(key)));
+        return { ...q, ops, idMap };
+      };
+      const next = settled(view());
+      if (next.ops.length !== state.ops.length || Object.keys(next.idMap).length !== Object.keys(state.idMap).length) change(settled);
     },
     dropWorkout: (workoutId) => {
-      const ops = state.ops.filter((o) => o.workoutId !== workoutId);
-      const idMap = Object.fromEntries(Object.entries(state.idMap).filter(([, e]) => e.workoutId !== workoutId));
-      if (ops.length !== state.ops.length || Object.keys(idMap).length !== Object.keys(state.idMap).length) {
-        set({ ops, idMap });
-      }
+      const dropped = (q: StoredQueue): StoredQueue => ({
+        ...q,
+        ops: q.ops.filter((o) => o.workoutId !== workoutId),
+        idMap: Object.fromEntries(Object.entries(q.idMap).filter(([, e]) => e.workoutId !== workoutId)),
+      });
+      const next = dropped(view());
+      if (next.ops.length !== state.ops.length || Object.keys(next.idMap).length !== Object.keys(state.idMap).length) change(dropped);
     },
     dropExercise: (workoutExerciseId) => {
       const ofIt = (o: OutboxOp) => "workoutExerciseId" in o && o.workoutExerciseId === workoutExerciseId;
@@ -758,38 +931,61 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
       if (draining) retryRequested = true;
       clearTimer();
       const now = Date.now();
-      set({ ops: state.ops.map((o) => (o.status === "queued" ? { ...o, nextAttemptAt: now } : requeueLost(o, now))) });
+      change((q) => ({ ...q, ops: q.ops.map((o) => (o.status === "queued" ? { ...o, nextAttemptAt: now } : requeueLost(o, now))) }));
       void drain({ force: true });
     },
     start: () => {
       stopped = false;
       const onOnline = () => {
-        set({ online: true }, false);
+        set({ online: true });
         void drain();
       };
-      const onOffline = () => set({ online: false }, false);
+      const onOffline = () => set({ online: false });
       const onVisible = () => {
         if (document.visibilityState === "visible") void drain();
       };
       window.addEventListener("online", onOnline);
       window.addEventListener("offline", onOffline);
       document.addEventListener("visibilitychange", onVisible);
-      const unwatch = watchExternalWrites(key, () => {
+      // Spec 06.6: another tab's write is followed (§6.1); in the fallback it freezes this tab, as 06.2 §6.8 did.
+      const unwatch = externalWrites(key, () => {
+        if (shared) {
+          if (!fileIsCopy()) return;
+          lastRaw = rawOwn();
+          lastStored = readStored();
+          refresh();
+          notify();
+          return;
+        }
         clearTimer();
-        set({ conflict: true }, false);
+        set({ conflict: true });
       });
+      // Spec 06.6 AC10: a change not stored yet when the page goes is written at once, without the lock.
+      const onPageHide = () => {
+        if (pending.length > 0) commit();
+      };
+      window.addEventListener("pagehide", onPageHide);
       void drain();
       return () => {
         stopped = true;
         clearTimer();
         unwatch();
+        clearStall();
+        window.removeEventListener("pagehide", onPageHide);
         window.removeEventListener("online", onOnline);
         window.removeEventListener("offline", onOffline);
         document.removeEventListener("visibilitychange", onVisible);
       };
     },
     drain,
-    __setForTests: (ops) => set({ ops }),
+    whenStored: () => {
+      if (pending.length === 0) return Promise.resolve();
+      return new Promise<void>((resolve) => {
+        writeWaiters.push(resolve);
+        if (!writeRequested) scheduleWrite();
+      });
+    },
+    __setForTests: (ops) => change((q) => ({ ...q, ops })),
     __finishWaitersForTests: () => finishWaiters.size,
   };
 }

@@ -89,11 +89,16 @@ describe("10.7 AC66 — the outbox reads one op at a time", () => {
     expect(guard.getState()).toEqual({ phase: "warning", unsaved: { sets: 1, notes: 1 } });
   });
 
-  it("is not written back: the next persist omits it", () => {
+  // Spec 06.6 AC7 replaced 10.7's "not written back": another tab may be on a newer bundle that queued it.
+  it("06.6 AC7 — is written back in place, unchanged, by every write", () => {
     const { storage } = fileWithUnknown();
+    const lap = (JSON.parse(storage.get(outboxKey("u1"))!) as { ops: unknown[] }).ops[1];
     const outbox = make({ storage });
     outbox.enqueueCreate({ workoutId: "w", workoutExerciseId: "we", body: body(KEY2) });
-    expect((JSON.parse(storage.get(outboxKey("u1"))!) as { ops: OutboxOp[] }).ops.map((o) => o.kind)).toEqual(["create", "note", "create"]);
+    outbox.enqueueNote({ workoutId: "w", workoutExerciseId: "we", body: { notes: "again" } });
+    const ops = (JSON.parse(storage.get(outboxKey("u1"))!) as { ops: OutboxOp[] }).ops;
+    expect(ops.map((o) => o.kind)).toEqual(["create", "lap", "note", "create"]);
+    expect(ops[1]).toEqual(lap);
   });
 
   it("reports once per load, with a static message and the static tag only", () => {
@@ -110,6 +115,21 @@ describe("10.7 AC66 — the outbox reads one op at a time", () => {
     expect(calls).not.toContain("s1");
     expect(calls).not.toContain("515");
     expect(calls).not.toContain("lap");
+  });
+
+  it("06.6 AC7 — another tab's writes re-read the file, but it is reported once per page load", () => {
+    const { storage } = fileWithUnknown();
+    const writes = new Set<() => void>();
+    const outbox = make({ storage, externalWrites: (_key, fn) => (writes.add(fn), () => writes.delete(fn)) });
+    const stop = outbox.start();
+    for (let i = 0; i < 5; i += 1) {
+      storage.set(outboxKey("u1"), storage.get(outboxKey("u1"))!);
+      for (const fn of writes) fn();
+      outbox.enqueueNote({ workoutId: "w", workoutExerciseId: "we", body: { notes: `n${i}` } });
+    }
+    expect(observability.reportError).toHaveBeenCalledTimes(1);
+    expect(observability.reportError.mock.calls[0]![1]).toMatchObject({ reason: "unknown-ops-skipped" });
+    stop();
   });
 
   it("a reload before anything is written skips again, reports again, and never throws (Review Focus 6)", () => {

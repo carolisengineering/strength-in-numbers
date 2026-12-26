@@ -194,23 +194,34 @@ const EnvelopeSchema = OutboxFileSchema.extend({ ops: z.array(z.unknown()) });
  * kind that fails its schema, makes the whole file unreadable (a damaged create could strand its follow-ups). The
  * kept ops stay in their saved order.
  */
-export function parseOutboxFile(value: unknown): { userId: string; ops: OutboxOp[]; idMap: IdMap; skipped: number } | null {
+/** An op of a kind this bundle doesn't know, kept raw with its place in the file (Spec 06.6 AC7). */
+export interface UnknownOp {
+  index: number;
+  raw: unknown;
+}
+
+export function parseOutboxFile(
+  value: unknown,
+): { userId: string; ops: OutboxOp[]; idMap: IdMap; skipped: number; unknown: UnknownOp[] } | null {
   const envelope = EnvelopeSchema.safeParse(value);
   if (!envelope.success) return null;
   const ops: OutboxOp[] = [];
+  const unknown: UnknownOp[] = [];
   let skipped = 0;
-  for (const raw of envelope.data.ops) {
+  for (const [index, raw] of envelope.data.ops.entries()) {
     const kind = typeof raw === "object" && raw !== null && "kind" in raw ? (raw as { kind: unknown }).kind : undefined;
     if (typeof kind !== "string") return null;
     if (!OUTBOX_OP_KINDS.has(kind)) {
+      // Spec 06.6 AC7: kept, so a write by this bundle puts back what a newer bundle in another tab queued.
       skipped += 1;
+      unknown.push({ index, raw });
       continue;
     }
     const op = OutboxOpSchema.safeParse(raw);
     if (!op.success) return null;
     ops.push(op.data as OutboxOp);
   }
-  return { userId: envelope.data.userId, ops, idMap: envelope.data.idMap, skipped };
+  return { userId: envelope.data.userId, ops, idMap: envelope.data.idMap, skipped, unknown };
 }
 
 export function sameTarget(a: OpTarget, b: OpTarget): boolean {

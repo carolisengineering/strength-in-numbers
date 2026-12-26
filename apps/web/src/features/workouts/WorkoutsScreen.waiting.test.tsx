@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import type { WorkoutDetail } from "@sin/core";
 import { localStorageAdapter } from "../../storage/storage";
+import { setTabsForTests } from "../../storage/tabs";
 import { API_BASE_URL, USER_ID } from "../../test/catalogHarness";
 import { server } from "../../test/msw/server";
 import { catalog } from "../../test/routineFixtures";
@@ -79,7 +80,9 @@ describe("06.7 AC26 — the Workouts screen shows the waiting workout from stora
     await waitFor(() => expect(router.state.location.pathname).toBe(`/app/workouts/${w.id}`));
   });
 
-  it("online it says Sending…; Keep this page open when the phone can't keep it; Retry now sends at once", async () => {
+  it("online it says Sending…; Keep this page open when the phone can't keep it; Retry now sends at once (the 06.6 fallback, for the conflict)", async () => {
+    // Spec 06.6 §6.7: only the fallback stops saving when another tab writes.
+    setTabsForTests(null);
     const w = workoutOf();
     const fake = createWorkoutFake({ active: w });
     prepareApp({ auth, fake });
