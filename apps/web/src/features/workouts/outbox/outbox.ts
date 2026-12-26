@@ -39,7 +39,7 @@ import {
   type UnknownOp,
 } from "./ops";
 import { finishOpOf, waitingFinishOf } from "./finish";
-import { parseTabMessage, type TabMessage } from "./tabMessages";
+import { parseTabMessage, type TabMessage, type TabOutcome } from "./tabMessages";
 import { withDeadline } from "../withDeadline";
 
 // Minor 625: the key is spelled once, beside the prefix logout reads; re-exported for the outbox's tests.
@@ -128,6 +128,13 @@ export interface OutboxDeps {
   onFinishFailed?: (op: FinishOp, error: unknown) => void;
   /** Ops removed by the lifter (Discard), so the screen can drop what it showed for them. */
   onDiscarded?: (ops: readonly OutboxOp[]) => void;
+  /**
+   * Spec 06.6 AC18: another tab's outcome (it sent the op, or discarded it), heard after this tab reloaded the file. The
+   * provider runs only the cache writes for it: never a report, a `track` or the Hevy event, which the acting tab ran.
+   */
+  onRemoteOutcome?: (outcome: TabOutcome) => void;
+  /** Spec 06.6 AC21: another tab's write was reloaded; the provider lays its pending ops over the cached workout. */
+  onExternalWrite?: () => void;
   /**
    * Spec 06.6: the cross-tab seams. Left out, they come from `storage/tabs.ts` (the browser's, or what a test installed);
    * `null` (either one) is the fallback: 06.2's guard, which freezes this tab when another one writes (§6.7).
@@ -257,7 +264,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
   const locks = deps.locks !== undefined ? deps.locks : (tabs?.locks ?? null);
   const channel = deps.channel !== undefined ? deps.channel : (tabs?.channel(`sin:workouts:${userId}`) ?? null);
   const shared = locks !== null && channel !== null;
-  const externalWrites = deps.externalWrites ?? watchExternalWrites;
+  const externalWrites = deps.externalWrites ?? (shared ? tabs?.externalWrites : undefined) ?? watchExternalWrites;
   const writeLock = `sin:outbox-write:${userId}`;
 
   const listeners = new Set<() => void>();
@@ -525,13 +532,23 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
   }
 
   // Spec 06.7 §6.3: who waits for which finish, and the finishes that landed in this page load.
+  // Spec 06.6 AC8: keyed by workout, not op: two tabs' taps of one workout store one finish op, and the tab whose op
+  // wasn't kept still waits on the one that was.
   const finishWaiters = new Map<string, Set<(result: "landed" | "pending") => void>>();
   const landedFinishes = new Set<string>();
-  function settleFinish(opId: string, result: "landed" | "pending"): void {
-    const waiting = finishWaiters.get(opId);
+  /** The workout of every finish op id this tab handed out, kept or not. */
+  const finishWorkouts = new Map<string, string>();
+  function settleFinish(workoutId: string, result: "landed" | "pending"): void {
+    const waiting = finishWaiters.get(workoutId);
     if (!waiting) return;
-    finishWaiters.delete(opId);
+    finishWaiters.delete(workoutId);
     for (const resolve of waiting) resolve(result);
+  }
+
+  /** Spec 06.6 AC18: tell the other tabs once the change behind the outcome is stored, so their reload already has it. */
+  function announce(message: TabOutcome): void {
+    if (!shared || stopped) return;
+    void whenStoredNow().then(() => post(message));
   }
 
   function remove(predicate: (op: OutboxOp) => boolean): OutboxOp[] {
@@ -617,12 +634,14 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
       // A timer entry needs no id mapping and emits no set_* event; the provider writes the section into the cache.
       change(without(op.id));
       callback(() => deps.onSectionSynced?.(op, result as WorkoutSection | null, gone));
+      announce({ type: "section-synced", op, section: result as WorkoutSection | null, gone });
       return;
     }
     if (op.kind === "note") {
       // A note needs no id mapping and emits no set_* event (D13); the provider writes the server's copy into the cache.
       change(without(op.id));
       callback(() => deps.onNoteSynced?.(op, result as WorkoutExercise | null));
+      announce({ type: "note-synced", op, exercise: result as WorkoutExercise | null });
       return;
     }
     const row = result as SetEntry | null;
@@ -634,6 +653,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     const ms = Date.now() - op.enqueuedAt;
     if (ms > DELAYED_MS) track("set_sync_delayed", { ms });
     callback(() => deps.onSynced?.(op, row));
+    announce({ type: "synced", op, row });
   }
 
   /** Spec 06.7 AC3: the finish left by success. No set_* event (AC12); the provider's landing effects run before any waiter. */
@@ -641,18 +661,19 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     // Minor 629: a finish dropped or discarded mid-send was thrown away by the lifter: its late success runs no landing
     // (no Hevy event, no landed line, no caches for a workout they discarded).
     if (!state.ops.some((o) => o.id === op.id)) {
-      settleFinish(op.id, "pending");
+      settleFinish(op.workoutId, "pending");
       return;
     }
     change(without(op.id));
-    landedFinishes.add(op.id);
+    landedFinishes.add(op.workoutId);
     try {
       deps.onFinishSynced?.(op, result);
     } catch (error) {
       // Minor 626: the cloud has it whatever the landing effects did; a throw must not strand the tap or the queue.
       reportError(error, { source: "workout-outbox", op: "finish-landing" });
     } finally {
-      settleFinish(op.id, "landed");
+      settleFinish(op.workoutId, "landed");
+      announce({ type: "finish-synced", op, result });
     }
   }
 
@@ -660,7 +681,8 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
   function finishFailed(op: FinishOp, failure: OpFailure, error: unknown): void {
     track("workout_finish_failed", { status: failure.blockedBy === undefined ? failure.status : 0 });
     deps.onFinishFailed?.(op, error);
-    settleFinish(op.id, "pending");
+    settleFinish(op.workoutId, "pending");
+    announce({ type: "finish-failed", op });
   }
 
   /**
@@ -700,7 +722,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     const index = state.ops.findIndex((o) => o.id === op.id);
     // Minor 616: a finish dropped or discarded mid-send is gone; its late refusal has no one left to tell.
     if (index === -1 && isFinishOp(op)) {
-      settleFinish(op.id, "pending");
+      settleFinish(op.workoutId, "pending");
       return;
     }
     // Rollback-only since 07.4 (Spec 18.0 AC26): no op can meet `workout-finished` unless the API is rolled back.
@@ -720,6 +742,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     const setFailures = state.ops.filter((o) => failing.has(o.id) && o.kind !== "note").length;
     for (let i = 0; i < setFailures; i += 1) track("set_sync_failed", { status: failure.status });
     deps.onFailed?.(op, error);
+    announce({ type: "failed", op: state.ops.find((o) => o.id === op.id) ?? op });
     blockFinishes(error);
   }
 
@@ -962,8 +985,26 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
       case "exercise-removed":
         removedExercises.add(message.workoutExerciseId);
         return;
-      default:
+      case "active-changed":
         return;
+      default:
+        hearOutcome(message);
+    }
+  }
+
+  /** AC18: the file already has the change (it was announced after its write); then the caches, then this tab's waiters. */
+  function hearOutcome(message: TabOutcome): void {
+    reloadFromFile();
+    try {
+      deps.onRemoteOutcome?.(message);
+    } catch (error) {
+      reportError(error, { source: "workout-outbox", op: "remote-outcome" });
+    }
+    if (message.type === "finish-synced") {
+      landedFinishes.add(message.op.workoutId);
+      settleFinish(message.op.workoutId, "landed");
+    } else if (message.type === "finish-failed") {
+      settleFinish(message.op.workoutId, "pending");
     }
   }
 
@@ -1000,7 +1041,10 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     enqueueResult: (input) => enqueue({ ...sectionOpBase(input), kind: "result", body: input.body }),
     enqueueFinish: (input) => {
       const existing = finishOpOf(state.ops, input.workoutId);
-      if (existing && existing.status !== "failed") return existing.id;
+      if (existing && existing.status !== "failed") {
+        finishWorkouts.set(existing.id, input.workoutId);
+        return existing.id;
+      }
       const op: FinishOp = {
         ...newOp({ id: newId(), workoutId: input.workoutId, userId }, Date.now()),
         kind: "finish",
@@ -1008,6 +1052,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
         meta: input.meta,
       };
       OutboxOpSchema.parse(op); // minor 614: throws before anything is written
+      finishWorkouts.set(op.id, input.workoutId);
       // A failed finish is replaced: the new op goes to the end of the queue, after everything else of the workout. On the
       // stored copy (Spec 06.6 AC8), a finish another tab stored first is kept, and this one isn't added.
       change((q) => {
@@ -1020,17 +1065,20 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
       return op.id;
     },
     whenFinishSettles: (opId, ms) => {
-      if (landedFinishes.has(opId)) return Promise.resolve("landed");
-      const op = state.ops.find((o) => o.id === opId);
-      if (!op || !isFinishOp(op) || op.status === "failed") return Promise.resolve("pending");
+      const workoutId = finishWorkouts.get(opId) ?? state.ops.find((o) => o.id === opId && isFinishOp(o))?.workoutId;
+      if (workoutId === undefined) return Promise.resolve("pending");
+      if (landedFinishes.has(workoutId)) return Promise.resolve("landed");
+      // AC8: whichever tab's op was kept, it is the workout's finish this waits on.
+      const op = finishOpOf(state.ops, workoutId);
+      if (!op || op.status === "failed") return Promise.resolve("pending");
       return new Promise((resolve) => {
-        let waiting = finishWaiters.get(opId);
-        if (!waiting) finishWaiters.set(opId, (waiting = new Set()));
+        let waiting = finishWaiters.get(workoutId);
+        if (!waiting) finishWaiters.set(workoutId, (waiting = new Set()));
         const done = (result: "landed" | "pending") => {
           clearTimeout(timeout);
           waiting.delete(done);
           // Minor 619: the last waiter to go takes the op's entry with it (a timeout, not only a settle).
-          if (waiting.size === 0 && finishWaiters.get(opId) === waiting) finishWaiters.delete(opId);
+          if (waiting.size === 0 && finishWaiters.get(workoutId) === waiting) finishWaiters.delete(workoutId);
           resolve(result);
         };
         const timeout = setTimeout(() => done("pending"), ms);
@@ -1058,6 +1106,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
       const key = chosen.kind === "create" ? chosen.target : null;
       const removed = remove((o) => o.id === chosen.id || (key !== null && isSetOp(o) && sameTarget(o.target, key)));
       deps.onDiscarded?.(removed);
+      if (removed.length > 0) announce({ type: "discarded", ops: removed });
     },
     discardFailed: (workoutId) => {
       // A failed create takes its follow-ups with it, queued or not (code review #2): without the
@@ -1068,7 +1117,10 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
           (o.workoutId === workoutId && o.status === "failed") ||
           (isSetOp(o) && failedCreates.some((c) => sameTarget(o.target, c.target))),
       );
-      if (removed.length > 0) deps.onDiscarded?.(removed);
+      if (removed.length > 0) {
+        deps.onDiscarded?.(removed);
+        announce({ type: "discarded", ops: removed });
+      }
     },
     settle: (activeWorkoutId) => {
       // Spec 06.7 AC7: a workout with a finish op (any status) keeps every op and id-map entry; only landing,
@@ -1099,7 +1151,10 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
       // Spec 06.6 AC17: the sender may be another tab; its late 404 for this exercise is done too.
       post({ type: "exercise-removed", workoutExerciseId });
       const removed = remove((o) => ofIt(o) && o.status !== "sending");
-      if (removed.length > 0) deps.onDiscarded?.(removed);
+      if (removed.length > 0) {
+        deps.onDiscarded?.(removed);
+        announce({ type: "discarded", ops: removed });
+      }
     },
     retryNow: () => {
       // Spec 06.6 AC16: a tab that doesn't send asks the sender, which runs the forced attempt.
@@ -1128,6 +1183,11 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
       const unwatch = externalWrites(key, () => {
         if (shared) {
           reloadFromFile();
+          try {
+            deps.onExternalWrite?.();
+          } catch (error) {
+            reportError(error, { source: "workout-outbox", op: "remote-outcome" });
+          }
           // AC11: another tab's op is the sender's to send.
           if (holder) void drain();
           return;

@@ -21,6 +21,11 @@ export interface Tabs {
   locks: TabLocks;
   /** One channel per name per tab: two callers in one tab share it, so neither hears the other's posts as another tab's. */
   channel(name: string): TabChannel;
+  /**
+   * Test-only: another tab's write to a key. The browser's tabs leave it out, and the stores use the `storage` event
+   * (`watchExternalWrites`); two app trees in one test page share one window, which fires no such event between them.
+   */
+  externalWrites?: (key: string, onWrite: () => void) => () => void;
 }
 
 /** Both APIs exist (Safari 15.4+, Chrome 69+, Firefox 96+). Without either, the outbox keeps 06.2's guard (§6.7). */

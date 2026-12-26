@@ -31,8 +31,9 @@ export interface QueuedClientDeps {
   /** Spec 06.7 AC16: the cached `["workouts","detail",id]`, so the summary of a waiting finish needs no request. */
   cachedDetail?: (id: string) => WorkoutDetail | undefined;
   /**
-   * Spec 06.7 AC14: finish op ids a tap is waiting on, within `FINISH_WAIT_MS`. The provider's landing effects read it:
-   * a finish that lands in that wait was never shown as "saved on this phone" (`workout_finished.queued` is false).
+   * Spec 06.7 AC14: the workouts whose finish a tap is waiting on, within `FINISH_WAIT_MS` (workout ids since Spec 06.6
+   * AC8: the op kept may be another tab's). The provider's landing effects read it: a finish that lands in that wait was
+   * never shown as "saved on this phone" (`workout_finished.queued` is false).
    */
   finishWaits?: Set<string>;
 }
@@ -88,18 +89,24 @@ export function createQueuedWorkoutClient({ rest, outbox, cached, cachedDetail, 
      * for it to land, unless the outbox knows the browser is offline. Never rejects for the send's sake: that is the op's.
      */
     async finishOrQueue(id, body, meta) {
+      // Spec 06.6 AC15: the tab that tapped sends its own finish, so its landing (and the Hevy event) runs here.
+      if (!outbox.isSender()) outbox.requestSending();
       const opId = outbox.enqueueFinish({ workoutId: id, body, meta });
-      const refused = () => outbox.getState().ops.some((o) => o.id === opId && o.status === "failed");
-      const queued = (reason: "offline" | "slow") => ({ status: "queued" as const, reason, durable: outbox.getState().durable });
+      const refused = () => outbox.getState().ops.some((o) => o.workoutId === id && o.kind === "finish" && o.status === "failed");
+      // Spec 06.6 AC6: "saved on this phone" only once it is stored (or the write threw: `durable` says so).
+      const queued = async (reason: "offline" | "slow") => {
+        await outbox.whenStored();
+        return { status: "queued" as const, reason, durable: outbox.getState().durable };
+      };
       // An earlier failed write of the workout blocks the finish at once (AC2): that is a refusal, offline or not.
       if (refused()) return { status: "refused" };
       if (!outbox.getState().online) return queued("offline");
-      finishWaits?.add(opId);
+      finishWaits?.add(id);
       try {
         if ((await outbox.whenFinishSettles(opId, FINISH_WAIT_MS)) === "landed") return { status: "landed" };
-        return refused() ? { status: "refused" } : queued("slow");
+        return refused() ? { status: "refused" } : await queued("slow");
       } finally {
-        finishWaits?.delete(opId);
+        finishWaits?.delete(id);
       }
     },
 

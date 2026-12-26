@@ -1,89 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { memoryStorageAdapter, type StorageAdapter } from "../../../storage/storage";
+import { outboxTabs as tabsOf } from "../../../test/outboxTabs";
 import { blankProblem } from "../../../test/problems";
 import { makeSet } from "../../../test/workoutFixtures";
-import { fakeTabBus, queuedTabLocks } from "../../../test/tabFakes";
-import type { OutboxOp } from "./ops";
-import { createOutbox, HANDOFF_MS, outboxKey, type OutboxDeps } from "./outbox";
+import { HANDOFF_MS } from "./outbox";
 
 const USER = "u1";
-const FILE = outboxKey(USER);
 const SENDER = `sin:outbox-sender:${USER}`;
 const K1 = "30000000-0000-4000-8000-000000000001";
 const K2 = "30000000-0000-4000-8000-000000000002";
-
-interface Held {
-  resolve: (row: unknown) => void;
-  reject: (error: unknown) => void;
-}
-
-/** A REST client whose every call waits until the test answers it. */
-function heldRest() {
-  const held: Held[] = [];
-  const hold = () =>
-    vi.fn(
-      () =>
-        new Promise((resolve, reject) => {
-          held.push({ resolve, reject });
-        }),
-    );
-  const rest = { createSet: hold(), updateSet: hold(), deleteSet: hold(), setExerciseNote: hold() };
-  return { rest, held };
-}
-
-/** Tabs of one user over one storage, sharing a lock manager (granted on the next microtask) and a channel bus. */
-function tabsOf(options: { storage?: StorageAdapter } = {}) {
-  const shared = options.storage ?? memoryStorageAdapter();
-  const locks = queuedTabLocks({ autoGrant: true });
-  const bus = fakeTabBus();
-  const open = (label: string, over: Partial<OutboxDeps> & { online?: boolean } = {}) => {
-    const tab = bus.tab(locks.forTab(label), label);
-    const { rest, held } = heldRest();
-    const visibility = { visible: true };
-    const posted: unknown[] = [];
-    const channel = tab.tabs.channel(`sin:workouts:${USER}`);
-    const spied = { ...channel, post: (m: unknown) => (posted.push(m), channel.post(m)) };
-    let online = over.online ?? true;
-    const onSynced = vi.fn();
-    const outbox = createOutbox({
-      storage: tab.storage(shared),
-      rest: rest as unknown as OutboxDeps["rest"],
-      userId: USER,
-      isOnline: () => online,
-      locks: tab.tabs.locks,
-      channel: spied,
-      externalWrites: tab.externalWrites,
-      isVisible: () => visibility.visible,
-      onSynced,
-      ...over,
-    });
-    let stop: (() => void) | null = null;
-    return {
-      label,
-      tab,
-      outbox,
-      rest,
-      held,
-      posted,
-      onSynced,
-      start: () => (stop = outbox.start()),
-      stop: () => stop?.(),
-      setOnline: (value: boolean) => (online = value),
-      /** This tab comes to the front or goes to the back (a `visibilitychange` every tab hears; each reads its own). */
-      show: (visible: boolean) => {
-        visibility.visible = visible;
-        document.dispatchEvent(new Event("visibilitychange"));
-      },
-      types: () => posted.map((m) => (m as { type: string }).type),
-    };
-  };
-  const stored = (): OutboxOp[] => {
-    const raw = shared.get(FILE);
-    return raw === null ? [] : (JSON.parse(raw) as { ops: OutboxOp[] }).ops;
-  };
-  return { shared, locks, bus, open, stored };
-}
 
 const body = (key: string) => ({ clientGeneratedId: key, reps: 5, isComplete: true });
 const settle = () => vi.advanceTimersByTimeAsync(0);
