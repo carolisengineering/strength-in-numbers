@@ -82,7 +82,7 @@ export function WorkoutClientProvider({ userId, storage, children }: WorkoutClie
     const adapter = storage ?? localStorageAdapter();
     const rest = createWorkoutClient(api);
     const drafts = createDraftStores(adapter, userId);
-    const restTimers = createRestStores(adapter, userId);
+    const restTimers = createRestStores(adapter, userId, undefined, tabs?.externalWrites);
     const finishWaits = new Set<string>();
     const landed = createLandedStore({ storage: adapter, userId });
     const channel = tabs?.channel(`sin:workouts:${userId}`) ?? null;

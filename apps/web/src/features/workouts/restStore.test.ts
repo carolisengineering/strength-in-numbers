@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { isUserDataKey } from "../../storage/clearUserData";
 import { blockUserDataWrites, localStorageAdapter, memoryStorageAdapter, resetUserDataWritesForTests, type StorageAdapter } from "../../storage/storage";
+import { fakeTabBus, immediateTabLocks } from "../../test/tabFakes";
 import { REST_KEY, clearWorkoutRest, createRestStore, createRestStores } from "./restStore";
 
 const T = 1_760_000_000_000;
@@ -168,5 +169,49 @@ describe("17.1 AC47 — it ends with the workout and the user", () => {
     const storage = memoryStorageAdapter();
     storage.set(REST_KEY, "{");
     expect(() => clearWorkoutRest(storage, "w1")).not.toThrow();
+  });
+});
+
+describe("06.6 AC23 — the rest timer follows the other tab", () => {
+  const twoTabs = () => {
+    const bus = fakeTabBus();
+    const storage = memoryStorageAdapter();
+    const tabA = bus.tab(immediateTabLocks(), "A");
+    const tabB = bus.tab(immediateTabLocks(), "B");
+    const A = createRestStore({ storage, ...base, externalWrites: tabA.externalWrites });
+    const B = createRestStore({ storage, ...base, externalWrites: tabB.externalWrites });
+    const announce = () => bus.announceWrite(tabA, REST_KEY);
+    return { storage, A, B, announce };
+  };
+
+  it("A's start, written and announced, reaches B's get(), and B's listener hears it once", () => {
+    const { A, B, announce } = twoTabs();
+    const listener = vi.fn();
+    B.subscribe(listener);
+    A.start(90);
+    announce();
+    expect(B.get()).toEqual(A.get());
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("A's clear: B's timer is null", () => {
+    const { A, B, announce } = twoTabs();
+    A.start(90);
+    announce();
+    A.clear();
+    announce();
+    expect(B.get()).toBeNull();
+  });
+
+  it("an announced value of another workout gives null, and B writes nothing in response", () => {
+    const { storage, B, announce } = twoTabs();
+    put(storage, file({ workoutId: "w2" }));
+    const set = vi.spyOn(storage, "set");
+    const remove = vi.spyOn(storage, "remove");
+    announce();
+    expect(B.get()).toBeNull();
+    expect(set).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+    expect(stored(storage)).toEqual(file({ workoutId: "w2" }));
   });
 });

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -23,6 +23,8 @@ import { WORKOUT_KEYS } from "./queries";
 import { GONE_NOTICE } from "./WorkoutsScreen";
 
 afterEach(() => {
+  // Unmount both trees before the env is unstubbed: a late render would read an empty config.
+  cleanup();
   __resetFinishListeners();
   cleanupApp();
 });
