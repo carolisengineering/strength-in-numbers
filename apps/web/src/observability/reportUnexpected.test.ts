@@ -87,6 +87,8 @@ const SOURCE_OF_OP: Readonly<Record<string, string>> = {
   "enqueue-refused": "workout-outbox",
   "synced-callback": "workout-outbox",
   "finish-landing": "workout-outbox",
+  // Spec 06.6 AC18: a throw from the provider's cache writes for another tab's outcome.
+  "remote-outcome": "workout-outbox",
   file: "hevy",
   "import-report": "hevy",
   routine: "hevy-import",

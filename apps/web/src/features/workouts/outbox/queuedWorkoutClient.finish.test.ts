@@ -11,6 +11,7 @@ import type { FinishMeta } from "./ops";
 import { createOutbox, type OutboxDeps } from "./outbox";
 import { createQueuedWorkoutClient } from "./queuedWorkoutClient";
 import { blankProblem } from "../../../test/problems";
+import { fakeTabBus, queuedTabLocks } from "../../../test/tabFakes";
 
 const KEY = "30000000-0000-4000-8000-000000000001";
 const ENDED = "2026-11-08T10:15:00.000Z";
@@ -246,5 +247,58 @@ describe("06.7 AC16 — the summary reads a projected copy while a finish waits"
     await client.finishOrQueue(t.workout.id, { endedAt: ENDED }, META);
     const active = await client.getActive();
     expect(active?.endedAt).toBeNull();
+  });
+});
+
+describe("06.6 AC6 — queued means stored", () => {
+  /** An outbox whose writes wait for a lock the test grants. */
+  function lockedSetup(storage: StorageAdapter = memoryStorageAdapter()) {
+    const locks = queuedTabLocks();
+    const tab = fakeTabBus().tab(locks.forTab("A"), "A");
+    const t = setup({ storage, isOnline: () => false, locks: tab.tabs.locks, channel: tab.tabs.channel("sin:workouts:u1"), externalWrites: tab.externalWrites });
+    return { ...t, locks };
+  }
+
+  it("offline, finishOrQueue answers queued only after the finish is stored", async () => {
+    const t = lockedSetup();
+    t.locks.grantNext("sin:outbox-sender:u1");
+    await Promise.resolve();
+    const answer = vi.fn();
+    void t.client.finishOrQueue!(t.workout.id, { endedAt: ENDED }, META).then(answer);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answer).not.toHaveBeenCalled();
+    t.locks.grantNext("sin:outbox-write:u1");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answer).toHaveBeenCalledWith({ status: "queued", reason: "offline", durable: true });
+  });
+
+  it("Review focus 3: a write that throws still answers queued, with durable false", async () => {
+    const inner = memoryStorageAdapter();
+    const t = lockedSetup({ ...inner, set: () => { throw new Error("quota"); } });
+    t.locks.grantNext("sin:outbox-sender:u1");
+    const answer = t.client.finishOrQueue!(t.workout.id, { endedAt: ENDED }, META);
+    await vi.advanceTimersByTimeAsync(0);
+    t.locks.grantNext("sin:outbox-write:u1");
+    await expect(answer).resolves.toEqual({ status: "queued", reason: "offline", durable: false });
+  });
+});
+
+describe("06.6 AC15 — a Finish tap asks to send its own finish", () => {
+  it("in a tab that doesn't send, finishOrQueue asks to send before it queues the finish", async () => {
+    const t = setup({ isOnline: () => false });
+    const order: string[] = [];
+    vi.spyOn(t.outbox, "isSender").mockReturnValue(false);
+    vi.spyOn(t.outbox, "requestSending").mockImplementation(() => void order.push("requestSending"));
+    const enqueue = t.outbox.enqueueFinish.bind(t.outbox);
+    vi.spyOn(t.outbox, "enqueueFinish").mockImplementation((input) => (order.push("enqueueFinish"), enqueue(input)));
+    await t.client.finishOrQueue!(t.workout.id, { endedAt: ENDED }, META);
+    expect(order).toEqual(["requestSending", "enqueueFinish"]);
+  });
+
+  it("the sending tab doesn't ask", async () => {
+    const t = setup({ isOnline: () => false });
+    const ask = vi.spyOn(t.outbox, "requestSending");
+    await t.client.finishOrQueue!(t.workout.id, { endedAt: ENDED }, META);
+    expect(ask).not.toHaveBeenCalled();
   });
 });

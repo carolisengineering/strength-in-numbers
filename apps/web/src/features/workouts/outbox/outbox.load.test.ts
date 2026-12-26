@@ -48,7 +48,7 @@ function fileWithUnknown() {
   return { storage, createOp, noteOp };
 }
 
-describe("10.7 AC66 — the outbox reads one op at a time", () => {
+describe("10.7 AC66, 06.6 AC7 — the outbox reads one op at a time, and keeps one it can't read", () => {
   it("an unknown kind is skipped; the ops around it load in order with their ids and bodies", () => {
     const { storage, createOp, noteOp } = fileWithUnknown();
     const ops = make({ storage }).getState().ops;
@@ -89,11 +89,18 @@ describe("10.7 AC66 — the outbox reads one op at a time", () => {
     expect(guard.getState()).toEqual({ phase: "warning", unsaved: { sets: 1, notes: 1 } });
   });
 
-  it("is not written back: the next persist omits it", () => {
+  // Spec 06.6 AC7 replaced 10.7's "not written back": another tab may be on a newer bundle that queued it.
+  it("06.6 AC7 — is written back in place, unchanged, by every write", () => {
     const { storage } = fileWithUnknown();
-    const outbox = make({ storage });
+    const lap = (JSON.parse(storage.get(outboxKey("u1"))!) as { ops: unknown[] }).ops[1];
+    // Its own ids: a real op id is a UUID, never one already in the file.
+    let n = 0;
+    const outbox = make({ storage, newId: () => `op-later-${++n}` });
     outbox.enqueueCreate({ workoutId: "w", workoutExerciseId: "we", body: body(KEY2) });
-    expect((JSON.parse(storage.get(outboxKey("u1"))!) as { ops: OutboxOp[] }).ops.map((o) => o.kind)).toEqual(["create", "note", "create"]);
+    outbox.enqueueNote({ workoutId: "w", workoutExerciseId: "we", body: { notes: "again" } });
+    const ops = (JSON.parse(storage.get(outboxKey("u1"))!) as { ops: OutboxOp[] }).ops;
+    expect(ops.map((o) => o.kind)).toEqual(["create", "lap", "note", "create"]);
+    expect(ops[1]).toEqual(lap);
   });
 
   it("reports once per load, with a static message and the static tag only", () => {
@@ -110,6 +117,21 @@ describe("10.7 AC66 — the outbox reads one op at a time", () => {
     expect(calls).not.toContain("s1");
     expect(calls).not.toContain("515");
     expect(calls).not.toContain("lap");
+  });
+
+  it("06.6 AC7 — another tab's writes re-read the file, but it is reported once per page load", () => {
+    const { storage } = fileWithUnknown();
+    const writes = new Set<() => void>();
+    const outbox = make({ storage, externalWrites: (_key, fn) => (writes.add(fn), () => writes.delete(fn)) });
+    const stop = outbox.start();
+    for (let i = 0; i < 5; i += 1) {
+      storage.set(outboxKey("u1"), storage.get(outboxKey("u1"))!);
+      for (const fn of writes) fn();
+      outbox.enqueueNote({ workoutId: "w", workoutExerciseId: "we", body: { notes: `n${i}` } });
+    }
+    expect(observability.reportError).toHaveBeenCalledTimes(1);
+    expect(observability.reportError.mock.calls[0]![1]).toMatchObject({ reason: "unknown-ops-skipped" });
+    stop();
   });
 
   it("a reload before anything is written skips again, reports again, and never throws (Review Focus 6)", () => {
@@ -156,7 +178,10 @@ describe("10.7 AC66 — the outbox reads one op at a time", () => {
     const storage = memoryStorageAdapter();
     storage.set(outboxKey("u1"), JSON.stringify(file));
     observability.reportError.mockReset();
-    const state = make({ storage }).getState();
+    const loaded = make({ storage });
+    // Spec 06.6 §6.2: the takeover, when this tab becomes the sender, is what puts a `sending` op back in the queue.
+    loaded.start()();
+    const state = loaded.getState();
     // The golden: what the pre-change load() produced (sending → queued + attempted; all else as saved).
     expect(state.ops).toEqual([{ ...file.ops[0], status: "queued", attempted: true }, ...file.ops.slice(1)]);
     expect(state.idMap).toEqual(file.idMap);

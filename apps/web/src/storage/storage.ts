@@ -1,4 +1,4 @@
-import { isUserDataKey } from "./clearUserData";
+import { isUserDataKey, SESSION_ENDED_KEY } from "./clearUserData";
 
 /**
  * The persistence seam for user-scoped client data (Spec 06.0 §3). The catalog
@@ -44,7 +44,8 @@ export function localStorageAdapter(): StorageAdapter {
   return {
     get: (key) => ls().getItem(key),
     set: (key, value) => {
-      if (userDataWritesBlocked && isUserDataKey(key)) return;
+      // Spec 06.6 AC25: another tab's sign-out has cleared, and this tab may not have heard yet; the marker says so.
+      if (isUserDataKey(key) && (userDataWritesBlocked || ls().getItem(SESSION_ENDED_KEY) !== null)) return;
       ls().setItem(key, value);
     },
     remove: (key) => {
@@ -60,6 +61,19 @@ export function localStorageAdapter(): StorageAdapter {
       return out;
     },
   };
+}
+
+/**
+ * Spec 06.6 AC25: the next session has started (`ProtectedLayout`, once `me` has loaded): user data may be stored again.
+ * A page that has signed out (its writes blocked) never lifts it: its `me` may land after it heard the sign-out.
+ */
+export function clearSessionEnded(storage: StorageAdapter = localStorageAdapter()): void {
+  if (userDataWritesBlocked) return;
+  try {
+    storage.remove(SESSION_ENDED_KEY);
+  } catch {
+    // Storage that refuses the remove refuses user-data writes too; nothing is lost by leaving it.
+  }
 }
 
 /**

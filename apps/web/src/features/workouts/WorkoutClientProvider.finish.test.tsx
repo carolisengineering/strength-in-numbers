@@ -109,7 +109,7 @@ describe("06.7 AC14 — landing effects run in one place, once", () => {
 
   it("workout_finished is built from the op's meta: queued false while a tap waits on it, and no waitedMs", () => {
     const t = setup();
-    t.waiting.add("finish-1");
+    t.waiting.add(t.workout.id); // Spec 06.6: by workout
     t.land(opOf(t.workout), { outcome: "landed", updated: updatedOf(t.workout) });
     expect(propsOf("workout_finished")).toEqual({
       exerciseCount: 1,

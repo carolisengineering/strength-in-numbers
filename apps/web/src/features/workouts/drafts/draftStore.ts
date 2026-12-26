@@ -75,6 +75,10 @@ export function createDraftStore(deps: DraftStoreDeps): DraftStore {
 
   // A Map, not a plain object: a stored key such as "__proto__" is then just a key.
   const byExercise = new Map<string, DraftFields>();
+  // Spec 06.6 AC22: what this tab set or cleared since its last write. A write lays only these over the stored file,
+  // so another tab's exercises stay; memory is never refreshed from the file (a mounted row keeps what it shows).
+  const changed = new Set<string>();
+  const cleared = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
   const file = new StoredFile(storage, DRAFTS_KEY, parseDraftFile);
@@ -109,10 +113,41 @@ export function createDraftStore(deps: DraftStoreDeps): DraftStore {
     timer = null;
   }
 
+  /**
+   * What a write lays this tab's changes over: the stored drafts of this user and workout; none when nothing is stored
+   * (another tab cleared them); and all of this tab's drafts when the file is another workout's or user's, which this
+   * write replaces.
+   */
+  function storedDrafts(): Map<string, DraftFields> {
+    const read = file.read();
+    if (read.kind !== "value") return new Map();
+    if (read.value.userId !== userId || read.value.workoutId !== workoutId) return new Map(byExercise);
+    return new Map(Object.entries(read.value.byExercise));
+  }
+
   function write(): void {
     clearTimer();
-    const written = file.write(byExercise.size === 0 ? null : { v: 1, userId, workoutId, byExercise: Object.fromEntries(byExercise) });
+    const merged = storedDrafts();
+    for (const id of cleared) merged.delete(id);
+    for (const id of changed) {
+      const fields = byExercise.get(id);
+      if (fields) merged.set(id, fields);
+    }
+    changed.clear();
+    cleared.clear();
+    writeFile(merged);
+  }
+
+  function writeFile(drafts: ReadonlyMap<string, DraftFields>): void {
+    const written = file.write(drafts.size === 0 ? null : { v: 1, userId, workoutId, byExercise: Object.fromEntries(drafts) });
     if (!written.ok) reportOnce(written.error, "write");
+  }
+
+  function forget(id: string): boolean {
+    if (!byExercise.delete(id)) return false;
+    changed.delete(id);
+    cleared.add(id);
+    return true;
   }
 
   function schedule(): void {
@@ -137,26 +172,29 @@ export function createDraftStore(deps: DraftStoreDeps): DraftStore {
         distanceUnit: fields.distanceUnit,
         setType: fields.setType,
       });
+      cleared.delete(id);
+      changed.add(id);
       schedule();
     },
     clearExercise: (id) => {
-      if (!byExercise.delete(id)) return;
+      if (!forget(id)) return;
       write();
     },
     clearWorkout: (id) => {
       if (id !== workoutId) return;
+      // The workout is over (finish, discard, gone): every tab's drafts of it go.
       byExercise.clear();
-      write();
+      changed.clear();
+      cleared.clear();
+      clearTimer();
+      writeFile(byExercise);
     },
     retainOnly: (ids) => {
-      let changed = false;
+      let dropped = false;
       for (const id of [...byExercise.keys()]) {
-        if (!ids.has(id)) {
-          byExercise.delete(id);
-          changed = true;
-        }
+        if (!ids.has(id)) dropped = forget(id) || dropped;
       }
-      if (changed) schedule();
+      if (dropped) schedule();
     },
     flush: () => {
       if (timer !== null) write();

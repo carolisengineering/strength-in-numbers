@@ -378,6 +378,8 @@ describe("06.7 AC4 — a replay sends the same finish", () => {
     const op = finishOpOf("w", { status: "sending", attempted: true, attempts: 1, body: { endedAt: ENDED, keepRoutine: true } });
     storage.set(outboxKey("u1"), JSON.stringify({ v: 1, userId: "u1", ops: [op], idMap: {} }));
     const t = setup({ storage, isOnline: () => false });
+    // Spec 06.6 §6.2: the takeover, when this tab becomes the sender, is what puts a `sending` op back in the queue.
+    t.outbox.start()();
     expect(t.outbox.getState().ops[0]).toMatchObject({ status: "queued", attempted: true });
 
     const online = setup({ storage });

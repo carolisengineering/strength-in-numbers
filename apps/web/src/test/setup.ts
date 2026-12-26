@@ -4,6 +4,8 @@ import { cleanup } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest";
 
 import { resetUserDataWritesForTests } from "../storage/storage";
+import { setTabsForTests } from "../storage/tabs";
+import { fakeTabBus, immediateTabLocks } from "./tabFakes";
 import { resetDevicePreferencesForTests } from "../ui/devicePreference";
 import { auth, resetAuth } from "./authStub";
 import { countRequests, outlivedItsTest, resetBusy, startBusy } from "./busy";
@@ -69,6 +71,12 @@ beforeAll(() => {
 });
 
 beforeEach(() => startBusy());
+
+// Spec 06.6: jsdom has neither Web Locks nor `BroadcastChannel`. Every test gets one tab's worth of fakes (locks granted
+// at once, a channel nobody else hears), so the outbox runs its shared-write path; a test of the fallback installs
+// `null`, and a two-tab test builds its own.
+beforeEach(() => setTabsForTests(fakeTabBus().tab(immediateTabLocks()).tabs));
+afterEach(() => setTabsForTests(undefined));
 
 afterEach(() => {
   server.resetHandlers();

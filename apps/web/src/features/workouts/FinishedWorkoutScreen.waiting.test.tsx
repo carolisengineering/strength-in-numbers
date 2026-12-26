@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpResponse } from "msw";
 import type { WorkoutDetail } from "@sin/core";
 import { localStorageAdapter } from "../../storage/storage";
+import { setTabsForTests } from "../../storage/tabs";
 import { USER_ID } from "../../test/catalogHarness";
 import { makePersonalRecord, makeSet, makeWorkoutDetail } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
@@ -99,7 +100,9 @@ describe("06.7 AC23 — the summary says the workout is saved on this phone", ()
     expect(message()).toHaveTextContent(SAVED_OFFLINE);
   });
 
-  it("NOT_DURABLE when the phone can't keep it (another tab took the outbox: durable false), re-evaluated live", async () => {
+  it("NOT_DURABLE when the phone can't keep it (another tab took the outbox: durable false), re-evaluated live (the 06.6 fallback)", async () => {
+    // Spec 06.6 §6.7: the conflict notice is the fallback's, where the browser lacks Web Locks or BroadcastChannel.
+    setTabsForTests(null);
     const { active } = seed({ offline: true });
     renderApp(`/app/workouts/${active.id}`, { saved: "offline" });
     await screen.findByRole("heading", { level: 1, name: "Workout summary" });

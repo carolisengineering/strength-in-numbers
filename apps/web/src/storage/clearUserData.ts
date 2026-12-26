@@ -16,6 +16,13 @@ export const USER_DATA_KEY_PREFIXES: readonly string[] = [
 export const isUserDataKey = (key: string): boolean =>
   USER_DATA_KEY_PREFIXES.some((prefix) => key.startsWith(prefix));
 
+/**
+ * Spec 06.6 AC25: set to `"1"` by a deliberate or account-deleted sign-out before it clears, and read by every tab's
+ * `localStorageAdapter().set`, which refuses a user-data key while it is there. Outside `USER_DATA_KEY_PREFIXES`, so the
+ * clear keeps it; `ProtectedLayout` removes it once `me` has loaded after the next sign-in. It holds no id or name.
+ */
+export const SESSION_ENDED_KEY = "sin:session:ended";
+
 /** Spec 06.7 AC8: each account's workout outbox file is `sin:workout:outbox:<userId>` (the outbox builds its key from this). */
 export const OUTBOX_FILE_PREFIX = "sin:workout:outbox:";
 /** Spec 06.7 AC9: a per-account outbox file (never the legacy single file `sin:workout:outbox`). */

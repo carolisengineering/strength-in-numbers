@@ -17,7 +17,7 @@ export interface FinishLandingDeps {
   queryClient: QueryClient;
   drafts?: Pick<DraftStores, "clearWorkout">;
   rest?: Pick<RestStores, "clearWorkout">;
-  /** Finish op ids a Finish tap is still waiting on, within its budget: their landing was never shown as "saved on this phone". */
+  /** Workouts whose finish a Finish tap is still waiting on, within its budget: their landing was never shown as "saved on this phone". */
   waiting: ReadonlySet<string>;
   /** Whether the screen that tapped Finish on this workout is still up (`isFinishTapping`). */
   tapping: (workoutId: string) => boolean;
@@ -35,6 +35,54 @@ function withoutRecords(updated: UpdatedWorkout): Omit<UpdatedWorkout, "newRecor
   return workout as Omit<UpdatedWorkout, "newRecords">;
 }
 
+/** The copy a landing counts lifts from: the active workout if it is this one, else its cached detail. */
+function heldCopy(queryClient: QueryClient, id: string): WorkoutDetail | null | undefined {
+  const active = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
+  return active?.id === id ? active : queryClient.getQueryData<WorkoutDetail>(WORKOUT_KEYS.detail(id));
+}
+
+/**
+ * Steps (1)–(4) of a landing: the caches, drafts and the rest timer, and nothing a lifter is told or tracked. A tab that
+ * hears another tab's finish land runs only this (Spec 06.6 AC18), decided with its own `waiting` and `tapping`.
+ */
+export function applyLandedCaches(
+  { queryClient, drafts, rest, waiting, tapping }: Pick<FinishLandingDeps, "queryClient" | "drafts" | "rest" | "waiting" | "tapping">,
+  op: FinishOp,
+  result: FinishSyncResult,
+): void {
+  const id = op.workoutId;
+  const active = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
+  const held = heldCopy(queryClient, id);
+  // (1) The detail: the re-read for `ours` / `elsewhere`; for `landed`, the response over the copy we hold (it has no
+  // exercises). A copy seeded at the tap (the projection) may carry client set keys, so it is re-read afterwards.
+  if (result.outcome === "landed") {
+    const workout = withoutRecords(result.updated);
+    // Minor 628: the response has no `routineIsOneOff` or sets, so the copy we hold is normalized as the finish did.
+    if (held) queryClient.setQueryData<WorkoutDetail>(WORKOUT_KEYS.detail(id), finishedCopy({ ...held, ...workout }, workout.endedAt ?? op.body.endedAt));
+    if (held && active?.id !== id) void queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.detail(id), exact: true });
+  } else {
+    queryClient.setQueryData<WorkoutDetail>(WORKOUT_KEYS.detail(id), result.detail);
+  }
+
+  // (2) Records from `newRecords`, or none cached so the summary fetches them by workout id (08.0 AC6 / AC7).
+  applyFinishedCaches(queryClient, id, result.outcome === "landed" ? result.updated.newRecords : null);
+
+  // (3) A `null`, not a removal: the Workouts screen's mounted observer needs it to show Start (06.4 D1). Not while
+  // a Finish tap waits on this op with its screen still up (minor 632): nulling it would unmount `ActiveSession` mid-tap
+  // and show Start; the tap opens the summary, which clears the entry on mount (06.4 D1). A lifter who left mid-tap has
+  // no such screen, and may be back on Workouts, which would draw the finished workout as live (minor 639, review).
+  if (active?.id === id && !(waiting.has(id) && tapping(id))) {
+    // Minor 627: a read of `/active` already in flight (a reconnect or focus refetch) read the server before this
+    // finish committed; cancel it, or its live copy would land on top of the null.
+    void queryClient.cancelQueries({ queryKey: WORKOUT_KEYS.active, exact: true });
+    queryClient.setQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active, null);
+  }
+
+  // (4) The cloud has it: the lifter's typing and the rest timer are done with (D6).
+  drafts?.clearWorkout(id);
+  rest?.clearWorkout(id);
+}
+
 /**
  * Spec 06.7 AC14, §6.6, D10: the one owner of a finish's landing effects, wired to the outbox's `onFinishSynced`, which
  * calls it before any `whenFinishSettles` waiter resolves. Nothing here runs at the tap. In order: (1) the summary's
@@ -42,41 +90,13 @@ function withoutRecords(updated: UpdatedWorkout): Omit<UpdatedWorkout, "newRecor
  * entry unless the summary is open (AC27), (7) the Hevy event (`landed` and `ours` only, D9; once per workout per page
  * load, in `finishEvents`).
  */
-export function createFinishLanding({ queryClient, drafts, rest, waiting, tapping, landed, viewing, now = Date.now }: FinishLandingDeps) {
+export function createFinishLanding(deps: FinishLandingDeps) {
+  const { queryClient, waiting, landed, viewing, now = Date.now } = deps;
   return (op: FinishOp, result: FinishSyncResult): void => {
     const id = op.workoutId;
-    const active = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
     // The copy the lifts are counted from, read before (1) and (3) change the caches.
-    const held = active?.id === id ? active : queryClient.getQueryData<WorkoutDetail>(WORKOUT_KEYS.detail(id));
-
-    // (1) The detail: the re-read for `ours` / `elsewhere`; for `landed`, the response over the copy we hold (it has no
-    // exercises). A copy seeded at the tap (the projection) may carry client set keys, so it is re-read afterwards.
-    if (result.outcome === "landed") {
-      const workout = withoutRecords(result.updated);
-      // Minor 628: the response has no `routineIsOneOff` or sets, so the copy we hold is normalized as the finish did.
-      if (held) queryClient.setQueryData<WorkoutDetail>(WORKOUT_KEYS.detail(id), finishedCopy({ ...held, ...workout }, workout.endedAt ?? op.body.endedAt));
-      if (held && active?.id !== id) void queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.detail(id), exact: true });
-    } else {
-      queryClient.setQueryData<WorkoutDetail>(WORKOUT_KEYS.detail(id), result.detail);
-    }
-
-    // (2) Records from `newRecords`, or none cached so the summary fetches them by workout id (08.0 AC6 / AC7).
-    applyFinishedCaches(queryClient, id, result.outcome === "landed" ? result.updated.newRecords : null);
-
-    // (3) A `null`, not a removal: the Workouts screen's mounted observer needs it to show Start (06.4 D1). Not while
-    // a Finish tap waits on this op with its screen still up (minor 632): nulling it would unmount `ActiveSession` mid-tap
-    // and show Start; the tap opens the summary, which clears the entry on mount (06.4 D1). A lifter who left mid-tap has
-    // no such screen, and may be back on Workouts, which would draw the finished workout as live (minor 639, review).
-    if (active?.id === id && !(waiting.has(op.id) && tapping(id))) {
-      // Minor 627: a read of `/active` already in flight (a reconnect or focus refetch) read the server before this
-      // finish committed; cancel it, or its live copy would land on top of the null.
-      void queryClient.cancelQueries({ queryKey: WORKOUT_KEYS.active, exact: true });
-      queryClient.setQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active, null);
-    }
-
-    // (4) The cloud has it: the lifter's typing and the rest timer are done with (D6).
-    drafts?.clearWorkout(id);
-    rest?.clearWorkout(id);
+    const held = heldCopy(queryClient, id);
+    applyLandedCaches(deps, op, result);
 
     // (5) Scalars only, from the op's meta (§9).
     if (result.outcome === "elsewhere") track("workout_finish_elsewhere", {});
@@ -100,7 +120,7 @@ export function createFinishLanding({ queryClient, drafts, rest, waiting, tappin
   function trackFinished(op: FinishOp, result: Exclude<FinishSyncResult, { outcome: "elsewhere" }>): void {
     const { meta } = op;
     const endedAt = result.outcome === "landed" ? (result.updated.endedAt ?? op.body.endedAt) : (result.detail.endedAt ?? op.body.endedAt);
-    const queued = !waiting.has(op.id);
+    const queued = !waiting.has(op.workoutId);
     track("workout_finished", {
       exerciseCount: meta.exerciseCount,
       setCount: meta.setCount,

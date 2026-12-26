@@ -3,7 +3,7 @@ import { RoutineItemInputSchema } from "@sin/core";
 
 import { reportError } from "../../observability/reportError";
 import type { StorageOp } from "../../observability/reportSources";
-import type { StorageAdapter } from "../../storage/storage";
+import { watchExternalWrites, type StorageAdapter } from "../../storage/storage";
 import { clearIfWorkout, StoredFile } from "../../storage/storedFile";
 import { remainingSeconds, type RestTimer } from "./restTimer";
 import { once } from "./once";
@@ -42,6 +42,8 @@ export interface RestStoreDeps {
   workoutId: string;
   now?: () => number;
   report?: (error: unknown, op: StorageOp) => void;
+  /** Spec 06.6 AC23: another tab's write to the rest key. Defaults to the `storage` event (`watchExternalWrites`). */
+  externalWrites?: (key: string, onWrite: () => void) => () => void;
 }
 
 /**
@@ -57,12 +59,14 @@ export function createRestStore(deps: RestStoreDeps): RestStore {
   const listeners = new Set<() => void>();
   const file = new StoredFile(storage, REST_KEY, parseRestFile);
 
-  function drop(): void {
+  function dropStored(): void {
     const removed = file.write(null);
     if (!removed.ok) reportOnce(removed.error, "remove");
   }
 
-  function load(): RestTimer | null {
+  /** `quiet`: another tab's write is read with the same checks, but a value this store would drop is left alone (AC23). */
+  function load(quiet = false): RestTimer | null {
+    const drop = quiet ? () => undefined : dropStored;
     const read = file.read();
     if (read.kind === "blocked") {
       reportOnce(read.error, "read");
@@ -89,6 +93,14 @@ export function createRestStore(deps: RestStoreDeps): RestStore {
   }
 
   let timer = load();
+
+  // AC23: one rest timer for the workout, whichever tab started it.
+  (deps.externalWrites ?? watchExternalWrites)(REST_KEY, () => {
+    const next = load(true);
+    if (next?.startedAt === timer?.startedAt && next?.durationS === timer?.durationS) return;
+    timer = next;
+    emit();
+  });
 
   function persist(): void {
     const written = file.write(timer === null ? null : { v: 1, userId, workoutId, startedAt: timer.startedAt, durationS: timer.durationS });
@@ -134,12 +146,17 @@ export interface RestStores {
 }
 
 /** One cached store for the active workout; it outlives the session screen, so leaving and returning keeps the rest (AC50). */
-export function createRestStores(storage: StorageAdapter, userId: string, now?: () => number): RestStores {
+export function createRestStores(
+  storage: StorageAdapter,
+  userId: string,
+  now?: () => number,
+  externalWrites?: RestStoreDeps["externalWrites"],
+): RestStores {
   let current: { workoutId: string; store: RestStore } | null = null;
   return {
     forWorkout: (workoutId) => {
       if (current?.workoutId === workoutId) return current.store;
-      const store = createRestStore({ storage, userId, workoutId, ...(now ? { now } : {}) });
+      const store = createRestStore({ storage, userId, workoutId, ...(now ? { now } : {}), ...(externalWrites ? { externalWrites } : {}) });
       current = { workoutId, store };
       return store;
     },

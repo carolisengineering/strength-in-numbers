@@ -8,6 +8,7 @@ import { WORKOUT_KEYS } from "../queries";
 import { guardedBy } from "../readGuard";
 import type { WorkoutClient, WorkoutUpdate } from "../workoutClient";
 import { changedGroups, daysBack } from "./changeTime";
+import { CROSS_TAB_ACTIVE } from "../crossTab";
 
 /** A live Change Time's own key: it never disables Done (edit) or a set write (live). */
 export const CHANGE_TIME_LIVE_KEY = ["workouts", "retime"] as const;
@@ -39,6 +40,8 @@ export function useChangeTime(target: ChangeTimeTarget): UseMutationResult<Updat
   const { where, client, cacheKey } = target;
   return useMutation({
     mutationKey: where === "edit" ? EDIT_MUTATION_KEY : CHANGE_TIME_LIVE_KEY,
+    // Spec 06.6 AC20: only the live workout is shown by the other tabs.
+    meta: where === "live" ? CROSS_TAB_ACTIVE : undefined,
     networkMode: "always",
     retry: false,
     mutationFn: ({ workout, patch }) => client.updateWorkout(workout.id, patch),

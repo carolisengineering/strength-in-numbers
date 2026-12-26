@@ -1,8 +1,13 @@
 import type { Auth0ContextInterface } from "@auth0/auth0-react";
 
 import { reportError } from "../observability/reportError";
-import { clearUserData, isOutboxFile, LEGACY_OUTBOX_FILE, outboxKey } from "../storage/clearUserData";
+import { clearUserData, isOutboxFile, LEGACY_OUTBOX_FILE, outboxKey, SESSION_ENDED_KEY } from "../storage/clearUserData";
 import { blockUserDataWrites, localStorageAdapter, type StorageAdapter } from "../storage/storage";
+import { defaultTabs } from "../storage/tabs";
+
+/** Spec 06.6 AC24: the channel a sign-out is told on, to every tab of this site. */
+export const SESSION_CHANNEL = "sin:session";
+export const SIGNED_OUT = { type: "signed-out" } as const;
 
 type Auth0Logout = Auth0ContextInterface["logout"];
 
@@ -33,7 +38,27 @@ export function logoutAndClear(
   storage: StorageAdapter = localStorageAdapter(),
   mode?: LogoutMode,
 ): void {
+  // Spec 06.6 AC24, AC25: a sign-out the lifter chose (or an account deleted) ends every tab's session. The marker goes
+  // first, so a tab that hasn't heard yet stores nothing; a forced one (a lost session) is this tab's alone (D11).
+  if (mode?.kind !== "forced") {
+    try {
+      storage.set(SESSION_ENDED_KEY, "1");
+    } catch {
+      // Storage that refuses the marker refuses the clear too; the other tabs still hear the message.
+    }
+    defaultTabs()?.channel(SESSION_CHANNEL).post(SIGNED_OUT);
+  }
   blockUserDataWrites();
   clearUserData(storage, { keep: keepFor(mode), onFailed: (error) => reportError(error, { source: "user-data", op: "remove" }) });
   void auth0Logout({ logoutParams: { returnTo: window.location.origin } });
+}
+
+/**
+ * Spec 06.6 AC24: another tab signed out. This tab stores nothing more and drops Auth0's memory of the session
+ * (`openUrl: false`: no redirect, so the signing-out tab's own redirect is the only one); the caller shows the front
+ * door. Nothing is cleared here: the other tab already cleared.
+ */
+export function receiveSignOut(auth0Logout: Auth0Logout): void {
+  blockUserDataWrites();
+  void auth0Logout({ openUrl: false });
 }

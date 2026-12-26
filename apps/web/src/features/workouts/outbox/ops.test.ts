@@ -176,8 +176,8 @@ describe("10.7 AC66 — parseOutboxFile", () => {
   const file = (ops: unknown[]) => ({ v: 1, userId: "u", ops, idMap: { [KEY9]: { setId: SET, workoutId: "w" } } });
 
   it("skips an unknown kind and keeps the rest in order, with the id map", () => {
-    const [c, n1] = [create(), note()];
-    expect(parseOutboxFile(file([c, round(), n1]))).toEqual({ userId: "u", ops: [c, n1], idMap: { [KEY9]: { setId: SET, workoutId: "w" } }, skipped: 1 });
+    const [c, r, n1] = [create(), round(), note()];
+    expect(parseOutboxFile(file([c, r, n1]))).toEqual({ userId: "u", ops: [c, n1], idMap: { [KEY9]: { setId: SET, workoutId: "w" } }, skipped: 1, unknown: [{ index: 1, raw: r, after: [c.id] }] });
   });
 
   it("today's file: skipped 0", () => {

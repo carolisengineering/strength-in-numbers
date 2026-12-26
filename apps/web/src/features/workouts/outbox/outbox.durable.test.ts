@@ -63,8 +63,8 @@ describe("06.7 AC10 — the outbox knows whether saved on this phone is true", (
     expect(observability.reportError.mock.calls[0]![1]).toEqual({ source: "workout-storage", op: "write" });
   });
 
-  it("durable is false while conflict is true (another tab wrote the file)", () => {
-    const outbox = createOutbox({ storage: memoryStorageAdapter(), rest: rest(), userId: "u1", isOnline: () => false });
+  it("durable is false while conflict is true (another tab wrote the file; the 06.6 fallback)", () => {
+    const outbox = createOutbox({ storage: memoryStorageAdapter(), rest: rest(), userId: "u1", isOnline: () => false, locks: null });
     const stop = outbox.start();
     window.dispatchEvent(new StorageEvent("storage", { key: outboxKey("u1"), newValue: "{}", storageArea: window.localStorage }));
     expect(outbox.getState().conflict).toBe(true);
