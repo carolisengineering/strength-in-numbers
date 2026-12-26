@@ -128,7 +128,7 @@ describe("06.7 AC9 — Review Focus 3: a sign-out during a drain leaves a file t
     const storage = localStorageAdapter();
     const first = recordingRest();
     const outbox = createOutbox({ storage, rest: first.rest, userId: "u1", isOnline: () => true });
-    outbox.start();
+    const stopFirst = outbox.start();
     outbox.enqueueCreate({ workoutId: "w", workoutExerciseId: "we", body: { clientGeneratedId: KEY, reps: 5, isComplete: true } });
     outbox.enqueueNote({ workoutId: "w", workoutExerciseId: "we", body: { notes: "Pause" } });
     outbox.enqueueRound({ workoutId: "w", sectionId: "sec", round: 1, body: { seconds: 60 } });
@@ -143,7 +143,9 @@ describe("06.7 AC9 — Review Focus 3: a sign-out during a drain leaves a file t
     const kept = JSON.parse(window.localStorage.getItem(outboxKey("u1"))!) as { ops: { kind: string }[] };
     expect(kept.ops.map((o) => o.kind)).toEqual(["create", "note", "round", "finish"]);
 
-    // The same user signs back in on the same phone: a fresh store replays the kept file.
+    // The page goes (Spec 06.6: its sender lock with it). The same user signs back in on the same phone: a fresh store
+    // replays the kept file.
+    stopFirst();
     const again = recordingRest();
     const replay = createOutbox({ storage: memoryStorageAdapter({ [outboxKey("u1")]: window.localStorage.getItem(outboxKey("u1"))! }), rest: again.rest, userId: "u1", isOnline: () => true });
     replay.start();

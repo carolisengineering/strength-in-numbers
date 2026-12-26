@@ -176,7 +176,10 @@ describe("10.7 AC66 — the outbox reads one op at a time", () => {
     const storage = memoryStorageAdapter();
     storage.set(outboxKey("u1"), JSON.stringify(file));
     observability.reportError.mockReset();
-    const state = make({ storage }).getState();
+    const loaded = make({ storage });
+    // Spec 06.6 §6.2: the takeover, when this tab becomes the sender, is what puts a `sending` op back in the queue.
+    loaded.start()();
+    const state = loaded.getState();
     // The golden: what the pre-change load() produced (sending → queued + attempted; all else as saved).
     expect(state.ops).toEqual([{ ...file.ops[0], status: "queued", attempted: true }, ...file.ops.slice(1)]);
     expect(state.idMap).toEqual(file.idMap);

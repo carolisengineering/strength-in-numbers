@@ -66,6 +66,8 @@ describe("06.2 AC7 — the outbox survives a reload", () => {
     storage.set(outboxKey("u1"), JSON.stringify(saved));
 
     const second = make({ storage });
+    // Spec 06.6 §6.2: the takeover, when this tab becomes the sender, is what puts a `sending` op back in the queue.
+    second.start()();
     expect(second.getState().ops[0]).toMatchObject({ kind: "create", status: "queued", attempted: true, body: { reps: 8 } });
   });
 

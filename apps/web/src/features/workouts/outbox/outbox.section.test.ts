@@ -193,16 +193,19 @@ describe("minor 332 — Log result replays", () => {
 });
 
 describe("10.7 AC41 — reload restores section ops", () => {
-  it("a queued round op is there after a reload; a sending one comes back queued and attempted; another user's file is dropped", () => {
+  it("a queued round op is there after a reload; a sending one comes back queued and attempted; another user's file is dropped", async () => {
     const storage = memoryStorageAdapter();
     const first = setup({}, storage);
     first.setOnline(false);
     round(first, 2, 515);
     first.stop();
+    await settle(); // Spec 06.6: the sender lock is let go a microtask later, as a browser's is
     const saved = JSON.parse(storage.get(outboxKey("u1"))!);
     saved.ops[0].status = "sending";
     storage.set(outboxKey("u1"), JSON.stringify(saved));
     const second = createOutbox({ storage, rest: first.rest, userId: "u1", isOnline: () => false });
+    // Spec 06.6 §6.2: the takeover, when this tab becomes the sender, is what puts a `sending` op back in the queue.
+    second.start()();
     expect(second.getState().ops[0]).toMatchObject({ kind: "round", round: 2, body: { seconds: 515 }, status: "queued", attempted: true });
     const stranger = createOutbox({ storage, rest: first.rest, userId: "u2", isOnline: () => false });
     expect(stranger.getState().ops).toEqual([]);

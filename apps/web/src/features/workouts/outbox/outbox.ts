@@ -39,6 +39,7 @@ import {
   type UnknownOp,
 } from "./ops";
 import { finishOpOf, waitingFinishOf } from "./finish";
+import { parseTabMessage, type TabMessage } from "./tabMessages";
 import { withDeadline } from "../withDeadline";
 
 // Minor 625: the key is spelled once, beside the prefix logout reads; re-exported for the outbox's tests.
@@ -56,6 +57,8 @@ interface StoredQueue {
 type Change = (queue: StoredQueue) => StoredQueue;
 /** Spec 06.6 AC9: a write that has waited this long for its lock takes it (a tab froze holding it). */
 export const WRITE_STALL_MS = 1000;
+/** Spec 06.6 AC13: a sender that hasn't answered a hand-off this long is taken from (it froze or closed mid-send). */
+export const HANDOFF_MS = 2000;
 /** Spec 06.7 AC5: a send that has not answered by now is a network failure (retried with the backoff). */
 export const SEND_TIMEOUT_MS = 20_000;
 /** An op that takes longer than this from enqueue to the server is tracked (`set_sync_delayed`). */
@@ -133,6 +136,8 @@ export interface OutboxDeps {
   channel?: TabChannel | null;
   /** Another tab's write to a key (the `storage` event). Defaults to `watchExternalWrites`. */
   externalWrites?: (key: string, onWrite: () => void) => () => void;
+  /** Whether this tab is in front. Defaults to `document.visibilityState`; two-tab tests give each tab its own. */
+  isVisible?: () => boolean;
 }
 
 interface SetWriteTarget {
@@ -194,6 +199,10 @@ export interface Outbox {
    * Spec 06.6 AC6: resolves once every change made before the call is stored (or a write threw, and `durable` is false).
    */
   whenStored(): Promise<void>;
+  /** Spec 06.6 AC11: this tab holds the sender lock, so it is the one that sends. Always true in the fallback. */
+  isSender(): boolean;
+  /** Spec 06.6 AC12: ask the sender to hand over (it answers, finishes the op in flight, then lets go); a sender drains. */
+  requestSending(): void;
   drain(options?: { force?: boolean }): Promise<void>;
 }
 
@@ -259,6 +268,23 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
   /** Set when the flag was spent: the drain loop's next attempt is forced, even offline, as Retry now's is. */
   let retryForced = false;
   let stopped = true;
+  const isVisible = deps.isVisible ?? (() => typeof document === "undefined" || document.visibilityState === "visible");
+  // Spec 06.6 §6.2: the sender lock. `epoch` moves whenever this tab starts or stops holding it, so a send whose answer
+  // arrives after a steal knows it no longer owns the op.
+  const senderLock = `sin:outbox-sender:${userId}`;
+  let holder = false;
+  let epoch = 0;
+  let releaseSender: (() => void) | null = null;
+  let releasing = false;
+  let senderRequested = false;
+  let handoffTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearHandoff = () => {
+    if (handoffTimer !== null) clearTimeout(handoffTimer);
+    handoffTimer = null;
+  };
+  const post = (message: TabMessage) => {
+    if (shared && !stopped) channel.post(message);
+  };
   /**
    * BL-35, #412: every exercise removed here, for the page load: an op of it still sending, or one queued by a Log tap
    * on the card before the remove's re-read lands, answers `404` as done (`classify`). Ids are UUIDs, so the set stays
@@ -359,8 +385,9 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
   let writesDropped = false;
   const fileIsCopy = () => storageOk && !state.conflict && !writesDropped;
   let pending: Change[] = [];
-  // As 06.2's load did: a `sending` op goes back to the queue (written with the next change).
-  if (needsReset(lastStored)) pending.push(resetLoaded(Date.now()));
+  // As 06.2's load did: a `sending` op goes back to the queue (written with the next change). Shared, only the takeover
+  // does that (Spec 06.6 §6.2): a tab built while another sends shows the op as sending.
+  if (!shared && needsReset(lastStored)) pending.push(resetLoaded(Date.now()));
   const view = (): StoredQueue => pending.reduce((q, fn) => fn(q), lastStored);
   const initial = view();
   let state: OutboxState = { ops: initial.ops, idMap: initial.idMap, online: isOnline(), conflict: false, durable: storageOk };
@@ -380,6 +407,15 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
   function refresh(): void {
     const next = view();
     state = { ...state, ops: next.ops, idMap: next.idMap };
+  }
+
+  /** Another tab wrote, or this one took over: the file is the stored copy again, with this tab's waiting changes on top. */
+  function reloadFromFile(): void {
+    if (!fileIsCopy()) return;
+    lastRaw = rawOwn();
+    lastStored = readStored();
+    refresh();
+    notify();
   }
 
   /** Record a change, show it, and store it (at once without the seams; under the write lock with them). */
@@ -707,13 +743,15 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
    * not ended → fail; ended at our `endedAt` (to the millisecond) → `ours`; at another → `elsewhere`. A read that
    * can be retried retries the finish; any other read failure (a `404`: the workout is gone) fails it.
    */
-  async function sendFinish(op: FinishOp, attempts: number): Promise<void> {
+  async function sendFinish(op: FinishOp, attempts: number, mine: number): Promise<void> {
     let conflict: unknown;
     try {
       const updated = await attempt((options) => need(rest.finish)(op.workoutId, op.body, options));
+      if (epoch !== mine) return;
       landFinish(op, { outcome: "landed", updated });
       return;
     } catch (error) {
+      if (epoch !== mine) return;
       const verdict = classify("finish", error);
       if (verdict === "retry") return retryLater(op, attempts, error);
       if (verdict !== "reconcile") return fail(op, failureOf(error), error);
@@ -723,9 +761,11 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     try {
       read = await attempt((options) => need(rest.getById)(op.workoutId, options));
     } catch (error) {
+      if (epoch !== mine) return;
       if (classify("finish", error) === "retry") return retryLater(op, attempts, error);
       return fail(op, failureOf(error), error);
     }
+    if (epoch !== mine) return;
     if (read.endedAt === null) return fail(op, failureOf(conflict), conflict);
     const ours = Date.parse(read.endedAt) === Date.parse(op.body.endedAt);
     landFinish(op, { outcome: ours ? "ours" : "elsewhere", detail: read });
@@ -733,11 +773,18 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
 
   async function send(op: OutboxOp): Promise<void> {
     const attempts = op.attempts + 1;
+    const mine = epoch;
     patchOp(op.id, { status: "sending", attempted: true, attempts });
-    if (isFinishOp(op)) return sendFinish(op, attempts);
+    // Spec 06.6 AC5: the request goes only once its `sending` mark is stored, and only if this tab still sends it.
+    if (pending.length > 0) await whenStoredNow();
+    if (epoch !== mine || !state.ops.some((o) => o.id === op.id && o.status === "sending")) return;
+    if (isFinishOp(op)) return sendFinish(op, attempts, mine);
+    let result: Awaited<ReturnType<typeof call>>;
     try {
-      succeed(op, await attempt((options) => call(op, options)));
+      result = await attempt((options) => call(op, options));
     } catch (error) {
+      // AC13: stolen while it was on its way; the new sender sends it again and the server absorbs the repeat.
+      if (epoch !== mine) return;
       const exerciseRemoved = "workoutExerciseId" in op && removedExercises.has(op.workoutExerciseId);
       if (error instanceof UnresolvedTarget) {
         // #412: a follow-up of a create that ended done with no row (its exercise was removed here) has nothing to land on.
@@ -749,7 +796,10 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
       if (verdict === "done") succeed(op, null, true);
       else if (verdict === "retry") retryLater(op, attempts, error);
       else fail(op, failureOf(error), error);
+      return;
     }
+    if (epoch !== mine) return;
+    succeed(op, result);
   }
 
   /**
@@ -781,6 +831,8 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
   /** One loop, one op in flight, oldest first (AC4). `force` makes one attempt even offline (Retry now). */
   async function drain({ force = false }: { force?: boolean } = {}): Promise<void> {
     if (draining || stopped || state.conflict) return;
+    // Spec 06.6 AC11: only the sender sends.
+    if (shared && (!holder || releasing)) return;
     draining = true;
     let forced = force;
     try {
@@ -796,6 +848,8 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
         }
         forced = false;
         await send(op);
+        // AC12: a hand-off waits only for the op in flight; a steal ends this loop.
+        if (releasing || !holder) return;
         // Minor 618: the flag belongs to the send it was tapped during, whatever its outcome.
         retryRequested = false;
         if (retryForced) {
@@ -808,7 +862,125 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
       // Minor 707: a send that throws (a listener) skips the clears above; the flags still belong only to it.
       retryRequested = false;
       retryForced = false;
+      if (releasing) letGo();
     }
+  }
+
+  // ---- the sender lock (Spec 06.6 §6.2) -----------------------------------------------------------
+
+  /** Wait in line for the sender lock (every started tab keeps one request waiting); `steal` takes it at once. */
+  function askForSenderLock(steal = false): void {
+    if (!shared || stopped || holder) return;
+    if (senderRequested && !steal) return;
+    senderRequested = true;
+    locks
+      .request(senderLock, steal ? { steal: true } : {}, () => {
+        senderRequested = false;
+        if (stopped) return;
+        return new Promise<void>((resolve) => {
+          holder = true;
+          epoch += 1;
+          releaseSender = resolve;
+          releasing = false;
+          clearHandoff();
+          takeOver();
+        });
+      })
+      .catch(() => {
+        // Stolen from this tab (or refused): what it was sending is the new sender's now.
+        senderRequested = false;
+        if (holder) {
+          holder = false;
+          epoch += 1;
+          releaseSender = null;
+          releasing = false;
+          clearTimer();
+        }
+        reloadFromFile();
+        askForSenderLock();
+      });
+  }
+
+  /** The takeover: the file as stored, then every `sending` op back in the queue, attempted (only here, AC14). */
+  function takeOver(): void {
+    reloadFromFile();
+    if (needsReset(view())) change(resetLoaded(Date.now()));
+    void drain();
+  }
+
+  /** Release the sender lock after a hand-off or on stop, and (still started) wait in line again. */
+  function letGo(): void {
+    if (!holder) return;
+    holder = false;
+    releasing = false;
+    epoch += 1;
+    clearTimer();
+    const release = releaseSender;
+    releaseSender = null;
+    release?.();
+    askForSenderLock();
+  }
+
+  function requestSending(): void {
+    if (!shared) {
+      void drain();
+      return;
+    }
+    if (holder) {
+      void drain();
+      return;
+    }
+    if (stopped || handoffTimer !== null) return;
+    askForSenderLock();
+    post({ type: "handoff" });
+    // AC13: no answer means the sender froze or closed mid-send; take the lock.
+    handoffTimer = setTimeout(() => {
+      handoffTimer = null;
+      if (!holder && !stopped) askForSenderLock(true);
+    }, HANDOFF_MS);
+  }
+
+  function hear(value: unknown): void {
+    const message = parseTabMessage(value);
+    if (message === null) return;
+    switch (message.type) {
+      case "handoff":
+        if (!holder) return;
+        post({ type: "handoff-ack" });
+        releasing = true;
+        if (!draining) letGo();
+        return;
+      case "handoff-ack":
+        clearHandoff();
+        return;
+      case "sender-hidden":
+        if (!holder && isVisible()) requestSending();
+        return;
+      case "retry":
+        if (holder) retryNowHere();
+        return;
+      case "exercise-removed":
+        removedExercises.add(message.workoutExerciseId);
+        return;
+      default:
+        return;
+    }
+  }
+
+  function whenStoredNow(): Promise<void> {
+    if (pending.length === 0) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      writeWaiters.push(resolve);
+      if (!writeRequested) scheduleWrite();
+    });
+  }
+
+  function retryNowHere(): void {
+    if (draining) retryRequested = true;
+    clearTimer();
+    const now = Date.now();
+    change((q) => ({ ...q, ops: q.ops.map((o) => (o.status === "queued" ? { ...o, nextAttemptAt: now } : requeueLost(o, now))) }));
+    void drain({ force: true });
   }
 
   return {
@@ -924,15 +1096,18 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     dropExercise: (workoutExerciseId) => {
       const ofIt = (o: OutboxOp) => "workoutExerciseId" in o && o.workoutExerciseId === workoutExerciseId;
       removedExercises.add(workoutExerciseId);
+      // Spec 06.6 AC17: the sender may be another tab; its late 404 for this exercise is done too.
+      post({ type: "exercise-removed", workoutExerciseId });
       const removed = remove((o) => ofIt(o) && o.status !== "sending");
       if (removed.length > 0) deps.onDiscarded?.(removed);
     },
     retryNow: () => {
-      if (draining) retryRequested = true;
-      clearTimer();
-      const now = Date.now();
-      change((q) => ({ ...q, ops: q.ops.map((o) => (o.status === "queued" ? { ...o, nextAttemptAt: now } : requeueLost(o, now))) }));
-      void drain({ force: true });
+      // Spec 06.6 AC16: a tab that doesn't send asks the sender, which runs the forced attempt.
+      if (shared && !holder) {
+        post({ type: "retry" });
+        return;
+      }
+      retryNowHere();
     },
     start: () => {
       stopped = false;
@@ -942,7 +1117,9 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
       };
       const onOffline = () => set({ online: false });
       const onVisible = () => {
-        if (document.visibilityState === "visible") void drain();
+        // Spec 06.6 AC12: the tab in front sends; a sender going to the back says so, so a tab in front can ask.
+        if (isVisible()) requestSending();
+        else if (holder) post({ type: "sender-hidden" });
       };
       window.addEventListener("online", onOnline);
       window.addEventListener("offline", onOffline);
@@ -950,11 +1127,9 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
       // Spec 06.6: another tab's write is followed (§6.1); in the fallback it freezes this tab, as 06.2 §6.8 did.
       const unwatch = externalWrites(key, () => {
         if (shared) {
-          if (!fileIsCopy()) return;
-          lastRaw = rawOwn();
-          lastStored = readStored();
-          refresh();
-          notify();
+          reloadFromFile();
+          // AC11: another tab's op is the sender's to send.
+          if (holder) void drain();
           return;
         }
         clearTimer();
@@ -965,9 +1140,15 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
         if (pending.length > 0) commit();
       };
       window.addEventListener("pagehide", onPageHide);
-      void drain();
+      const unhear = shared ? channel.subscribe(hear) : () => {};
+      if (shared) askForSenderLock();
+      else void drain();
       return () => {
+        // AC14: a closing sender lets go at once; the next tab in line takes over and re-sends what was on its way.
         stopped = true;
+        letGo();
+        unhear();
+        clearHandoff();
         clearTimer();
         unwatch();
         clearStall();
@@ -978,13 +1159,9 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
       };
     },
     drain,
-    whenStored: () => {
-      if (pending.length === 0) return Promise.resolve();
-      return new Promise<void>((resolve) => {
-        writeWaiters.push(resolve);
-        if (!writeRequested) scheduleWrite();
-      });
-    },
+    whenStored: whenStoredNow,
+    isSender: () => !shared || holder,
+    requestSending,
     __setForTests: (ops) => change((q) => ({ ...q, ops })),
     __finishWaitersForTests: () => finishWaiters.size,
   };

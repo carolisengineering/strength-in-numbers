@@ -242,10 +242,14 @@ describe("minor 633 — a lost sign-in never locks a waiting finish", () => {
   }
 
   it("code review: a stored op that failed on a lost sign-in goes back to the queue on load, so the waiting finish isn't stranded", async () => {
-    const t = sender(strandedFile());
+    let online = false;
+    const t = sender(strandedFile(), () => online);
+    // Spec 06.6 §6.2: the takeover, when this tab becomes the sender, is what puts a `sending` op back in the queue.
+    const stop = t.outbox.start();
     expect(t.outbox.getState().ops.map((o) => o.status)).toEqual(["queued", "queued"]);
     expect(t.outbox.getState().ops[0]!.failure).toBeUndefined();
-    const stop = t.outbox.start();
+    online = true;
+    void t.outbox.drain();
     await vi.advanceTimersByTimeAsync(0);
     expect(t.createSet).toHaveBeenCalledOnce();
     expect(t.onFinishSynced).toHaveBeenCalledOnce();
