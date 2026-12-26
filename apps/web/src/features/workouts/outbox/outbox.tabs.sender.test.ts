@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { outboxTabs as tabsOf } from "../../../test/outboxTabs";
 import { blankProblem } from "../../../test/problems";
 import { makeSet } from "../../../test/workoutFixtures";
-import { HANDOFF_MS } from "./outbox";
+import { HANDOFF_MS, SEND_TIMEOUT_MS } from "./outbox";
 
 const USER = "u1";
 const SENDER = `sin:outbox-sender:${USER}`;
@@ -235,5 +235,79 @@ describe("06.6 AC17 — a removed exercise's late 404 is done in the sending tab
     expect(A.outbox.getState().ops).toEqual([]);
     A.stop();
     B.stop();
+  });
+});
+
+describe("06.6 AC9, AC11 — the sender sends the op as stored", () => {
+  it("final review: another tab's edit folded into a set while its sending mark waits goes on the wire", async () => {
+    const t = tabsOf();
+    const A = t.open("A");
+    const B = t.open("B");
+    A.start();
+    await settle();
+    B.start();
+    await settle();
+    A.setOnline(false);
+    B.outbox.enqueueCreate({ workoutId: "w", workoutExerciseId: "we", body: body(K1) });
+    await settle();
+    A.setOnline(true);
+    B.outbox.enqueueUpdate({ workoutId: "w", workoutExerciseId: "we", target: { clientGeneratedId: K1 }, body: { reps: 9 } });
+    void A.outbox.drain();
+    await settle();
+    expect(A.rest.createSet).toHaveBeenCalledOnce();
+    expect(A.rest.createSet).toHaveBeenCalledWith("we", { ...body(K1), reps: 9 }, expect.anything());
+    A.held[0]!.resolve(makeSet({ clientGeneratedId: K1, reps: 9 }));
+    await settle();
+    expect(t.stored()).toEqual([]);
+    A.stop();
+    B.stop();
+  });
+});
+
+describe("06.6 AC12, AC13 — a hand-off reaches the tab that asked", () => {
+  it("final review: after a steal, the stealing tab keeps one request in line, so a later hand-off goes on", async () => {
+    const t = tabsOf();
+    const A = t.open("A");
+    const B = t.open("B");
+    A.start();
+    await settle();
+    B.start();
+    await settle();
+    A.tab.close();
+    B.outbox.requestSending();
+    await vi.advanceTimersByTimeAsync(HANDOFF_MS);
+    expect(t.locks.holder(SENDER)).toBe("B");
+    A.stop();
+    const C = t.open("C");
+    C.start();
+    await settle();
+    C.outbox.requestSending();
+    await settle();
+    expect(B.types()).toContain("handoff-ack");
+    expect(t.locks.holder(SENDER)).toBe("C");
+    B.stop();
+    C.stop();
+  });
+
+  it("final review: an answered ask that a third tab's place in line beats is asked again, and the tab in front sends", async () => {
+    const t = tabsOf();
+    const A = t.open("A");
+    const C = t.open("C", { isVisible: () => false });
+    const B = t.open("B");
+    A.start();
+    await settle();
+    C.start();
+    await settle();
+    B.start();
+    await settle();
+    B.outbox.requestSending();
+    await settle();
+    expect(A.types()).toContain("handoff-ack");
+    expect(t.locks.holder(SENDER)).toBe("C");
+    await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS + HANDOFF_MS);
+    expect(t.locks.holder(SENDER)).toBe("B");
+    A.stop();
+    B.stop();
+    C.stop();
   });
 });

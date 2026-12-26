@@ -285,6 +285,8 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
   let releasing = false;
   let senderRequested = false;
   let handoffTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The latest sender-lock request of this tab; a grant of an older one (replaced by a steal) lets go at once. */
+  let requestToken = 0;
   const clearHandoff = () => {
     if (handoffTimer !== null) clearTimeout(handoffTimer);
     handoffTimer = null;
@@ -794,13 +796,15 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     landFinish(op, { outcome: ours ? "ours" : "elsewhere", detail: read });
   }
 
-  async function send(op: OutboxOp): Promise<void> {
-    const attempts = op.attempts + 1;
+  async function send(picked: OutboxOp): Promise<void> {
+    const attempts = picked.attempts + 1;
     const mine = epoch;
-    patchOp(op.id, { status: "sending", attempted: true, attempts });
+    patchOp(picked.id, { status: "sending", attempted: true, attempts });
     // Spec 06.6 AC5: the request goes only once its `sending` mark is stored, and only if this tab still sends it.
     if (pending.length > 0) await whenStoredNow();
-    if (epoch !== mine || !state.ops.some((o) => o.id === op.id && o.status === "sending")) return;
+    // The op as stored, not as picked: another tab's edit may have been folded into it before the mark landed.
+    const op = state.ops.find((o) => o.id === picked.id && o.status === "sending");
+    if (epoch !== mine || op === undefined) return;
     if (isFinishOp(op)) return sendFinish(op, attempts, mine);
     let result: Awaited<ReturnType<typeof call>>;
     try {
@@ -896,10 +900,12 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     if (!shared || stopped || holder) return;
     if (senderRequested && !steal) return;
     senderRequested = true;
+    const token = ++requestToken;
     locks
       .request(senderLock, steal ? { steal: true } : {}, () => {
+        // A request this tab has since replaced lets go at once, so its place in line can't take a later hand-off.
+        if (stopped || token !== requestToken) return;
         senderRequested = false;
-        if (stopped) return;
         return new Promise<void>((resolve) => {
           holder = true;
           epoch += 1;
@@ -910,6 +916,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
         });
       })
       .catch(() => {
+        if (token !== requestToken) return;
         // Stolen from this tab (or refused): what it was sending is the new sender's now.
         senderRequested = false;
         if (holder) {
@@ -963,6 +970,18 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     }, HANDOFF_MS);
   }
 
+  /**
+   * An answered ask still owes this tab the lock: the sender may freeze before it lets go, or a tab ahead in line may
+   * take it. Once a send could have ended, a tab still in front and still not sending asks again.
+   */
+  function awaitHandoff(): void {
+    clearHandoff();
+    handoffTimer = setTimeout(() => {
+      handoffTimer = null;
+      if (!holder && !stopped && isVisible()) requestSending();
+    }, SEND_TIMEOUT_MS + HANDOFF_MS);
+  }
+
   function hear(value: unknown): void {
     const message = parseTabMessage(value);
     if (message === null) return;
@@ -974,7 +993,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
         if (!draining) letGo();
         return;
       case "handoff-ack":
-        clearHandoff();
+        if (handoffTimer !== null) awaitHandoff();
         return;
       case "sender-hidden":
         if (!holder && isVisible()) requestSending();
