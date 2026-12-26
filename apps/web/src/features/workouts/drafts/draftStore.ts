@@ -113,10 +113,15 @@ export function createDraftStore(deps: DraftStoreDeps): DraftStore {
     timer = null;
   }
 
-  /** The stored drafts of this user and workout, else none (another workout's or user's file is replaced). */
+  /**
+   * What a write lays this tab's changes over: the stored drafts of this user and workout; none when nothing is stored
+   * (another tab cleared them); and all of this tab's drafts when the file is another workout's or user's, which this
+   * write replaces.
+   */
   function storedDrafts(): Map<string, DraftFields> {
     const read = file.read();
-    if (read.kind !== "value" || read.value.userId !== userId || read.value.workoutId !== workoutId) return new Map();
+    if (read.kind !== "value") return new Map();
+    if (read.value.userId !== userId || read.value.workoutId !== workoutId) return new Map(byExercise);
     return new Map(Object.entries(read.value.byExercise));
   }
 

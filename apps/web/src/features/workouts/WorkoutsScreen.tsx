@@ -131,7 +131,7 @@ export function WorkoutsScreen() {
     () =>
       onActiveChangedElsewhere(queryClient, () => {
         const shown = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
-        if (shown) setSuspect({ id: shown.id, since: markOf(activeQuery()) });
+        if (shown) setSuspect({ id: shown.id, since: markOf(activeQuery()), elsewhere: true });
       }),
     [queryClient, activeQuery, setSuspect],
   );
@@ -148,7 +148,7 @@ export function WorkoutsScreen() {
     if (active.data?.id === suspect.id) return;
     drafts?.clearWorkout(suspect.id);
     restStores?.clearWorkout(suspect.id);
-    track("workout_conflict", { kind: "gone" });
+    if (!suspect.elsewhere) track("workout_conflict", { kind: "gone" });
     setGone({ id: suspect.id, since: read });
   }, [suspect, active.status, active.dataUpdatedAt, active.data, activeQuery, drafts, restStores, setSuspect, setGone]);
 

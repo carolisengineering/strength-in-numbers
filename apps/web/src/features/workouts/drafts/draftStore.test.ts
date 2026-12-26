@@ -331,6 +331,17 @@ describe("06.6 AC22 — drafts merge per exercise across tabs", () => {
     expect(stored(storage)).toEqual({ v: 1, userId: USER, workoutId: WORKOUT, byExercise: { [Y]: other("9") } });
   });
 
+  it("deferred minor: a file of another workout is replaced by all of B's drafts, not only its latest change", () => {
+    const storage = memoryStorageAdapter();
+    const B = createDraftStore({ storage, userId: USER, workoutId: WORKOUT, report: vi.fn() });
+    B.set(EX, other("5"));
+    B.flush();
+    storage.set(DRAFTS_KEY, JSON.stringify({ v: 1, userId: USER, workoutId: "w-other", byExercise: { e9: FIELDS } }));
+    B.set(Y, other("9"));
+    B.flush();
+    expect(stored(storage)).toEqual({ v: 1, userId: USER, workoutId: WORKOUT, byExercise: { [EX]: other("5"), [Y]: other("9") } });
+  });
+
   it("A's writes never change B's in-memory drafts", () => {
     const { A, B } = two();
     B.set(EX, other("9"));

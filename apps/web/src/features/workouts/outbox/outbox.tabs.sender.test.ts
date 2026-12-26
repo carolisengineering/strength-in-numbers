@@ -408,3 +408,91 @@ describe("06.6 AC7, AC27 — a file this bundle can't read is never overwritten"
     A.stop();
   });
 });
+
+describe("06.6 AC3, AC11 — the sender follows the file even when its own write fails", () => {
+  it("deferred minor: A's storage refuses its writes; A still hears B's set and sends it after its own", async () => {
+    const t = tabsOf();
+    let full = false;
+    const storage: StorageAdapter = {
+      get: (k) => t.shared.get(k),
+      set: (k, v) => {
+        if (full) throw new DOMException("full", "QuotaExceededError");
+        t.shared.set(k, v);
+      },
+      remove: (k) => t.shared.remove(k),
+      keys: () => t.shared.keys(),
+    };
+    const A = t.open("A", { storage });
+    const B = t.open("B");
+    A.start();
+    await settle();
+    B.start();
+    await settle();
+    full = true;
+    A.outbox.enqueueCreate({ workoutId: "w", workoutExerciseId: "we", body: body(K1) });
+    await settle();
+    B.outbox.enqueueCreate({ workoutId: "w", workoutExerciseId: "we", body: body(K2) });
+    await settle();
+    expect(A.outbox.getState().ops.map((o) => o.kind)).toEqual(["create", "create"]);
+    A.held[0]!.resolve(makeSet({ clientGeneratedId: K1 }));
+    await settle();
+    expect(A.rest.createSet).toHaveBeenCalledTimes(2);
+    expect(A.rest.createSet).toHaveBeenLastCalledWith("we", body(K2), expect.anything());
+    full = false;
+    A.held[1]!.resolve(makeSet({ clientGeneratedId: K2 }));
+    await settle();
+    expect(t.stored()).toEqual([]);
+    A.stop();
+    B.stop();
+  });
+});
+
+describe("06.6 AC6 — a write the storage takes again stores what waited", () => {
+  it("deferred minor: a refused set is written with the next change once the storage takes it, and durable is true again", async () => {
+    const t = tabsOf();
+    let full = false;
+    const storage: StorageAdapter = {
+      get: (k) => t.shared.get(k),
+      set: (k, v) => {
+        if (full) throw new DOMException("full", "QuotaExceededError");
+        t.shared.set(k, v);
+      },
+      remove: (k) => t.shared.remove(k),
+      keys: () => t.shared.keys(),
+    };
+    const A = t.open("A", { storage });
+    A.start();
+    await settle();
+    A.setOnline(false);
+    full = true;
+    A.outbox.enqueueCreate({ workoutId: "w", workoutExerciseId: "we", body: body(K1) });
+    await settle();
+    expect(t.stored()).toEqual([]);
+    expect(A.outbox.getState().durable).toBe(false);
+    full = false;
+    A.outbox.enqueueCreate({ workoutId: "w", workoutExerciseId: "we", body: body(K2) });
+    await settle();
+    expect(t.stored().map((o) => (o as { body: { clientGeneratedId: string } }).body.clientGeneratedId)).toEqual([K1, K2]);
+    expect(A.outbox.getState().durable).toBe(true);
+    A.stop();
+  });
+});
+
+describe("06.6 AC3 — a tab starts from the file as it is then", () => {
+  it("deferred minor: B's write between A's construction and A's start shows in A once it starts", async () => {
+    const t = tabsOf();
+    const B = t.open("B");
+    B.start();
+    await settle();
+    B.setOnline(false);
+    const A = t.open("A");
+    B.outbox.enqueueCreate({ workoutId: "w", workoutExerciseId: "we", body: body(K1) });
+    await settle();
+    expect(A.outbox.getState().ops).toEqual([]);
+    A.start();
+    await settle();
+    expect(A.outbox.getState().ops.map((o) => o.kind)).toEqual(["create"]);
+    A.stop();
+    B.stop();
+  });
+});

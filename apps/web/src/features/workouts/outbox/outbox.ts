@@ -320,9 +320,14 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
   const removedExercises = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | null = null;
 
+  let storageReported = false;
+  // A read that threw: the file can't be followed, and it is never written over blind.
+  let readBlocked = false;
   const reportStorage = (error: unknown, op: StorageOp) => {
-    if (!storageOk) return;
     storageOk = false;
+    if (op === "read") readBlocked = true;
+    if (storageReported) return;
+    storageReported = true;
     reportError(error, { source: "workout-storage", op });
   };
 
@@ -416,6 +421,11 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
   // longer follows this tab, so memory stays the copy, as in 06.2, and another tab's write is no longer reloaded.
   let writesDropped = false;
   const fileIsCopy = () => storageOk && !state.conflict && !writesDropped;
+  /**
+   * Whether this tab still reads and writes the file. Shared, a write the storage refused doesn't stop it: the tab keeps
+   * following the other tabs, and its own changes wait in `unstored` until a write takes them.
+   */
+  const followsFile = () => (shared ? !readBlocked && !state.conflict && !writesDropped : fileIsCopy());
 
   /** Whether the stored file is there but this bundle can't parse it. */
   function unreadableNow(): boolean {
@@ -442,10 +452,12 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
     letGo();
   }
   let pending: Change[] = [];
+  /** Shared: changes a refused write didn't store, laid over every stored copy until a write takes them (minor). */
+  let unstored: Change[] = [];
   // As 06.2's load did: a `sending` op goes back to the queue (written with the next change). Shared, only the takeover
   // does that (Spec 06.6 §6.2): a tab built while another sends shows the op as sending.
   if (!shared && needsReset(lastStored)) pending.push(resetLoaded(Date.now()));
-  const view = (): StoredQueue => pending.reduce((q, fn) => fn(q), lastStored);
+  const view = (): StoredQueue => [...unstored, ...pending].reduce((q, fn) => fn(q), lastStored);
   const initial = view();
   let state: OutboxState = { ops: initial.ops, idMap: initial.idMap, online: isOnline(), conflict: false, durable: storageOk };
 
@@ -468,7 +480,7 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
 
   /** Another tab wrote, or this one took over: the file is the stored copy again, with this tab's waiting changes on top. */
   function reloadFromFile(): void {
-    if (!fileIsCopy()) return;
+    if (!followsFile()) return;
     lastRaw = rawOwn();
     lastStored = readStored();
     refresh();
@@ -490,15 +502,17 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
    */
   function commit(): void {
     if (pending.length > 0) {
-      const batch = pending;
+      const batch = [...unstored, ...pending];
       pending = [];
+      unstored = [];
       const wasDurable = state.durable;
       // Nobody wrote since this tab last did: its own copy is the stored one (and keeps its objects' key order).
-      const raw = fileIsCopy() ? rawOwn() : lastRaw;
+      const raw = followsFile() ? rawOwn() : lastRaw;
       const outside = raw !== lastRaw;
       const fresh = outside ? readStored() : lastStored;
       const next = batch.reduce((q, fn) => fn(q), fresh);
-      if (fileIsCopy()) {
+      let refused = false;
+      if (followsFile()) {
         const empty = next.ops.length === 0 && Object.keys(next.idMap).length === 0 && next.unknown.length === 0;
         const body = empty ? null : ({ v: 1, userId, ops: withUnknown(next), idMap: next.idMap } satisfies OutboxFileBody);
         const written = ownFile.write(body);
@@ -506,8 +520,12 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
         const text = body === null ? null : JSON.stringify(body);
         lastRaw = rawOwn();
         if (written.ok && lastRaw !== text) writesDropped = true;
+        refused = shared && !written.ok;
+        // Shared, a later write that the storage takes (a file, not a remove) stores the waiting changes again.
+        if (shared && written.ok && body !== null && !writesDropped && !readBlocked) storageOk = true;
       }
-      lastStored = next;
+      if (refused) unstored = batch;
+      lastStored = refused ? fresh : next;
       refresh();
       // A write another tab made that this tab hadn't heard of yet is in memory now, or the write failed: say so.
       if (outside || wasDurable !== (storageOk && !state.conflict)) notify();
@@ -1278,6 +1296,8 @@ export function createOutbox(deps: OutboxDeps): TestableOutbox {
       window.addEventListener("pagehide", onPageHide);
       const unhear = shared ? channel.subscribe(hear) : () => {};
       if (shared) {
+        // Another tab may have written between this outbox's construction and now, before it listened.
+        reloadFromFile();
         askForSenderLock();
         post({ type: "tab-opened" });
       } else void drain();

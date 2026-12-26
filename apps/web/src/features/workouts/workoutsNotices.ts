@@ -19,6 +19,8 @@ export interface WorkoutsNotices {
 export interface GoneSuspect {
   readonly id: string;
   readonly since: ReadMark;
+  /** Spec 06.6 AC20: another tab changed the workout; its going is that tab's doing, not a conflict to track. */
+  readonly elsewhere?: true;
 }
 
 /**

@@ -171,6 +171,9 @@ describe("06.6 AC20 — starting, discarding or reshaping the workout reaches th
     await waitFor(() => expect(startHeading(t.A)).not.toBeNull());
     await waitFor(() => expect(startHeading(t.B)).not.toBeNull());
     expect(await t.B.view.findByText(GONE_NOTICE)).toBeInTheDocument();
+    // Deferred minor: a discard elsewhere is not a conflict; neither tab tracks one.
+    await quiet();
+    expect(observability.track.mock.calls.filter((c) => c[0] === "workout_conflict")).toEqual([]);
   });
 
   it("A starts a workout: B opens its session", async () => {
