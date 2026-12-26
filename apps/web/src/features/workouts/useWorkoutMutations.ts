@@ -31,6 +31,7 @@ import { guardedBy, rereadUntilLanded } from "./readGuard";
 import { reportUnexpected } from "./reportUnexpected";
 import { markDeletedHere } from "./summaryEntry";
 import type { FinishOutcome } from "./workoutClient";
+import { CROSS_TAB_ACTIVE } from "./crossTab";
 
 /**
  * Cache writes live in the hook-level `onSuccess`, never in a `mutate(vars, { onSuccess })` call:
@@ -57,6 +58,7 @@ export function useStartWorkout(): UseMutationResult<Workout, Error, { body: Cre
   const queryClient = useQueryClient();
   return useMutation({
     networkMode: "always",
+    meta: CROSS_TAB_ACTIVE,
     mutationFn: ({ body }) => client.start(body),
     // `start` returns a Workout, not a WorkoutDetail, and a 200 replay may already have exercises:
     // refetch rather than seed. Returning the promise keeps the mutation pending until it lands.
@@ -148,6 +150,7 @@ export function useDeleteWorkout(): UseMutationResult<
   const outbox = useOutbox();
   return useMutation({
     networkMode: "always",
+    meta: CROSS_TAB_ACTIVE,
     mutationFn: ({ id }) => ignoreNotFound(() => client.deleteWorkout(id)),
     onSuccess: (_void, { id, phase, setCount }) => {
       markDeletedHere(id); // minor 770: the summary this delete leaves behind may send Forward on to its list
@@ -177,6 +180,7 @@ export function useAddExercise(): UseMutationResult<
   const queryClient = useQueryClient();
   return useMutation({
     networkMode: "always",
+    meta: CROSS_TAB_ACTIVE,
     mutationFn: ({ workoutId, exerciseId }) => client.addExercise(workoutId, { exerciseId }),
     onSuccess: (_row, { modality }) => {
       track("exercise_added", { modality });
@@ -193,6 +197,7 @@ export function useRemoveExercise(): UseMutationResult<void, Error, { id: string
   const outbox = useOutbox();
   return useMutation({
     networkMode: "always",
+    meta: CROSS_TAB_ACTIVE,
     mutationFn: ({ id }) => ignoreNotFound(() => client.removeExercise(id)),
     onSuccess: (_void, { id, setCount }) => {
       track("exercise_removed", { setCount });

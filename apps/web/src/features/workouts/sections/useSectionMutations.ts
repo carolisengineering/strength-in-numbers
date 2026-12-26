@@ -5,6 +5,7 @@ import { WORKOUT_KEYS, useWorkoutClient } from "../queries";
 import { rereadUntilLanded } from "../readGuard";
 import { ignoreNotFound } from "../../../api";
 import type { SectionMutations } from "./sectionMutations";
+import { CROSS_TAB_ACTIVE } from "../crossTab";
 
 /**
  * Spec 10.6 AC12, AC15, AC19 — the live screen's section writes: online-only TanStack mutations on the
@@ -26,6 +27,7 @@ export function useSectionMutations(workoutId: string): SectionMutations {
 
   const add = useMutation({
     ...base,
+    meta: CROSS_TAB_ACTIVE,
     mutationFn: (body: CreateWorkoutSection) => client.addSection(workoutId, body),
     onSuccess: (_section, body) => {
       track("section_added");
@@ -35,6 +37,7 @@ export function useSectionMutations(workoutId: string): SectionMutations {
   });
   const update = useMutation({
     ...base,
+    meta: CROSS_TAB_ACTIVE,
     mutationFn: ({ id, body }: { id: string; body: UpdateWorkoutSection }) => client.updateSection(id, body),
     onSuccess: (_section, { body }) => {
       track("section_edited");
@@ -44,6 +47,7 @@ export function useSectionMutations(workoutId: string): SectionMutations {
   });
   const remove = useMutation({
     ...base,
+    meta: CROSS_TAB_ACTIVE,
     // A repeat of an already-applied remove answers 404: what was asked is done (AC8).
     mutationFn: ({ id }: { id: string; exerciseCount: number }) => ignoreNotFound(() => client.removeSection(id)),
     onSuccess: (_void, { exerciseCount }) => {
@@ -53,6 +57,7 @@ export function useSectionMutations(workoutId: string): SectionMutations {
   });
   const setSection = useMutation({
     ...base,
+    meta: CROSS_TAB_ACTIVE,
     mutationFn: ({ exerciseId, sectionId }: { exerciseId: string; sectionId: string | null }) =>
       client.setExerciseSection(exerciseId, sectionId),
     onSuccess: () => {

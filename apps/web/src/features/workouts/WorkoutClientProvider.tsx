@@ -9,6 +9,7 @@ import { applyEditedCaches } from "../records/cache";
 import { withSetRemoved } from "./cache";
 import { createDraftStores } from "./drafts/draftStore";
 import { applyLandedCaches, createFinishLanding } from "./finishLanding";
+import { announceActiveChanged, CROSS_TAB_ACTIVE, notifyActiveChangedElsewhere, registerCrossTab } from "./crossTab";
 import { isFinishTapping } from "./finishTap";
 import { watchLandedReads } from "./landedReads";
 import { createLandedStore } from "./outbox/landedStore";
@@ -21,7 +22,7 @@ import { createOutbox, type Outbox } from "./outbox/outbox";
 import { OutboxContext } from "./outbox/OutboxContext";
 import { isSectionOp, type OutboxOp } from "./outbox/ops";
 import { project } from "./outbox/project";
-import type { TabOutcome } from "./outbox/tabMessages";
+import { parseTabMessage, type TabOutcome } from "./outbox/tabMessages";
 import { createQueuedWorkoutClient } from "./outbox/queuedWorkoutClient";
 import { EditWorkoutClientContext, WORKOUT_KEYS, WorkoutClientContext } from "./queries";
 import { reportRefusedFinish, reportUnexpected } from "./reportUnexpected";
@@ -77,20 +78,21 @@ export function WorkoutClientProvider({ userId, storage, children }: WorkoutClie
   const queryClient = useQueryClient();
   const tabs = useTabs();
   // `rest` inside the memo is the REST client; the memo's returned `rest` is the rest-timer stores.
-  const { outbox, client, editClient, drafts, rest, landed } = useMemo(() => {
+  const { outbox, client, editClient, drafts, rest, landed, channel } = useMemo(() => {
     const adapter = storage ?? localStorageAdapter();
     const rest = createWorkoutClient(api);
     const drafts = createDraftStores(adapter, userId);
     const restTimers = createRestStores(adapter, userId);
     const finishWaits = new Set<string>();
     const landed = createLandedStore({ storage: adapter, userId });
+    const channel = tabs?.channel(`sin:workouts:${userId}`) ?? null;
     const outbox: Outbox = createOutbox({
       storage: adapter,
       rest,
       userId,
       // Spec 06.6: without either API, `null` keeps 06.2's guard (§6.7).
       locks: tabs?.locks ?? null,
-      channel: tabs?.channel(`sin:workouts:${userId}`) ?? null,
+      channel,
       ...(tabs?.externalWrites ? { externalWrites: tabs.externalWrites } : {}),
       activeWorkoutId: () => {
         const active = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
@@ -168,12 +170,32 @@ export function WorkoutClientProvider({ userId, storage, children }: WorkoutClie
       drafts,
       rest: restTimers,
       landed,
+      channel,
     };
   }, [api, queryClient, storage, userId, tabs]);
 
   useEffect(() => outbox.start(), [outbox]);
   useEffect(() => watchLandedReads(queryClient, outbox), [queryClient, outbox]);
   useEffect(() => () => drafts.flushAll(), [drafts]);
+  // Spec 06.6 AC20: a start, discard or structure write that lands here tells the other tabs, which re-read `/active`.
+  useEffect(() => {
+    if (channel === null) return;
+    const unregister = registerCrossTab(queryClient, channel);
+    const unwatch = queryClient.getMutationCache().subscribe((event) => {
+      if (event.type !== "updated" || event.action.type !== "success") return;
+      if (event.mutation.meta?.["crossTab"] === CROSS_TAB_ACTIVE.crossTab) announceActiveChanged(queryClient);
+    });
+    const unhear = channel.subscribe((message) => {
+      if (parseTabMessage(message)?.type !== "active-changed") return;
+      notifyActiveChangedElsewhere(queryClient);
+      void queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
+    });
+    return () => {
+      unhear();
+      unwatch();
+      unregister();
+    };
+  }, [channel, queryClient]);
   // Spec 06.7 AC27 (minors 636, 668): the saved line goes on a route change that leaves it undrawn.
   useLandedLeave(landed);
 

@@ -24,6 +24,8 @@ import { useDraftStores } from "./drafts/DraftStoreContext";
 import { useRestStores } from "./useRestTimer";
 import { track } from "../../observability/track";
 import { useReportedFailure } from "../../observability/useReportedFailure";
+import type { WorkoutDetail } from "@sin/core";
+import { onActiveChangedElsewhere } from "./crossTab";
 
 export const GONE_NOTICE = "That workout was already finished or removed.";
 export const REFRESH_FAILED_NOTICE = "Couldn't refresh your workout — showing the last copy we have.";
@@ -120,6 +122,18 @@ export function WorkoutsScreen() {
       if (!options.refetched) void queryClient.invalidateQueries({ queryKey: WORKOUT_KEYS.active });
     },
     [queryClient, activeQuery, setGone, setSuspect],
+  );
+
+  // Spec 06.6 AC20: another tab started, discarded or reshaped the workout, and this tab is about to re-read it. The
+  // workout shown here is a suspect until that read lands: gone, and the read says "already finished or removed", as
+  // the session's own gone path would; still live, and nothing is said.
+  useEffect(
+    () =>
+      onActiveChangedElsewhere(queryClient, () => {
+        const shown = queryClient.getQueryData<WorkoutDetail | null>(WORKOUT_KEYS.active);
+        if (shown) setSuspect({ id: shown.id, since: markOf(activeQuery()) });
+      }),
+    [queryClient, activeQuery, setSuspect],
   );
 
   // BL-35: an unconfirmed gone is settled by the first `/active` read that lands after it. The same workout still live:

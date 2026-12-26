@@ -10,6 +10,7 @@ import { rereadUntilLanded } from "./readGuard";
 import { regroupQueueFor, type ParkedFailure, type QueueHooks } from "./regroupQueue";
 import type { WorkoutClient, WorkoutExercisePatch } from "./workoutClient";
 import { useMountedRef } from "../../ui/useMountedRef";
+import { announceActiveChanged } from "./crossTab";
 
 export const NO_FREE_GROUP_MESSAGE = "This workout has too many supersets";
 
@@ -112,6 +113,8 @@ export function useRegroup({ refresh = WORKOUT_KEYS.active, client, onDone }: Re
         if (before) queryClient.setQueryData<WorkoutDetail | null>(options.current.refresh, (d) => (d ? withLayout(d, before) : d));
         // Minor 539: a set write's guard can cancel one re-read; a timed join or couple reads the cache next.
         await rereadUntilLanded(queryClient, options.current.refresh);
+        // Spec 06.6 AC20: the other tabs re-read the live workout once the whole queue has stopped.
+        if (saved.length > 0) announceActiveChanged(queryClient);
         const done = options.current.onDone;
         for (const op of saved) {
           // #448: one step that throws is reported, and the later saved changes still get theirs.

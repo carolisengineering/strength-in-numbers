@@ -1,5 +1,5 @@
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
-import { render, within } from "@testing-library/react";
+import { queries, render, within, type BoundFunctions } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { onTestFinished, vi } from "vitest";
@@ -14,7 +14,7 @@ export interface TestTab {
   label: string;
   container: HTMLElement;
   /** Queries inside this tab's tree only (`screen` would see both). */
-  view: ReturnType<typeof within>;
+  view: BoundFunctions<typeof queries>;
   router: ReturnType<typeof createMemoryRouter>;
   queryClient: QueryClient;
   user: ReturnType<typeof userEvent.setup>;
