@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { UpdatedWorkout, WorkoutDetail } from "@sin/core";
 import { createOutbox, outboxKey } from "../features/workouts/outbox/outbox";
-import { clearUserData, isOutboxFile, LEGACY_OUTBOX_FILE } from "../storage/clearUserData";
+import { clearUserData, isOutboxFile, LEGACY_OUTBOX_FILE, SESSION_ENDED_KEY } from "../storage/clearUserData";
 import { localStorageAdapter, memoryStorageAdapter } from "../storage/storage";
 import { makeSet, makeWorkoutDetail } from "../test/workoutFixtures";
 import { logoutAndClear } from "./logout";
@@ -66,13 +66,13 @@ describe("06.7 AC9 — a forced sign-out keeps unsent workout data; a deliberate
   it("deliberate: clears the signed-in user's file and the legacy file, keeps other users' files (O1)", () => {
     const storage = memoryStorageAdapter(everyKind());
     logoutAndClear(vi.fn(() => Promise.resolve()), storage, { kind: "deliberate", userId: "u1" });
-    expect(storage.keys().sort()).toEqual([outboxKey("u2"), ...KEPT_ALWAYS].sort());
+    expect(storage.keys().sort()).toEqual([outboxKey("u2"), SESSION_ENDED_KEY, ...KEPT_ALWAYS].sort()); // Spec 06.6 AC25: the marker
   });
 
   it("no mode: clears every outbox file, as today", () => {
     const storage = memoryStorageAdapter(everyKind());
     logoutAndClear(vi.fn(() => Promise.resolve()), storage);
-    expect(storage.keys().sort()).toEqual(KEPT_ALWAYS);
+    expect(storage.keys().sort()).toEqual([SESSION_ENDED_KEY, ...KEPT_ALWAYS].sort()); // Spec 06.6 AC25: the marker
   });
 
   it("blockUserDataWrites still runs first, in the forced mode too: a late write to a kept file is dropped", () => {

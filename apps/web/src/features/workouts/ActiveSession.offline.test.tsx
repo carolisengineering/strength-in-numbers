@@ -389,7 +389,7 @@ describe("06.2 AC12 — a stale /active read that lands after a sync does not hi
   });
 });
 
-describe("06.2 AC19 — the tab conflict notice", () => {
+describe("06.2 AC19, 06.6 AC26 — the tab conflict notice", () => {
   it("shows the reload notice when another tab writes the outbox (the 06.6 fallback)", async () => {
     // Spec 06.6 §6.7: the conflict notice is the fallback's, where the browser lacks Web Locks or BroadcastChannel.
     setTabsForTests(null);
@@ -397,5 +397,12 @@ describe("06.2 AC19 — the tab conflict notice", () => {
     window.dispatchEvent(new StorageEvent("storage", { key: outboxKey(USER_ID), newValue: "{}", storageArea: window.localStorage }));
     expect(await screen.findByText("This workout is open in another tab. Reload to continue here.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument();
+  });
+  it("06.6 AC26: with both APIs, another tab's write is merged and the notice never renders", async () => {
+    await setup();
+    window.dispatchEvent(new StorageEvent("storage", { key: outboxKey(USER_ID), newValue: "{}", storageArea: window.localStorage }));
+    await quiet();
+    expect(screen.queryByText("This workout is open in another tab. Reload to continue here.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reload" })).toBeNull();
   });
 });

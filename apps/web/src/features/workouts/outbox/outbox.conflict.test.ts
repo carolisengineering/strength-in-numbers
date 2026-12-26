@@ -6,7 +6,7 @@ const KEY = "30000000-0000-4000-8000-000000000001";
 afterEach(() => vi.restoreAllMocks());
 
 // Spec 06.6 §6.7: 06.2's guard is the fallback, where the browser lacks Web Locks or BroadcastChannel (`locks: null`).
-describe("06.2 AC19 — two tabs cannot corrupt the outbox (06.6 fallback)", () => {
+describe("06.2 AC19, 06.6 AC26 — two tabs cannot corrupt the outbox (06.6 fallback)", () => {
   it("another tab's write sets conflict, stops sending and stops saving", async () => {
     const storage = memoryStorageAdapter();
     const setSpy = vi.spyOn(storage, "set");

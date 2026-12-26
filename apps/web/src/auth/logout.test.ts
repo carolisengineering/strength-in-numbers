@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { localStorageAdapter, memoryStorageAdapter, type StorageAdapter } from "../storage/storage";
 import { observability } from "../test/observabilityStub";
 import { logoutAndClear } from "./logout";
+import { SESSION_ENDED_KEY } from "../storage/clearUserData";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -33,7 +34,8 @@ describe("AC20 — logoutAndClear", () => {
 
     logoutAndClear(auth0Logout, storage);
 
-    expect(keysAtLogout).toEqual(["theme"]);
+    // Spec 06.6 AC25: the session-ended marker is kept too (no id in it).
+    expect(keysAtLogout).toEqual(["theme", SESSION_ENDED_KEY]);
     expect(auth0Logout).toHaveBeenCalledTimes(1);
     expect(auth0Logout).toHaveBeenCalledWith({
       logoutParams: { returnTo: window.location.origin },

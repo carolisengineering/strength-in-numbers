@@ -48,7 +48,7 @@ function fileWithUnknown() {
   return { storage, createOp, noteOp };
 }
 
-describe("10.7 AC66 — the outbox reads one op at a time", () => {
+describe("10.7 AC66, 06.6 AC7 — the outbox reads one op at a time, and keeps one it can't read", () => {
   it("an unknown kind is skipped; the ops around it load in order with their ids and bodies", () => {
     const { storage, createOp, noteOp } = fileWithUnknown();
     const ops = make({ storage }).getState().ops;

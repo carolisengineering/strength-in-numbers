@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { localStorageAdapter, memoryStorageAdapter } from "./storage";
+import { isUserDataKey, SESSION_ENDED_KEY } from "./clearUserData";
+import { clearSessionEnded, localStorageAdapter, memoryStorageAdapter } from "./storage";
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -46,5 +47,29 @@ describe("StorageAdapter implementations (Spec 06.0 §3)", () => {
     storage.set("b", "2");
     expect(storage.get("a")).toBe("1");
     expect(initial).toEqual({ a: "1" });
+  });
+});
+
+describe("06.6 AC25 — no tab writes user data after the clear", () => {
+  it("while the marker is set, a user-data key is refused and a device preference still stores", () => {
+    const storage = localStorageAdapter();
+    storage.set(SESSION_ENDED_KEY, "1");
+    storage.set("sin:workout:drafts", "{}");
+    storage.set("sin:pref:theme", "dark");
+    expect(storage.get("sin:workout:drafts")).toBeNull();
+    expect(storage.get("sin:pref:theme")).toBe("dark");
+  });
+
+  it("clearSessionEnded removes the marker, and user-data writes store again", () => {
+    const storage = localStorageAdapter();
+    storage.set(SESSION_ENDED_KEY, "1");
+    clearSessionEnded();
+    expect(storage.get(SESSION_ENDED_KEY)).toBeNull();
+    storage.set("sin:workout:drafts", "{}");
+    expect(storage.get("sin:workout:drafts")).toBe("{}");
+  });
+
+  it("the marker is outside the user-data prefixes, so the clear keeps it", () => {
+    expect(isUserDataKey(SESSION_ENDED_KEY)).toBe(false);
   });
 });

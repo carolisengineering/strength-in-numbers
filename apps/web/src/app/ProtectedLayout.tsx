@@ -1,3 +1,4 @@
+import { useLayoutEffect } from "react";
 import { ApiError } from "../api/problem";
 import { isAccountDeleted } from "../features/account/accountDeleted";
 import { AccountDeletedConfirmation } from "../features/account/AccountDeletedConfirmation";
@@ -14,7 +15,9 @@ import { AccountDeleted } from "../screens/AccountDeleted";
 import { useReportedFailure } from "../observability/useReportedFailure";
 import { RetryScreen } from "../screens/RetryScreen";
 import { Spinner } from "../ui/Spinner";
+import { clearSessionEnded } from "../storage/storage";
 import { AppShell } from "./AppShell";
+import { CrossTabSignOut } from "./CrossTabSignOut";
 
 /**
  * Protected layout route + the `me`-query half of the bootstrap gate
@@ -39,6 +42,12 @@ export function ProtectedLayout() {
   // Refactor 2 PR 3b §4.3: the gate is the one place the `me` read is consumed once; a 403 account-deleted is the
   // gate's own answer, and the reporter skips it.
   useReportedFailure(query, "me", "load-me", reportMeUnexpected);
+  // Spec 06.6 AC25: a new session has loaded, so another tab's earlier sign-out no longer refuses this one's writes. A
+  // layout effect, so it runs before any screen's own effect stores something.
+  const signedIn = query.data !== undefined;
+  useLayoutEffect(() => {
+    if (signedIn) clearSessionEnded();
+  }, [signedIn]);
 
   // Spec 12 D3: once the delete is accepted, render the confirmation INSTEAD of the providers below —
   // unmounting them is what actually stops catalog sync, the outbox drain and the read clients.
@@ -72,6 +81,7 @@ export function ProtectedLayout() {
             <RoutineClientProvider>
               {/* Spec 20.2 AC25: inside the catalog and workout client, so a finish anywhere can reach Hevy. */}
               <HevyAutoPush />
+              <CrossTabSignOut />
               <AppShell />
             </RoutineClientProvider>
           </ProgressClientProvider>
