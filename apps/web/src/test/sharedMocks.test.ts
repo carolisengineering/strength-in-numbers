@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { reportError } from "../observability/reportError";
 import { enqueue, startTelemetry, stopTelemetry } from "../observability/telemetrySender";
 import { track } from "../observability/track";
+import { registerVitals } from "../observability/vitals";
 import { auth } from "./authStub";
 import { observability } from "./observabilityStub";
 import { importsOf, stripTsComments } from "./sourceScan";
@@ -47,6 +48,7 @@ describe("the shared auth and observability mocks", () => {
     expect(startTelemetry).toBe(observability.startTelemetry);
     expect(stopTelemetry).toBe(observability.stopTelemetry);
     expect(enqueue).toBe(observability.enqueue);
+    expect(registerVitals).toBe(observability.registerVitals);
   });
 
   it("a sign-out, a report and an implementation in one test …", () => {
@@ -72,7 +74,7 @@ describe("minor 959 — setup never loads a module it mocks", () => {
   it("minor 959: no import reached from setup.ts is a module setup mocks, or @auth0/auth0-react", () => {
     const src = join(dirname(fileURLToPath(import.meta.url)), "..");
     const refused = new Set(
-      ["observability/track.ts", "observability/reportError.ts", "observability/telemetrySender.ts"].map((path) => join(src, path)),
+      ["observability/track.ts", "observability/reportError.ts", "observability/telemetrySender.ts", "observability/vitals.ts"].map((path) => join(src, path)),
     );
     const hits: string[] = [];
     const walked = new Set<string>();
