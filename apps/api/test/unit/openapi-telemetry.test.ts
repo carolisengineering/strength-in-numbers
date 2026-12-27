@@ -10,7 +10,7 @@ describe("13.2 AC17 — the telemetry route is published", () => {
     const op = doc.paths["/v1/telemetry"].post;
     const body = op.requestBody.content["application/json"].schema;
     expect(Object.keys(body.properties).sort()).toEqual(["events", "vitals"]);
-    for (const code of ["204", "401", "413", "422", "429"]) expect(Object.keys(op.responses), code).toContain(code);
+    for (const code of ["204", "401", "413", "415", "422", "429"]) expect(Object.keys(op.responses), code).toContain(code);
     await app.close();
   });
 });
