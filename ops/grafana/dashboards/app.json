@@ -1,0 +1,339 @@
+{
+  "uid": "sin-app",
+  "title": "si-web — usage and speed",
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "type": "datasource",
+        "query": "prometheus",
+        "current": {}
+      }
+    ]
+  },
+  "annotations": {
+    "list": [
+      {
+        "name": "Load test runs",
+        "enable": true,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "target": {
+          "type": "tags",
+          "tags": [
+            "loadtest"
+          ],
+          "matchAny": false,
+          "limit": 100
+        },
+        "iconColor": "purple"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Events per hour",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(10, sum by (event) (increase(sin_app_events_total[1h])))",
+          "legendFormat": "{{event}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Conflicts by kind",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (kind) (increase(sin_app_events_total{event=\"workout_conflict\"}[1h]))",
+          "legendFormat": "{{kind}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Syncs delayed or failed",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(sin_app_events_total{event=\"set_sync_delayed\"}[1h]))",
+          "legendFormat": "delayed"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (status_class) (increase(sin_app_events_total{event=\"set_sync_failed\"}[1h]))",
+          "legendFormat": "failed {{status_class}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Finishes queued or failed",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (reason) (increase(sin_app_events_total{event=\"workout_finish_queued\"}[1h]))",
+          "legendFormat": "queued {{reason}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (status_class) (increase(sin_app_events_total{event=\"workout_finish_failed\"}[1h]))",
+          "legendFormat": "failed {{status_class}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Screen shown p50 / p75 / p95 per screen",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le, screen) (rate(sin_app_event_timing_milliseconds_bucket{event=\"screen_shown\"}[$__rate_interval])))",
+          "legendFormat": "{{screen}} p50"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.75, sum by (le, screen) (rate(sin_app_event_timing_milliseconds_bucket{event=\"screen_shown\"}[$__rate_interval])))",
+          "legendFormat": "{{screen}} p75"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.95, sum by (le, screen) (rate(sin_app_event_timing_milliseconds_bucket{event=\"screen_shown\"}[$__rate_interval])))",
+          "legendFormat": "{{screen}} p95"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Event timings at p50 / p75 / p95",
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le, event) (rate(sin_app_event_timing_milliseconds_bucket{event=~\"set_logged|set_sync_delayed|exercise_picked|workout_finished\"}[$__rate_interval])))",
+          "legendFormat": "{{event}} p50"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.75, sum by (le, event) (rate(sin_app_event_timing_milliseconds_bucket{event=~\"set_logged|set_sync_delayed|exercise_picked|workout_finished\"}[$__rate_interval])))",
+          "legendFormat": "{{event}} p75"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.95, sum by (le, event) (rate(sin_app_event_timing_milliseconds_bucket{event=~\"set_logged|set_sync_delayed|exercise_picked|workout_finished\"}[$__rate_interval])))",
+          "legendFormat": "{{event}} p95"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Web Vitals p75 per form",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.75, sum by (le, vital, form) (rate(sin_app_web_vital_duration_milliseconds_bucket[$__rate_interval])))",
+          "legendFormat": "{{vital}} {{form}}"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.75, sum by (le, form) (rate(sin_app_web_vital_cls_bucket[$__rate_interval])))",
+          "legendFormat": "CLS {{form}}"
+        }
+      ],
+      "description": "Google's thresholds: LCP 2500 ms, INP 200 ms, CLS 0.1 (the lines). Safari sends LCP and INP only from 26.2 and never CLS, so CLS is Chromium and Firefox; Safari's INP can read high (Spec 13.2 §6.4).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 2500
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^INP "
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 200
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^CLS "
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.1
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Dropped items per reason",
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (reason) (increase(sin_app_dropped_total[1h]))",
+          "legendFormat": "{{reason}}"
+        }
+      ]
+    }
+  ]
+}

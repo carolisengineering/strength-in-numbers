@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { reportError } from "../../observability/reportError";
+import { useScreenShown } from "../../observability/useScreenShown";
 import { Button } from "../../ui/Button";
 import { EmptyState } from "../../ui/EmptyState";
 import { InlineNotice } from "../../ui/InlineNotice";
@@ -17,6 +18,7 @@ import styles from "./HistoryScreen.module.css";
 /** Finished workouts, newest first, a page at a time (Spec 08.0 §5.2). "Load more", never infinite scroll (D3). */
 export function HistoryScreen() {
   const query = useHistoryList();
+  useScreenShown("history", query.data !== undefined); // Spec 13.2 AC24
   const queryClient = useQueryClient();
   const unitPreference = useUnitPreference();
   // One silent reset per mount: a server that keeps answering 422 cannot become a request loop (AC17).

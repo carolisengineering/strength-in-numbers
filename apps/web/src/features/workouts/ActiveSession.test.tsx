@@ -14,6 +14,7 @@ import { card, cardNames, finishButton, logButton, makeCurrent, optionsButton, a
 import { auth } from "../../test/authStub";
 import { stubOnline } from "../../test/onlineStub";
 import { WORKOUT_KEYS } from "./queries";
+import { holdGet, markedShown } from "../../test/screenShownHelpers";
 
 const EXERCISES_URL = `${API_BASE_URL}/v1/exercises`;
 
@@ -542,5 +543,19 @@ describe("AC20 — remove", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("You're offline — try again when you have signal"); // 06.2 AC15
     expect(screen.getByRole("article", { name: "A" })).toBeInTheDocument();
+  });
+});
+
+describe("13.2 AC24 — the live workout marks itself shown", () => {
+  it("only once the workout has drawn", async () => {
+    const fake = createWorkoutFake({ active: makeWorkoutDetail({ exercises: [{ modality: "weight_reps", name: "Bench Press" }] }) });
+    prepareApp({ auth, fake, catalog: [bench, pullup] });
+    const held = holdGet("/v1/workouts/active");
+    renderApp("/app/workouts");
+    await waitFor(() => expect(held.reached()).toBe(true));
+    expect(markedShown("active-session")).toBe(false);
+    held.release();
+    expect(await screen.findByRole("heading", { name: "Workout" })).toBeInTheDocument();
+    expect(markedShown("active-session")).toBe(true);
   });
 });

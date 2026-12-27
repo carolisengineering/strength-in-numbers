@@ -9,6 +9,8 @@ import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { EMPTY_ROUTINES, LIMIT_MESSAGE } from "./messages";
 import { auth } from "../../test/authStub";
 import { observability } from "../../test/observabilityStub";
+import { waitFor } from "@testing-library/react";
+import { holdGet, markedShown } from "../../test/screenShownHelpers";
 
 afterEach(() => {
   cleanupApp();
@@ -103,5 +105,18 @@ describe("10.0 AC16 — a failed refresh keeps the rows", () => {
     expect(await screen.findByText("Couldn't refresh your routines")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Push A/ })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Retry" }));
+  });
+});
+
+describe("13.2 AC24 — the Workouts screen marks itself shown", () => {
+  it("only once the routines list has drawn", async () => {
+    prepareApp({ auth, fake: createWorkoutFake({ routines: [pushA, pullB] }) });
+    const held = holdGet("/v1/routines");
+    renderApp("/app/workouts");
+    await waitFor(() => expect(held.reached()).toBe(true));
+    expect(markedShown("workouts")).toBe(false);
+    held.release();
+    expect(await screen.findByRole("list", { name: "Routines" })).toBeInTheDocument();
+    expect(markedShown("workouts")).toBe(true);
   });
 });

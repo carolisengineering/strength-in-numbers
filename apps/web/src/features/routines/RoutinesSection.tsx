@@ -3,6 +3,7 @@ import type { MouseEvent } from "react";
 import { Link } from "react-router";
 import { ROUTINES_PER_USER_MAX } from "@sin/core";
 import { useReportedFailure } from "../../observability/useReportedFailure";
+import { useScreenShown } from "../../observability/useScreenShown";
 import { Button } from "../../ui/Button";
 import { InlineNotice } from "../../ui/InlineNotice";
 import { LinkRow } from "../../ui/LinkRow";
@@ -21,6 +22,8 @@ import { routineSummary } from "./targetFormat";
 export function RoutinesSection() {
   const routines = useRoutines();
   const list = routines.data;
+  // Spec 13.2 AC24: the Start screen is shown once its routines are.
+  useScreenShown("workouts", list !== undefined);
   // Spec 17.12 AC29: the routine open in the detail pane beside the list. Choosing it again does nothing: a Link to the
   // current path would still navigate (a replace with no state), dropping the editor's "came from the preview" flag,
   // so its Cancel and Save would replace instead of going back (final review M1).

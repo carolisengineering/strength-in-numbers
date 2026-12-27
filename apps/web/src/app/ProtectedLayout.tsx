@@ -17,6 +17,8 @@ import { RetryScreen } from "../screens/RetryScreen";
 import { Spinner } from "../ui/Spinner";
 import { clearSessionEnded } from "../storage/storage";
 import { AppShell } from "./AppShell";
+import { AppTelemetry } from "./AppTelemetry";
+import { ScreenClock } from "../observability/ScreenClock";
 import { CrossTabSignOut } from "./CrossTabSignOut";
 
 /**
@@ -34,7 +36,7 @@ import { CrossTabSignOut } from "./CrossTabSignOut";
  *
  * Spec 04.1 §5: the gate is unchanged; only the `200` branch now renders the
  * styled shell instead of a bare `<Outlet/>`. Spec 06.1 mounts the catalog and
- * workout-client providers around it; Spec 08.0 adds the history/records read clients; Spec 08.1 adds the progress client; Spec 10.0 the routine client; Spec 20.2 mounts Hevy's auto-push beside the shell.
+ * workout-client providers around it; Spec 08.0 adds the history/records read clients; Spec 08.1 adds the progress client; Spec 10.0 the routine client; Spec 20.2 mounts Hevy's auto-push beside the shell; Spec 13.2 the telemetry sender.
  */
 export function ProtectedLayout() {
   const deletion = useAccountDeletion();
@@ -88,8 +90,12 @@ export function ProtectedLayout() {
         <HistoryRecordsClientProvider>
           <ProgressClientProvider>
             <RoutineClientProvider>
+              {/* Spec 13.2 AC24: first, so each move's clock starts before the new screen renders. */}
+              <ScreenClock />
               {/* Spec 20.2 AC25: inside the catalog and workout client, so a finish anywhere can reach Hevy. */}
               <HevyAutoPush />
+              {/* Spec 13.2 AC23: usage and speed are sent only while signed in. */}
+              <AppTelemetry />
               <CrossTabSignOut />
               <AppShell />
             </RoutineClientProvider>

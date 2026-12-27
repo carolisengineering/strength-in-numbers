@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { RoutineId } from "@sin/core";
+import { discardPendingScreen } from "../../observability/screenShown";
 import { track } from "../../observability/track";
 import { classifyWorkoutError, type ClassifiedError } from "./errors";
 import { START_BLOCKED_MESSAGE } from "./messages";
@@ -41,6 +42,8 @@ export function useBeginWorkout(options: { routineId?: string } = {}) {
     // Spec 06.7 AC18: the last workout hasn't sent (or was refused): starting would break the one-active-workout rule.
     if (finishOp !== null) return { kind: "blocked", message: START_BLOCKED_MESSAGE };
     inFlight.current = true;
+    // Spec 13.2 AC24: a start is the lifter's tap, not the screen showing; the live workout it opens isn't timed.
+    discardPendingScreen();
     setFailure(null);
     keyRef.current ??= crypto.randomUUID();
     const fromRoutine = routineId !== undefined;

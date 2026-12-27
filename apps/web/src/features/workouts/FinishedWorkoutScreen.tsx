@@ -8,6 +8,7 @@ import { BackLink } from "../../ui/BackLink";
 import { Button } from "../../ui/Button";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { useReportedFailure } from "../../observability/useReportedFailure";
+import { useScreenShown } from "../../observability/useScreenShown";
 import { InlineNotice } from "../../ui/InlineNotice";
 import { Screen } from "../../ui/Screen";
 import { Spinner } from "../../ui/Spinner";
@@ -70,6 +71,8 @@ export function FinishedWorkoutScreen({ section = "workouts", workoutId }: { sec
   // finish once and hands it down (minor 643).
   const finish = useWaitingFinish(id);
   const refusedHere = finish.failed;
+  // Spec 13.2 AC24: shown once the summary itself draws, not on the branches that send the lifter back.
+  useScreenShown("finished-workout", finished && !refusedHere);
   const landed = useLandedStore();
   useEffect(() => {
     landed?.clearWorkout(id);

@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 // The test setup mocks both seams for every file (refactor PR 11c); this file checks the real ones.
 vi.unmock("./reportError");
 vi.unmock("./track");
+// Spec 13.2: `track` hands its event to the real sender, which drops it while none is started.
+vi.unmock("./telemetrySender");
 
 import * as described from "./describeError";
 import { installSender, reportError, type ErrorReport } from "./reportError";

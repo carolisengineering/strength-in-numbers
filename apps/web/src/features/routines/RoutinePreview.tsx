@@ -2,6 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { useNavigate, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Routine, RoutineItem } from "@sin/core";
+import { useScreenShown } from "../../observability/useScreenShown";
 import { isNotFound } from "../../api";
 import { TimerLine } from "../sectionTimer/TimerLine";
 import { Button } from "../../ui/Button";
@@ -127,6 +128,8 @@ function PreviewBody({
   remove: ReturnType<typeof useDeleteRoutine>;
   keep: ReturnType<typeof useKeepRoutine>;
 }) {
+  // Spec 13.2 AC24: a routine's page is shown once its routine is drawn, which is this body's first render.
+  useScreenShown("routines", true);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const active = useActiveWorkout();

@@ -1,6 +1,7 @@
 import type { Auth0ContextInterface } from "@auth0/auth0-react";
 
 import { reportError } from "../observability/reportError";
+import { stopTelemetry } from "../observability/telemetrySender";
 import { clearUserData, isOutboxFile, LEGACY_OUTBOX_FILE, outboxKey, SESSION_ENDED_KEY } from "../storage/clearUserData";
 import { blockUserDataWrites, localStorageAdapter, type StorageAdapter } from "../storage/storage";
 import { defaultTabs } from "../storage/tabs";
@@ -38,6 +39,8 @@ export function logoutAndClear(
   storage: StorageAdapter = localStorageAdapter(),
   mode?: LogoutMode,
 ): void {
+  // Spec 13.2 AC23: the batch goes unsent. First, because the Auth0 redirect hides the page, which would send it.
+  stopTelemetry();
   // Spec 06.6 AC24, AC25: a sign-out the lifter chose (or an account deleted) ends every tab's session. The marker goes
   // first, so a tab that hasn't heard yet stores nothing; a forced one (a lost session) is this tab's alone (D11).
   if (mode?.kind !== "forced") {
@@ -59,6 +62,7 @@ export function logoutAndClear(
  * door. Nothing is cleared here: the other tab already cleared.
  */
 export function receiveSignOut(auth0Logout: Auth0Logout): void {
+  stopTelemetry();
   blockUserDataWrites();
   void auth0Logout({ openUrl: false });
 }
