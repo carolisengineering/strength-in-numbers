@@ -127,3 +127,27 @@ describe("13.2 AC15 — no attribute can name a person", () => {
     expect([...keys].filter((k) => /id$|_id|user|request|path|url/i.test(k))).toEqual([]);
   });
 });
+
+describe("13.2 AC5 — no label can overwrite an event's own attribute (minor 1368)", () => {
+  /** The attribute keys `observeEvent` writes itself; a label mapped onto one would merge different events' series. */
+  const OWN_ATTRIBUTES = new Set(["event", "status_class"]);
+  type Rules = Readonly<Record<string, { readonly labels?: Readonly<Record<string, readonly unknown[]>>; readonly histogramLabels?: readonly string[] }>>;
+  const clashes = (events: Rules) =>
+    Object.entries(events).flatMap(([name, rule]) =>
+      [...Object.keys(rule.labels ?? {}), ...(rule.histogramLabels ?? [])]
+        .filter((key) => OWN_ATTRIBUTES.has(toAttributeKey(key)))
+        .map((key) => `${name}.${key}`),
+    );
+
+  it("catches a label named event or statusClass", () => {
+    expect(clashes({ made_up: { labels: { event: ["a"], statusClass: ["4xx"], kind: ["x"] }, histogramLabels: ["event"] } })).toEqual([
+      "made_up.event",
+      "made_up.statusClass",
+      "made_up.event",
+    ]);
+  });
+
+  it("the table has none", () => {
+    expect(clashes(TELEMETRY_EVENTS)).toEqual([]);
+  });
+});
