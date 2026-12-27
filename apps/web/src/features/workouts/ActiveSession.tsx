@@ -6,6 +6,7 @@ import { canLinkRule, ROUTINE_SECTIONS_MAX, type WorkoutDetail, type WorkoutExer
 
 import { useUnitPreference } from "../me/useUnitPreference";
 import { track } from "../../observability/track";
+import { useScreenShown } from "../../observability/useScreenShown";
 import { readKeepAwake } from "../../ui/keepAwake";
 import { Button } from "../../ui/Button";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
@@ -126,6 +127,7 @@ const SYNC_TAG = { pending: RESULT_COPY.notSaved, failed: RESULT_COPY.notSavedFa
  * its refetch at a time (§6.3).
  */
 export function ActiveSession({ workout, notice, onDismissNotice, onGone }: ActiveSessionProps) {
+  useScreenShown("active-session", true); // Spec 13.2 AC24: it renders only with its workout
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { pathname } = useLocation();

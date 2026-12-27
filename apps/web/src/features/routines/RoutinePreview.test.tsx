@@ -11,6 +11,7 @@ import { createWorkoutFake, problemResponse, type WorkoutFake } from "../../test
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
 import { auth } from "../../test/authStub";
 import { observability } from "../../test/observabilityStub";
+import { holdGet, markedShown } from "../../test/screenShownHelpers";
 
 afterEach(() => {
   cleanupApp();
@@ -193,5 +194,22 @@ describe("10.0 AC19 — preview loading states", () => {
     expect(observability.reportError).toHaveBeenCalledWith(expect.anything(), { source: "routines", op: "load-routine" });
     await user.click(within(alert).getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("That routine no longer exists")).toBeInTheDocument();
+  });
+});
+
+describe("13.2 AC24 — a routine's page marks itself shown", () => {
+  it("only once the routine has drawn", async () => {
+    const fake = createWorkoutFake({ catalog, routines: [pushA] });
+    prepareApp({ auth, catalog, fake });
+    // The page can draw from the list's cache or its own read: hold both.
+    const list = holdGet("/v1/routines");
+    const detail = holdGet("/v1/routines/:id");
+    renderApp(`/app/workouts/routines/${routineId(1)}`);
+    await waitFor(() => expect(list.reached() || detail.reached()).toBe(true));
+    expect(markedShown("routines")).toBe(false);
+    list.release();
+    detail.release();
+    expect(await screen.findByRole("heading", { level: 1, name: pushA.name })).toBeInTheDocument();
+    expect(markedShown("routines")).toBe(true);
   });
 });

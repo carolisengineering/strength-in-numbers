@@ -18,6 +18,7 @@ import { Spinner } from "../ui/Spinner";
 import { clearSessionEnded } from "../storage/storage";
 import { AppShell } from "./AppShell";
 import { AppTelemetry } from "./AppTelemetry";
+import { ScreenClock } from "../observability/ScreenClock";
 import { CrossTabSignOut } from "./CrossTabSignOut";
 
 /**
@@ -89,6 +90,8 @@ export function ProtectedLayout() {
         <HistoryRecordsClientProvider>
           <ProgressClientProvider>
             <RoutineClientProvider>
+              {/* Spec 13.2 AC24: first, so each move's clock starts before the new screen renders. */}
+              <ScreenClock />
               {/* Spec 20.2 AC25: inside the catalog and workout client, so a finish anywhere can reach Hevy. */}
               <HevyAutoPush />
               {/* Spec 13.2 AC23: usage and speed are sent only while signed in. */}

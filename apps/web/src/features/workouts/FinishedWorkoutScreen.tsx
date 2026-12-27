@@ -8,6 +8,7 @@ import { BackLink } from "../../ui/BackLink";
 import { Button } from "../../ui/Button";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { useReportedFailure } from "../../observability/useReportedFailure";
+import { useScreenShown } from "../../observability/useScreenShown";
 import { InlineNotice } from "../../ui/InlineNotice";
 import { Screen } from "../../ui/Screen";
 import { Spinner } from "../../ui/Spinner";
@@ -61,6 +62,7 @@ export function FinishedWorkoutScreen({ section = "workouts", workoutId }: { sec
   const location = useLocation();
   const id = workoutId ?? params.id ?? "";
   const detail = useWorkoutDetail(id);
+  useScreenShown("finished-workout", detail.data !== undefined); // Spec 13.2 AC24
   const queryClient = useQueryClient();
   const finished = detail.data !== undefined && detail.data.endedAt !== null;
   // Spec 06.7 AC27: while this summary is open, a landing updates it in place and leaves no one-time line; opening it

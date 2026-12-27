@@ -13,6 +13,7 @@ import { groupByExercise } from "../progress/exercises";
 import { useSeries } from "../progress/queries";
 import { useExerciseRecords } from "../records/queries";
 import { classifyApiError } from "../../api/classifyError";
+import { useScreenShown } from "../../observability/useScreenShown";
 import { DeleteExerciseDialog } from "./DeleteExerciseDialog";
 import { ExerciseActions } from "./ExerciseActions";
 import { ExerciseDetails } from "./ExerciseDetails";
@@ -63,6 +64,8 @@ export function ExerciseScreen({ exerciseId }: { exerciseId: string }) {
   const disclosureOpen = lifterOpen ?? cachedNever;
   const records = useExerciseRecords(exerciseId, { enabled: showBody });
   const series = useSeries(exerciseId, "3m", { enabled: showBody });
+  // Spec 13.2 AC24: shown once the chart's series has answered, or the page knows the lift was never logged.
+  useScreenShown("exercise", neverLogged || (showBody && series.data !== undefined));
   // Phase B: one polite status line (Saved., copy ready, a failure that closed a sheet), empty at first paint.
   const [status, setStatus] = useState("");
   const titleRef = useRef<HTMLHeadingElement | null>(null);

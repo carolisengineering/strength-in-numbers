@@ -11,6 +11,7 @@ import { auth } from "../../test/authStub";
 import { observability } from "../../test/observabilityStub";
 import { findDeleteDialog } from "../../test/sessionHelpers";
 import { slowTestLimit } from "../../test/slowWaits";
+import { holdGet, markedShown } from "../../test/screenShownHelpers";
 
 // Minor 1253: a test here opens the delete dialog twice, each findDeleteDialog up to SLOW_WAIT_MS; the limit covers both.
 vi.setConfig({ testTimeout: slowTestLimit(2) });
@@ -503,5 +504,20 @@ describe("a delete never re-reads the workout it deleted", () => {
     expect(reread).toEqual([]);
     // The outbox read the seeded id map and `dropWorkout` took the entry out, so the re-render above really happened.
     expect(stored()).not.toContain(workout.id);
+  });
+});
+
+describe("13.2 AC24 — the summary marks itself shown", () => {
+  it("only once the workout has drawn", async () => {
+    const workout = finished();
+    const fake = createWorkoutFake({ finished: [workout], active: null });
+    prepareApp({ auth, fake });
+    const held = holdGet("/v1/workouts/:id");
+    renderApp(`/app/workouts/${workout.id}`);
+    await waitFor(() => expect(held.reached()).toBe(true));
+    expect(markedShown("finished-workout")).toBe(false);
+    held.release();
+    expect(await screen.findByText("Barbell bench press")).toBeInTheDocument();
+    expect(markedShown("finished-workout")).toBe(true);
   });
 });

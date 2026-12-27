@@ -14,6 +14,7 @@ import { cleanupApp, deferred, prepareApp, renderApp } from "../../test/workoutH
 import { flattenHistory } from "./queries";
 import { auth } from "../../test/authStub";
 import { observability } from "../../test/observabilityStub";
+import { holdGet, markedShown } from "../../test/screenShownHelpers";
 
 afterEach(() => {
   cleanupApp();
@@ -466,5 +467,19 @@ describe("17.2 AC31 / AC33 — the badge is a trophy with a count, only when the
     const badge = screen.getByRole("img", { name: "Records on 1 lift" });
     expect(badge.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
     expect(badge.textContent?.trim()).toBe("PR on 1 lift");
+  });
+});
+
+describe("13.2 AC24 — history marks itself shown", () => {
+  it("only once its first page has drawn", async () => {
+    const fake = createWorkoutFake({ finished: finishedWorkouts(1) });
+    prepareApp({ auth, fake });
+    const held = holdGet("/v1/workouts");
+    renderApp("/app/history");
+    await waitFor(() => expect(held.reached()).toBe(true));
+    expect(markedShown("history")).toBe(false);
+    held.release();
+    expect(await screen.findByRole("list", { name: "Finished workouts" })).toBeInTheDocument();
+    expect(markedShown("history")).toBe(true);
   });
 });
