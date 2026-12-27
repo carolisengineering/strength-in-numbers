@@ -5,6 +5,8 @@ import { capturingLogger } from "../helpers/capturing-logger.js";
 import { FakeUserRepository, authContext, fakeVerifier, makeUser } from "../helpers/fakes.js";
 import { AuthUnavailableError, InvalidTokenError } from "../../src/errors/app-error.js";
 import { createLogger } from "../../src/logging.js";
+import Fastify from "fastify";
+import { authPlugin } from "../../src/plugins/auth.js";
 
 /**
  * Refactor 2 PR 1 §3.1: the auth hook throws to the `/v1` scope's error handler instead of answering by itself, so
@@ -144,5 +146,36 @@ describe("refactor 2 PR 1 §3.6 — user_provisioned is logged once, for a new u
 
     await app.inject({ method: "GET", url: "/v1/me", headers: BEARER });
     expect(lines.filter((l) => l.msg === "user_provisioned")).toHaveLength(1);
+  });
+});
+
+describe("user_provisioned follows the app's log level, not the route's (Spec 13.2 code review)", () => {
+  async function appWithWarnRoute(level: "info" | "warn") {
+    const capture = capturingLogger({ level });
+    const app = Fastify({ loggerInstance: capture.logger });
+    await app.register(authPlugin, {
+      tokenVerifier: fakeVerifier(() => authContext({ authSub: "auth0|quiet-route" })),
+      userRepository: new FakeUserRepository(),
+    });
+    app.get("/quiet", { logLevel: "warn" }, async () => ({}));
+    await app.ready();
+    return { app, lines: capture.lines };
+  }
+
+  it("a new user's first request on a route at warn still logs user_provisioned at info, with user_id", async () => {
+    const { app, lines } = await appWithWarnRoute("info");
+    expect((await app.inject({ method: "GET", url: "/quiet", headers: BEARER })).statusCode).toBe(200);
+    const provisioned = lines.filter((l) => l.msg === "user_provisioned");
+    expect(provisioned).toHaveLength(1);
+    expect(provisioned[0]).toMatchObject({ level: PINO_INFO, user_id: expect.any(String), reqId: expect.any(String) });
+    expect(lines.filter((l) => l.msg === "request completed")).toEqual([]);
+    await app.close();
+  });
+
+  it("an app logger at warn still keeps it out", async () => {
+    const { app, lines } = await appWithWarnRoute("warn");
+    expect((await app.inject({ method: "GET", url: "/quiet", headers: BEARER })).statusCode).toBe(200);
+    expect(lines.filter((l) => l.msg === "user_provisioned")).toEqual([]);
+    await app.close();
   });
 });
