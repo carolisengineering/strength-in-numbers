@@ -105,9 +105,9 @@ describe("AC3 — the coverage gate", () => {
 });
 
 describe("AC5 — exemptions carry reasons", () => {
-  it("are exactly the five routes of spec §5", () => {
+  it("are exactly the five routes of spec §5, plus Spec 13.2's telemetry route", () => {
     expect(Object.keys(EXEMPTIONS).sort()).toEqual(
-      ["GET /v1/_authcheck", "GET /v1/equipment", "GET /v1/me", "GET /v1/muscle-groups", "PATCH /v1/me"].sort(),
+      ["GET /v1/_authcheck", "GET /v1/equipment", "GET /v1/me", "GET /v1/muscle-groups", "PATCH /v1/me", "POST /v1/telemetry"].sort(),
     );
   });
 
@@ -167,8 +167,13 @@ describe("AC6 — id slots are derived from the route's schemas", () => {
   });
 
   it("throws, naming the route and the wrapper, on a schema kind it does not know (fails closed)", () => {
-    const body = z.object({ byId: z.record(z.string(), z.string()) });
-    expect(() => idSlots(route("POST /v1/x", { body }))).toThrow(/POST \/v1\/x.*record/);
+    const body = z.object({ byId: z.map(z.string(), z.string()) });
+    expect(() => idSlots(route("POST /v1/x", { body }))).toThrow(/POST \/v1\/x.*map/);
+  });
+
+  it("13.2 — a record is itself a slot (any of its keys may be an id), and its values are walked", () => {
+    const body = z.object({ props: z.record(z.string(), z.object({ exerciseId: z.string() })), plain: z.record(z.string(), z.number()) });
+    expect(idSlots(route("POST /v1/x", { body }))).toEqual(["body.props{}", "body.props{}.exerciseId", "body.plain{}"]);
   });
 
   it("a slot on NOT_A_SIN_ID is not required", () => {
@@ -206,7 +211,7 @@ describe("AC6 — id slots are derived from the route's schemas", () => {
 });
 
 describe("AC6 — the walker reads every real /v1 route", () => {
-  it("derives slots for all 51 routes without meeting an unknown schema kind", async () => {
+  it("derives slots for all 52 routes without meeting an unknown schema kind", async () => {
     const { v1 } = await collectRoutes((onRoute) => buildTestApp({ onRoute }).then((r) => r.app));
     const all = Object.fromEntries(v1.map((r) => [r.key, idSlots(r)]));
     expect(all["POST /v1/routines"]).toContain("body.items[].exerciseId");
@@ -249,5 +254,14 @@ describe("the case table stays valid as the calendar moves", () => {
     }
     expect(starts.length).toBeGreaterThan(0);
     for (const s of starts) expect(Date.now() - Date.parse(s), s).toBeLessThan(7 * 24 * 3_600_000);
+  });
+});
+
+describe("13.2 AC16 — the telemetry route is exempt with a reason, and its props need no case", () => {
+  it("has an exemption line and no required id slot", () => {
+    expect(EXEMPTIONS["POST /v1/telemetry"]?.trim()).toBeTruthy();
+    expect(NOT_A_SIN_ID["POST /v1/telemetry body.events[].props{}"]?.trim()).toBeTruthy();
+    const body = z.object({ events: z.array(z.object({ name: z.string(), props: z.record(z.string(), z.unknown()).optional() })) });
+    expect(requiredSlots(route("POST /v1/telemetry", { body }))).toEqual([]);
   });
 });

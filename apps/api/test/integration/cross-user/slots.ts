@@ -24,6 +24,8 @@ export const NOT_A_SIN_ID: Record<string, string> = {
   "* exerciseTemplateId": "Hevy's exercise template id (Hevy's namespace); the import resolves it through the caller's own pairs.",
   "* supersetId": "Hevy's superset number inside one imported workout, not a row id.",
   "PUT /v1/workout-sections/:id/round-times/:round params.round": "An integer round number inside the section, not a row id.",
+  "POST /v1/telemetry body.events[].props{}":
+    "App event properties: the API reads only the keys @sin/core's TELEMETRY_EVENTS names (labels from fixed lists, timings, a status), none of them an id, and never looks a row up.",
   "DELETE /v1/workout-sections/:id/round-times/:round params.round": "An integer round number inside the section, not a row id.",
 };
 
@@ -44,6 +46,7 @@ interface ZodDef {
   getter?: () => unknown;
   items?: unknown[];
   rest?: unknown;
+  valueType?: unknown;
 }
 
 const defOf = (schema: unknown): ZodDef | undefined =>
@@ -87,6 +90,11 @@ function walk(schema: unknown, path: string, out: string[], where: string, seen:
       return;
     case "array":
       return walk(def.element, `${path}[]`, out, where, seen);
+    case "record":
+      // Spec 13.2: a record's keys are whatever the caller sends, so any of them could be an id.
+      // The record is itself a slot (excused only by a reasoned NOT_A_SIN_ID entry), and its values are walked.
+      out.push(`${path}{}`);
+      return walk(def.valueType, `${path}{}`, out, where, seen);
     case "tuple":
       for (const item of def.items ?? []) walk(item, `${path}[]`, out, where, seen);
       if (def.rest) walk(def.rest, `${path}[]`, out, where, seen);

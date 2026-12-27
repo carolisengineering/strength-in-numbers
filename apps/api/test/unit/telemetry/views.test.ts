@@ -137,7 +137,8 @@ describe("INSTRUMENTS — every sin.* instrument is kept", () => {
   it("has a keep View (a renamed stream) for every instrument name in the table", () => {
     const kept = new Map(buildViews().filter((v) => v.instrumentName !== "*").map((v) => [v.instrumentName, v.name]));
     for (const name of Object.values(INSTRUMENTS)) expect(kept.get(name), name).toMatch(/^sin_/);
-    expect(Object.values(INSTRUMENTS)).toHaveLength(11);
+    // 11 from Specs 13.0 / 13.3, plus Spec 13.2's five `sin.app.*`.
+    expect(Object.values(INSTRUMENTS)).toHaveLength(16);
   });
 });
 

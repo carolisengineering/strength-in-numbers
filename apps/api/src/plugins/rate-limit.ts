@@ -10,8 +10,8 @@ import { RateLimitedError, type RateLimitSource } from "../errors/app-error.js";
  */
 
 /** Spec 19.0 D15 adds `hevy` (the owner-only Hevy routes). */
-export type WriteGroup = "sets" | "workouts" | "exercises" | "routines" | "me" | "hevy";
-export const WRITE_GROUPS: readonly WriteGroup[] = ["sets", "workouts", "exercises", "routines", "me", "hevy"];
+export type WriteGroup = "sets" | "workouts" | "exercises" | "routines" | "me" | "hevy" | "telemetry";
+export const WRITE_GROUPS: readonly WriteGroup[] = ["sets", "workouts", "exercises", "routines", "me", "hevy", "telemetry"];
 
 declare module "fastify" {
   interface FastifyContextConfig {
@@ -25,6 +25,9 @@ declare module "fastify" {
     /** Spec 11 D8 — also charge this read route to a per-user budget, after
      * auth. `"export"`: `GET /v1/account/export`, the heaviest read. */
     userBudget?: "export";
+    /** Spec 13.2 AC13 — `POST /v1/telemetry` only: holds no per-user in-flight slot (L3), so app
+     * telemetry never delays a set save. App assembly refuses it on any other group. */
+    skipInflight?: boolean;
   }
 }
 
@@ -49,7 +52,7 @@ export const RATE_LIMITS: RateLimitConfig = Object.freeze({
   docs: 30,
   // Spec 11 D8: a retry or two after a failed download; caps a few MB/min/user.
   exportPerUser: 3,
-  groups: Object.freeze({ sets: 120, workouts: 60, exercises: 20, routines: 30, me: 10, hevy: 60 }),
+  groups: Object.freeze({ sets: 120, workouts: 60, exercises: 20, routines: 30, me: 10, hevy: 60, telemetry: 30 }),
   inflight: 4,
 });
 
@@ -273,6 +276,11 @@ export async function registerRateLimits(
               "Every /v1 write route must name its rate-limit group (Spec 05.2 §6.1, §6.2).",
           );
         }
+        if (route.config?.skipInflight === true && group !== "telemetry") {
+          throw new Error(
+            `Route ${methods.join(",")} ${route.url} declares config.skipInflight but is not in the telemetry group (Spec 13.2 AC13).`,
+          );
+        }
         const limiter = groupLimiters[group];
         // preParsing: after the auth onRequest hook (request.user is set) but
         // before the body is read or validated, so a write that fails to parse
@@ -282,6 +290,7 @@ export async function registerRateLimits(
           return payload;
         };
         appendHook(route, "preParsing", l2);
+        if (route.config?.skipInflight === true) return;
         // L3 in preHandler: only a request that passed L2 and validation, i.e.
         // one about to do real work, holds a slot.
         const l3 = async (request: FastifyRequest) => inflight.acquire(request);

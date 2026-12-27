@@ -74,6 +74,8 @@ describe("AC4 — health paths are not measured or traced", () => {
     const { IGNORE_HOOKS, isIgnoredUrl } = await import("../../../src/telemetry/sdk.js");
     expect(["/healthz?probe=1", "/readyz?x", "/metrics?", "/healthz"].map(isIgnoredUrl)).toEqual([true, true, true, true]);
     expect(["/v1/me?healthz", "/healthzx", undefined].map(isIgnoredUrl)).toEqual([false, false, false]);
+    // Spec 13.2 AC14: the telemetry route makes no span and no HTTP server metric.
+    expect(["/v1/telemetry", "/v1/telemetry?x", "/v1/telemetryx"].map(isIgnoredUrl)).toEqual([true, true, false]);
     // Each hook on its own: the HTTP hook already stripped the query, so the end-to-end check below cannot see the Fastify one.
     expect(IGNORE_HOOKS.fastify({ url: "/healthz?probe=1" })).toBe(true);
     expect(IGNORE_HOOKS.http({ url: "/healthz?probe=1" })).toBe(true);

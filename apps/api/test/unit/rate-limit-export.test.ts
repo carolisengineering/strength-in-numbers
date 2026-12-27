@@ -39,7 +39,7 @@ describe("09.5 AC31 — limits unchanged", () => {
       ip: 600,
       docs: 30,
       exportPerUser: 3,
-      groups: { sets: 120, workouts: 60, exercises: 20, routines: 30, me: 10, hevy: 60 },
+      groups: { sets: 120, workouts: 60, exercises: 20, routines: 30, me: 10, hevy: 60, telemetry: 30 } /* Spec 13.2 */,
       inflight: 4,
     });
   });

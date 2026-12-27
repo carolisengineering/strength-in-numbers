@@ -3,6 +3,8 @@ import {
   createAllowListAttributesProcessor,
   type ViewOptions,
 } from "@opentelemetry/sdk-metrics";
+import { TELEMETRY_EVENTS } from "@sin/core";
+import { toAttributeKey } from "./app-events.js";
 import { INSTRUMENTS } from "./metrics.js";
 
 /**
@@ -30,12 +32,43 @@ export const METRIC_NAMES = {
   dbPoolLimit: "sin_db_pool_limit",
   dbPoolWaitSeconds: "sin_db_pool_wait_seconds",
   dbPoolWaits: "sin_db_pool_waits",
+  // Spec 13.2 — app events and Web Vitals (the exporter adds `_total` to the two counters).
+  appEvents: "sin_app_events",
+  appEventTiming: "sin_app_event_timing_milliseconds",
+  appWebVitalDuration: "sin_app_web_vital_duration_milliseconds",
+  appWebVitalCls: "sin_app_web_vital_cls",
+  appDropped: "sin_app_dropped",
 } as const;
+
+/** Spec 13.2 §6.2 — bucket edges for the app histograms (AC10: at most 12 each). */
+export const APP_TIMING_BUCKETS_MS: readonly number[] = [100, 250, 500, 1000, 2000, 4000, 8000, 15000, 30000, 60000];
+export const WEB_VITAL_DURATION_BUCKETS_MS: readonly number[] = [100, 200, 500, 1000, 2500, 4000, 8000];
+export const WEB_VITAL_CLS_BUCKETS: readonly number[] = [0.01, 0.05, 0.1, 0.25, 0.5, 1];
+
+/** Spec 13.2 AC10 — `sin.app.events`' attribute keys: `event`, `status_class` and every label in the table. */
+export function appEventAttributeKeys(): string[] {
+  const keys = new Set(["event", "status_class"]);
+  for (const rule of Object.values(TELEMETRY_EVENTS)) for (const k of Object.keys(rule.labels ?? {})) keys.add(toAttributeKey(k));
+  return [...keys].sort();
+}
+
+/** Spec 13.2 AC10 — `sin.app.event_timing`'s attribute keys: `event` and every histogram label. */
+export function appTimingAttributeKeys(): string[] {
+  const keys = new Set(["event"]);
+  for (const rule of Object.values(TELEMETRY_EVENTS)) for (const k of rule.histogramLabels ?? []) keys.add(toAttributeKey(k));
+  return [...keys].sort();
+}
 
 const keep = (instrumentName: string, name: string, attrs: string[]): ViewOptions => ({
   instrumentName,
   name,
   attributesProcessors: [createAllowListAttributesProcessor(attrs)],
+});
+
+/** A `keep` View with explicit histogram bucket edges (Spec 13.2). */
+const keepHistogram = (instrumentName: string, name: string, attrs: string[], boundaries: readonly number[]): ViewOptions => ({
+  ...keep(instrumentName, name, attrs),
+  aggregation: { type: AggregationType.EXPLICIT_BUCKET_HISTOGRAM, options: { boundaries: [...boundaries] } },
 });
 
 export function buildViews(): ViewOptions[] {
@@ -60,6 +93,11 @@ export function buildViews(): ViewOptions[] {
     keep(INSTRUMENTS.dbPoolLimit, METRIC_NAMES.dbPoolLimit, []),
     keep(INSTRUMENTS.dbPoolWaitSeconds, METRIC_NAMES.dbPoolWaitSeconds, []),
     keep(INSTRUMENTS.dbPoolWaits, METRIC_NAMES.dbPoolWaits, []),
+    keep(INSTRUMENTS.appEvents, METRIC_NAMES.appEvents, appEventAttributeKeys()),
+    keepHistogram(INSTRUMENTS.appEventTiming, METRIC_NAMES.appEventTiming, appTimingAttributeKeys(), APP_TIMING_BUCKETS_MS),
+    keepHistogram(INSTRUMENTS.appWebVitalDuration, METRIC_NAMES.appWebVitalDuration, ["vital", "form"], WEB_VITAL_DURATION_BUCKETS_MS),
+    keepHistogram(INSTRUMENTS.appWebVitalCls, METRIC_NAMES.appWebVitalCls, ["form"], WEB_VITAL_CLS_BUCKETS),
+    keep(INSTRUMENTS.appDropped, METRIC_NAMES.appDropped, ["reason"]),
     // Catch-all: every instrument also gets this stream, which is dropped. An
     // instrument with no `keep` View above therefore exports nothing (AC8).
     { instrumentName: "*", aggregation: { type: AggregationType.DROP } },

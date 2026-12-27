@@ -40,3 +40,4 @@ export * from "./exerciseMatch.js";
 export * from "./importPlan.js";
 export * from "./workoutRoutine.js";
 export * from "./hevy/index.js";
+export * from "./telemetry.js";
