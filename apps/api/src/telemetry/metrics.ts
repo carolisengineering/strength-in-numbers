@@ -28,6 +28,12 @@ export const INSTRUMENTS = {
   dbPoolLimit: "sin.db.pool.limit",
   dbPoolWaitSeconds: "sin.db.pool.wait",
   dbPoolWaits: "sin.db.pool.waits",
+  // Spec 13.2 — app events and Web Vitals (`app-events.ts`)
+  appEvents: "sin.app.events",
+  appEventTiming: "sin.app.event_timing",
+  appWebVitalDuration: "sin.app.web_vital.duration",
+  appWebVitalCls: "sin.app.web_vital.cls",
+  appDropped: "sin.app.dropped",
 } as const;
 
 let cache: { provider: MeterProvider; started: Counter; finished: Counter; sets: Counter } | undefined;
