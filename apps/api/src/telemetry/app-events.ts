@@ -18,7 +18,9 @@ import { INSTRUMENTS, METER_NAME } from "./metrics.js";
 /** Spec 13.2 AC11 — the most series these instruments may export (a test computes the worst case). */
 export const TELEMETRY_SERIES_CEILING = 2500;
 
-export type DropReason = "unknown_event" | "unknown_prop" | "bad_timing" | "bad_vital";
+/** Why `sin.app.dropped` counted an item. `bad_batch` is a whole batch the route refused (Spec 13.2 AC4). */
+export const DROP_REASONS = ["unknown_event", "unknown_prop", "bad_timing", "bad_vital", "bad_batch"] as const;
+export type DropReason = (typeof DROP_REASONS)[number];
 type Attrs = Record<string, string | boolean>;
 
 export type AppObservation =
@@ -142,4 +144,13 @@ export function recordBatch(batch: TelemetryBatch): void {
         break;
     }
   }
+}
+
+/**
+ * Spec 13.2 AC4 — a batch the route refused (failed the schema, not JSON, too large) is counted once,
+ * with only its reason: the route logs nothing at `info` and is in no HTTP metric, so this is the one
+ * trace a client sending bad batches leaves.
+ */
+export function recordRefusedBatch(): void {
+  instruments().dropped.add(1, { reason: "bad_batch" });
 }

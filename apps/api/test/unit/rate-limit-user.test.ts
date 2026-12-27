@@ -149,7 +149,8 @@ describe("Spec 09 AC25 — routines group at 30", () => {
 
 describe("13.2 AC12 — telemetry has its own budget", () => {
   it("the 31st post in a minute is 429, and the same user's set write is untouched", async () => {
-    const { app } = await buildTestApp({ tokenVerifier: verifier, rateLimits: limitsWith({ groups: { telemetry: 30 } }) });
+    // sets: 1, so the set write passes only if no telemetry post spent the set budget.
+    const { app } = await buildTestApp({ tokenVerifier: verifier, rateLimits: limitsWith({ groups: { telemetry: 30, sets: 1 } }) });
     const telemetry = { ...call("POST", "/v1/telemetry"), payload: JSON.stringify({ events: [{ name: "profile_saved" }] }) };
     for (let i = 0; i < 30; i += 1) expect((await app.inject(telemetry)).statusCode).toBe(204);
     const limited = await app.inject(telemetry);

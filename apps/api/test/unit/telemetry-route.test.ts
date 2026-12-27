@@ -118,3 +118,24 @@ describe("13.2 AC15 — no user in any series", () => {
     await a.close();
   });
 });
+
+describe("13.2 AC4 — a refused batch is counted, with no user", () => {
+  it("a 422, a malformed body and a 413 each add one bad_batch drop; a 401 and a 204 add none", async () => {
+    const { METRIC_NAMES } = await import("../../src/telemetry/views.js");
+    const a = await app();
+    const badBatches = async () =>
+      Number((await metricPoints(h.reader, METRIC_NAMES.appDropped)).find((p) => p.attributes.reason === "bad_batch")?.value ?? 0);
+    const before = await badBatches();
+    expect((await a.inject(post({ events: [{ name: "Bad" }] }))).statusCode).toBe(422);
+    expect((await a.inject({ method: "POST", url: "/v1/telemetry", headers: BEARER_JSON, payload: "{" })).statusCode).toBe(422);
+    const big = JSON.stringify({ events: [{ name: "x", props: { kind: "a".repeat(16_400) } }] });
+    expect((await a.inject({ method: "POST", url: "/v1/telemetry", headers: BEARER_JSON, payload: big })).statusCode).toBe(413);
+    expect(await badBatches()).toBe(before + 3);
+    expect((await a.inject({ method: "POST", url: "/v1/telemetry", payload: EXAMPLE })).statusCode).toBe(401);
+    expect((await a.inject(post(EXAMPLE))).statusCode).toBe(204);
+    expect(await badBatches()).toBe(before + 3);
+    const points = (await metricPoints(h.reader, METRIC_NAMES.appDropped)).filter((p) => p.attributes.reason === "bad_batch");
+    expect(points.map((p) => Object.keys(p.attributes))).toEqual([["reason"]]);
+    await a.close();
+  });
+});
