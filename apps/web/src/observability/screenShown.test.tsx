@@ -9,7 +9,7 @@ vi.unmock("./useScreenShown");
 import { PaneContext, type PaneValue } from "../ui/paneContext";
 import { observability } from "../test/observabilityStub";
 import { ScreenClock } from "./ScreenClock";
-import { markReady, noteLocation, resetScreenClockForTests, SCREEN_SHOWN_MAX_MS } from "./screenShown";
+import { discardPendingScreen, markReady, noteLocation, resetScreenClockForTests, SCREEN_SHOWN_MAX_MS } from "./screenShown";
 import { useScreenShown } from "./useScreenShown";
 
 const FRAME_MS = 16;
@@ -108,6 +108,56 @@ describe("13.2 AC24 — screen-shown timing", () => {
     markReady("k3", "workouts");
     vi.advanceTimersByTime(FRAME_MS);
     expect(shown()).toEqual([["screen_shown", { screen: "workouts", form: "phone", ms: 400 }]]);
+  });
+
+  it("final review 1: a same-path replace after the move already recorded starts no second measure", () => {
+    noteLocation("k1", "/app/history", "POP");
+    noteLocation("k2", "/app/workouts", "PUSH");
+    markReady("k2", "workouts");
+    vi.advanceTimersByTime(FRAME_MS);
+    noteLocation("k3", "/app/workouts", "REPLACE");
+    markReady("k3", "workouts");
+    vi.advanceTimersByTime(FRAME_MS);
+    expect(shown()).toHaveLength(1);
+  });
+
+  it("final review 1: ready, then the replace before the frame, records once", () => {
+    noteLocation("k1", "/app/history", "POP");
+    noteLocation("k2", "/app/workouts", "PUSH");
+    vi.advanceTimersByTime(100);
+    markReady("k2", "workouts");
+    noteLocation("k3", "/app/workouts", "REPLACE");
+    markReady("k3", "workouts");
+    vi.advanceTimersByTime(2 * FRAME_MS);
+    expect(shown()).toHaveLength(1);
+  });
+
+  it("final review 2: Back and Forward to a key seen before discards the measure", () => {
+    noteLocation("k1", "/app/history", "POP");
+    noteLocation("k2", "/app/exercises/x", "PUSH");
+    noteLocation("k1", "/app/history", "POP");
+    noteLocation("k2", "/app/exercises/x", "POP");
+    markReady("k2", "exercise");
+    vi.advanceTimersByTime(FRAME_MS);
+    expect(shown()).toEqual([]);
+  });
+
+  it("final review 2: a re-render on the same key keeps the measure", () => {
+    noteLocation("k1", "/app/history", "POP");
+    noteLocation("k2", "/app/exercises/x", "PUSH");
+    noteLocation("k2", "/app/exercises/x", "PUSH");
+    markReady("k2", "exercise");
+    vi.advanceTimersByTime(FRAME_MS);
+    expect(shown()).toHaveLength(1);
+  });
+
+  it("final review 3: discardPendingScreen ends the measure, so a screen ready later records nothing", () => {
+    noteLocation("k1", "/app/history", "POP");
+    noteLocation("k2", "/app/workouts", "PUSH");
+    discardPendingScreen();
+    markReady("k2", "active-session");
+    vi.advanceTimersByTime(FRAME_MS);
+    expect(shown()).toEqual([]);
   });
 
   it("a replace to another path starts a new measure", () => {

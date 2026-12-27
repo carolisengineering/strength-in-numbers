@@ -343,6 +343,19 @@ describe("13.2 AC24 — the exercise page marks itself shown", () => {
     await waitFor(() => expect(markedShown("exercise")).toBe(true));
   });
 
+  it("final review 4: a deleted exercise's page waits for its records too, as its spinner does", async () => {
+    const fake = createWorkoutFake({ progress: { [GONE]: points }, records: [makePersonalRecord({ exerciseId: GONE, exerciseName: "Old lift" })] });
+    prepareApp({ auth, fake, catalog: [bench, pull] });
+    const records = holdGet("/v1/personal-records");
+    renderApp(exercisePath(GONE));
+    await waitFor(() => expect(records.reached()).toBe(true));
+    await waitFor(() => expect(fake.requests.some((r) => SERIES.test(r.path))).toBe(true));
+    expect(markedShown("exercise")).toBe(false);
+    records.release();
+    expect(await screen.findByRole("heading", { level: 1, name: "Old lift" })).toBeInTheDocument();
+    expect(markedShown("exercise")).toBe(true);
+  });
+
   it("a page never logged is shown once that is known", async () => {
     setup({ fake: { progress: {} } });
     await waitFor(() => expect(markedShown("exercise")).toBe(true));

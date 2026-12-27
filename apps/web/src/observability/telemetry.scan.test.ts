@@ -110,14 +110,14 @@ describe("13.2 AC26 — every track() call matches the table", () => {
     const read = sample(`${T}("workout_finished", { queued, ...(queued ? { waitedMs: 1 } : {}) })`);
     expect(read.problems).toEqual([]);
     expect(refusals(read.calls)).toEqual([]);
-    expect(refusals(sample(`${T}("workout_finished", { ...(q ? { colour: 1 } : {}) })`).calls)).toEqual([
-      'sample.ts:2: workout_finished has no "colour"',
+    expect(refusals(sample(`${T}("workout_finished", { ...(q ? { shade: 1 } : {}) })`).calls)).toEqual([
+      'sample.ts:2: workout_finished has no "shade"',
     ]);
     expect(sample(`${T}("workout_finished", { ...(q ? p : {}) })`).problems).toHaveLength(1);
   });
 
   it("the scanner refuses an event the table doesn't have, and a prop its rule doesn't know", () => {
     expect(refusals(sample(`${T}("nope")`).calls)).toEqual(["sample.ts:2: nope is not in TELEMETRY_EVENTS"]);
-    expect(refusals(sample(`${T}("set_logged", { colour: "x" })`).calls)).toEqual(['sample.ts:2: set_logged has no "colour"']);
+    expect(refusals(sample(`${T}("set_logged", { shade: "x" })`).calls)).toEqual(['sample.ts:2: set_logged has no "shade"']);
   });
 });

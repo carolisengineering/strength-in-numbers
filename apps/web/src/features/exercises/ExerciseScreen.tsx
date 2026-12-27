@@ -65,7 +65,9 @@ export function ExerciseScreen({ exerciseId }: { exerciseId: string }) {
   const records = useExerciseRecords(exerciseId, { enabled: showBody });
   const series = useSeries(exerciseId, "3m", { enabled: showBody });
   // Spec 13.2 AC24: shown once the chart's series has answered, or the page knows the lift was never logged.
-  useScreenShown("exercise", neverLogged || (showBody && series.data !== undefined));
+  // A deleted exercise's page shows its spinner until its records answer too (`waiting` below).
+  const recordsWait = resolution.kind === "deleted" && records.isPending;
+  useScreenShown("exercise", neverLogged || (showBody && series.data !== undefined && !recordsWait));
   // Phase B: one polite status line (Saved., copy ready, a failure that closed a sheet), empty at first paint.
   const [status, setStatus] = useState("");
   const titleRef = useRef<HTMLHeadingElement | null>(null);

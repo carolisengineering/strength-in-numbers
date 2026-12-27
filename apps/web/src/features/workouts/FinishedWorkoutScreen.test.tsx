@@ -508,6 +508,14 @@ describe("a delete never re-reads the workout it deleted", () => {
 });
 
 describe("13.2 AC24 — the summary marks itself shown", () => {
+  it("final review 5: not for a workout still in progress, which the summary sends back to the live screen", async () => {
+    const active = makeWorkoutDetail({ exercises: [{ modality: "weight_reps", name: "Barbell bench press" }] });
+    prepareApp({ auth, fake: createWorkoutFake({ active }) });
+    renderApp(`/app/workouts/${active.id}`);
+    expect(await screen.findByRole("heading", { name: "Workout" })).toBeInTheDocument();
+    expect(markedShown("finished-workout")).toBe(false);
+  });
+
   it("only once the workout has drawn", async () => {
     const workout = finished();
     const fake = createWorkoutFake({ finished: [workout], active: null });

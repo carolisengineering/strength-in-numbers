@@ -16,6 +16,8 @@ type NavigationKind = "PUSH" | "POP" | "REPLACE";
 let pageLoadSeen = false;
 let listening = false;
 let pending: { key: string; pathname: string; start: number } | null = null;
+// The location `ScreenClock` last noted: a re-render notes the same key again, which changes nothing.
+let current: { key: string; pathname: string } | null = null;
 const seen = new Set<string>();
 const scheduled = new Set<string>();
 
@@ -29,19 +31,32 @@ function listenForHide(): void {
 
 /** A location as the router has it; idempotent per key, so a re-render notes nothing new. */
 export function noteLocation(key: string, pathname: string, type: NavigationKind): void {
-  if (seen.has(key)) return;
-  seen.add(key);
+  if (current?.key === key) return;
+  const previous = current;
+  current = { key, pathname };
   listenForHide();
+  // Back or Forward to an entry seen before: never timed again, and the wait for the screen just left is over.
+  if (seen.has(key)) {
+    pending = null;
+    return;
+  }
+  seen.add(key);
   if (!pageLoadSeen) {
     pageLoadSeen = true;
     return;
   }
-  // A redirect in place (`replace` to the same path) is still the move that started the wait.
-  if (type === "REPLACE" && pending !== null && pending.pathname === pathname) {
-    pending = { ...pending, key };
+  // A redirect in place (`replace` to the same path) is still the move that started the wait, or no move at all
+  // once that one has been recorded.
+  if (type === "REPLACE" && previous?.pathname === pathname) {
+    if (pending !== null) pending = { ...pending, key };
     return;
   }
   pending = { key, pathname, start: performance.now() };
+}
+
+/** Ends the wait without recording: what follows (a workout started by a tap) is not the screen's showing. */
+export function discardPendingScreen(): void {
+  pending = null;
 }
 
 /** The screen at `key` shows its data: record the time to the next frame, once. */
@@ -60,6 +75,7 @@ export function markReady(key: string, screen: ScreenName): void {
 export function resetScreenClockForTests(): void {
   pageLoadSeen = false;
   pending = null;
+  current = null;
   seen.clear();
   scheduled.clear();
 }

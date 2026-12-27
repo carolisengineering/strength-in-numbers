@@ -62,7 +62,6 @@ export function FinishedWorkoutScreen({ section = "workouts", workoutId }: { sec
   const location = useLocation();
   const id = workoutId ?? params.id ?? "";
   const detail = useWorkoutDetail(id);
-  useScreenShown("finished-workout", detail.data !== undefined); // Spec 13.2 AC24
   const queryClient = useQueryClient();
   const finished = detail.data !== undefined && detail.data.endedAt !== null;
   // Spec 06.7 AC27: while this summary is open, a landing updates it in place and leaves no one-time line; opening it
@@ -72,6 +71,8 @@ export function FinishedWorkoutScreen({ section = "workouts", workoutId }: { sec
   // finish once and hands it down (minor 643).
   const finish = useWaitingFinish(id);
   const refusedHere = finish.failed;
+  // Spec 13.2 AC24: shown once the summary itself draws, not on the branches that send the lifter back.
+  useScreenShown("finished-workout", finished && !refusedHere);
   const landed = useLandedStore();
   useEffect(() => {
     landed?.clearWorkout(id);
