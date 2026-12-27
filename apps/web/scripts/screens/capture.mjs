@@ -261,6 +261,8 @@ function makeHandler(state) {
     const m = req.method();
     let seg;
     let res;
+    // Spec 13.2: the app's usage and speed batch, answered before the hold below, which would leave it in flight.
+    if (m === "POST" && p === "/v1/telemetry") return route.fulfill({ status: 204 });
     if (state.hangWrites && m !== "GET") {
       console.log(`  (holding ${m} ${p} unanswered so the outbox keeps it pending)`);
       return holdRequest(route); // never fulfilled: the write stays in flight

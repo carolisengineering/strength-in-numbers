@@ -164,3 +164,60 @@ describe("Spec 13.3 AC12 — api-overview shows CPU and the DB pool", () => {
     expect(dashboard.templating.list.find((v) => v.name === "cpu_limit")).toMatchObject({ type: "textbox", query: "0.1" });
   });
 });
+
+describe("13.2 AC29 — the usage and speed dashboard", () => {
+  const APP = join(root, "grafana/dashboards/app.json");
+  const read = () =>
+    JSON.parse(readFileSync(APP, "utf8")) as {
+      uid: string;
+      title: string;
+      templating: { list: unknown[] };
+      panels: {
+        title: string;
+        description?: string;
+        datasource?: { type: string; uid: string };
+        targets?: { expr: string }[];
+        fieldConfig?: { defaults?: { thresholds?: { steps: { value: number | null }[] } }; overrides?: unknown[] };
+      }[];
+    };
+  const usage = JSON.parse(readFileSync(join(root, "grafana/dashboards/usage.json"), "utf8")) as { templating: { list: unknown[] } };
+
+  it("is si-web's usage and speed, with usage.json's datasource variable", () => {
+    const doc = read();
+    expect(doc.title).toBe("si-web — usage and speed");
+    expect(doc.uid).toBe("sin-app");
+    expect(doc.templating.list).toEqual(usage.templating.list);
+  });
+
+  it("has the eight panels in order, each on the datasource variable", () => {
+    const doc = read();
+    expect(doc.panels.map((p) => p.title)).toEqual([
+      "Events per hour",
+      "Conflicts by kind",
+      "Syncs delayed or failed",
+      "Finishes queued or failed",
+      "Screen shown p50 / p75 / p95 per screen",
+      "Event timings at p50 / p75 / p95",
+      "Web Vitals p75 per form",
+      "Dropped items per reason",
+    ]);
+    for (const panel of doc.panels) expect(panel.datasource, panel.title).toEqual({ type: "prometheus", uid: "${datasource}" });
+  });
+
+  it("queries only the app metrics the API exports, with a suffix they have", () => {
+    const text = readFileSync(APP, "utf8");
+    const used = metricNamesIn(text);
+    const app = [METRIC_NAMES.appEvents, METRIC_NAMES.appEventTiming, METRIC_NAMES.appWebVitalDuration, METRIC_NAMES.appWebVitalCls, METRIC_NAMES.appDropped];
+    expect(used.length).toBeGreaterThan(0);
+    for (const name of used) expect(app as readonly string[], name).toContain(base(name));
+    for (const name of app) expect(used.map(base), name).toContain(name);
+  });
+
+  it("marks the Web Vitals thresholds (LCP 2500 ms, INP 200 ms, CLS 0.1) and says what Safari sends", () => {
+    const vitals = read().panels[6]!;
+    const values = JSON.stringify(vitals.fieldConfig);
+    for (const threshold of [2500, 200, 0.1]) expect(values).toContain(`"value":${threshold}`);
+    expect(vitals.description).toMatch(/Safari/);
+    expect(vitals.description).toMatch(/26\.2/);
+  });
+});
