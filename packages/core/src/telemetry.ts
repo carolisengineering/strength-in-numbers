@@ -54,7 +54,7 @@ const SET_TYPE = [...SET_TYPE_VALUES];
 /** `@sin/core` section-timer formats (`dto/section-timer.ts`). */
 const TIMER_FORMATS = ["set_timer", "amrap", "time_cap"] as const;
 
-export const TELEMETRY_EVENTS: Readonly<Record<string, TelemetryEventRule>> = Object.freeze({
+export const TELEMETRY_EVENTS: Readonly<Record<string, TelemetryEventRule>> = /* @__PURE__ */ Object.freeze({
   // useBeginWorkout.ts
   workout_started: { labels: { resumed: BOOL, fromRoutine: BOOL } },
   // ActiveSession.tsx, WorkoutsScreen.tsx, useGonePath.ts (GoneReason: "gone" | "finished")
