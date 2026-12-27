@@ -93,7 +93,8 @@ describe("13.2 AC14 — a telemetry request is quiet", () => {
     expect((await a.inject(post(EXAMPLE))).statusCode).toBe(204);
     const telemetryLines = capture.lines.filter((l) => JSON.stringify(l).includes("/v1/telemetry") || l.msg === "request completed");
     expect(telemetryLines).toEqual([]);
-    expect(capture.lines.filter((l) => (l.level as number) <= 30)).toEqual([]);
+    // A new user's sign-up line is the one info line allowed (code review): it is not a request line.
+    expect(capture.lines.filter((l) => (l.level as number) <= 30 && l.msg !== "user_provisioned")).toEqual([]);
     expect((await a.inject({ method: "PATCH", url: "/v1/me", headers: BEARER, payload: { displayName: "x" } })).statusCode).toBe(200);
     expect(capture.lines.some((l) => l.msg === "request completed")).toBe(true);
     await a.close();
@@ -136,6 +137,28 @@ describe("13.2 AC4 — a refused batch is counted, with no user", () => {
     expect(await badBatches()).toBe(before + 3);
     const points = (await metricPoints(h.reader, METRIC_NAMES.appDropped)).filter((p) => p.attributes.reason === "bad_batch");
     expect(points.map((p) => Object.keys(p.attributes))).toEqual([["reason"]]);
+    await a.close();
+  });
+});
+
+describe("13.2 AC14 — a new user's first call still logs the sign-up", () => {
+  it("POST /v1/telemetry as a brand-new user writes user_provisioned once, and a second call writes nothing", async () => {
+    const { capturingLogger } = await import("../helpers/capturing-logger.js");
+    const capture = capturingLogger();
+    const a = await app({ logger: capture.logger });
+    expect((await a.inject(post(EXAMPLE))).statusCode).toBe(204);
+    expect(capture.lines.filter((l) => l.msg === "user_provisioned")).toHaveLength(1);
+    expect((await a.inject(post(EXAMPLE))).statusCode).toBe(204);
+    expect(capture.lines.filter((l) => l.msg === "user_provisioned")).toHaveLength(1);
+    await a.close();
+  });
+
+  it("an app logger set to warn still keeps user_provisioned out", async () => {
+    const { capturingLogger } = await import("../helpers/capturing-logger.js");
+    const capture = capturingLogger({ level: "warn" });
+    const a = await app({ logger: capture.logger });
+    expect((await a.inject(post(EXAMPLE))).statusCode).toBe(204);
+    expect(capture.lines.filter((l) => l.msg === "user_provisioned")).toEqual([]);
     await a.close();
   });
 });
