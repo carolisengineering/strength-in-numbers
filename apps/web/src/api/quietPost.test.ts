@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { observability } from "../test/observabilityStub";
 import { server } from "../test/msw/server";
 import { readSource, stripTsComments } from "../test/sourceScan";
-import { createQuietPost, TELEMETRY_PATH } from "./quietPost";
+import { createQuietPost, QUIET_POST_LIMIT_MS, TELEMETRY_PATH } from "./quietPost";
 import { REQUEST_ID_HEADER } from "./requestId";
 
 const BASE = "https://api.test";
@@ -53,6 +53,43 @@ describe("13.2 AC22 — a telemetry send is quiet", () => {
     await expect(withToken()(BODY)).resolves.toEqual({ kind: "answered", status });
     expect(seen).toHaveLength(1);
     expect(observability.reportError).not.toHaveBeenCalled();
+  });
+
+  it("a request with no answer in QUIET_POST_LIMIT_MS is aborted and is the network, so the sender can send again", async () => {
+    vi.useFakeTimers();
+    let signal: AbortSignal | undefined;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      (_input, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          signal = init?.signal ?? undefined;
+          signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+        }),
+    );
+    try {
+      let outcome: unknown = "pending";
+      void withToken()(BODY).then((answer) => (outcome = answer));
+      await vi.advanceTimersByTimeAsync(QUIET_POST_LIMIT_MS - 1);
+      expect(outcome).toBe("pending");
+      await vi.advanceTimersByTimeAsync(1);
+      expect(signal?.aborted).toBe(true);
+      expect(outcome).toEqual({ kind: "network" });
+      expect(observability.reportError).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("an answer in time clears the limit's timer", async () => {
+    vi.useFakeTimers();
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+    try {
+      await expect(withToken()(BODY)).resolves.toEqual({ kind: "answered", status: 204 });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      fetchSpy.mockRestore();
+      vi.useRealTimers();
+    }
   });
 
   it("a fetch that fails is the network", async () => {
