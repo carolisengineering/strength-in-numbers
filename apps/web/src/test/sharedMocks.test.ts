@@ -6,6 +6,7 @@ import { useAuth0 } from "@auth0/auth0-react";
 import { describe, expect, it } from "vitest";
 
 import { reportError } from "../observability/reportError";
+import { enqueue, startTelemetry, stopTelemetry } from "../observability/telemetrySender";
 import { track } from "../observability/track";
 import { auth } from "./authStub";
 import { observability } from "./observabilityStub";
@@ -42,6 +43,12 @@ describe("the shared auth and observability mocks", () => {
     expect(reportError).toBe(observability.reportError);
   });
 
+  it("13.2 AC27: the telemetry sender is the shared spies too, so no suite sends", () => {
+    expect(startTelemetry).toBe(observability.startTelemetry);
+    expect(stopTelemetry).toBe(observability.stopTelemetry);
+    expect(enqueue).toBe(observability.enqueue);
+  });
+
   it("a sign-out, a report and an implementation in one test …", () => {
     startsFresh();
     auth.state.isAuthenticated = false;
@@ -62,9 +69,11 @@ describe("the shared auth and observability mocks", () => {
 });
 
 describe("minor 959 — setup never loads a module it mocks", () => {
-  it("minor 959: no import reached from setup.ts is track, reportError or @auth0/auth0-react", () => {
+  it("minor 959: no import reached from setup.ts is a module setup mocks, or @auth0/auth0-react", () => {
     const src = join(dirname(fileURLToPath(import.meta.url)), "..");
-    const refused = new Set([join(src, "observability/track.ts"), join(src, "observability/reportError.ts")]);
+    const refused = new Set(
+      ["observability/track.ts", "observability/reportError.ts", "observability/telemetrySender.ts"].map((path) => join(src, path)),
+    );
     const hits: string[] = [];
     const walked = new Set<string>();
     const queue = [join(src, "test/setup.ts")];

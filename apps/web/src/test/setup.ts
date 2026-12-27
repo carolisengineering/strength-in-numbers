@@ -26,6 +26,13 @@ vi.mock("../observability/reportError", () => ({
   reportError: observability.reportError,
   installSender: observability.installSender,
 }));
+// Spec 13.2 AC27: no suite sends telemetry. `telemetrySender.test.ts` and `AppTelemetry.test.tsx` unmock it.
+vi.mock("../observability/telemetrySender", () => ({
+  startTelemetry: observability.startTelemetry,
+  stopTelemetry: observability.stopTelemetry,
+  enqueue: observability.enqueue,
+  browserSenderDeps: (post: unknown) => ({ post }),
+}));
 
 // Refactor 2 PR 8c: an unexpected `console.error` fails the test (expect one with `expectConsoleError`). An entry here is
 // the exact start of a message no test can avoid, with the reason; never a pattern that could match anything else. It

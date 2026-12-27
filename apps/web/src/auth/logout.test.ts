@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { localStorageAdapter, memoryStorageAdapter, type StorageAdapter } from "../storage/storage";
 import { observability } from "../test/observabilityStub";
-import { logoutAndClear } from "./logout";
+import { logoutAndClear, receiveSignOut } from "./logout";
 import { SESSION_ENDED_KEY } from "../storage/clearUserData";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -94,5 +94,25 @@ describe("refactor 2 PR 3b §4.4 — a clear that fails is reported, and the log
     logoutAndClear(auth0Logout, storage);
     expect(auth0Logout).toHaveBeenCalledTimes(1);
     expect(observability.reportError.mock.calls).toEqual([[error, { source: "user-data", op: "remove" }]]);
+  });
+});
+
+describe("13.2 AC23 — every sign-out empties the telemetry batch without sending", () => {
+  it.each([
+    ["an account-deleted sign-out (no mode)", undefined],
+    ["a deliberate sign-out", { kind: "deliberate", userId: "user-a" }],
+    ["a forced sign-out", { kind: "forced" }],
+  ] as const)("%s stops the sender before Auth0 unloads the page", (_label, mode) => {
+    const auth0Logout = vi.fn(() => Promise.resolve());
+    logoutAndClear(auth0Logout, memoryStorageAdapter(), mode);
+    expect(observability.stopTelemetry).toHaveBeenCalledTimes(1);
+    expect(observability.stopTelemetry.mock.invocationCallOrder[0]!).toBeLessThan(auth0Logout.mock.invocationCallOrder[0]!);
+  });
+
+  it("another tab's sign-out stops it too", () => {
+    const auth0Logout = vi.fn(() => Promise.resolve());
+    receiveSignOut(auth0Logout);
+    expect(observability.stopTelemetry).toHaveBeenCalledTimes(1);
+    expect(observability.stopTelemetry.mock.invocationCallOrder[0]!).toBeLessThan(auth0Logout.mock.invocationCallOrder[0]!);
   });
 });

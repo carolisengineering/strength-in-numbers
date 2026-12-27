@@ -1,14 +1,23 @@
+import { enqueue } from "./telemetrySender";
+
 /**
- * Product-analytics seam (Spec 04.0 §9, shipped by Spec 04.1 §9). A no-op until
- * Spec 13 swaps the body for PostHog. `event` is a fixed snake_case name
- * (`profile_saved`); `props` carries only non-identifying scalars — never a
- * token, `email`, `displayName`, or free text the user typed (DESIGN §8.1).
+ * Usage seam (Spec 04.0 §9, shipped by Spec 04.1 §9; given its body by Spec 13.2). `event` is a fixed snake_case name
+ * (`profile_saved`) from `@sin/core` `TELEMETRY_EVENTS`; `props` carries only the labels, timing and dropped fields
+ * that event's row names, never a token, an id, `email`, `displayName`, typed text or a training value (DESIGN §8.1,
+ * §8.2). `observability/telemetry.scan.test.ts` holds every call to the table.
+ *
+ * The event joins the in-memory batch that `telemetrySender.ts` sends to `POST /v1/telemetry` while signed in; the API
+ * keeps only totals. It never throws and never logs, so any code path can call it.
  *
  * React-free and DOM-free, like `reportError`.
  */
 export type TrackProps = Readonly<Record<string, string | number | boolean>>;
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function track(event: string, props?: TrackProps): void {
-  // Intentionally empty (Spec 13).
+  try {
+    const own = props === undefined ? undefined : { ...props };
+    enqueue({ kind: "event", name: event, ...(own !== undefined && Object.keys(own).length > 0 ? { props: own } : {}) });
+  } catch {
+    // A usage count must never become a failure of its own.
+  }
 }
