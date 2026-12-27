@@ -11,6 +11,7 @@ import {
   enqueue,
   MAX_WAITING,
   resetTelemetryForTests,
+  SEND_AT_ITEMS,
   SEND_INTERVAL_MS,
   startTelemetry,
   stopTelemetry,
@@ -255,6 +256,37 @@ describe("13.2 AC21 — failures keep or drop, quietly", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(w.sent.map(names)).toEqual([["set_edited"], ["set_edited"]]);
     expect(observability.reportError).not.toHaveBeenCalled();
+  });
+
+  it("code review: with 50 kept after a 503, a new event waits for the tick instead of sending at once", async () => {
+    const w = world();
+    startTelemetry(w.deps);
+    w.answer({ kind: "answered", status: 503 }, { kind: "answered", status: 503 });
+    for (let i = 0; i < SEND_AT_ITEMS; i += 1) enqueue(event());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.sent).toHaveLength(1);
+    enqueue(event());
+    enqueue(event());
+    await vi.advanceTimersByTimeAsync(SEND_INTERVAL_MS - 1);
+    expect(w.sent).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(w.sent).toHaveLength(2);
+    // Still failing: the next event waits again.
+    enqueue(event());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.sent).toHaveLength(2);
+  });
+
+  it("code review: once a send lands again, 50 waiting sends at once as before", async () => {
+    const w = world();
+    startTelemetry(w.deps);
+    w.answer({ kind: "answered", status: 503 });
+    for (let i = 0; i < SEND_AT_ITEMS; i += 1) enqueue(event());
+    await vi.advanceTimersByTimeAsync(SEND_INTERVAL_MS);
+    expect(w.sent).toHaveLength(2);
+    for (let i = 0; i < SEND_AT_ITEMS; i += 1) enqueue(event());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.sent).toHaveLength(3);
   });
 
   it.each([422, 413, 400, 403, 415])("a %i drops that request's items", async (status) => {

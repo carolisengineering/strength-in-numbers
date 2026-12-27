@@ -110,6 +110,34 @@ describe("13.2 AC24 — screen-shown timing", () => {
     expect(shown()).toEqual([["screen_shown", { screen: "workouts", form: "phone", ms: 400 }]]);
   });
 
+  it("code review 1: the page load's redirects (/app to /app/workouts) are still the page load", () => {
+    noteLocation("k1", "/callback", "POP");
+    noteLocation("k2", "/app", "REPLACE");
+    noteLocation("k3", "/app/workouts", "REPLACE");
+    markReady("k3", "workouts");
+    vi.advanceTimersByTime(FRAME_MS);
+    expect(shown()).toEqual([]);
+    noteLocation("k4", "/app/history", "PUSH");
+    markReady("k4", "history");
+    vi.advanceTimersByTime(FRAME_MS);
+    expect(shown()).toHaveLength(1);
+  });
+
+  it("code review 2: the replace that follows a start (a routine's Start) is not timed either", () => {
+    noteLocation("k1", "/app/history", "POP");
+    noteLocation("k2", "/app/workouts/routines/r1", "PUSH");
+    discardPendingScreen();
+    noteLocation("k3", "/app/workouts", "REPLACE");
+    markReady("k3", "active-session");
+    vi.advanceTimersByTime(FRAME_MS);
+    expect(shown()).toEqual([]);
+    // The next move is timed again.
+    noteLocation("k4", "/app/workouts/w1", "PUSH");
+    markReady("k4", "finished-workout");
+    vi.advanceTimersByTime(FRAME_MS);
+    expect(shown()).toHaveLength(1);
+  });
+
   it("final review 1: a same-path replace after the move already recorded starts no second measure", () => {
     noteLocation("k1", "/app/history", "POP");
     noteLocation("k2", "/app/workouts", "PUSH");

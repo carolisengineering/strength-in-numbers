@@ -93,6 +93,8 @@ export function createTelemetrySender(deps: SenderDeps): TelemetrySender {
   let timer: unknown = null;
   let inFlight = false;
   let stopped = false;
+  // After a kept failure, only the tick (or a hide) sends again: 50 waiting must not send on every new event (AC21).
+  let backingOff = false;
 
   const trim = () => {
     if (waiting.length > MAX_WAITING) waiting = waiting.slice(waiting.length - MAX_WAITING);
@@ -145,6 +147,7 @@ export function createTelemetrySender(deps: SenderDeps): TelemetrySender {
           clearTick();
           return;
         }
+        backingOff = next === "keep";
         if (next === "keep") {
           waiting = [...items, ...waiting];
           trim();
@@ -170,7 +173,7 @@ export function createTelemetrySender(deps: SenderDeps): TelemetrySender {
       if (good === null) return;
       waiting.push(good);
       trim();
-      if (waiting.length >= SEND_AT_ITEMS) send(false);
+      if (waiting.length >= SEND_AT_ITEMS && !backingOff) send(false);
       else armTick();
     },
     stop() {

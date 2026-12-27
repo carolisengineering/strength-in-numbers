@@ -18,6 +18,10 @@ let listening = false;
 let pending: { key: string; pathname: string; start: number } | null = null;
 // The location `ScreenClock` last noted: a re-render notes the same key again, which changes nothing.
 let current: { key: string; pathname: string } | null = null;
+// The page load lasts through its redirects (`/callback` → `/app` → `/app/workouts`), until the first PUSH or POP.
+let inPageLoad = false;
+// A start was tapped: the replace it may lead to (a routine's Start goes to `/app/workouts`) is not timed.
+let skipNextReplace = false;
 const seen = new Set<string>();
 const scheduled = new Set<string>();
 
@@ -41,8 +45,16 @@ export function noteLocation(key: string, pathname: string, type: NavigationKind
     return;
   }
   seen.add(key);
+  const skipReplace = skipNextReplace;
+  skipNextReplace = false;
   if (!pageLoadSeen) {
     pageLoadSeen = true;
+    inPageLoad = true;
+    return;
+  }
+  if (type !== "REPLACE") inPageLoad = false;
+  else if (inPageLoad || skipReplace) {
+    pending = null;
     return;
   }
   // A redirect in place (`replace` to the same path) is still the move that started the wait, or no move at all
@@ -57,6 +69,7 @@ export function noteLocation(key: string, pathname: string, type: NavigationKind
 /** Ends the wait without recording: what follows (a workout started by a tap) is not the screen's showing. */
 export function discardPendingScreen(): void {
   pending = null;
+  skipNextReplace = true;
 }
 
 /** The screen at `key` shows its data: record the time to the next frame, once. */
@@ -76,6 +89,8 @@ export function resetScreenClockForTests(): void {
   pageLoadSeen = false;
   pending = null;
   current = null;
+  inPageLoad = false;
+  skipNextReplace = false;
   seen.clear();
   scheduled.clear();
 }
