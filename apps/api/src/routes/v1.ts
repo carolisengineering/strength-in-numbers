@@ -12,6 +12,7 @@ import { registerSetRoutes } from "./sets.js";
 import { registerWorkoutRoutes } from "./workouts.js";
 import { registerWorkoutSectionRoutes } from "./workout-sections.js";
 import { registerHevyRoutes } from "./hevy.js";
+import { registerTelemetryRoutes } from "./telemetry.js";
 
 export interface V1RouteDeps extends Repositories {
   hevyEnabledUserIds: ReadonlySet<string>;
@@ -35,6 +36,7 @@ export function registerV1Routes(
   registerSetRoutes(app, { workoutRepository: deps.workoutRepository });
   registerPersonalRecordRoutes(app, { personalRecordRepository: deps.personalRecordRepository });
   registerProgressRoutes(app, { personalRecordRepository: deps.personalRecordRepository });
+  registerTelemetryRoutes(app);
   registerHevyRoutes(app, {
     hevyRepository: deps.hevyRepository,
     hevyImportRepository: deps.hevyImportRepository,

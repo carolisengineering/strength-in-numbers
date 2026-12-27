@@ -57,7 +57,8 @@ export interface StartTelemetryDeps {
 }
 
 /** AC4 — not measured, not traced. `/metrics` is the Prometheus exporter's own server (Review Focus 3). */
-export const IGNORED_PATHS: ReadonlySet<string> = new Set(["/healthz", "/readyz", "/metrics"]);
+/** Spec 13.2 AC14: `/v1/telemetry` too — app telemetry makes no span and no HTTP server metric. */
+export const IGNORED_PATHS: ReadonlySet<string> = new Set(["/healthz", "/readyz", "/metrics", "/v1/telemetry"]);
 
 /**
  * AC11 — reports a failed span export as "traces". The batch processor hands

@@ -230,6 +230,7 @@ describe("AC4 — OpenAPI 3.1 document served, scoped to the public surface", ()
         "/v1/workout-sections/{id}", // Spec 09.4
         "/v1/workout-sections/{id}/round-times/{round}", // Spec 09.5
         "/v1/workout-sections/{id}/result", // Spec 09.5
+        "/v1/telemetry", // Spec 13.2
       ]),
     );
     expect(doc.paths).not.toHaveProperty("/v1/_authcheck");

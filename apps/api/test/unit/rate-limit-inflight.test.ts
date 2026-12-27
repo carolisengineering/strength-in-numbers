@@ -197,3 +197,45 @@ describe("refactor 2 PR 5 §2.4 — appendHook keeps a route's own hooks first",
     expect(route.onResponse).toEqual([added]);
   });
 });
+
+describe("13.2 AC13 — telemetry takes no in-flight slot", () => {
+  it("with every slot held by a write, a telemetry batch still answers 204", async () => {
+    const { app, g, entered } = await gatedApp(1);
+    const held = app.inject(startWorkout());
+    await until(() => entered() === 1);
+    const res = await app.inject({ method: "POST", url: "/v1/telemetry", headers: BEARER, payload: { events: [{ name: "profile_saved" }] } });
+    expect(res.statusCode).toBe(204);
+    expect((await app.inject(patchMe)).statusCode).toBe(429);
+    g.open();
+    expect((await held).statusCode).toBe(201);
+    await app.close();
+  });
+
+  it("a telemetry batch never acquires a slot", async () => {
+    const acquire = vi.spyOn(InflightCounter.prototype, "acquire");
+    const { app } = await buildTestApp();
+    expect((await app.inject({ method: "POST", url: "/v1/telemetry", headers: BEARER, payload: {} })).statusCode).toBe(204);
+    expect(acquire).not.toHaveBeenCalled();
+    expect((await app.inject(patchMe)).statusCode).toBe(200);
+    expect(acquire).toHaveBeenCalledTimes(1);
+    acquire.mockRestore();
+    await app.close();
+  });
+
+  it("a route outside the telemetry group may not skip the slot", async () => {
+    const Fastify = (await import("fastify")).default;
+    const { registerRateLimits } = await import("../../src/plugins/rate-limit.js");
+    const assemble = async () => {
+      const app = Fastify();
+      const limits = await registerRateLimits(app, limitsWith({}), { isProduction: false });
+      await app.register(async (v1) => {
+        limits.attachWriteLimits(v1);
+        v1.post("/other", { schema: { hide: true }, config: { writeGroup: "me", skipInflight: true } }, async () => ({}));
+      });
+      return app.ready();
+    };
+    await expect(assemble()).rejects.toThrow(
+      "Route POST /other declares config.skipInflight but is not in the telemetry group (Spec 13.2 AC13).",
+    );
+  });
+});

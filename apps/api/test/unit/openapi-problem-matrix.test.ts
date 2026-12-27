@@ -120,6 +120,8 @@ const MATRIX: Record<string, Slugs> = {
   // Spec 11 §5
   "GET /v1/account/export": withCentral("none"),
   "DELETE /v1/account": withCentral("body"),
+  // Spec 13.2 §5: no domain problems.
+  "POST /v1/telemetry": withCentral("body"),
 };
 
 const BASE = "https://strengthinnumbers.app/problems/";

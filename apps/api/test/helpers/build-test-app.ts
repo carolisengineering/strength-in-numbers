@@ -77,7 +77,7 @@ export const GENEROUS_LIMITS: RateLimitConfig = {
   ip: 1_000_000,
   docs: 1_000_000,
   exportPerUser: 1_000_000,
-  groups: { sets: 1_000_000, workouts: 1_000_000, exercises: 1_000_000, routines: 1_000_000, me: 1_000_000, hevy: 1_000_000 },
+  groups: { sets: 1_000_000, workouts: 1_000_000, exercises: 1_000_000, routines: 1_000_000, me: 1_000_000, hevy: 1_000_000, telemetry: 1_000_000 },
   inflight: 1_000_000,
 };
 

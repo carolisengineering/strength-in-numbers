@@ -2,7 +2,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { describe, expect, it } from "vitest";
 import { registerRateLimits, WRITE_GROUPS, type WriteGroup } from "../../src/plugins/rate-limit.js";
 import { authContext, fakeVerifier } from "../helpers/fakes.js";
-import { buildTestApp, GENEROUS_LIMITS, limitsWith } from "../helpers/build-test-app.js";
+import { buildTestApp, GENEROUS_LIMITS, limitsWith, RATE_LIMITS } from "../helpers/build-test-app.js";
 import { capturingLogger } from "../helpers/capturing-logger.js";
 
 const A = { authorization: "Bearer token-a" };
@@ -29,6 +29,7 @@ const ROUTES: [WriteGroup, "POST" | "PUT" | "PATCH" | "DELETE", string][] = [
   ["routines", "PUT", `/v1/routines/${ID}`],
   ["routines", "DELETE", `/v1/routines/${ID}`],
   ["me", "PATCH", "/v1/me"],
+  ["telemetry", "POST", "/v1/telemetry"],
 ];
 const call = (method: string, url: string, headers: Record<string, string> = A) => ({
   method: method as "POST",
@@ -143,5 +144,18 @@ describe("Spec 09 AC25 — routines group at 30", () => {
     }
     expect((await app.inject(call("POST", "/v1/routines"))).statusCode).toBe(429);
     expect((await app.inject({ method: "GET", url: "/v1/routines", headers: A })).statusCode).toBe(200);
+  });
+});
+
+describe("13.2 AC12 — telemetry has its own budget", () => {
+  it("the 31st post in a minute is 429, and the same user's set write is untouched", async () => {
+    const { app } = await buildTestApp({ tokenVerifier: verifier, rateLimits: limitsWith({ groups: { telemetry: 30 } }) });
+    const telemetry = { ...call("POST", "/v1/telemetry"), payload: JSON.stringify({ events: [{ name: "profile_saved" }] }) };
+    for (let i = 0; i < 30; i += 1) expect((await app.inject(telemetry)).statusCode).toBe(204);
+    const limited = await app.inject(telemetry);
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json().type).toMatch(/rate-limited$/);
+    expect((await app.inject(call("PATCH", `/v1/sets/${ID}`))).statusCode).not.toBe(429);
+    expect(RATE_LIMITS.groups.telemetry).toBe(30);
   });
 });

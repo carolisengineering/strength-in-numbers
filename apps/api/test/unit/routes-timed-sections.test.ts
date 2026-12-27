@@ -190,7 +190,7 @@ describe("09.5 AC31 — route config", () => {
   });
 
   it("RATE_LIMITS and CORS_METHODS are unchanged", () => {
-    expect(RATE_LIMITS.groups).toEqual({ sets: 120, workouts: 60, exercises: 20, routines: 30, me: 10, hevy: 60 });
+    expect(RATE_LIMITS.groups).toEqual({ sets: 120, workouts: 60, exercises: 20, routines: 30, me: 10, hevy: 60, telemetry: 30 }); // Spec 13.2 adds telemetry
     expect([...CORS_METHODS].sort()).toEqual(CORS_METHODS_BEFORE);
   });
 

@@ -10,11 +10,11 @@ const build = (onRoute?: (route: RouteOptions) => void) =>
   buildTestApp(onRoute ? { onRoute } : {}).then((r) => r.app);
 
 describe("AC1 — the registry lists exactly the app's /v1 routes", () => {
-  it("holds 51 /v1 route keys as Fastify templates, with no HEAD or OPTIONS entries", async () => {
+  it("holds 52 /v1 route keys (Spec 13.2 adds POST /v1/telemetry) as Fastify templates, with no HEAD or OPTIONS entries", async () => {
     const { v1 } = await collectRoutes(build);
     const keys = v1.map((r) => r.key);
-    expect(keys).toHaveLength(51);
-    expect(new Set(keys).size).toBe(51);
+    expect(keys).toHaveLength(52);
+    expect(new Set(keys).size).toBe(52);
     expect(keys).toContain("GET /v1/workouts/:id");
     expect(keys).toContain("PUT /v1/workout-sections/:id/round-times/:round");
     expect(keys.filter((k) => k.startsWith("HEAD ") || k.startsWith("OPTIONS "))).toEqual([]);
@@ -34,7 +34,7 @@ describe("AC2 — the onRoute seam is inert", () => {
     const seen: string[] = [];
     const withObserver = await build((r) => seen.push(String(r.method)));
     await withObserver.ready();
-    expect(seen.length).toBeGreaterThan(51);
+    expect(seen.length).toBeGreaterThan(52);
     expect(withObserver.printRoutes({ commonPrefix: false })).toBe(without.printRoutes({ commonPrefix: false }));
     await without.close();
     await withObserver.close();
