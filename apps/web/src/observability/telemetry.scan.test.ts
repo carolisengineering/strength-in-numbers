@@ -45,8 +45,8 @@ function scan(fileName: string, code: string): { calls: ReadCall[]; problems: st
         const keys: string[] = [];
         const read = (literal: ts.ObjectLiteralExpression, spreadOk: boolean) => {
           for (const property of literal.properties) {
-            if ((ts.isPropertyAssignment(property) && ts.isIdentifier(property.name)) || ts.isShorthandPropertyAssignment(property))
-              keys.push(property.name.text);
+            if (ts.isPropertyAssignment(property) && ts.isIdentifier(property.name)) keys.push(property.name.text);
+            else if (ts.isShorthandPropertyAssignment(property)) keys.push(property.name.text);
             else if (spreadOk && ts.isSpreadAssignment(property) && literalBranches(property.expression) !== null)
               for (const branch of literalBranches(property.expression)!) read(branch, false);
             else problems.push(`${where}: a prop that is not a plain identifier key (a spread, a computed or quoted key)`);
