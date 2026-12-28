@@ -14,13 +14,16 @@ export const NAMES = {
   close: "Close",
   logSet: /^Log /,
   logSetForm: (exercise: string) => `Log a set of ${exercise}`,
+  /** Spec 17.9 AC10: the dock, on a screen tall enough for one. */
+  currentSet: "Current set",
+  editSetForm: (setNumber: number, exercise: string) => `Edit set ${setNumber} of ${exercise}`,
+  saveSet: /^Save /,
   // Anchored: Playwright matches a string name as a substring, and Spec 17.7's "More set options for {exercise}" holds it.
   options: (exercise: string) => new RegExp(`^Options for ${exercise.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`),
   workoutMenu: "Workout menu",
   moveUp: "Move up",
   moveDown: "Move down",
   removeExercise: "Remove exercise",
-  save: "Save",
   finish: "Finish workout",
   finishDialog: "Finish workout?",
   finishConfirm: "Finish",
@@ -70,10 +73,23 @@ export function logBar(page: Page): Locator {
   return page.getByTestId("session-bar").getByRole("button", { name: NAMES.logSet });
 }
 
-/** Spec 17.1 AC11: make an exercise current (tap its collapsed row); returns its card once the panel shows. */
+/** Spec 17.9 AC21: while a logged set is being edited in the dock, the same button saves it. */
+export function saveBar(page: Page): Locator {
+  return page.getByTestId("session-bar").getByRole("button", { name: NAMES.saveSet });
+}
+
+/**
+ * The current exercise's set form, found by its own name: it is in the dock (Spec 17.9) or, on a short screen, in the
+ * exercise's card.
+ */
+export function setForm(page: Page, exercise: string): Locator {
+  return page.getByRole("form", { name: NAMES.logSetForm(exercise), exact: true });
+}
+
+/** Spec 17.1 AC11: make an exercise current (tap its collapsed row); returns its card once its set form shows. */
 export async function makeCurrent(page: Page, exercise: string): Promise<Locator> {
   const row = card(page, exercise);
-  const form = row.getByRole("form", { name: NAMES.logSetForm(exercise) });
+  const form = setForm(page, exercise);
   const collapsed = row.getByRole("heading", { level: 2 }).getByRole("button", { expanded: false });
   // Wait for the card to render one way or the other first: right after a reload `count()` would see nothing yet.
   await expect(form.or(collapsed)).toBeVisible();

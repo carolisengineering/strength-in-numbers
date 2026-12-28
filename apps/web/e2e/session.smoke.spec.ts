@@ -14,9 +14,12 @@ import {
   NAMES,
   openDialog,
   pendingOutboxOps,
+  saveBar,
+  setForm,
   waitSynced,
   warmApi,
 } from "./helpers";
+import { logIn, LOGIN_TIMEOUT_MS } from "./login";
 
 /**
  * Spec 06.3 — the M1 happy path against deployed staging, as one ordered run:
@@ -24,8 +27,24 @@ import {
  */
 // The setup project warms the API before it logs in; this covers a run with
 // a reused login (`--no-deps`) or a long gap since setup.
-test.beforeAll(async ({ request }) => {
+test.beforeAll(async ({ browser, request }, testInfo) => {
+  if (testInfo.retry > 0) {
+    // §7: this login runs in the smoke's own project, which keeps traces locally, and a trace records the password.
+    if (testInfo.project.use.trace !== "off") {
+      throw new Error("e2e: a retry logs in again, and a trace would record the password: add --trace off");
+    }
+    testInfo.setTimeout(LOGIN_TIMEOUT_MS);
+  }
   await warmApi(request, E2E.apiUrl);
+  // A failed first attempt leaves a saved login Auth0 no longer accepts: every retry on record ended on its login page.
+  if (testInfo.retry > 0) {
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    try {
+      await logIn(await context.newPage());
+    } finally {
+      await context.close();
+    }
+  }
 });
 
 test("M1 happy path on staging (Spec 06.3 AC1–AC4)", async ({ page }) => {
@@ -84,7 +103,12 @@ test("M1 happy path on staging (Spec 06.3 AC1–AC4)", async ({ page }) => {
       const exerciseCard = card(page, exercise.name);
       await expect(exerciseCard).toBeVisible();
 
-      const form = exerciseCard.getByRole("form", { name: NAMES.logSetForm(exercise.name) });
+      const form = setForm(page, exercise.name);
+      if (index === 0) {
+        // Spec 17.9 AC10: this phone is tall enough for the dock, so a dock that stops appearing fails here, by name.
+        const dock = page.getByRole("region", { name: NAMES.currentSet });
+        await expect(dock.getByRole("form", { name: NAMES.logSetForm(exercise.name), exact: true })).toBeVisible();
+      }
       for (const [label, value] of Object.entries(exercise.fields)) {
         await form.getByLabel(label, { exact: true }).fill(value);
       }
@@ -152,13 +176,14 @@ test("M1 happy path on staging (Spec 06.3 AC1–AC4)", async ({ page }) => {
     await expect(finishButton).toBeEnabled();
   });
 
-  await test.step("edit a set in the sheet and wait for it to sync", async () => {
+  await test.step("edit a set in the dock and wait for it to sync", async () => {
     const bench = await makeCurrent(page, EXERCISES[0].name);
     await bench.getByRole("listitem").first().getByRole("button").click();
-    const sheet = openDialog(page, `Set 1 · ${EXERCISES[0].name}`);
-    await sheet.getByLabel("Reps", { exact: true }).fill("6");
-    await sheet.getByRole("button", { name: NAMES.save }).click();
-    await expect(sheet).toBeHidden();
+    const edit = page.getByRole("form", { name: NAMES.editSetForm(1, EXERCISES[0].name), exact: true });
+    await edit.getByLabel("Reps", { exact: true }).fill("6");
+    await saveBar(page).click();
+    await expect(edit).toHaveCount(0);
+    await expect(setForm(page, EXERCISES[0].name)).toBeVisible();
     await waitSynced(page, bench, 1);
     await expect(bench.getByRole("listitem").first()).toContainText(/60 (kg|lb) × 6/);
   });
