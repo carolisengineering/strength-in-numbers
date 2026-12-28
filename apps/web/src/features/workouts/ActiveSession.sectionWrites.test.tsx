@@ -296,7 +296,6 @@ describe("10.6 AC6 / AC10 — focus after the final review", () => {
   });
 });
 
-
 describe("minor 827 — the live screen speaks a repeated sentence again", () => {
   it("minor 827: two section removes in a row are two announcements", async () => {
     const { user } = await setup({ sections: [{ name: "Warm-up" }, { name: "Cooldown", addedInWorkout: true }], exercises: [ex("Row Erg", 0)] });

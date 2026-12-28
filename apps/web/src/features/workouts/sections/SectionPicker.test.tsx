@@ -22,7 +22,6 @@ describe("10.6 AC9 / AC11 — the picker", () => {
     expect(Array.from((select as HTMLSelectElement).options).map((o) => o.textContent)).toEqual(["No section", "Warm-up", "Strength"]);
   });
 
-
   it("shows the current value", () => {
     renderPicker({ value: SECTIONS[0]!.id });
     expect(screen.getByLabelText("Section")).toHaveDisplayValue("Strength");

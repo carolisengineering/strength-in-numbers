@@ -98,7 +98,9 @@ export function useSessionReveal({
   // element drags the list to its place in the flow.
   // Minor 417: a gate is dropped, with no scroll, once the lifter has chosen another card since it was set (minors 710,
   // 713: a log's and an Undo's alike, and only a choice).
-  const revealNow = revealGate === null ? "wait" : revealStep(revealGate, { totalSets: countSets(exercises), exercises, choice: current.choiceNow() });
+  const totalSets = countSets(exercises);
+  const revealNow =
+    revealGate === null ? "wait" : revealStep(revealGate, { totalSets, exercises, choice: current.choiceNow() });
   useEffect(() => {
     if (revealNow === "wait") return;
     setRevealGate(null);

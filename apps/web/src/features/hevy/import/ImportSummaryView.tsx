@@ -30,7 +30,6 @@ import { ImportStep } from "./ImportStep";
 import styles from "./ImportScreen.module.css";
 import { formatHevyCount } from "../formatHevyCount";
 
-
 /** Spec 20.1 AC12–AC14, AC16, AC28, §5.5: what an import would do, from the dry run. Nothing is written until Import. */
 export function ImportSummaryView({
   state,

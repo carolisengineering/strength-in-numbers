@@ -1,6 +1,7 @@
 import { Button } from "../../../ui/Button";
 import styles from "./SyncStatus.module.css";
 import { joinList, plural } from "../../../ui/text";
+import { RETRY_NOW } from "./finishMessages";
 
 /**
  * "2 sets", "2 sets and 1 note", or "2 sets, 1 note and 3 timer entries" (Spec 10.7 AC39) — sets-only reads exactly as
@@ -68,7 +69,7 @@ export function SyncStatus({
           <p className={styles.line}>
             <span>Saving {pendingWhat}…</span>
             <Button variant="secondary" onClick={onRetry}>
-              Retry now
+              {RETRY_NOW}
             </Button>
           </p>
         ) : (

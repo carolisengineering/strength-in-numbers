@@ -48,7 +48,6 @@ export interface DraftRestore {
   readonly set: SetEntry;
 }
 
-
 export interface EntryRowProps {
   exercise: WorkoutExerciseDetail;
   unitPreference: "kg" | "lb";
