@@ -132,6 +132,8 @@ causes:
 | `readyz not ready after 240 s` | Render free-plan cold start that didn't finish, or the API is down |
 | `wait-for-commit: FAIL` | Render didn't deploy this SHA (check the dashboard), or `RENDER_GIT_COMMIT` was missing at build time |
 | a locator times out on a button | a UI rename: update `NAMES` in `apps/web/e2e/helpers.ts` in the same PR |
+| a set form isn't found | it was renamed or it moved: compare the page tree in `error-context.md` with `setForm` in `apps/web/e2e/helpers.ts`. If only the "Current set" region is missing, the dock stopped appearing on phones (Spec 17.9), which is a real bug |
+| the retry stops on the Auth0 login page | the retry's own login failed (`logIn` in `apps/web/e2e/login.ts`). Read the first attempt's error first: that is the real fault |
 | focus not on Move down after a move | a real focus regression (Spec 10.8 AC10, minor 829) |
 | `couldn't be saved` / `not saved yet` never clears | a set write failed against the real API, which is a real bug |
 | tap targets under 44×44 / overflow | a real layout regression (Spec 04.1 / 06.1). Fix the UI, not the check. |
