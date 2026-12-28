@@ -19,7 +19,7 @@ import {
   waitSynced,
   warmApi,
 } from "./helpers";
-import { logIn } from "./login";
+import { logIn, LOGIN_TIMEOUT_MS } from "./login";
 
 /**
  * Spec 06.3 — the M1 happy path against deployed staging, as one ordered run:
@@ -28,6 +28,13 @@ import { logIn } from "./login";
 // The setup project warms the API before it logs in; this covers a run with
 // a reused login (`--no-deps`) or a long gap since setup.
 test.beforeAll(async ({ browser, request }, testInfo) => {
+  if (testInfo.retry > 0) {
+    // §7: this login runs in the smoke's own project, which keeps traces locally, and a trace records the password.
+    if (testInfo.project.use.trace !== "off") {
+      throw new Error("e2e: a retry logs in again, and a trace would record the password: add --trace off");
+    }
+    testInfo.setTimeout(LOGIN_TIMEOUT_MS);
+  }
   await warmApi(request, E2E.apiUrl);
   // A failed first attempt leaves a saved login Auth0 no longer accepts: every retry on record ended on its login page.
   if (testInfo.retry > 0) {

@@ -74,6 +74,8 @@ Useful flags (append after `run e2e --`):
 - `--headed`: watch the browser.
 - `--ui`: step through interactively.
 - `--project=setup`: only the login step.
+- `--retries=1 --trace off`: retry as CI does. A retry logs in again, and it refuses to while traces are on, because a
+  trace would record the password.
 
 `pnpm --filter @sin/web exec playwright show-trace apps/web/test-results/<dir>/trace.zip`
 opens a failure trace.
@@ -133,7 +135,8 @@ causes:
 | `wait-for-commit: FAIL` | Render didn't deploy this SHA (check the dashboard), or `RENDER_GIT_COMMIT` was missing at build time |
 | a locator times out on a button | a UI rename: update `NAMES` in `apps/web/e2e/helpers.ts` in the same PR |
 | a set form isn't found | it was renamed or it moved: compare the page tree in `error-context.md` with `setForm` in `apps/web/e2e/helpers.ts`. If only the "Current set" region is missing, the dock stopped appearing on phones (Spec 17.9), which is a real bug |
-| the retry stops on the Auth0 login page | the retry's own login failed (`logIn` in `apps/web/e2e/login.ts`). Read the first attempt's error first: that is the real fault |
+| the retry fails in `logIn` | the retry's own login failed (`apps/web/e2e/login.ts`). It leaves a screenshot but no page tree. Read the first attempt's error first: that is the real fault |
+| the retry logs in, then stops on the Auth0 login page | Auth0 refused the login just saved (Spec 06.3 §6.1). Read the first attempt's error first: that is the real fault |
 | focus not on Move down after a move | a real focus regression (Spec 10.8 AC10, minor 829) |
 | `couldn't be saved` / `not saved yet` never clears | a set write failed against the real API, which is a real bug |
 | tap targets under 44×44 / overflow | a real layout regression (Spec 04.1 / 06.1). Fix the UI, not the check. |
