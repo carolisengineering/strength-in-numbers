@@ -80,7 +80,6 @@ function newRow(op: CreateOp, exercise: WorkoutExerciseDetail, setNumber: number
   return withFields(blank, op.body, op.enqueuedAt);
 }
 
-
 /** One timer entry applied to its section; the same object back when nothing changes (so projection is reference-stable). */
 function withSectionOp(section: WorkoutSection, op: SectionOp): WorkoutSection {
   if (op.kind === "result") {

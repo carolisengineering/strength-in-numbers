@@ -286,7 +286,6 @@ describe("minor 330 — the sheet refuses over the max", () => {
   });
 });
 
-
 describe("minor 493 — the clock hint id is unique", () => {
   it("two Log result sheets at once give their round fields different clock hints", () => {
     const one = section(SET5, [], null, "One");

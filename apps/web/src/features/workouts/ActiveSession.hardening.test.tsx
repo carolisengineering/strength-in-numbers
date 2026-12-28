@@ -102,7 +102,6 @@ async function setupHosted(exercises: ExerciseSpec[]) {
   return { fake, router, queryClient, user: userEvent.setup() };
 }
 
-
 const oneSet: ExerciseSpec[] = [{ modality: "weight_reps", name: "X", sets: [makeSet({ setNumber: 1 })] }];
 
 describe("06.4 AC1 — finish success does not depend on the parent's render timing", () => {

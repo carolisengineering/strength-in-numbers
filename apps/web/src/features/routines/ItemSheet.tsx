@@ -6,6 +6,7 @@ import { Segmented } from "../../ui/Segmented";
 import { Sheet } from "../../ui/Sheet";
 import { useClearOnEdit } from "../../ui/useClearOnEdit";
 import { SheetActions } from "../../ui/SheetActions";
+import { WEIGHT_UNIT_OPTIONS } from "../units/unitOptions";
 import {
   addRow,
   enterPlan,
@@ -20,7 +21,6 @@ import {
   type PlanRowText,
   type RowErrors,
 } from "./planRows";
-import { WEIGHT_UNIT_OPTIONS } from "../units/unitOptions";
 import { PlanRowList } from "./PlanRowList";
 import type { DraftItem, PlannedEdit } from "./routineDraft";
 import type { SheetMessages } from "./sheetIssues";

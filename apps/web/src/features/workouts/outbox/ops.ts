@@ -322,7 +322,6 @@ export function sectionOpsState(ops: readonly OutboxOp[], sectionId: string): "n
   return mine.every((op) => op.status === "failed") ? "failed" : "pending";
 }
 
-
 /** An op put back in the queue as never sent: due at `at`, with no attempts and no failure. Every other field kept. */
 export function resetQueued<O extends OutboxOp>(op: O, at: number): O {
   return { ...op, status: "queued", attempted: false, attempts: 0, nextAttemptAt: at, failure: undefined };

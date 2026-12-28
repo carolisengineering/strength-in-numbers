@@ -119,7 +119,6 @@ const SECTION_LIMIT_ID = "session-section-limit";
 /** Spec 10.7 AC39: a timed section's heading tag. */
 const SYNC_TAG = { pending: RESULT_COPY.notSaved, failed: RESULT_COPY.notSavedFailed } as const;
 
-
 /**
  * The in-progress workout (Spec 06.1 §5.3): one current exercise card (Spec 17.1), the others collapsed, a sticky action bar, the exercise picker,
  * Finish and Discard. Exercise-structure writes (add / move / regroup / remove, Spec 10.1) are serialised: each changes

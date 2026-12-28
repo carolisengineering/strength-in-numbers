@@ -78,7 +78,6 @@ function UnitStrip({ measure, draft, onChange, id }: Pick<Common, "draft" | "onC
   return measure === "weight" ? (
     <Segmented name={id("weight-unit")} legend="Weight unit" options={WEIGHT_UNIT_OPTIONS} value={draft.weightUnit} onChange={(value) => onChange("weightUnit", value)} />
   ) : (
-    // Spec 05.3 D20: ft joins m, km, mi.
     <Segmented name={id("distance-unit")} legend="Distance unit" options={DISTANCE_UNIT_OPTIONS} value={draft.distanceUnit} onChange={(value) => onChange("distanceUnit", value)} />
   );
 }

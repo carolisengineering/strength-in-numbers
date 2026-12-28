@@ -114,7 +114,6 @@ export function isLostSession(cause: unknown, online: boolean = browserOnline())
   return code !== "timeout";
 }
 
-
 /**
  * Refactor 2 PR 3b §4.3: a forced sign-out is reported once per page load. `onAuthLost` unloads the page, and several
  * requests can lose the session in the same tick (Review focus 4), each through its own client (`useApi` builds one

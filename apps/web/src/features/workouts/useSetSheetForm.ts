@@ -7,7 +7,10 @@ import type { DraftEditField } from "./SetFields";
 import { createDraftReducer, parseDraft, splitSetFieldErrors, type DraftField, type SetDraft } from "./setDraft";
 import { useDeleteConfirm, type DeleteConfirm } from "./useDeleteConfirm";
 
-/** #414: the server messages an edit of each field may hide: its own, a unit's value's, and Time's (a `durationS` message sits on minutes). */
+/**
+ * #414: the server messages an edit of each field may hide: its own, a unit's value's, and Time's (a `durationS`
+ * message sits on minutes).
+ */
 const SERVER_FIELDS_CLEARED: Readonly<Record<DraftEditField, readonly DraftField[]>> = {
   weight: ["weight"],
   weightUnit: ["weight"],
@@ -39,7 +42,10 @@ export interface SetSheetForm {
   onChange: (field: DraftEditField, value: string) => void;
   formError: SheetError | null;
   setFormError: (error: SheetError | null) => void;
-  /** A 422: each known path on its field; the first unknown message, or `fallback` when nothing matched, on the form. */
+  /**
+   * A 422: each known path on its field; the first unknown message, or `fallback` when nothing matched, on the
+   * form.
+   */
   applyServerErrors: (fieldErrors: readonly { path: string; message: string }[], fallback: string) => void;
   confirm: DeleteConfirm;
   formId: string;

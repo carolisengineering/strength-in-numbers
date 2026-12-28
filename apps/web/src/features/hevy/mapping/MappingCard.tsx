@@ -31,7 +31,6 @@ import { useHevyMapping } from "./useHevyMapping";
 import styles from "./MappingCard.module.css";
 import { useAnnouncement } from "../../../ui/useAnnouncement";
 
-
 /**
  * Spec 20.0 AC17, §5.1: the "Exercise pairings" card on the Hevy screen. Counts the exercise pairings, names the
  * section markers, and leads to loading a file, downloading it and reviewing the pairings. Loading needs the key

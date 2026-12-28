@@ -28,7 +28,6 @@ function setup(exercises: ExerciseSpec[], unitPreference: "kg" | "lb" = "kg") {
   return startLiveSession(auth, { exercises, unitPreference });
 }
 
-
 // The legacy five; the new types' entry fields are Spec 18.1's (05.3 Phase A ships no entry UI for them).
 const FIELDS: Partial<Record<Modality, { shown: string[]; hidden: string[]; units: string[] }>> = {
   weight_reps: { shown: ["Weight", "Reps"], hidden: ["Added weight", "Minutes", "Seconds", "Distance"], units: ["Weight unit"] },
