@@ -19,6 +19,7 @@ import {
   waitSynced,
   warmApi,
 } from "./helpers";
+import { logIn } from "./login";
 
 /**
  * Spec 06.3 — the M1 happy path against deployed staging, as one ordered run:
@@ -26,8 +27,17 @@ import {
  */
 // The setup project warms the API before it logs in; this covers a run with
 // a reused login (`--no-deps`) or a long gap since setup.
-test.beforeAll(async ({ request }) => {
+test.beforeAll(async ({ browser, request }, testInfo) => {
   await warmApi(request, E2E.apiUrl);
+  // A failed first attempt leaves a saved login Auth0 no longer accepts: every retry on record ended on its login page.
+  if (testInfo.retry > 0) {
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    try {
+      await logIn(await context.newPage());
+    } finally {
+      await context.close();
+    }
+  }
 });
 
 test("M1 happy path on staging (Spec 06.3 AC1–AC4)", async ({ page }) => {
