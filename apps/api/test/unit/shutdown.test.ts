@@ -80,6 +80,10 @@ describe("createGracefulShutdown (Criterion 13)", () => {
 });
 
 describe("AC12 — telemetry flush on shutdown", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("still flushes telemetry when the drain times out, then exits 1", async () => {
     const app = { close: vi.fn(() => new Promise<void>(() => {})) };
     const prisma = { $disconnect: vi.fn(async () => {}) };
@@ -122,13 +126,18 @@ describe("AC12 — telemetry flush on shutdown", () => {
   });
 
   it("a hung flush is abandoned after telemetryTimeoutMs; still exits 0 with a warn (Review Focus 5)", async () => {
+    // A fake clock: the line logs the time left, so a real millisecond passing first made it 19 (minor 1370).
+    vi.useFakeTimers();
     const app = { close: vi.fn(async () => {}) };
     const prisma = { $disconnect: vi.fn(async () => {}) };
     const telemetry = { shutdown: vi.fn(() => new Promise<void>(() => {})) };
     const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
     const exit = vi.fn<(code: number) => void>();
 
-    await createGracefulShutdown({ app, prisma, telemetry, logger, exit, telemetryTimeoutMs: 20 })("SIGTERM");
+    void createGracefulShutdown({ app, prisma, telemetry, logger, exit, telemetryTimeoutMs: 20 })("SIGTERM");
+    await vi.advanceTimersByTimeAsync(19);
+    expect(exit).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
 
     expect(exit).toHaveBeenCalledWith(0);
     expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ telemetry_timeout_ms: 20 }), expect.stringMatching(/telemetry/));
