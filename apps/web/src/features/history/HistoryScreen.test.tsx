@@ -70,12 +70,11 @@ describe("08.0 AC9 — paging", () => {
 });
 
 describe("08.0 AC10 — routes and navigation", () => {
-  it("/app/history renders History with its nav item current, not coming-soon", async () => {
+  it("/app/history renders History with its nav item current", async () => {
     setup([]);
     expect(await screen.findByRole("heading", { level: 1, name: "History" })).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Primary" });
     expect(within(nav).getByRole("link", { name: "History" })).toHaveAttribute("aria-current", "page");
-    expect(screen.queryByTestId("coming-soon")).toBeNull();
   });
 
   it("/app/history/:id highlights History, not Workouts", async () => {

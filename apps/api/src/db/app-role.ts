@@ -20,12 +20,10 @@ export interface AppRoleReport {
   memberOf: string[];
 }
 
-/** A login, nothing else: no superuser, no BYPASSRLS, no role or database creation, no membership to borrow from. */
-export function appRoleIsClean(r: AppRoleReport): boolean {
-  return r.canLogin && !r.superuser && !r.bypassrls && !r.createRole && !r.createDb && r.memberOf.length === 0;
-}
-
-/** What is wrong with a report, one phrase per problem (empty when clean). */
+/**
+ * What is wrong with a report, one phrase per problem (empty when clean). Clean is a login, nothing else: no superuser,
+ * no BYPASSRLS, no role or database creation, no membership to borrow from.
+ */
 export function appRoleProblems(r: AppRoleReport): string[] {
   const problems: string[] = [];
   if (!r.canLogin) problems.push("cannot log in");

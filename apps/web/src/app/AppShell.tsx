@@ -19,15 +19,10 @@ export const SKIP_TO_CONTENT = "Skip to content";
  * looks. The current section is styled through the `aria-current="page"` attribute `NavLink` sets itself.
  */
 function NavItems({ targetClass, labelClass }: { targetClass: string | undefined; labelClass: string | undefined }) {
-  return NAV_ITEMS.map(({ to, label, icon: Icon, comingSoon }) => (
-    <NavLink key={to} to={to} className={[targetClass, comingSoon ? styles.navTargetComingSoon : ""].filter(Boolean).join(" ")}>
+  return NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+    <NavLink key={to} to={to} className={targetClass}>
       <Icon />
       <span className={labelClass}>{label}</span>
-      {comingSoon ? (
-        <span className={styles.navBadge} aria-label="coming soon">
-          ·
-        </span>
-      ) : null}
     </NavLink>
   ));
 }

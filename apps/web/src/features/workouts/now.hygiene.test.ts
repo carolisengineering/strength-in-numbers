@@ -61,10 +61,7 @@ describe("17.1 AC40 — roles and tokens", () => {
     for (const path of NEW_CSS) expect(read(path), path).not.toMatch(/--color-(pr|pr-soft|warmup)\b/);
   });
 
-  it("the steppers' icons are drawn; no ± or ✓ glyph in non-test source", () => {
-    const icons = read("../../ui/icons.tsx");
-    expect(icons).toMatch(/export function MinusIcon/);
-    expect(icons).toMatch(/export function PlusIcon/);
+  it("no ± or ✓ glyph in non-test source", () => {
     const files = filesUnder(SRC, /\.tsx?$/).filter((f) => !/\.test\.tsx?$/.test(f) && !relative(SRC, f).startsWith("test/"));
     const hits = files.filter((f) => /[±✓]/.test(stripTsComments(readFileSync(f, "utf8")))).map((f) => relative(SRC, f));
     expect(hits).toEqual([]);

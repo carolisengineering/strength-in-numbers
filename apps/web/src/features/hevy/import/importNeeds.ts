@@ -3,7 +3,6 @@ import { MAX_CUSTOM_EXERCISES_PER_USER, type Exercise, type HevyMapping, type He
 import type { PairingNeed } from "../pairing";
 import { MARKER_TITLES } from "./constants";
 import type { HevyRead } from "./readHevy";
-import { formatHevyCount } from "../formatHevyCount";
 
 /** Spec 20.1 AC8, AC9, AC32, §6.5: which Hevy templates the import still needs a decision for. Pure. */
 
@@ -74,11 +73,6 @@ export function markersMissing(
   return out;
 }
 
-/** AC32: the used templates Hevy's own list no longer has (a deleted custom exercise). */
-export function missingTemplates(used: ReadonlyMap<string, TemplateUse>, templates: ReadonlyMap<string, HevyTemplate>): string[] {
-  return [...used.keys()].filter((id) => !templates.has(id));
-}
-
 /** AC32: a missing template's Hevy type, from the measures its sets carry; none at all is `reps_only`. */
 export function inferHevyType(sets: readonly HevySet[]): HevyType {
   const has = (field: "weight_kg" | "reps" | "distance_meters" | "duration_seconds") => sets.some((s) => s[field] != null);
@@ -126,14 +120,6 @@ export function pairingNeeds(
   }
   const usage = (n: PairingNeed) => (n.context?.workouts ?? 0) + (n.context?.routines ?? 0);
   return needs.sort((a, b) => usage(b) - usage(a) || a.template.title.localeCompare(b.template.title) || a.template.id.localeCompare(b.template.id));
-}
-
-/** "41 workouts, 1 routine". */
-export function usageText(counts: { workouts: number; routines: number }): string {
-  const parts: string[] = [];
-  if (counts.workouts > 0) parts.push(`${formatHevyCount(counts.workouts)} ${counts.workouts === 1 ? "workout" : "workouts"}`);
-  if (counts.routines > 0) parts.push(`${formatHevyCount(counts.routines)} ${counts.routines === 1 ? "routine" : "routines"}`);
-  return parts.join(", ");
 }
 
 /** AC9: how many more custom exercises fit under the cap (500 minus the visible custom ones). */

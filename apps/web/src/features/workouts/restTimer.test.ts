@@ -1,7 +1,7 @@
 import type { PlannedSet } from "@sin/core";
 import { describe, expect, it } from "vitest";
 
-import { remainingSeconds, restAfterLog, restProgress, type RestRow } from "./restTimer";
+import { remainingSeconds, restAfterLog, type RestRow } from "./restTimer";
 
 const plan = (n: number): PlannedSet[] =>
   Array.from({ length: n }, () => ({ setType: "working", repsLow: 5, repsHigh: 5, weight: 100, weightUnit: "kg" }));
@@ -30,12 +30,6 @@ describe("17.1 AC43 — the clock decides", () => {
   it("no timer means 0", () => expect(remainingSeconds(null, 5)).toBe(0));
   it("a clock moved back never reads more than the rest's own length (Review Focus 2)", () => {
     expect(remainingSeconds(timer, timer.startedAt - 60_000)).toBe(120);
-    expect(restProgress(timer, timer.startedAt - 60_000)).toBe(0);
-  });
-  it("progress runs 0 → 1", () => {
-    expect(restProgress(timer, timer.startedAt)).toBe(0);
-    expect(restProgress(timer, timer.startedAt + 60_000)).toBe(0.5);
-    expect(restProgress(timer, timer.startedAt + 999_000)).toBe(1);
   });
 });
 

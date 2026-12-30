@@ -3,7 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { LOCAL_APP_ROLE_PASSWORD, main } from "../../src/db/app-role-cli.js";
-import { appRoleIsClean, setAppRoleLogin, type AppRoleReport } from "../../src/db/app-role.js";
+import { appRoleProblems, setAppRoleLogin, type AppRoleReport } from "../../src/db/app-role.js";
 
 /** Spec 21.1 AC29 — the CLI's refusals happen before any database call. */
 function io(opts: { isTTY: boolean; answer?: string }) {
@@ -76,11 +76,14 @@ describe("Spec 21.1 Review Focus 3 — a failure's text never carries the owner 
 describe("Spec 21.1 AC29 — the report and the missing role", () => {
   const clean: AppRoleReport = { rolname: "sin_app", canLogin: true, superuser: false, bypassrls: false, createRole: false, createDb: false, memberOf: [] };
 
-  it("appRoleIsClean: login on, the other four flags off, no membership", () => {
-    expect(appRoleIsClean(clean)).toBe(true);
-    expect(appRoleIsClean({ ...clean, canLogin: false })).toBe(false);
-    for (const flag of ["superuser", "bypassrls", "createRole", "createDb"] as const) expect(appRoleIsClean({ ...clean, [flag]: true })).toBe(false);
-    expect(appRoleIsClean({ ...clean, memberOf: ["pg_read_all_data"] })).toBe(false);
+  it("appRoleProblems: login on, the other four flags off, no membership is clean; each fault is named", () => {
+    expect(appRoleProblems(clean)).toEqual([]);
+    expect(appRoleProblems({ ...clean, canLogin: false })).toEqual(["cannot log in"]);
+    expect(appRoleProblems({ ...clean, superuser: true })).toEqual(["is a superuser"]);
+    expect(appRoleProblems({ ...clean, bypassrls: true })).toEqual(["has BYPASSRLS"]);
+    expect(appRoleProblems({ ...clean, createRole: true })).toEqual(["has CREATEROLE"]);
+    expect(appRoleProblems({ ...clean, createDb: true })).toEqual(["has CREATEDB"]);
+    expect(appRoleProblems({ ...clean, memberOf: ["pg_read_all_data"] })).toEqual(["is a member of pg_read_all_data"]);
   });
 
   it("a missing role: says to run db:migrate:deploy first", async () => {

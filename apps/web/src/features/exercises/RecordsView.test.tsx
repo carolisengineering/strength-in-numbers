@@ -3,7 +3,6 @@ import { onlineManager } from "@tanstack/react-query";
 import { HttpResponse } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { NAV_ITEMS } from "../../app/navItems";
 import { makePersonalRecord, makeProgressPoint } from "../../test/workoutFixtures";
 import { createWorkoutFake, problemResponse } from "../../test/workoutFake";
 import { cleanupApp, prepareApp, renderApp } from "../../test/workoutHarness";
@@ -31,13 +30,11 @@ function setup(options: { records?: typeof records; unitPreference?: "kg" | "lb"
 }
 
 describe("08.1 AC10 / 18.2 AC6 — routes and navigation", () => {
-  it("/app/exercises/records renders the Records view under Exercises; no nav item is coming soon", async () => {
+  it("/app/exercises/records renders the Records view under Exercises", async () => {
     setup();
     expect(await screen.findByRole("heading", { level: 1, name: "Exercises" })).toBeInTheDocument();
-    expect(NAV_ITEMS.filter((i) => i.comingSoon)).toEqual([]);
     const nav = screen.getByRole("navigation", { name: "Primary" });
     expect(within(nav).getByRole("link", { name: "Exercises" })).toHaveAttribute("aria-current", "page");
-    expect(screen.queryByTestId("coming-soon")).toBeNull();
   });
 
   it("an exercise page keeps Exercises highlighted", async () => {

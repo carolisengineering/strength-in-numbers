@@ -191,15 +191,6 @@
   font-weight: 700;
 }
 
-.navTargetComingSoon {
-  opacity: 0.6;
-}
-
-.navBadge {
-  font-size: var(--font-size-sm);
-  line-height: 1;
-}
-
 @media (min-width: 48rem) {
   .header {
     padding-inline: var(--space-8);
