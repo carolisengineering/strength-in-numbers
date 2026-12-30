@@ -16,9 +16,7 @@ export interface NavItem {
   readonly icon: ComponentType<IconProps>;
 }
 
-/**
- * The bottom-nav registry (Spec 04.1 §3 / §5 / §6.6). Order is display order.
- */
+/** The bottom-nav registry (Spec 04.1 §3 / §5). Order is display order. */
 export const NAV_ITEMS: readonly NavItem[] = [
   { to: "/app/workouts", label: "Workouts", icon: DumbbellIcon },
   { to: "/app/history", label: "History", icon: ClockIcon },

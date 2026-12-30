@@ -54,8 +54,8 @@ const ROWS: readonly Row[] = [
   { spec: "10.7", criteria: "1-62, 66", core: core107 },
   // AC14 is the docs, AC15 this scan, AC16 the owner's phone check.
   { spec: "10.8", criteria: "1-13" },
-  // AC2, AC4 and AC10 are proven only in core's test of the pure mapping. AC12 is the docs, AC13 this scan, AC14 the
-  // owner's phone check.
+  // AC10 is tagged only in core's test of the pure mapping. AC12 is the docs, AC13 this scan, AC14 the owner's phone
+  // check.
   { spec: "10.9", criteria: "1-11", core: core109 },
   // AC7 is the docs, AC8 this scan, AC9 the owner's phone check.
   { spec: "10.10", criteria: "1-6" },
@@ -64,7 +64,7 @@ const ROWS: readonly Row[] = [
   // The web's criteria only (Phase B). AC28 (the bundle) is CI's `assert:bundle-budget`, AC29 (the dashboard) the API's
   // `ops-grafana.test.ts`, AC30 the docs, AC31 the owner's check.
   { spec: "13.2", criteria: "19-27" },
-  // AC6 is a CI path check, AC8 a docs review; AC55–AC59 are review, CI or manual (§10).
+  // AC6 is a CI path check, AC8 a docs review; AC56 is this scan; AC55 and AC57–AC59 are review, CI or manual (§10).
   { spec: "17.1", criteria: "1-5, 7, 9-54" },
   // Spec 17.6 retired AC15, AC17–AC20, AC26 and AC27 (the cards, chips and "N new" became the ledger and a count of
   // lifts). AC37 is the contrast table, a CI pair check; AC38 is this scan.

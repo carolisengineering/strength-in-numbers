@@ -165,6 +165,6 @@ library / UI / infra spec says so in one line and points elsewhere.
 9. **Observability** — logs, traces, metrics this component emits
 10. **Testing** — how each acceptance criterion is verified (unit / integration / e2e). The web's spec tags
     are rows in `apps/web/src/acTags.test.ts`: a new web spec adds a row. Older specs name the `acTags.<spec>.test.ts`
-    files that table replaced (2026-12-30)
+    files that table replaced (2026-12-30), and a row's comment names the spec's own tag criterion as "this scan"
 11. **Deployment & rollback** — how it ships, migration ordering, how to back it out
 12. **Decisions & open questions** — resolved decisions (✅ with rationale, same convention as DESIGN.md) and still-open items
