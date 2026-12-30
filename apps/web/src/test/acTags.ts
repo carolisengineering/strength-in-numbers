@@ -1,6 +1,6 @@
 /**
- * The `acTags.*.test.ts` scans' one title reader and tag matcher. Each scan loads every test file as text, reads its
- * `describe` titles and checks that each of its spec's criteria is named in one.
+ * The spec-tag scan's title reader, tag matcher and criteria reader. `src/acTags.test.ts` loads every test file as text,
+ * reads its `describe` titles and checks that each spec's listed criteria are named in one.
  */
 
 /**
@@ -19,30 +19,35 @@ export function describeTitles(sources: Iterable<string>): string[] {
   return titles;
 }
 
-/**
- * How a scan decides which of a title's criteria are its spec's:
- * - `strict`: only a group written right after the spec ("17.14 AC3, AC4 and AC5"), letter suffixes kept ("AC3a");
- * - `strictNumbers`: the same as numbers, the group ending at a letter ("17.1 AC3a, AC4" tags only 3);
- * in both, the spec's number never starts inside another's (`17.12 AC3` is not Spec 12's, minor 825).
- */
-export type TagMode = "strict" | "strictNumbers";
-
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-export function taggedCriteria(spec: string, titles: readonly string[], mode: "strict"): Set<string>;
-export function taggedCriteria(spec: string, titles: readonly string[], mode: "strictNumbers"): Set<number>;
-/** Any mode, for a caller that runs every mode (minor 950). */
-export function taggedCriteria(spec: string, titles: readonly string[], mode: TagMode): Set<string> | Set<number>;
-export function taggedCriteria(spec: string, titles: readonly string[], mode: TagMode): Set<string> | Set<number> {
-  const name = escape(spec);
-  const letter = mode === "strict" ? "[a-z]?" : "";
-  const group = new RegExp(`(?<![\\d.])${name} ((?:AC\\d+${letter}(?:\\s*(?:,|\\/|and)\\s*)?)+)`, "g");
-  const criterion = new RegExp(`AC(\\d+${letter})`, "g");
+/**
+ * The criteria of `spec` its titles name: only a group written right after the spec ("17.14 AC3, AC4 and AC5"), letter
+ * suffixes kept ("AC3a"), so "17.1 AC34 (06.2 AC14)" does not tag 17.1's AC14. The spec's number never starts inside
+ * another's (`17.12 AC3` is not Spec 12's, minor 825), and a range ("AC6–AC12") tags its first criterion only.
+ */
+export function taggedCriteria(spec: string, titles: readonly string[]): Set<string> {
+  const group = new RegExp(`(?<![\\d.])${escape(spec)} ((?:AC\\d+[a-z]?(?:\\s*(?:,|\\/|and)\\s*)?)+)`, "g");
   const tagged = new Set<string>();
   for (const title of titles) {
     for (const match of title.matchAll(group)) {
-      for (const ac of match[1]!.matchAll(criterion)) tagged.add(ac[1]!);
+      for (const ac of match[1]!.matchAll(/AC(\d+[a-z]?)/g)) tagged.add(ac[1]!);
     }
   }
-  return mode === "strict" ? tagged : new Set([...tagged].map(Number));
+  return tagged;
+}
+
+/** A row's criteria, written "1-4, 4a, 6": numbers, letter suffixes and rising ranges. Throws on anything else. */
+export function parseCriteria(text: string): string[] {
+  const criteria = text.split(",").flatMap((part) => {
+    const match = /^(\d+)(?:([a-z])|-(\d+))?$/.exec(part.trim());
+    const first = Number(match?.[1]);
+    const last = Number(match?.[3] ?? first);
+    if (!match || (match[3] !== undefined && last <= first)) throw new Error(`can't read the criteria "${text}"`);
+    if (match[2] !== undefined) return [`${first}${match[2]}`];
+    return Array.from({ length: last - first + 1 }, (_, i) => String(first + i));
+  });
+  const twice = criteria.find((ac, i) => criteria.indexOf(ac) !== i);
+  if (twice !== undefined) throw new Error(`"${text}" lists ${twice} twice`);
+  return criteria;
 }

@@ -26,8 +26,8 @@ export function describeTitles(sources: Iterable<string>): string[] {
 
 /**
  * The criteria of `spec` its titles name, as numbers: a group written right after the spec ("19.1 AC20, AC21 and AC22"),
- * ending at a letter; the spec's number never starts inside another's (`17.12 AC3` is not Spec 12's). The web's
- * `strictNumbers` mode.
+ * ending at a letter; the spec's number never starts inside another's (`17.12 AC3` is not Spec 12's). Numbers
+ * only, where the web's keeps letter suffixes.
  */
 export function taggedCriteria(spec: string, titles: readonly string[]): Set<number> {
   const name = spec.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
