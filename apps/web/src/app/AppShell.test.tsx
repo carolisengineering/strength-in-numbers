@@ -28,7 +28,6 @@ vi.mock("@auth0/auth0-react", () => ({
 }));
 
 import { resetConfigCache } from "../config";
-import { ComingSoon } from "../screens/ComingSoon";
 import { server } from "../test/msw/server";
 import { catalogHandlers, createWorkoutFake } from "../test/workoutFake";
 import { NAV_ITEMS } from "./navItems";
@@ -152,7 +151,7 @@ describe("AC2 — thumb-zone shell (Spec 04.1 §2)", () => {
       NAV_ITEMS.map((i) => i.to),
     );
     expect(links.map((l) => l.textContent)).toEqual(
-      NAV_ITEMS.map((i) => (i.comingSoon ? `${i.label}·` : i.label)),
+      NAV_ITEMS.map((i) => i.label),
     );
   });
 });
@@ -228,13 +227,6 @@ describe("AC3 — shell mounts only when authed + bootstrapped (Spec 04.1 §2)",
     expect(await screen.findByTestId("not-found")).toBeInTheDocument();
     expect(screen.queryByTestId("app-shell")).toBeNull();
     expect(screen.queryByTestId("landing")).toBeNull();
-  });
-
-  it("the ComingSoon stub (kept for later sections, Spec 08.1 D12) renders under its section title", async () => {
-    const router = createMemoryRouter([{ path: "/app/exercises", element: <ComingSoon /> }], { initialEntries: ["/app/exercises"] });
-    render(<RouterProvider router={router} />);
-    expect(await screen.findByTestId("coming-soon")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Exercises");
   });
 });
 

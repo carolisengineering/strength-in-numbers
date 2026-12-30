@@ -19,11 +19,6 @@ export function remainingSeconds(timer: RestTimer | null, now: number): number {
   return Math.min(timer.durationS, Math.max(0, left));
 }
 
-/** The line's fill: the fraction of the rest already taken, in `[0, 1]`, from the same `remainingSeconds`. */
-export function restProgress(timer: RestTimer, now: number): number {
-  return (timer.durationS - remainingSeconds(timer, now)) / timer.durationS;
-}
-
 export interface RestRow extends CurrentRow {
   readonly exercise: CurrentRow["exercise"] & { readonly restSeconds: number | null };
 }

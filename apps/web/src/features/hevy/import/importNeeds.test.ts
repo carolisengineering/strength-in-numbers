@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { HevyMapping, HevyPair, HevyRoutine, HevySet, HevyTemplate, HevyWorkout } from "@sin/core";
 
 import { exerciseId, makeExercise } from "../../../test/catalogFixtures";
-import { inferHevyType, markersMissing, missingTemplates, pairingNeeds, templatesUsed, usageText } from "./importNeeds";
+import { inferHevyType, markersMissing, pairingNeeds, templatesUsed } from "./importNeeds";
 import type { HevyRead } from "./readHevy";
 
 const template = (id: string, title = id): HevyTemplate => ({ id, title, type: "weight_reps", is_custom: false });
@@ -78,14 +78,11 @@ describe("20.1 AC9 — needs", () => {
     pair({ hevyTemplateId: "G", exerciseId: exerciseId(9) }),
   );
 
-  it("lists unpaired and retired templates by usage, with the usage line", () => {
+  it("lists unpaired and retired templates by usage", () => {
     const used = templatesUsed(read, [read.routines[0]!]);
     const needs = pairingNeeds(used, read.templates, m, catalog);
     expect(needs.map((n) => n.template.id)).toEqual(["U", "S", "G", "R"]);
     expect(needs[0]!.context).toEqual({ workouts: 41, routines: 1 });
-    expect(usageText(needs[0]!.context!)).toBe("41 workouts, 1 routine");
-    expect(usageText({ workouts: 1, routines: 0 })).toBe("1 workout");
-    expect(usageText({ workouts: 0, routines: 2 })).toBe("2 routines");
   });
 
   it("before the first catalog sync, a pair whose row is absent is not a need", () => {
@@ -112,7 +109,6 @@ describe("20.1 AC32 — templates Hevy no longer lists", () => {
   it("a used template absent from the list is missing and becomes a need from the workouts' title", () => {
     const r = readOf([hevyWorkout("w1", "GONE", "B"), hevyWorkout("w2", "GONE")], [template("B")]);
     const used = templatesUsed(r, []);
-    expect(missingTemplates(used, r.templates)).toEqual(["GONE"]);
     const need = pairingNeeds(used, r.templates, mapping(pair({ hevyTemplateId: "B" })), catalog);
     expect(need).toEqual([
       { template: { id: "GONE", title: "Title GONE", type: "weight_reps", is_custom: true }, context: { workouts: 2, routines: 0 }, missing: true },

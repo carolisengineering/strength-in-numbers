@@ -46,19 +46,27 @@ afterEach(() => {
 const host = (needs?: PairingNeed[]) =>
   renderHevyScreen(undefined, { catalog: [BENCH, SQUAT], path: "/host", routes: [{ path: "/host", element: <Host needs={needs} /> }] });
 
+describe("20.1 AC9 — a card's usage line", () => {
+  it("counts workouts, and routines when there are any, in singular and plural", () => {
+    expect(usedIn(41, 1)).toBe("41 workouts, 1 routine");
+    expect(usedIn(1, 2)).toBe("1 workout, 2 routines");
+    expect(usedIn(1, 0)).toBe("Used in 1 workout");
+  });
+});
+
 describe("20.0 AC26 — PairingCards", () => {
   it("one group per need, named by the Hevy title, with the type and where it is used", async () => {
     host();
     const bench = await screen.findByRole("group", { name: "Bench Press" });
     expect(bench).toHaveTextContent("Weight & reps");
-    expect(bench).toHaveTextContent(usedIn(41, 0));
+    expect(bench).toHaveTextContent("Used in 41 workouts");
     expect(within(bench).getByRole("radio", { name: /Bench Press exact match/ })).toBeChecked();
     // Spec 17.13 review focus 3: the tag follows the name in one span, so a long name wraps around it.
     const tag = within(bench).getByText(/^exact match$/i);
     expect(tag.parentElement!.tagName).toBe("SPAN");
     expect(tag.parentElement).toHaveTextContent(/^Bench Press exact match$/i);
     const bike = screen.getByRole("group", { name: "Echo Bike (calories)" });
-    expect(bike).toHaveTextContent(usedIn(3, 1));
+    expect(bike).toHaveTextContent("3 workouts, 1 routine");
   });
 
   it("New is prefilled from the template, with the proposed rule ticked", async () => {

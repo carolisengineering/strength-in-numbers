@@ -80,11 +80,8 @@ describe("AC14 — routing and mounting", () => {
     expect(router.state.historyAction).toBe("REPLACE");
   });
 
-  it("the Workouts nav item is no longer a coming-soon stub", () => {
-    const workouts = NAV_ITEMS.find((item) => item.to === "/app/workouts");
-    expect(workouts).toBeDefined();
-    expect(workouts?.comingSoon).toBeUndefined();
-    expect(NAV_ITEMS.filter((i) => i.comingSoon)).toEqual([]); // Spec 08.1: every section is live
+  it("the Workouts section is in the nav", () => {
+    expect(NAV_ITEMS.find((item) => item.to === "/app/workouts")).toBeDefined();
   });
 
   it("/app/workouts and /app/workouts/:id are protected children of the shell", async () => {

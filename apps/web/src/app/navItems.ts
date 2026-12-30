@@ -14,15 +14,9 @@ export interface NavItem {
   readonly to: string;
   readonly label: string;
   readonly icon: ComponentType<IconProps>;
-  /** The section's real screen ships in a later spec; renders `ComingSoon`. */
-  readonly comingSoon?: true;
 }
 
-/**
- * The bottom-nav registry (Spec 04.1 §3 / §5 / §6.6). Order is display order.
- * Later UI specs flip their `comingSoon` off and add the child route + screen;
- * the shell's information architecture never changes shape.
- */
+/** The bottom-nav registry (Spec 04.1 §3 / §5). Order is display order. */
 export const NAV_ITEMS: readonly NavItem[] = [
   { to: "/app/workouts", label: "Workouts", icon: DumbbellIcon },
   { to: "/app/history", label: "History", icon: ClockIcon },
