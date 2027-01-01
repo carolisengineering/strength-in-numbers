@@ -86,8 +86,14 @@ In the Auth0 dashboard of tenant `dev-gncuqvfir0wv0t4l` (shared by staging and p
    - **Add service account token.**
 3. Import `ops/grafana/dashboards/load-test.json`, and re-import `api-overview.json` and `usage.json`
    (`observability.md` §4). All three show the "Load test runs" annotations.
-   - The Load test dashboard has a **Target** picker (default staging). Its k6 panels show only that target's runs.
+   - The Load test dashboard has a **Target** picker (default staging). Its k6 panels show only that target's runs, and its
+     API panels only that target's API (#363). Prod's API panels stay empty until production sends metrics.
    - A copy imported before minors PR J (2026-11-15) has no picker: re-import `load-test.json` before the next run.
+   - A copy imported before #363 (January 2027) shows every environment's API numbers: re-import it, keeping the same
+     UID. If the API panels are then empty while staging is awake, run
+     `count by (deployment_environment) (http_server_request_duration_seconds_count)` in Explore: it should list `staging`.
+   - For Target = local, restart a Prometheus container that was already running before #363, so it reads the new
+     label in `ops/prometheus/prometheus.yml`.
 
 ### 2.4 The env file
 
@@ -255,7 +261,7 @@ the point.
    - The top row is k6's view: lifters, requests per second, set-save p95 against the 2 s line, 5xx share and 429s.
    - The rows below are the API's own view.
 3. **At the first failing step, look at what moved.** That is the first thing that breaks:
-   - **CPU cores in use** reaching the `cpu_limit` line (0.1 on Render free, 1 on Cloud Run).
+   - **CPU cores in use** reaching the dashed limit line (0.1 on staging's Render free, 1 on prod's Cloud Run, none for local).
    - **DB connections in use** reaching the limit of 8, with **queries waiting** and **pool wait** rising.
    - **Event-loop delay** climbing.
    - **Nothing busy** while k6's p95 rises: the network or the host in front of the API.

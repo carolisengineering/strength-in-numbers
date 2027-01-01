@@ -214,9 +214,14 @@ down" alert on staging (Spec 13.0 D7).
    `ops/grafana/dashboards/api-overview.json` (keep the same UID, overwrite). Pick the same
    Prometheus data source.
 2. Set the **CPU limit (cores)** variable to `0.1` (Render free) and save the dashboard. For the
-   production Cloud Run it is `1`. If production writes to this same Grafana stack, do minor 612
-   first (filter the Load test dashboard's API panels by environment, and default `cpu_limit` from
-   the target).
+   production Cloud Run it is `1`.
+
+   **If production ever writes to this same Grafana stack:**
+   - Its API must set `OTEL_RESOURCE_ATTRIBUTES=deployment.environment=prod`, spelled exactly `prod`. The Load test
+     dashboard filters its API panels by `deployment_environment`, matched to its **Target** picker (#363), so
+     any other spelling leaves the prod panels empty.
+   - Filter `api-overview.json` and the three alert rules by environment first: they still add up every
+     environment on the stack.
 3. After the next post-deploy smoke, check (Spec 13.3 AC16):
    - [ ] **CPU cores in use** has data and reads plausibly against the 0.1 line.
    - [ ] **DB connections in use vs limit** shows a flat limit of 8 and an in-use line.

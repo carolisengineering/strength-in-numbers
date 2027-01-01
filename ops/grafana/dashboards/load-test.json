@@ -16,17 +16,6 @@
         "current": {}
       },
       {
-        "name": "cpu_limit",
-        "label": "CPU limit (cores)",
-        "type": "textbox",
-        "query": "0.1",
-        "current": {
-          "text": "0.1",
-          "value": "0.1"
-        },
-        "description": "CPU allowance: 0.1 on Render free, 1 on prod Cloud Run"
-      },
-      {
         "name": "target",
         "label": "Target",
         "type": "custom",
@@ -444,7 +433,7 @@
         "w": 12,
         "h": 8
       },
-      "description": "API process CPU in cores (1 = one full core), stacked user + system. The dashed line is the cpu_limit variable: 0.1 on Render free, 1 on prod Cloud Run.",
+      "description": "API process CPU in cores (1 = one full core), stacked user + system. The dashed line is the target's CPU limit: 0.1 on staging (Render free), 1 on prod (Cloud Run); none for local.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -507,7 +496,7 @@
         },
         {
           "refId": "B",
-          "expr": "vector($cpu_limit)",
+          "expr": "sum((label_replace(vector(0.1), \"target\", \"staging\", \"\", \"\") or label_replace(vector(1), \"target\", \"prod\", \"\", \"\")) * on(target) label_replace(vector(1), \"target\", \"$target\", \"\", \"\"))",
           "legendFormat": "limit"
         }
       ]

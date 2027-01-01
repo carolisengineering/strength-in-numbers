@@ -92,11 +92,11 @@ describe("Spec 16 AC26 — the Load test dashboard", () => {
     expect(exprs.join("\n")).not.toContain("k6_server_errors_rate");
   });
 
-  it("every rate() window is $__rate_interval, and it has the datasource and cpu_limit variables", () => {
+  it("every rate() window is $__rate_interval, and it has the datasource and target variables", () => {
     const windows = [...text.matchAll(/(?:rate|increase)\([^[]*\[([^\]]+)\]/g)].map((m) => m[1]);
     expect(windows.length).toBeGreaterThan(0);
     for (const w of windows) expect(w).toBe("$__rate_interval");
-    expect(dashboard.templating.list.map((v) => v.name)).toEqual(["datasource", "cpu_limit", "target"]);
+    expect(dashboard.templating.list.map((v) => v.name)).toEqual(["datasource", "target"]);
     expect(dashboard.uid).toBe("sin-load-test");
   });
 
@@ -122,6 +122,13 @@ describe("Spec 16 AC26 — the Load test dashboard", () => {
     expect(apiSelectors).toContain(
       'http_server_request_duration_seconds_count{http_response_status_code=~"5..", deployment_environment="$target"}',
     );
+  });
+
+  it("#363 — the CPU limit line is the target's own: 0.1 on staging, 1 on prod, none for local", () => {
+    expect(exprs).toContain(
+      'sum((label_replace(vector(0.1), "target", "staging", "", "") or label_replace(vector(1), "target", "prod", "", "")) * on(target) label_replace(vector(1), "target", "$target", "", ""))',
+    );
+    expect(text).not.toContain("cpu_limit");
   });
 
   // The API's Prometheus exporter puts resource attributes only on `target_info`, so the scrape adds the label.
