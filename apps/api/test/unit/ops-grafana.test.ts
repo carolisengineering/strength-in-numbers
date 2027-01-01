@@ -57,9 +57,14 @@ describe("Spec 16 AC26 — the Load test dashboard", () => {
     uid: string;
     templating: { list: { name: string; type: string; query?: string; includeAll?: boolean }[] };
     panels: { type: string; title: string; targets?: { expr: string }[] }[];
-    annotations: { list: { name: string; target?: { type?: string; tags?: string[]; matchAny?: boolean } }[] };
+    annotations: { list: { name: string; expr?: string; target?: { type?: string; tags?: string[]; matchAny?: boolean } }[] };
   };
   const exprs = dashboard.panels.flatMap((p) => (p.targets ?? []).map((t) => t.expr));
+  const queries = [...exprs, ...dashboard.annotations.list.flatMap((a) => (a.expr ? [a.expr] : []))];
+  /** Every API metric the dashboard reads, with its `{…}` when it has one. */
+  const apiSelectors = queries.flatMap((q) =>
+    [...q.matchAll(/\b(?:http_server|nodejs|v8js|sin)_\w+(?:\{[^}]*\})?/g)].map((m) => m[0]),
+  );
 
   it("puts k6's load next to the server's own health and Spec 13.3's CPU and pool", () => {
     const used = new Set(metricNamesIn(text));
@@ -105,6 +110,28 @@ describe("Spec 16 AC26 — the Load test dashboard", () => {
     const selectors = exprs.flatMap((e) => [...e.matchAll(/k6_\w+(\{[^}]*\})?/g)].map((m) => m[0]));
     expect(selectors.length).toBeGreaterThan(0);
     for (const sel of selectors) expect(sel).toContain('target="$target"');
+  });
+
+  it("#363 — every API query, the Restarts marker included, is filtered by the chosen target", () => {
+    expect(apiSelectors.some((s) => s.startsWith("sin_process_start_time_seconds"))).toBe(true);
+    for (const s of apiSelectors) expect(s).toContain('deployment_environment="$target"');
+  });
+
+  it("#363 — the filter joins a selector's own labels", () => {
+    expect(apiSelectors).toContain('sin_db_pool_connections{state="busy", deployment_environment="$target"}');
+    expect(apiSelectors).toContain(
+      'http_server_request_duration_seconds_count{http_response_status_code=~"5..", deployment_environment="$target"}',
+    );
+  });
+
+  // The API's Prometheus exporter puts resource attributes only on `target_info`, so the scrape adds the label.
+  it("#363 — local Prometheus labels the API's metrics as the local target", () => {
+    const doc = parseYaml(readFileSync(join(root, "prometheus/prometheus.yml"), "utf8")) as {
+      scrape_configs: { job_name: string; static_configs: { labels?: Record<string, string> }[] }[];
+    };
+    const api = doc.scrape_configs.find((s) => s.job_name === "si-api")!;
+    expect(api.static_configs.length).toBeGreaterThan(0);
+    for (const c of api.static_configs) expect(c.labels).toEqual({ deployment_environment: "local" });
   });
 
   // The tool tags every run's annotation with its target (`annotate.ts`), so the band can follow the Target picked.
