@@ -93,7 +93,7 @@ In the Auth0 dashboard of tenant `dev-gncuqvfir0wv0t4l` (shared by staging and p
      UID. If the API panels are then empty while staging is awake, run
      `count by (deployment_environment) (http_server_request_duration_seconds_count)` in Explore: it should list `staging`.
    - For Target = local, restart a Prometheus container that was already running before #363, so it reads the new
-     label in `ops/prometheus/prometheus.yml`.
+     label in `ops/prometheus/prometheus.yml`. The API's telemetry block must be on too (`observability.md` §1).
 
 ### 2.4 The env file
 
@@ -257,7 +257,7 @@ the point.
    p95 went over 2 s`. Then read the per-step table.
 2. Open **si-api — load test** in Grafana at the run's annotation window.
    - Set **Target** to the run's target first. It opens on staging, so after a `local` or `prod` run the k6 row reads
-     "No data" until you switch it.
+     "No data", and the API rows aren't that run's, until you switch it (#363).
    - The top row is k6's view: lifters, requests per second, set-save p95 against the 2 s line, 5xx share and 429s.
    - The rows below are the API's own view.
 3. **At the first failing step, look at what moved.** That is the first thing that breaks:
