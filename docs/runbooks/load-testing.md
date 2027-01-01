@@ -92,6 +92,8 @@ In the Auth0 dashboard of tenant `dev-gncuqvfir0wv0t4l` (shared by staging and p
    - A copy imported before #363 (January 2027) shows every environment's API numbers: re-import it, keeping the same
      UID. If the API panels are then empty while staging is awake, run
      `count by (deployment_environment) (http_server_request_duration_seconds_count)` in Explore: it should list `staging`.
+     If it doesn't, check that `si-api` on Render has `OTEL_RESOURCE_ATTRIBUTES=deployment.environment=staging`, then
+     that the Grafana stack promotes `deployment.environment` to a label (its default).
    - For Target = local, restart a Prometheus container that was already running before #363, so it reads the new
      label in `ops/prometheus/prometheus.yml`. The API's telemetry block must be on too (`observability.md` §1).
 
