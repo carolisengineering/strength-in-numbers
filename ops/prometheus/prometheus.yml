@@ -7,3 +7,7 @@ scrape_configs:
       - targets:
           - host.docker.internal:9464 # API via `pnpm --filter @sin/api run dev`
           - api:9464                  # API via docker compose (when both files are up)
+        # The exporter puts resource attributes only on `target_info`; the Load test dashboard filters every API
+        # series by this label (#363). Grafana Cloud adds it to OTLP metrics itself.
+        labels:
+          deployment_environment: local
